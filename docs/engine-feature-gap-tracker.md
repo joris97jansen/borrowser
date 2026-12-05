@@ -2072,3 +2072,17 @@ AWS is not needed because AG's existing projections cannot qualify these interna
 contracts. No live operations are part of AJ8. Earlier qualification narratives
 remain historical; this candidate supersedes the prior missing AJ8 implementation
 description without closing its review/publication gates.
+
+Current post-merge status (2026-11-28): PR #1493 is merged and issue #1139
+closed. The accepted AJ8 production commit `3b33449c66426e6e33c9809eea2a4546c1e01458`
+and master merge `371c6c14063f6d4ccb12537632708f6c10dd4d29`
+have identical tree `e75159ca9d8d3c3d9c5995146e978b9ac476d931`.
+The earlier candidate-gate language above is historical. A separate required
+Linux instrumented CSS tokenizer/parser/cascade CI qualification is being
+added; it is NOT RUN until its hosted job, retained evidence and final
+qualification barrier actually complete. The failed native macOS Rustup
+setup remains historical and leaves macOS ARM64 instrumentation unqualified.
+The hosted candidate uses the verified runner Rustup home, isolated locked
+Linux dependency preparation, source-context-bound compiler evidence, owned
+direct execution and fail-closed cleanup/evidence validation. These are
+candidate contracts, not a completed hosted sanitizer result.

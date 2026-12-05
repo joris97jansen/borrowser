@@ -1646,6 +1646,107 @@ jobs:
             ci_artifacts/css_cascade_fuzz_failure
             ci_artifacts/css_values_fuzz_failure
 
+  css_instrumented_fuzz:
+    name: CSS instrumented fuzz qualification
+    if: ${{ !startsWith(github.ref, 'refs/heads/qualification/ag4-native-proxy-timing-') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    permissions:
+      contents: read
+    outputs:
+      qualified_sha: ${{ steps.qualification.outputs.qualified_sha }}
+      qualified_tree: ${{ steps.qualification.outputs.qualified_tree }}
+      artifact_id: ${{ steps.qualification.outputs.artifact_id }}
+      artifact_digest: ${{ steps.qualification.outputs.artifact_digest }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - *integration_identity
+      - *committed_preflight
+      - name: Qualify instrumented CSS targets
+        id: instrumented
+        shell: bash
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          python3 -I -B tools/ci/css_instrumented_fuzz.py \
+            --checkout "$GITHUB_WORKSPACE" \
+            --operation-root "$RUNNER_TEMP/css-instrumented-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+      - name: Retain CSS instrumented qualification evidence
+        id: uploaded
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: css-instrumented-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
+          path: ${{ runner.temp }}/css-instrumented-${{ github.run_id }}-${{ github.run_attempt }}/evidence/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publish completed CSS qualification identity
+        id: qualification
+        if: ${{ steps.instrumented.outcome == 'success' && steps.uploaded.outcome == 'success' }}
+        shell: bash
+        env:
+          ARTIFACT_ID: ${{ steps.uploaded.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.uploaded.outputs.artifact-digest }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          python3 -I -B - <<'PY'
+          import json
+          import hashlib
+          import importlib.util
+          import os
+          from pathlib import Path
+          import re
+          import subprocess
+
+          root = Path(os.environ["RUNNER_TEMP"]) / (
+              "css-instrumented-" + os.environ["GITHUB_RUN_ID"] + "-" + os.environ["GITHUB_RUN_ATTEMPT"])
+          evidence = json.loads((root / "evidence/qualification.json").read_text())
+          spec = importlib.util.spec_from_file_location(
+              "css_instrumented_fuzz", Path("tools/ci/css_instrumented_fuzz.py"))
+          qualifier = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(qualifier)
+          qualified_sha, qualified_tree = qualifier.validate_pass_evidence(
+              evidence, os.environ, checkout=Path.cwd())
+          identity = evidence["identity"]
+          sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip()
+          artifact_id = os.environ["ARTIFACT_ID"]
+          digest = os.environ["ARTIFACT_DIGEST"]
+          if (sha, tree) != (qualified_sha, qualified_tree):
+              raise SystemExit("integration source changed after evidence upload")
+          if subprocess.check_output(
+                  ["git", "status", "--porcelain", "--untracked-files=all"], text=True).strip():
+              raise SystemExit("checkout changed after evidence upload")
+          if (hashlib.sha256(Path(".github/workflows/ci.yml").read_bytes()).hexdigest()
+                  != identity["workflow_sha256"] or
+                  identity["workflow_sha"] != os.environ["GITHUB_WORKFLOW_SHA"]):
+              raise SystemExit("executed workflow changed after evidence upload")
+          if identity["workflow_blob"] != subprocess.check_output(
+                  ["git", "rev-parse", os.environ["GITHUB_WORKFLOW_SHA"] + ":.github/workflows/ci.yml"],
+                  text=True).strip():
+              raise SystemExit("executing workflow blob changed")
+          if identity["attempt"] != os.environ["GITHUB_RUN_ATTEMPT"]:
+              raise SystemExit("evidence attempt mismatch")
+          if not re.fullmatch(r"[1-9][0-9]*", artifact_id):
+              raise SystemExit("missing uploaded artifact ID")
+          if not re.fullmatch(r"(?:sha256:)?[0-9a-f]{64}", digest):
+              raise SystemExit("missing uploaded artifact digest")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="ascii") as output:
+              print(f"qualified_sha={sha}", file=output)
+              print(f"qualified_tree={tree}", file=output)
+              print(f"artifact_id={artifact_id}", file=output)
+              print(f"artifact_digest={digest}", file=output)
+          PY
+
   ci_qualification:
     name: CI qualification
     if: ${{ always() && (github.event_name == 'pull_request' || github.ref == 'refs/heads/master') }}
@@ -1670,6 +1771,7 @@ jobs:
       - css_fuzz_regressions
       - css_syntax_fuzz_smoke
       - css_pipeline_fuzz_smoke
+      - css_instrumented_fuzz
     steps:
       - name: Require every qualification job to succeed
         env:
@@ -1701,8 +1803,9 @@ jobs:
               'css_fuzz_regressions',
               'css_syntax_fuzz_smoke',
               'css_pipeline_fuzz_smoke',
+              'css_instrumented_fuzz',
           }
-          source_jobs = {"source_provenance", "rust_correctness", "rust_release", "rust_conformance", "streaming_integration"}
+          source_jobs = {"source_provenance", "rust_correctness", "rust_release", "rust_conformance", "streaming_integration", "css_instrumented_fuzz"}
           try:
               results = json.loads(os.environ["QUALIFICATION_RESULTS"])
               if not isinstance(results, dict) or set(results) != expected:
@@ -1724,6 +1827,10 @@ jobs:
                   outputs = results[name]["outputs"]
                   if outputs.get("qualified_sha") != integration or outputs.get("qualified_tree") != tree:
                       raise ValueError("integration source qualification is missing or mismatched: " + name)
+              artifact = results["css_instrumented_fuzz"]["outputs"]
+              if not re.fullmatch(r"[1-9][0-9]*", artifact.get("artifact_id", "")) or not re.fullmatch(
+                      r"(?:sha256:)?[0-9a-f]{64}", artifact.get("artifact_digest", "")):
+                  raise ValueError("instrumented CSS evidence artifact is missing")
               head = results["streaming_head"].get("outputs", {})
               if pull_request:
                   sha = os.environ["PR_HEAD_SHA"]

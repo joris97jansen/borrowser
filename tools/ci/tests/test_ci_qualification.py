@@ -9,6 +9,7 @@ actual workflow shell, inventory tools and Git source safeguard.
 
 import copy
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -31,6 +32,7 @@ HEAD = "b" * 40
 INTEGRATION_TREE = "c" * 40
 HEAD_TREE = "d" * 40
 SOURCE_JOBS = {"source_provenance", "rust_correctness", "rust_release", "rust_conformance", "streaming_integration"}
+INTEGRATION_OUTPUT_JOBS = SOURCE_JOBS | {"css_instrumented_fuzz"}
 
 
 def workflow_program(name):
@@ -58,6 +60,10 @@ INVENTORIES = workflow_program("Audit streaming guard replacement inventories")
 INTEGRATION_GUARD = workflow_program("Qualify streaming guard on integration source")
 COMPLETE = workflow_program("Verify completed source qualification")
 LEGACY = workflow_program("Preserve required Rust status")
+INSTRUMENTED_OUTPUTS = workflow_program("Publish completed CSS qualification identity")
+_css_spec = importlib.util.spec_from_file_location("css_instrumented_fuzz", ROOT / "tools/ci/css_instrumented_fuzz.py")
+CSS_QUALIFIER = importlib.util.module_from_spec(_css_spec)
+_css_spec.loader.exec_module(CSS_QUALIFIER)
 
 
 def job_block(name):
@@ -335,8 +341,10 @@ class Aj5EvidenceOwnership(unittest.TestCase):
 class QualificationGate(unittest.TestCase):
     def successful_results(self):
         results = {name: {"result": "success", "outputs": {}} for name in PREREQUISITES}
-        for name in SOURCE_JOBS:
+        for name in INTEGRATION_OUTPUT_JOBS:
             results[name]["outputs"] = {"qualified_sha": INTEGRATION, "qualified_tree": INTEGRATION_TREE}
+        results["css_instrumented_fuzz"]["outputs"].update(
+            artifact_id="123456", artifact_digest="a" * 64)
         results["source_provenance"]["outputs"]["pr_head_tree"] = HEAD_TREE
         results["streaming_head"]["outputs"] = {"qualified_sha": HEAD, "qualified_tree": HEAD_TREE}
         return results
@@ -396,13 +404,380 @@ class QualificationGate(unittest.TestCase):
         self.assertNotEqual(bash(GATE, {"QUALIFICATION_RESULTS": "{"}).returncode, 0)
 
     def test_missing_or_mismatched_source_outputs_are_rejected(self):
-        for name in SOURCE_JOBS | {"streaming_head"}:
+        for name in INTEGRATION_OUTPUT_JOBS | {"streaming_head"}:
             for key in ("qualified_sha", "qualified_tree"):
                 for value in (None, "e" * 40, ""):
                     with self.subTest(job=name, key=key, value=value):
                         results = copy.deepcopy(self.successful_results())
                         results[name]["outputs"][key] = value
                         self.assertNotEqual(self.gate(results).returncode, 0)
+
+    def test_instrumented_artifact_outputs_are_mandatory(self):
+        for key, value in (("artifact_id", ""), ("artifact_id", "0"),
+                           ("artifact_id", "unverified"),
+                           ("artifact_digest", ""), ("artifact_digest", "wrong")):
+            with self.subTest(key=key, value=value):
+                results = self.successful_results()
+                results["css_instrumented_fuzz"]["outputs"][key] = value
+                self.assertNotEqual(self.gate(results).returncode, 0)
+
+    def test_instrumented_job_is_bounded_required_and_uncached(self):
+        block = job_block("css_instrumented_fuzz")
+        self.assertIn("runs-on: ubuntu-24.04", block)
+        self.assertIn("timeout-minutes: 80", block)
+        self.assertIn("permissions:\n      contents: read", block)
+        self.assertIn("fetch-depth: 0", block)
+        self.assertIn("persist-credentials: false", block)
+        self.assertIn("actions/checkout@11d5960a326750d5838078e36cf38b85af677262", block)
+        self.assertIn("actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02", block)
+        self.assertIn("      - *integration_identity\n      - *committed_preflight\n", block)
+        self.assertIn("if-no-files-found: error", block)
+        self.assertIn("retention-days: 14", block)
+        self.assertNotIn("rust-cache", block)
+        self.assertNotIn("continue-on-error", block)
+        self.assertLess(block.index("Qualify instrumented CSS targets"),
+                        block.index("Retain CSS instrumented qualification evidence"))
+        self.assertLess(block.index("Retain CSS instrumented qualification evidence"),
+                        block.index("Publish completed CSS qualification identity"))
+        self.assertIn("css_instrumented_fuzz", PREREQUISITES)
+
+    def test_actual_output_program_requires_pass_and_upload(self):
+        with tempfile.TemporaryDirectory(prefix="css-output-fixture-") as directory:
+            base = Path(directory)
+            repo, runner = base / "repo", base / "runner"
+            repo.mkdir()
+            runner.mkdir()
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            workflow = repo / ".github/workflows/ci.yml"
+            workflow.parent.mkdir(parents=True)
+            workflow.write_text("name: fixture\n")
+            helper = repo / "tools/ci/css_instrumented_fuzz.py"
+            helper.parent.mkdir(parents=True)
+            shutil.copyfile(ROOT / "tools/ci/css_instrumented_fuzz.py", helper)
+            subprocess.run(["git", "-C", str(repo), "add", ".github/workflows/ci.yml",
+                            "tools/ci/css_instrumented_fuzz.py"], check=True)
+            subprocess.run(["git", "-C", str(repo), "-c", "user.name=Fixture",
+                            "-c", "user.email=fixture@example.invalid", "commit",
+                            "-qm", "fixture"], check=True)
+            sha = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+            tree = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD^{tree}"], text=True).strip()
+            evidence_dir = runner / "css-instrumented-7-2/evidence"
+            evidence_dir.mkdir(parents=True)
+            manifest = evidence_dir / "qualification.json"
+            output = base / "outputs"
+            environment = {"RUNNER_TEMP": str(runner), "GITHUB_RUN_ID": "7",
+                           "GITHUB_RUN_ATTEMPT": "2", "GITHUB_SHA": sha,
+                           "GITHUB_WORKFLOW_SHA": sha,
+                           "GITHUB_WORKFLOW_REF": CSS_QUALIFIER.REPOSITORY + "/" +
+                           CSS_QUALIFIER.WORKFLOW + "@refs/heads/master",
+                           "GITHUB_EVENT_NAME": "push", "PR_HEAD_SHA": "", "PR_BASE_SHA": "",
+                           "GITHUB_OUTPUT": str(output), "ARTIFACT_ID": "765",
+                           "ARTIFACT_DIGEST": "b" * 64}
+            source = {"sha": sha, "tree": tree,
+                      "workflow_sha256": hashlib.sha256(workflow.read_bytes()).hexdigest(),
+                      "locks": CSS_QUALIFIER.LOCK_SHA256,
+                      "inputs": {name: {filename: digest for filename, (_size, digest) in rows.items()}
+                                 for name, (_seed, rows) in CSS_QUALIFIER.INPUTS.items()}}
+            inputs = {name: {"count": len(rows),
+                             "entries": {filename: {"bytes": size, "sha256": digest}
+                                         for filename, (size, digest) in rows.items()}}
+                      for name, (_seed, rows) in CSS_QUALIFIER.INPUTS.items()}
+            targets = {}
+            compiler_flags = ["-Zsanitizer=address", "-Cpasses=sancov-module",
+                              "-Cllvm-args=-sanitizer-coverage-level=4",
+                              "-Cllvm-args=-sanitizer-coverage-inline-8bit-counters",
+                              "-Cllvm-args=-sanitizer-coverage-pc-table", "-Cdebug-assertions"]
+            runtime_output = ("INFO: Loaded 1 modules (17 inline 8-bit counters)\n"
+                              "INFO: Loaded 1 PC tables (17 PCs)\n"
+                              "#1 INITED cov: 3 ft: 4 rss: 32Mb\n"
+                              "#128 DONE cov: 3 ft: 4 rss: 32Mb\nDone 128 runs in 0 second(s)\n")
+            operation = Path("/owned/css-instrumented-fixture")
+            deps = operation / "target" / CSS_QUALIFIER.TARGET_TRIPLE / "release/deps"
+            css_rlib = deps / "libcss-fixture.rlib"
+            rustc = sys.executable
+            css_args = [rustc, "--crate-name", "css", "--edition=2021",
+                        str(operation / "source/crates/css/src/lib.rs"), "--crate-type", "lib",
+                        "--out-dir", str(deps), *compiler_flags, "-Cextra-filename=-fixture"]
+            def target_args(name):
+                return [rustc, "--crate-name", name, "--edition=2021",
+                        "fuzz_targets/" + name + ".rs", "--out-dir", str(deps),
+                        "--extern", "css=" + str(css_rlib), *compiler_flags,
+                        "-Cextra-filename=-fixture"]
+            def compiler_log(name):
+                commands = ([css_args] if name == "css_tokenizer" else []) + [target_args(name)]
+                return "".join("Running `" + shlex.join(args) + "`\n" for args in commands)
+            binary_symbols = ("00000001 T __asan_init\n"
+                              "00000002 T __sanitizer_cov_8bit_counters_init\n"
+                              "00000003 T __sanitizer_cov_pcs_init\n")
+            binary_sections = "[ 1] __sancov_cntrs PROGBITS\n[ 2] __sancov_pcs PROGBITS"
+            for name, (seed, _rows) in CSS_QUALIFIER.INPUTS.items():
+                binary = operation / "target" / CSS_QUALIFIER.TARGET_TRIPLE / "release" / name
+                targets[name] = {"seed": seed,
+                                 "build": {"target": name, "sha256": "a" * 64,
+                                           "binary": str(binary), "css_rlib": str(css_rlib),
+                                           "css_rlib_sha256": "c" * 64,
+                                           "compiler_log": compiler_log(name)},
+                                 "instrumentation": {"compiled_executable_sha256": "a" * 64,
+                                                     "compiled_executable": str(deps / (name + "-fixture")),
+                                                     "css_rlib_sha256": "c" * 64,
+                                                     "css_rlib": str(css_rlib),
+                                                     "compiler_sha256": CSS_QUALIFIER.sha256(Path(rustc)),
+                                                     "target_rustc": target_args(name),
+                                                     "css_rustc": css_args,
+                                                     "target_source_context": CSS_QUALIFIER.prove_compiler_command(
+                                                         target_args(name), operation, name,
+                                                         {"rustc": rustc}, deps, str(css_rlib)),
+                                                     "css_source_context": CSS_QUALIFIER.prove_compiler_command(
+                                                         css_args, operation, "css",
+                                                         {"rustc": rustc}, deps),
+                                                     "css_rebuilt": name == "css_tokenizer",
+                                                     "symbols": binary_symbols,
+                                                     "sections": binary_sections},
+                                 "run": {"argv": [str(binary), str(operation / "corpus" / name),
+                                                  f"-seed={seed}", "-runs=128", "-timeout=5",
+                                                  "-max_total_time=60", "-rss_limit_mb=2048",
+                                                  "-exact_artifact_path=" + str(operation / "artifacts" /
+                                                                                (name + "-failure"))],
+                                         "stdout": "", "stderr": runtime_output,
+                                         "exit": 0, "failure": None, "seconds": 1.0, "low_disk": False,
+                                         "core_dump_soft_limit": 0,
+                                         "direct_environment": {"CXX": rustc, "CC": rustc,
+                                                                "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER": rustc,
+                                                                "CARGO_HOME": str(operation / "cargo-home"),
+                                                                "CARGO_TARGET_DIR": str(operation / "target"),
+                                                                "RUSTUP_HOME": "/host/rustup"},
+                                         "working_directory": str(operation / "tmp"),
+                                         "disk_monitor_failure": None,
+                                         "disk_samples": [{"free_bytes": CSS_QUALIFIER.INITIAL_FREE}],
+                                         "cleanup": {"leader_reaped": True,
+                                                     "verified_absent": True, "failure": None}},
+                                 "acceptance": {"executions": 128, "runtime_feedback": True,
+                                                "max_reported_rss_mib": 32,
+                                                "registration": {"counters": ["1", "17"],
+                                                                 "pc_tables": ["1", "17"]},
+                                                "generated_corpus": []}}
+            accepted = {"schema": "css-instrumented-qualification-v1",
+                        "state": "PASS", "identity": {
+                            **source, "repository": CSS_QUALIFIER.REPOSITORY, "event": "push",
+                            "run_id": "7", "attempt": "2", "pr_head": "", "pr_base": "",
+                            "workflow_ref": environment["GITHUB_WORKFLOW_REF"],
+                            "workflow_sha": sha,
+                            "workflow_blob": subprocess.check_output(
+                                ["git", "-C", str(repo), "rev-parse", sha + ":.github/workflows/ci.yml"],
+                                text=True).strip(),
+                            "runner": {"RUNNER_OS": "Linux", "RUNNER_ARCH": "X64",
+                                       "ImageOS": "ubuntu24", "ImageVersion": "fixture"},
+                            "host": {"sysname": "Linux", "release": "fixture", "machine": "x86_64"}},
+                        "source_final": source, "export_final_verified": True,
+                        "export": {"archive_sha256": "1" * 64, "archive_bytes": 100,
+                                   "manifest": [{"path": ".github/workflows/ci.yml", "mode": "100644",
+                                                 "git_blob": "2" * 40, "sha256": source["workflow_sha256"],
+                                                 "bytes": len(workflow.read_bytes())}],
+                                   "archive_command": {"exit": 0, "failure": None,
+                                                       "cleanup": {"leader_reaped": True,
+                                                                   "verified_absent": True,
+                                                                   "failure": None},
+                                                       "disk_samples": [{"free_bytes": CSS_QUALIFIER.INITIAL_FREE}]}},
+                        "initial_free_bytes": CSS_QUALIFIER.INITIAL_FREE,
+                        "tools": {"hashes": {name: CSS_QUALIFIER.sha256(Path(rustc))
+                                             for name in ("rustc", "cargo", "rustup", "clang",
+                                                          "clang++", "nm", "readelf", "cargo_fuzz")},
+                                  "rustc": rustc, "cargo": rustc, "clang": rustc,
+                                  "clang++": rustc, "rustup": rustc, "nm": rustc,
+                                  "readelf": rustc, "cargo_fuzz": rustc,
+                                  "rustup_home": "/host/rustup",
+                                  "versions": {
+                                      **{name: "fixture " + name for name in
+                                         ("cargo", "rustup", "clang", "clang++", "nm", "readelf")},
+                                      "rustc": "rustc 1.94.0-nightly (ba2142a19 2025-12-07)\n"
+                                               "host: x86_64-unknown-linux-gnu\nLLVM version: 21.1.0\n",
+                                      "components": "\n".join(name + "-" + CSS_QUALIFIER.TARGET_TRIPLE
+                                                            for name in CSS_QUALIFIER.COMPONENT_XZ),
+                                      "target": CSS_QUALIFIER.TARGET_TRIPLE}},
+                        "tools_final": {name: CSS_QUALIFIER.sha256(Path(rustc))
+                                        for name in ("rustc", "cargo", "rustup", "clang",
+                                                     "clang++", "nm", "readelf", "cargo_fuzz")},
+                        "dependencies": {"cargo_fuzz_sha256": CSS_QUALIFIER.sha256(Path(rustc)),
+                                         "registry_package_sha256": "c" * 64,
+                                         "packaged_lock_sha256": "d" * 64,
+                                         "locks": CSS_QUALIFIER.LOCK_SHA256,
+                                         "resolved_nodes": 1, "resolved_packages": 1,
+                                         "environment": {
+                                             "CARGO_HOME": str(operation / "cargo-home"),
+                                             "CARGO_TARGET_DIR": str(operation / "tool-build"),
+                                             "RUSTUP_TOOLCHAIN": CSS_QUALIFIER.NIGHTLY,
+                                             "CARGO_NET_OFFLINE": "true"}},
+                        "commands": [{"argv": ["cargo", "fuzz", "build", name],
+                                      "exit": 0, "failure": None,
+                                      "cleanup": {"leader_reaped": True, "verified_absent": True},
+                                      "disk_samples": [{"free_bytes": CSS_QUALIFIER.INITIAL_FREE}]}
+                                     for name in CSS_QUALIFIER.INPUTS],
+                        "inputs": inputs, "targets": targets,
+                        "cleanup": [{"path": path, "verified_absent": True} for path in
+                                    ("source", "cargo-home", "tools", "tool-build",
+                                     "target", "corpus", "regressions", "artifacts", "tmp")],
+                        "failure_inputs": [], "primary_failure": None, "secondary_failures": []}
+            accepted["commands"] = []
+            for argv in CSS_QUALIFIER.expected_command_argv(operation, accepted["tools"]):
+                command = {"argv": argv, "exit": 0, "failure": None,
+                           "cleanup": {"leader_reaped": True, "verified_absent": True,
+                                       "failure": None},
+                           "disk_samples": [{"free_bytes": CSS_QUALIFIER.INITIAL_FREE}]}
+                if argv[1:3] == ["show", "home"]:
+                    command["stdout"] = "/host/rustup\n"
+                if argv[1:] == ["--version"] and argv[0] == accepted["tools"]["cargo_fuzz"]:
+                    command["stdout"] = "cargo-fuzz 0.13.1\n"
+                if argv[1:3] == ["fuzz", "build"]:
+                    name = argv[3]
+                    command["compiler_log_sha256"] = hashlib.sha256(
+                        compiler_log(name).encode()).hexdigest()
+                    command["selected_environment"] = {
+                        "CARGO_HOME": str(operation / "cargo-home"),
+                        "RUSTUP_HOME": "/host/rustup",
+                        "CARGO_TARGET_DIR": str(operation / "target"),
+                        "CARGO_NET_OFFLINE": "true", "RUSTC": rustc,
+                        "CC": rustc, "CXX": rustc,
+                        "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER": rustc}
+                if argv[1:3] == ["-g", "--defined-only"]:
+                    command["stdout_sha256"] = hashlib.sha256(binary_symbols.encode()).hexdigest()
+                    command["stdout"] = "<retained in instrumentation witness>"
+                if argv[1:3] == ["-W", "-S"]:
+                    command["stdout_sha256"] = hashlib.sha256(binary_sections.encode()).hexdigest()
+                    command["stdout"] = "<retained in instrumentation witness>"
+                accepted["commands"].append(command)
+            accepted["export"]["manifest"] = CSS_QUALIFIER.git_expected_manifest(repo)
+            manifest.write_text(json.dumps(accepted))
+            accepted_run = bash(INSTRUMENTED_OUTPUTS, environment, repo)
+            self.assertEqual(accepted_run.returncode, 0, accepted_run.stdout + accepted_run.stderr)
+            self.assertIn("qualified_sha=" + sha, output.read_text())
+            for change in ({"state": "FAIL"}, {"identity": {"sha": sha, "tree": tree, "attempt": "1"}},
+                           {"targets": {"css_tokenizer": targets["css_tokenizer"]}},
+                           {"cleanup": []}):
+                with self.subTest(change=change):
+                    output.unlink(missing_ok=True)
+                    manifest.write_text(json.dumps({**accepted, **change}))
+                    self.assertNotEqual(bash(INSTRUMENTED_OUTPUTS, environment, repo).returncode, 0)
+                    self.assertFalse(output.exists())
+            def missing_target(row):
+                row["targets"].pop("css_cascade")
+            def missing_acceptance(row):
+                row["targets"]["css_parser"].pop("acceptance")
+            def contradictory_count(row):
+                row["targets"]["css_tokenizer"]["acceptance"]["executions"] = 127
+            def uncertain_cleanup(row):
+                row["targets"]["css_cascade"]["run"]["cleanup"]["verified_absent"] = False
+            def wrong_run(row):
+                row["identity"]["run_id"] = "8"
+            def wrong_workflow(row):
+                row["identity"]["workflow_ref"] += "-wrong"
+            def wrong_source(row):
+                row["source_final"]["tree"] = "f" * 40
+            def missing_tools(row):
+                row["tools_final"] = {}
+            def missing_input(row):
+                row["inputs"]["css_parser"]["entries"].pop("at-rule-media")
+            def missing_source_input_identity(row):
+                row["identity"]["inputs"] = {}
+                row["source_final"]["inputs"] = {}
+            def wrong_lock_identity(row):
+                row["identity"]["locks"] = {}
+                row["source_final"]["locks"] = {}
+            def missing_commands(row):
+                row["commands"] = []
+            def missing_tool_phase(row):
+                row["commands"].pop(2)
+            def changed_build_flag(row):
+                next(command for command in row["commands"] if command["argv"][:4] ==
+                     [rustc, "fuzz", "build", "css_parser"])["argv"].remove("--debug-assertions")
+            def missing_export(row):
+                row.pop("export")
+            def incomplete_export(row):
+                row["export"]["manifest"].pop()
+            def false_binary_witness(row):
+                row["targets"]["css_parser"]["instrumentation"]["symbols"] = "defined"
+                next(command for command in row["commands"] if command["argv"] ==
+                     [rustc, "-g", "--defined-only", str(operation / "target" /
+                      CSS_QUALIFIER.TARGET_TRIPLE / "release/css_parser")])[
+                          "stdout_sha256"] = hashlib.sha256(b"defined").hexdigest()
+            def missing_coverage_pass(row):
+                row["targets"]["css_tokenizer"]["instrumentation"]["target_rustc"].remove(
+                    "-Cpasses=sancov-module")
+            def contradictory_runtime(row):
+                row["targets"]["css_cascade"]["run"]["stderr"] = "#128 DONE\n"
+            def wrong_run_arguments(row):
+                row["targets"]["css_parser"]["run"]["argv"][2] = "-seed=1"
+            def zero_disk_sample(row):
+                row["targets"]["css_parser"]["run"]["disk_samples"][0]["free_bytes"] = 0
+            def failed_command_cleanup(row):
+                row["commands"][0]["cleanup"]["failure"] = "uncertain"
+            def malformed_consistent_compiler_hash(row):
+                row["tools"]["hashes"]["rustc"] = "not-a-hash"
+                row["tools_final"]["rustc"] = "not-a-hash"
+                for target in row["targets"].values():
+                    target["instrumentation"]["compiler_sha256"] = "not-a-hash"
+            def incomplete_retention(row):
+                row["retention_incomplete"] = True
+                row["unretained_failure_input"] = {"name": "css_parser-failure",
+                                                    "full_bytes_retained": False}
+            def missing_compiled_output(row):
+                row["targets"]["css_parser"]["instrumentation"].pop("compiled_executable")
+            def wrong_compiler_output(row):
+                row["targets"]["css_parser"]["instrumentation"]["target_rustc"][
+                    row["targets"]["css_parser"]["instrumentation"]["target_rustc"].index(
+                        "--out-dir") + 1] = "/wrong/deps"
+            def missing_raw_compiler_log(row):
+                row["targets"]["css_parser"]["build"].pop("compiler_log")
+            def wrong_compiler_log_sha(row):
+                next(command for command in row["commands"] if command["argv"][:4] ==
+                     [rustc, "fuzz", "build", "css_parser"])["compiler_log_sha256"] = "f" * 64
+            def wrong_relative_source(row):
+                target = row["targets"]["css_parser"]
+                target["instrumentation"]["target_rustc"][4] = "../wrong/css_parser.rs"
+                target["instrumentation"]["target_source_context"]["source_arg"] = (
+                    "../wrong/css_parser.rs")
+                target["build"]["compiler_log"] = target["build"]["compiler_log"].replace(
+                    "fuzz_targets/css_parser.rs", "../wrong/css_parser.rs")
+                next(command for command in row["commands"] if command["argv"][:4] ==
+                     [rustc, "fuzz", "build", "css_parser"])["compiler_log_sha256"] = (
+                         hashlib.sha256(target["build"]["compiler_log"].encode()).hexdigest())
+            def reused_css_artifact_drift(row):
+                row["targets"]["css_parser"]["build"]["css_rlib_sha256"] = "f" * 64
+                row["targets"]["css_parser"]["instrumentation"]["css_rlib_sha256"] = "f" * 64
+            def wrong_direct_directory(row):
+                row["targets"]["css_cascade"]["run"]["working_directory"] = "/unowned"
+            def missing_generated_inventory(row):
+                row["targets"]["css_parser"]["acceptance"].pop("generated_corpus")
+            def malformed_generated_inventory(row):
+                row["targets"]["css_parser"]["acceptance"]["generated_corpus"] = [
+                    {"name": "../escape", "bytes": 1, "sha256": "not-a-hash"}]
+            for mutation in (missing_target, missing_acceptance, contradictory_count,
+                             uncertain_cleanup, wrong_run, wrong_workflow, wrong_source,
+                             missing_tools, missing_input, missing_source_input_identity,
+                             wrong_lock_identity, missing_commands, missing_export, incomplete_export,
+                             missing_tool_phase, changed_build_flag,
+                             false_binary_witness, missing_coverage_pass,
+                             contradictory_runtime, wrong_run_arguments,
+                             zero_disk_sample, failed_command_cleanup,
+                             malformed_consistent_compiler_hash, incomplete_retention,
+                             missing_compiled_output, wrong_compiler_output,
+                             missing_raw_compiler_log, wrong_compiler_log_sha,
+                             wrong_relative_source, reused_css_artifact_drift,
+                             wrong_direct_directory, missing_generated_inventory,
+                             malformed_generated_inventory):
+                with self.subTest(mutation=mutation.__name__):
+                    output.unlink(missing_ok=True)
+                    damaged = copy.deepcopy(accepted)
+                    mutation(damaged)
+                    manifest.write_text(json.dumps(damaged))
+                    self.assertNotEqual(bash(INSTRUMENTED_OUTPUTS, environment, repo).returncode, 0)
+                    self.assertFalse(output.exists())
+            manifest.write_text(json.dumps(accepted))
+            for key, value in (("ARTIFACT_ID", ""), ("ARTIFACT_DIGEST", "")):
+                with self.subTest(key=key):
+                    output.unlink(missing_ok=True)
+                    self.assertNotEqual(bash(INSTRUMENTED_OUTPUTS,
+                                             {**environment, key: value}, repo).returncode, 0)
+                    self.assertFalse(output.exists())
 
     def test_master_push_only_allows_the_explicit_head_job_skip(self):
         results = self.successful_results()
