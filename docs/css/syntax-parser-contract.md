@@ -1,5 +1,24 @@
 # CSS Syntax Layer Contract (Milestone N)
 
+## AJ8 parser boundary correction candidate (2026-12-06)
+
+The structured parser now derives component stops from one parser-private index
+over the validated token stream. Its iterative mixed-delimiter stack pairs a
+closer only with the current opener; unmatched functions and blocks stop at the
+validated EOF token. A matched component advances after its closer, while an
+unclosed component advances to EOF without emitting an EOF AST value. The
+index is built once, then lookahead, construction and limit recovery use the
+same stops. Children are checked for source identity, UTF-8 boundaries and
+parent containment before insertion; impossible internal transitions produce
+an `InvariantViolation` and discard partial output. Author syntax errors and
+configured limit recovery retain their ordinary diagnostics and behavior.
+
+The exact hosted parser finding `fuzz/regressions/css_parser/unterminated-function-brace-eof`
+is retained byte-for-byte. Its apparent `}` belongs to an unfinished function,
+so the containing rule, declaration block and declaration extend to EOF at
+byte 54. This repair changes no public Rust API or supported CSS feature.
+The corrected candidate still requires fresh hosted qualification.
+
 Last updated: 2026-04-10  
 Scope: `crates/css/src/syntax/mod.rs`, `crates/css/src/syntax/compat.rs`,
 `crates/css/src/syntax/input.rs`, `crates/css/src/syntax/token.rs`,
@@ -346,6 +365,18 @@ Milestone N invariants:
 - tokenizer-to-parser token stream validation is centralized in one canonical
   boundary validator shared by structured parser entry points
 - parser recovery must either advance the cursor or terminate parsing
+
+The component-boundary repair makes an unclosed function own subsequent `;`
+and `}` tokens through EOF. For the existing malformed-function CSS values
+regression, this adds an ordinary `UnexpectedEof` diagnostic to the model
+parse without changing specified or computed values, limit status, or the
+absence of internal invariant violations. Its deterministic summary digest
+changes from `8970031503912734136` to `10794484564431606556` for that
+exact fixture. The immutable AJ8 six-fixture historical audit retains its old
+normalized digest `17483231146213737592`; its current normalized expectation
+applies only the reviewed one-fixture delta to `10470308515281452222`.
+Production full-snapshot hashing and all other fixture comparisons remain
+unchanged.
 
 Milestone N limit categories:
 - maximum stylesheet input bytes

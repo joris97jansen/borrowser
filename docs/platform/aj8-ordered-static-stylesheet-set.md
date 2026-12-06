@@ -307,8 +307,15 @@ The six promoted CSS fuzz inputs retain immutable approved-base expectations in 
 private library-unit audit. Only the exact new false integrity-stat line and the
 changed syntax/model v2 headers (including nested indentation) are normalized in
 that test-only RAII mode. Complete legacy summaries must still match before current
-summary digests migrate. Production hashing always uses complete v2 strings; this
-fixed-fixture audit does not claim parser-wide equivalence.
+summary digests migrate, except for the separately reviewed component-boundary
+change in `rg-css-values-malformed-function-2026-04-26`. Its immutable AJ8
+normalized digest remains `17483231146213737592`; the current normalized
+expectation is `10470308515281452222`. The ordinary values summary digest
+changes from `8970031503912734136` to `10794484564431606556` because that
+unclosed function now yields one additional `UnexpectedEof` diagnostic, while
+specified/computed results remain unchanged. Production hashing always uses
+complete v2 strings; this fixed-fixture audit does not claim parser-wide
+equivalence.
 
 Correction qualification also uses private scoped one-shot internal faults for
 actual tokenizer payload-span recovery, canonical structured-parser EOF validation,
@@ -329,6 +336,19 @@ remain disclosed in the external candidate packet; none is rewritten as PASS.
 
 ### Post-merge instrumented CSS qualification
 
+The next published head `65a3128fa4812bc40eb60a47b1a12da5c134ade8`
+passed hosted Rustup bootstrap and tokenizer instrumentation, then failed the
+CSS parser campaign on the retained 54-byte unclosed-function input (run
+47619767981, attempt 1; job 145987976185; artifact 15974689160). Its
+component-aware parser repair and byte-identical raw/promoted regression are
+local candidate changes only. The new parser regression is separately pinned
+in qualification evidence v2; the original corpus entries remain unchanged.
+Fresh Linux ASan/coverage qualification for all three targets and the final
+barrier remain pending on the corrected source. Parser-dependent debug,
+optimized and actual-worker AJ8 claims likewise require fresh source-bound
+evidence. The earlier Rustup bootstrap failure and native macOS ARM64
+instrumentation gap remain historical and separate.
+
 PR #1493 merged AJ8 at `3b33449c66426e6e33c9809eea2a4546c1e01458`;
 the merge commit `371c6c14063f6d4ccb12537632708f6c10dd4d29`
 has the same production tree
@@ -347,8 +367,9 @@ instrumented campaign. The first hosted attempt on PR #1494 (CI run 47507021072,
 attempt 1) stopped during Rustup installation because the hosted Rustup
 executable was given the empty private Cargo home. Its retained evidence is
 `BLOCKED`; no instrumented target was built or executed, and the final
-qualification barrier failed. The corrected bootstrap lifecycle has not yet
-run in hosted CI, so no hosted instrumentation PASS is claimed. Linux evidence
+qualification barrier failed. The corrected bootstrap lifecycle did run in the
+later attempt described above, but its parser invariant failure still withholds
+hosted instrumentation PASS. Linux evidence
 will not establish native macOS ARM64 sanitizer behavior. The macOS gap, if
 needed, requires separately approved qualification.
 The job checks the exported tree against Git object bytes, rejects incomplete

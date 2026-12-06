@@ -2086,3 +2086,13 @@ The hosted candidate uses the verified runner Rustup home, isolated locked
 Linux dependency preparation, source-context-bound compiler evidence, owned
 direct execution and fail-closed cleanup/evidence validation. These are
 candidate contracts, not a completed hosted sanitizer result.
+
+The subsequent hosted attempt on head `65a3128fa4812bc40eb60a47b1a12da5c134ade8`
+completed Rustup setup and the 128-run tokenizer campaign, but parser fuzzing
+found an unclosed-function boundary invariant violation (CI run 47619767981,
+attempt 1). The exact input is retained as a raw and promoted regression in
+the parser correction candidate. Qualification evidence v2 adds that one
+separately pinned parser input while retaining all 13 original corpus entries.
+The corrected candidate has not completed hosted instrumented qualification;
+the prior tokenizer result cannot qualify changed parser source. The earlier
+Rustup failure and native macOS instrumentation gap remain separate.

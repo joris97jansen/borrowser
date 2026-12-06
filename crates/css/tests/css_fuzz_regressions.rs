@@ -11,6 +11,20 @@ use std::path::{Path, PathBuf};
 const META_FORMAT_V1: &str = "css-fuzz-regression-v1";
 
 #[test]
+fn hosted_css_parser_reproducer_is_promoted_byte_identically() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let raw =
+        fs::read(root.join("fuzz/regressions/css_parser/unterminated-function-brace-eof")).unwrap();
+    let promoted = fs::read(root.join("crates/css/tests/regressions/css_fuzz/rg-css-parser-unterminated-function-brace-eof-2026-12-06/input.bin")).unwrap();
+    assert_eq!(raw.len(), 54);
+    assert_eq!(raw, promoted);
+    assert_eq!(
+        &raw,
+        b"a { background: linear-gradient(realc(100% - 2rem); }\n"
+    );
+}
+
+#[test]
 fn css_fuzz_regression_fixtures_match_committed_summaries() {
     let fixtures = load_fixtures();
     assert!(

@@ -34,6 +34,12 @@ class OwnedProcessTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         (self.root / "tmp").mkdir()
+        (self.root / ".css-instrumented-owned").write_text(qualify.SCHEMA + "\n")
+        (self.root / "corpus/css_tokenizer").mkdir(parents=True)
+        (self.root / "regressions/css_tokenizer").mkdir(parents=True)
+        for name in qualify.INPUTS["css_tokenizer"][1]:
+            shutil.copyfile(ROOT / "fuzz/corpus/css_tokenizer" / name,
+                            self.root / "corpus/css_tokenizer" / name)
         qualify._SUPERVISOR = qualify._load_supervisor(ROOT / "tools/perf/aj5_diagnostics_probe.py")
         qualify._UNRESOLVED_GROUPS.clear()
         self.tools = {"cargo": sys.executable, "rustc": sys.executable,
@@ -115,7 +121,7 @@ class OwnedProcessTests(unittest.TestCase):
         artifact = self.root / "artifacts/css_tokenizer-failure"
         artifact.write_bytes(b"owned reproducer")
         (self.root / "evidence").mkdir()
-        (self.root / "corpus/css_tokenizer").mkdir(parents=True)
+        (self.root / "corpus/css_tokenizer").mkdir(parents=True, exist_ok=True)
         binary = self.root / "tiny"
         binary.write_text("fixture")
         def interrupted(*_args, **_kwargs):
@@ -142,7 +148,7 @@ class OwnedProcessTests(unittest.TestCase):
         self.assertFalse((self.root / "evidence/css_tokenizer-failure").exists())
 
     def test_direct_execution_uses_owned_directory_and_restores_caller(self):
-        (self.root / "corpus/css_tokenizer").mkdir(parents=True)
+        (self.root / "corpus/css_tokenizer").mkdir(parents=True, exist_ok=True)
         (self.root / "artifacts").mkdir()
         binary = self.root / "tiny"
         binary.write_text("fixture")
@@ -163,7 +169,7 @@ class OwnedProcessTests(unittest.TestCase):
         self.assertEqual(receipt["working_directory"], str(self.root / "tmp"))
 
     def test_sigterm_during_post_supervisor_restoration_preserves_receipt(self):
-        (self.root / "corpus/css_tokenizer").mkdir(parents=True)
+        (self.root / "corpus/css_tokenizer").mkdir(parents=True, exist_ok=True)
         (self.root / "artifacts").mkdir()
         binary = self.root / "tiny-term"
         binary.write_text("fixture")
@@ -227,8 +233,8 @@ class OwnedProcessTests(unittest.TestCase):
         binary.write_text("#!/bin/sh\nsleep 5\n")
         binary.chmod(0o755)
         for name in ("corpus", "artifacts"):
-            (self.root / name).mkdir()
-        (self.root / "corpus/css_tokenizer").mkdir()
+            (self.root / name).mkdir(exist_ok=True)
+        (self.root / "corpus/css_tokenizer").mkdir(exist_ok=True)
         built = {"binary": str(binary), "tools": self.tools}
         with mock.patch.object(qualify, "free_bytes", side_effect=[
                 qualify.INITIAL_FREE, qualify.OPERATIONAL_FREE - 1]):
@@ -241,7 +247,7 @@ class OwnedProcessTests(unittest.TestCase):
         binary = self.root / "tiny-sampler"
         binary.write_text("#!/bin/sh\nsleep 5\n")
         binary.chmod(0o755)
-        (self.root / "corpus/css_tokenizer").mkdir(parents=True)
+        (self.root / "corpus/css_tokenizer").mkdir(parents=True, exist_ok=True)
         (self.root / "artifacts").mkdir()
         with mock.patch.object(qualify, "free_bytes", side_effect=[
                 qualify.INITIAL_FREE, OSError("fixture statvfs failure")]):
@@ -257,7 +263,7 @@ class OwnedProcessTests(unittest.TestCase):
         binary = self.root / "tiny-exception"
         binary.write_text("#!/bin/sh\nexit 0\n")
         binary.chmod(0o755)
-        (self.root / "corpus/css_tokenizer").mkdir(parents=True)
+        (self.root / "corpus/css_tokenizer").mkdir(parents=True, exist_ok=True)
         (self.root / "artifacts").mkdir()
         (self.root / ".css-instrumented-owned").write_text(qualify.SCHEMA + "\n")
         def broken(*_args, **_kwargs):
@@ -278,12 +284,15 @@ class AcceptanceTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory(prefix="css-instrumented-acceptance-")
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        for name in ("corpus/css_tokenizer", "artifacts"):
+        (self.root / ".css-instrumented-owned").write_text(qualify.SCHEMA + "\n")
+        for name in ("corpus/css_tokenizer", "regressions/css_tokenizer", "artifacts",
+                     "source/fuzz/corpus/css_tokenizer"):
             (self.root / name).mkdir(parents=True)
         for name, (_, digest) in qualify.INPUTS["css_tokenizer"][1].items():
             source = ROOT / "fuzz/corpus/css_tokenizer" / name
             self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), digest)
             shutil.copyfile(source, self.root / "corpus/css_tokenizer" / name)
+            shutil.copyfile(source, self.root / "source/fuzz/corpus/css_tokenizer" / name)
         release = self.root / "release"
         (release / "deps").mkdir(parents=True)
         self.binary = release / "css_tokenizer"
@@ -312,6 +321,7 @@ class AcceptanceTests(unittest.TestCase):
             "disk_samples": [{"free_bytes": qualify.INITIAL_FREE}],
             "cleanup": {"leader_reaped": True, "verified_absent": True, "failure": None},
             "stdout": "", "stderr": self.output,
+            "input_before_run": qualify.verify_run_inputs(self.root, "css_tokenizer"),
         }
 
     def accept(self, receipt=None, artifact=None):
@@ -371,6 +381,16 @@ class AcceptanceTests(unittest.TestCase):
                 shutil.copyfile(ROOT / "fuzz/corpus/css_tokenizer/empty",
                                 self.root / "corpus/css_tokenizer/empty")
                 artifact.unlink(missing_ok=True)
+
+    def test_pinned_seed_symlink_with_matching_bytes_rejects_after_execution(self):
+        seed = self.root / "corpus/css_tokenizer/empty"
+        peer = self.root / "same-bytes"
+        peer.write_bytes(seed.read_bytes())
+        seed.unlink()
+        seed.symlink_to(peer)
+        self.assertEqual(qualify.sha256(seed), qualify.INPUTS["css_tokenizer"][1]["empty"][1])
+        with self.assertRaisesRegex(qualify.QualificationFailure, "copied seed changed"):
+            self.accept()
 
     def test_compiler_and_binary_witness_requires_real_flags_and_linkage(self):
         css = str(self.rlib)
@@ -453,6 +473,158 @@ class AcceptanceTests(unittest.TestCase):
                                     "sha256": qualify.sha256(generated)}])
 
 
+class ExecutionInputAdmissionTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="css-instrumented-input-admission-")
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        (self.root / ".css-instrumented-owned").write_text(qualify.SCHEMA + "\n")
+        for name in ("tmp", "artifacts", "corpus/css_parser", "regressions/css_parser",
+                     "source/fuzz/corpus/css_parser", "source/fuzz/regressions/css_parser"):
+            (self.root / name).mkdir(parents=True)
+        for name in qualify.INPUTS["css_parser"][1]:
+            source = ROOT / "fuzz/corpus/css_parser" / name
+            shutil.copyfile(source, self.root / "corpus/css_parser" / name)
+            shutil.copyfile(source, self.root / "source/fuzz/corpus/css_parser" / name)
+        for name in qualify.REGRESSION_INPUTS["css_parser"]:
+            source = ROOT / "fuzz/regressions/css_parser" / name
+            shutil.copyfile(source, self.root / "regressions/css_parser" / name)
+            shutil.copyfile(source, self.root / "source/fuzz/regressions/css_parser" / name)
+        self.binary = self.root / "css_parser"
+        self.binary.write_bytes(b"fixture binary")
+        self.rlib = self.root / "libcss.rlib"
+        self.rlib.write_bytes(b"fixture CSS")
+        self.built = {"binary": str(self.binary), "sha256": qualify.sha256(self.binary),
+                      "css_rlib": str(self.rlib), "css_rlib_sha256": qualify.sha256(self.rlib),
+                      "tools": {"cargo": sys.executable, "rustc": sys.executable,
+                                "rustup_home": str(self.root / "host-rustup")}}
+        self.output = ("INFO: Loaded 1 modules (17 inline 8-bit counters)\n"
+                       "INFO: Loaded 1 PC tables (17 PCs)\n"
+                       "#1 INITED cov: 3 ft: 4 rss: 32Mb\n"
+                       "#128 DONE cov: 3 ft: 4 rss: 32Mb\nDone 128 runs in 0 second(s)\n")
+
+    def exercise(self, mutation=None):
+        def supervise(argv, **_kwargs):
+            if mutation is not None:
+                mutation()
+            return {"argv": argv, "exit": 0, "failure": None, "seconds": 0.1,
+                    "cleanup": {"leader_reaped": True, "verified_absent": True, "failure": None},
+                    "stdout": "", "stderr": self.output}
+        supervisor = mock.Mock(side_effect=supervise)
+        with mock.patch.object(qualify, "free_bytes", return_value=qualify.INITIAL_FREE):
+            receipt, artifact = qualify.run(self.root, self.built, "css_parser", 2718281828,
+                                            {"supervise": supervisor})
+        return supervisor, receipt, artifact
+
+    def reject_before_supervisor(self, expected):
+        supervisor = mock.Mock()
+        with mock.patch.object(qualify, "free_bytes", return_value=qualify.INITIAL_FREE):
+            with self.assertRaisesRegex(qualify.QualificationFailure, expected):
+                qualify.run(self.root, self.built, "css_parser", 2718281828,
+                            {"supervise": supervisor})
+        supervisor.assert_not_called()
+
+    def test_exact_parser_inventory_and_order_accept(self):
+        supervisor, receipt, artifact = self.exercise()
+        supervisor.assert_called_once()
+        before = receipt["input_before_run"]
+        self.assertEqual(before["effective_count"], 6)
+        self.assertEqual(before["directories"], [str(self.root / "corpus/css_parser"),
+                                                  str(self.root / "regressions/css_parser")])
+        self.assertEqual(receipt["argv"][1:3], before["directories"])
+        accepted = qualify.validate_run(self.root, self.built, "css_parser", receipt, artifact)
+        self.assertEqual(accepted["regressions_after_run"], before["regressions"])
+        self.assertEqual(accepted["corpus_after_run"], before["corpus"])
+
+    def test_extra_initial_corpus_rejects_before_supervisor(self):
+        (self.root / "corpus/css_parser/undeclared").write_bytes(b"extra")
+        self.reject_before_supervisor("initial corpus inventory changed")
+
+    def test_missing_initial_corpus_rejects_before_supervisor(self):
+        (self.root / "corpus/css_parser" / next(iter(qualify.INPUTS["css_parser"][1]))).unlink()
+        self.reject_before_supervisor("initial corpus inventory changed")
+
+    def test_missing_altered_and_extra_regression_reject_before_supervisor(self):
+        regression = self.root / "regressions/css_parser/unterminated-function-brace-eof"
+        regression.unlink()
+        self.reject_before_supervisor("copied regression inventory changed")
+        shutil.copyfile(ROOT / "fuzz/regressions/css_parser/unterminated-function-brace-eof", regression)
+        regression.write_bytes(b"changed")
+        self.reject_before_supervisor("copied regression changed")
+        shutil.copyfile(ROOT / "fuzz/regressions/css_parser/unterminated-function-brace-eof", regression)
+        (regression.parent / "extra").write_bytes(b"extra")
+        self.reject_before_supervisor("copied regression inventory changed")
+
+    def test_symlinked_directory_and_files_reject_before_supervisor(self):
+        regression_dir = self.root / "regressions/css_parser"
+        external = self.root / "external-regressions"
+        regression_dir.rename(external)
+        regression_dir.symlink_to(external, target_is_directory=True)
+        self.reject_before_supervisor("not a real directory")
+        regression_dir.unlink()
+        external.rename(regression_dir)
+        corpus = self.root / "corpus/css_parser"
+        external_corpus = self.root / "external-corpus"
+        corpus.rename(external_corpus)
+        corpus.symlink_to(external_corpus, target_is_directory=True)
+        self.reject_before_supervisor("not a real directory")
+        corpus.unlink()
+        external_corpus.rename(corpus)
+        copied = regression_dir / "unterminated-function-brace-eof"
+        peer = self.root / "same-regression-bytes"
+        peer.write_bytes(copied.read_bytes())
+        copied.unlink()
+        copied.symlink_to(peer)
+        self.reject_before_supervisor("copied regression changed")
+        copied.unlink()
+        shutil.copyfile(peer, copied)
+        seed = corpus / next(iter(qualify.INPUTS["css_parser"][1]))
+        peer.write_bytes(seed.read_bytes())
+        seed.unlink()
+        seed.symlink_to(peer)
+        self.reject_before_supervisor("copied seed changed")
+        seed.unlink()
+        seed.mkdir()
+        self.reject_before_supervisor("copied seed changed")
+
+    def test_symlinked_input_parent_rejects_before_supervisor(self):
+        parent = self.root / "regressions"
+        external = self.root / "external-regression-parent"
+        parent.rename(external)
+        parent.symlink_to(external, target_is_directory=True)
+        self.reject_before_supervisor("not a real directory")
+
+    def test_generated_during_execution_accepts_and_post_run_mutation_rejects(self):
+        generated = self.root / "corpus/css_parser/generated"
+        _, receipt, artifact = self.exercise(lambda: generated.write_bytes(b"new input"))
+        accepted = qualify.validate_run(self.root, self.built, "css_parser", receipt, artifact)
+        self.assertEqual(accepted["generated_corpus"], [{"name": "generated", "bytes": 9,
+                                                          "sha256": qualify.sha256(generated)}])
+        self.assertEqual(receipt["input_before_run"]["generated_corpus"], [])
+        regression = self.root / "regressions/css_parser/unterminated-function-brace-eof"
+        regression.write_bytes(b"changed")
+        with self.assertRaises(qualify.QualificationFailure):
+            qualify.validate_run(self.root, self.built, "css_parser", receipt, artifact)
+
+    def test_original_corpus_mutation_after_execution_rejects(self):
+        seed = self.root / "corpus/css_parser" / next(iter(qualify.INPUTS["css_parser"][1]))
+        _, receipt, artifact = self.exercise(lambda: seed.write_bytes(b"changed"))
+        with self.assertRaisesRegex(qualify.QualificationFailure, "copied seed changed"):
+            qualify.validate_run(self.root, self.built, "css_parser", receipt, artifact)
+
+    def test_replaced_real_input_directory_after_execution_rejects(self):
+        directory = self.root / "regressions/css_parser"
+        def replace():
+            old = self.root / "old-regressions"
+            directory.rename(old)
+            directory.mkdir()
+            for path in old.iterdir():
+                shutil.copyfile(path, directory / path.name)
+        _, receipt, artifact = self.exercise(replace)
+        with self.assertRaisesRegex(qualify.QualificationFailure, "directory identity changed"):
+            qualify.validate_run(self.root, self.built, "css_parser", receipt, artifact)
+
+
 class GuardAdmissionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -471,8 +643,15 @@ class GuardAdmissionTests(unittest.TestCase):
             shutil.copyfile(ROOT / relative, path)
         shutil.rmtree(cls.candidate / guard.COMMITTED_TESTS)
         shutil.copytree(ROOT / guard.COMMITTED_TESTS, cls.candidate / guard.COMMITTED_TESTS)
-        cls.command(cls.candidate, "add", "-A", "--", *guard.COMMITTED_INPUTS, guard.COMMITTED_TESTS)
+        regression = "fuzz/regressions/css_parser/unterminated-function-brace-eof"
+        (cls.candidate / regression).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / regression, cls.candidate / regression)
+        cls.command(cls.candidate, "add", "-A", "--", *guard.COMMITTED_INPUTS, guard.COMMITTED_TESTS, regression)
         cls.command(cls.candidate, "commit", "--allow-empty", "-m", "Disposable CSS qualification fixture")
+        assert cls.command(cls.candidate, "rev-parse", "HEAD^"), "fixture parent missing"
+        assert cls.command(cls.candidate, "rev-parse", "HEAD^{tree}"), "fixture tree missing"
+        assert cls.command(cls.candidate, "rev-parse", "HEAD:" + regression) == \
+            subprocess.check_output(["git", "hash-object", str(ROOT / regression)], text=True).strip()
 
     @classmethod
     def command(cls, cwd, *args):
@@ -543,6 +722,15 @@ class GuardAdmissionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Nonregular Python tooling"):
             guard.check_python_inputs(self.repo)
 
+    def test_committed_extra_regression_rejected_by_source_inventory(self):
+        extra = self.repo / "fuzz/regressions/css_parser/undeclared"
+        extra.write_bytes(b"not an approved regression")
+        self.command(self.repo, "add", "--", "fuzz/regressions/css_parser/undeclared")
+        self.command(self.repo, "commit", "-m", "Disposable unexpected regression")
+        self.assertEqual(self.command(self.repo, "status", "--porcelain"), "")
+        with self.assertRaisesRegex(qualify.QualificationFailure, "regression inventory changed"):
+            qualify.source_snapshot(self.repo)
+
     def test_preflight_binds_source_workflow_inputs_and_tool_environment(self):
         identity = self.preflight()
         self.assertEqual(identity["sha"], self.hosted_environment()["GITHUB_SHA"])
@@ -565,6 +753,54 @@ class GuardAdmissionTests(unittest.TestCase):
         source = self.repo / "README.md"
         original = source.read_bytes()
         source.write_bytes(original + b"\nsource drift\n")
+        with self.assertRaises(qualify.QualificationFailure):
+            self.preflight()
+
+    def test_pinned_parser_regression_is_separate_and_copied_exactly(self):
+        regression = "unterminated-function-brace-eof"
+        size, digest = qualify.REGRESSION_INPUTS["css_parser"][regression]
+        self.assertEqual(size, 54)
+        self.assertEqual(qualify.sha256(ROOT / "fuzz/regressions/css_parser" / regression), digest)
+        identity = self.preflight()
+        self.assertEqual(identity["regression_inputs"]["css_parser"], {regression: digest})
+        operation = self.case / "regression-owned"
+        operation.mkdir()
+        (operation / ".css-instrumented-owned").write_text(qualify.SCHEMA + "\n")
+        (operation / "evidence").mkdir()
+        qualify._SUPERVISOR = qualify._load_supervisor(ROOT / "tools/perf/aj5_diagnostics_probe.py")
+        with mock.patch.object(qualify, "free_bytes", return_value=qualify.INITIAL_FREE):
+            qualify.prepare(self.repo, operation)
+        inventory = qualify.copy_inputs(operation)
+        self.assertEqual([inventory[name]["effective_count"] for name in qualify.INPUTS], [5, 6, 3])
+        copied = operation / "regressions/css_parser" / regression
+        self.assertEqual(copied.read_bytes(), (self.repo / "fuzz/regressions/css_parser" / regression).read_bytes())
+        self.assertEqual(qualify.sha256(copied), digest)
+        binary = operation / "tools/fixture-binary"
+        binary.write_bytes(b"fixture")
+        rlib = operation / "tools/fixture-css.rlib"
+        rlib.write_bytes(b"fixture css")
+        built = {"binary": str(binary), "sha256": qualify.sha256(binary),
+                 "css_rlib": str(rlib), "css_rlib_sha256": qualify.sha256(rlib)}
+        receipt = {"exit": 0, "failure": None, "seconds": 1,
+                   "input_before_run": qualify.verify_run_inputs(operation, "css_parser"),
+                   "cleanup": {"leader_reaped": True, "verified_absent": True, "failure": None},
+                   "disk_samples": [{"free_bytes": qualify.INITIAL_FREE}],
+                   "stdout": "", "stderr": ("INFO: Loaded 1 modules (17 inline 8-bit counters)\n"
+                                            "INFO: Loaded 1 PC tables (17 PCs)\n"
+                                            "#1 INITED cov: 3 ft: 4 rss: 32Mb\n"
+                                            "#128 DONE cov: 3 ft: 4 rss: 32Mb\nDone 128 runs in 0 second(s)\n")}
+        copied.write_bytes(b"changed")
+        with self.assertRaisesRegex(qualify.QualificationFailure, "regression changed"):
+            qualify.validate_run(operation, built, "css_parser", receipt,
+                                 operation / "artifacts/css_parser-failure")
+        receipts = qualify.cleanup_owned(operation, {})
+        self.assertTrue(all(row["verified_absent"] for row in receipts))
+        altered = self.repo / "fuzz/regressions/css_parser" / regression
+        altered.write_bytes(b"changed")
+        with self.assertRaises(qualify.QualificationFailure):
+            self.preflight()
+        altered.unlink()
+        altered.symlink_to(self.case / "outside")
         with self.assertRaises(qualify.QualificationFailure):
             self.preflight()
 
@@ -649,11 +885,14 @@ class GuardAdmissionTests(unittest.TestCase):
                     "css_rlib": str(css_rlib), "css_rlib_sha256": "b" * 64,
                     "compiler_log": compiler_log(target)}
         def fake_run(_root, _built, target, _seed, _supervisor):
+            admission = qualify.verify_run_inputs(operation, target)
             output = ("INFO: Loaded 1 modules (17 inline 8-bit counters)\n"
                       "INFO: Loaded 1 PC tables (17 PCs)\n"
                       "#1 INITED cov: 3 ft: 4 rss: 32Mb\n"
                       "#128 DONE cov: 3 ft: 4 rss: 32Mb\nDone 128 runs in 0 second(s)\n")
             return ({"argv": [_built["binary"], str(operation / "corpus" / target),
+                              *([str(operation / "regressions" / target)]
+                                if qualify.REGRESSION_INPUTS[target] else []),
                               f"-seed={_seed}", "-runs=128", "-timeout=5", "-max_total_time=60",
                               "-rss_limit_mb=2048", "-exact_artifact_path=" +
                               str(operation / "artifacts" / (target + "-failure"))],
@@ -666,6 +905,7 @@ class GuardAdmissionTests(unittest.TestCase):
                                             "CARGO_TARGET_DIR": str(operation / "target"),
                                             "RUSTUP_HOME": fake_tools["rustup_home"]},
                      "working_directory": str(operation / "tmp"),
+                     "input_before_run": admission,
                      "disk_samples": [{"free_bytes": qualify.INITIAL_FREE}],
                      "low_disk": False, "disk_monitor_failure": None,
                      "cleanup": {"leader_reaped": True, "verified_absent": True, "failure": None}},
@@ -744,11 +984,16 @@ class GuardAdmissionTests(unittest.TestCase):
                 mock.patch.object(qualify, "build", side_effect=fake_build), \
                 mock.patch.object(qualify, "check_binary", side_effect=fake_witness), \
                 mock.patch.object(qualify, "run", side_effect=fake_run), \
-                mock.patch.object(qualify, "validate_run", return_value={
+                mock.patch.object(qualify, "validate_run", side_effect=lambda _root, _built, target, _receipt, _artifact: {
                     "executions": 128, "runtime_feedback": True,
                     "max_reported_rss_mib": 32,
                     "registration": {"counters": ["1", "17"], "pc_tables": ["1", "17"]},
-                    "generated_corpus": []}):
+                    "generated_corpus": [],
+                    "corpus_after_run": {name: {"bytes": size, "sha256": digest}
+                                         for name, (size, digest) in qualify.INPUTS[target][1].items()},
+                    "directory_identities_after_run": _receipt["input_before_run"]["directory_identities"],
+                    "regressions_after_run": {name: {"bytes": size, "sha256": digest}
+                                              for name, (size, digest) in qualify.REGRESSION_INPUTS[target].items()}}):
             result = qualify.main(["--checkout", str(self.repo), "--operation-root",
                                    str(operation)], self.hosted_environment())
         self.assertEqual(result, 0)

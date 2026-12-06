@@ -454,8 +454,12 @@ class QualificationGate(unittest.TestCase):
             helper = repo / "tools/ci/css_instrumented_fuzz.py"
             helper.parent.mkdir(parents=True)
             shutil.copyfile(ROOT / "tools/ci/css_instrumented_fuzz.py", helper)
+            regression = repo / "fuzz/regressions/css_parser/unterminated-function-brace-eof"
+            regression.parent.mkdir(parents=True)
+            shutil.copyfile(ROOT / "fuzz/regressions/css_parser/unterminated-function-brace-eof", regression)
             subprocess.run(["git", "-C", str(repo), "add", ".github/workflows/ci.yml",
-                            "tools/ci/css_instrumented_fuzz.py"], check=True)
+                            "tools/ci/css_instrumented_fuzz.py",
+                            "fuzz/regressions/css_parser/unterminated-function-brace-eof"], check=True)
             subprocess.run(["git", "-C", str(repo), "-c", "user.name=Fixture",
                             "-c", "user.email=fixture@example.invalid", "commit",
                             "-qm", "fixture"], check=True)
@@ -477,10 +481,17 @@ class QualificationGate(unittest.TestCase):
                       "workflow_sha256": hashlib.sha256(workflow.read_bytes()).hexdigest(),
                       "locks": CSS_QUALIFIER.LOCK_SHA256,
                       "inputs": {name: {filename: digest for filename, (_size, digest) in rows.items()}
-                                 for name, (_seed, rows) in CSS_QUALIFIER.INPUTS.items()}}
+                                 for name, (_seed, rows) in CSS_QUALIFIER.INPUTS.items()},
+                      "regression_inputs": {name: {filename: digest for filename, (_size, digest) in rows.items()}
+                                            for name, rows in CSS_QUALIFIER.REGRESSION_INPUTS.items()}}
             inputs = {name: {"count": len(rows),
                              "entries": {filename: {"bytes": size, "sha256": digest}
-                                         for filename, (size, digest) in rows.items()}}
+                                         for filename, (size, digest) in rows.items()},
+                             "regression_count": len(CSS_QUALIFIER.REGRESSION_INPUTS[name]),
+                             "regressions": {filename: {"bytes": size, "sha256": digest}
+                                             for filename, (size, digest) in CSS_QUALIFIER.REGRESSION_INPUTS[name].items()},
+                             "effective_count": len(rows) + len(CSS_QUALIFIER.REGRESSION_INPUTS[name]),
+                             "excluded": ["README.md"]}
                       for name, (_seed, rows) in CSS_QUALIFIER.INPUTS.items()}
             targets = {}
             compiler_flags = ["-Zsanitizer=address", "-Cpasses=sancov-module",
@@ -512,8 +523,23 @@ class QualificationGate(unittest.TestCase):
                               "00000002 T __sanitizer_cov_8bit_counters_init\n"
                               "00000003 T __sanitizer_cov_pcs_init\n")
             binary_sections = "[ 1] __sancov_cntrs PROGBITS\n[ 2] __sancov_pcs PROGBITS"
-            for name, (seed, _rows) in CSS_QUALIFIER.INPUTS.items():
+            for index, (name, (seed, _rows)) in enumerate(CSS_QUALIFIER.INPUTS.items()):
                 binary = operation / "target" / CSS_QUALIFIER.TARGET_TRIPLE / "release" / name
+                corpus_rows = {filename: {"bytes": size, "sha256": digest}
+                               for filename, (size, digest) in _rows.items()}
+                regression_rows = {filename: {"bytes": size, "sha256": digest}
+                                   for filename, (size, digest) in CSS_QUALIFIER.REGRESSION_INPUTS[name].items()}
+                directory_identities = {key: {"device": 1, "inode": inode}
+                                        for key, inode in (("root", 1), ("corpus_root", 2),
+                                                           ("regressions_root", 3),
+                                                           ("corpus", 4 + index),
+                                                           ("regressions", 7 + index))}
+                admission = {"directories": [str(operation / "corpus" / name)] +
+                             ([str(operation / "regressions" / name)] if regression_rows else []),
+                             "directory_identities": directory_identities,
+                             "corpus": corpus_rows, "regressions": regression_rows,
+                             "effective_count": len(corpus_rows) + len(regression_rows),
+                             "generated_corpus": []}
                 targets[name] = {"seed": seed,
                                  "build": {"target": name, "sha256": "a" * 64,
                                            "binary": str(binary), "css_rlib": str(css_rlib),
@@ -536,6 +562,8 @@ class QualificationGate(unittest.TestCase):
                                                      "symbols": binary_symbols,
                                                      "sections": binary_sections},
                                  "run": {"argv": [str(binary), str(operation / "corpus" / name),
+                                                  *([str(operation / "regressions" / name)]
+                                                    if CSS_QUALIFIER.REGRESSION_INPUTS[name] else []),
                                                   f"-seed={seed}", "-runs=128", "-timeout=5",
                                                   "-max_total_time=60", "-rss_limit_mb=2048",
                                                   "-exact_artifact_path=" + str(operation / "artifacts" /
@@ -549,6 +577,7 @@ class QualificationGate(unittest.TestCase):
                                                                 "CARGO_TARGET_DIR": str(operation / "target"),
                                                                 "RUSTUP_HOME": "/host/rustup"},
                                          "working_directory": str(operation / "tmp"),
+                                         "input_before_run": admission,
                                          "disk_monitor_failure": None,
                                          "disk_samples": [{"free_bytes": CSS_QUALIFIER.INITIAL_FREE}],
                                          "cleanup": {"leader_reaped": True,
@@ -557,8 +586,12 @@ class QualificationGate(unittest.TestCase):
                                                 "max_reported_rss_mib": 32,
                                                 "registration": {"counters": ["1", "17"],
                                                                  "pc_tables": ["1", "17"]},
-                                                "generated_corpus": []}}
-            accepted = {"schema": "css-instrumented-qualification-v1",
+                                                "generated_corpus": [],
+                                                "corpus_after_run": corpus_rows,
+                                                "directory_identities_after_run": copy.deepcopy(directory_identities),
+                                                "regressions_after_run": {filename: {"bytes": size, "sha256": digest}
+                                                                          for filename, (size, digest) in CSS_QUALIFIER.REGRESSION_INPUTS[name].items()}}}
+            accepted = {"schema": CSS_QUALIFIER.SCHEMA,
                         "state": "PASS", "identity": {
                             **source, "repository": CSS_QUALIFIER.REPOSITORY, "event": "push",
                             "run_id": "7", "attempt": "2", "pr_head": "", "pr_base": "",
@@ -692,6 +725,44 @@ class QualificationGate(unittest.TestCase):
             def missing_source_input_identity(row):
                 row["identity"]["inputs"] = {}
                 row["source_final"]["inputs"] = {}
+            def missing_regression_source_identity(row):
+                row["identity"].pop("regression_inputs")
+                row["source_final"].pop("regression_inputs")
+            def wrong_regression_source_identity(row):
+                row["identity"]["regression_inputs"]["css_parser"]["unterminated-function-brace-eof"] = "0" * 64
+                row["source_final"]["regression_inputs"]["css_parser"]["unterminated-function-brace-eof"] = "0" * 64
+            def missing_copied_regression(row):
+                row["inputs"]["css_parser"]["regressions"] = {}
+            def wrong_copied_regression_hash(row):
+                row["inputs"]["css_parser"]["regressions"]["unterminated-function-brace-eof"]["sha256"] = "0" * 64
+            def wrong_effective_count(row):
+                row["inputs"]["css_parser"]["effective_count"] = 5
+            def missing_post_run_regression(row):
+                row["targets"]["css_parser"]["acceptance"].pop("regressions_after_run")
+            def missing_pre_execution_inventory(row):
+                row["targets"]["css_parser"]["run"].pop("input_before_run")
+            def wrong_pre_execution_count(row):
+                row["targets"]["css_parser"]["run"]["input_before_run"]["effective_count"] = 5
+            def extra_pre_execution_corpus(row):
+                row["targets"]["css_parser"]["run"]["input_before_run"]["corpus"]["extra"] = {
+                    "bytes": 1, "sha256": "0" * 64}
+            def wrong_pre_execution_regression(row):
+                row["targets"]["css_parser"]["run"]["input_before_run"]["regressions"].clear()
+            def wrong_pre_execution_order(row):
+                directories = row["targets"]["css_parser"]["run"]["input_before_run"]["directories"]
+                directories.reverse()
+            def changed_directory_after_execution(row):
+                row["targets"]["css_parser"]["acceptance"]["directory_identities_after_run"]["corpus"]["inode"] += 1
+            def changed_shared_input_parent_between_targets(row):
+                row["targets"]["css_parser"]["run"]["input_before_run"][
+                    "directory_identities"]["corpus_root"]["inode"] += 1
+            def missing_post_run_corpus(row):
+                row["targets"]["css_parser"]["acceptance"].pop("corpus_after_run")
+            def wrong_regression_directory_order(row):
+                argv = row["targets"]["css_parser"]["run"]["argv"]
+                argv[1], argv[2] = argv[2], argv[1]
+            def unexpected_regression(row):
+                row["inputs"]["css_tokenizer"]["regressions"]["unexpected"] = {"bytes": 1, "sha256": "0" * 64}
             def wrong_lock_identity(row):
                 row["identity"]["locks"] = {}
                 row["source_final"]["locks"] = {}
@@ -778,6 +849,15 @@ class QualificationGate(unittest.TestCase):
             for mutation in (missing_target, missing_acceptance, contradictory_count,
                              uncertain_cleanup, wrong_run, wrong_workflow, wrong_source,
                              missing_tools, missing_input, missing_source_input_identity,
+                             missing_regression_source_identity, wrong_regression_source_identity,
+                             missing_copied_regression, wrong_copied_regression_hash,
+                             wrong_effective_count, missing_post_run_regression,
+                             missing_pre_execution_inventory, wrong_pre_execution_count,
+                             extra_pre_execution_corpus, wrong_pre_execution_regression,
+                             wrong_pre_execution_order, changed_directory_after_execution,
+                             changed_shared_input_parent_between_targets,
+                             missing_post_run_corpus,
+                             wrong_regression_directory_order, unexpected_regression,
                              wrong_lock_identity, missing_commands, missing_export, incomplete_export,
                              missing_tool_phase, wrong_hosted_cargo_home,
                              premature_bootstrap_toolchain, missing_self_update_suppression,

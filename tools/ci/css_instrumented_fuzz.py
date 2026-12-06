@@ -24,7 +24,7 @@ import threading
 import time
 
 
-SCHEMA = "css-instrumented-qualification-v1"
+SCHEMA = "css-instrumented-qualification-v2"
 REPOSITORY = "joris97jansen/borrowser"
 WORKFLOW = ".github/workflows/ci.yml"
 NIGHTLY = "nightly-2025-12-08"
@@ -67,6 +67,14 @@ REGRESSION_README = {
     "css_parser": "635daa826363526b6995e49d4e7c3eb1eca8ef8c09f34d0e13065a702d49cd99",
     "css_cascade": "12f28ca05e81b3d395d6fe15676add8685bf91640015205f2bfc448f8466a406",
 }
+REGRESSION_INPUTS = {
+    "css_tokenizer": {},
+    "css_parser": {
+        "unterminated-function-brace-eof":
+            (54, "77a6fd2098a8a2f2a610e732b9cb59dd627e33752a5646cd515de2539be31cb7"),
+    },
+    "css_cascade": {},
+}
 INITIAL_FREE = 8 * 1024**3
 OPERATIONAL_FREE = 5 * 1024**3
 COMMAND_OUTPUT = 4 * 1024**2
@@ -94,6 +102,15 @@ def sha256(path):
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def regular_sha256(path):
+    try:
+        if not stat.S_ISREG(path.lstat().st_mode):
+            raise QualificationFailure("input", f"nonregular source input: {path}")
+        return sha256(path)
+    except OSError as error:
+        raise QualificationFailure("input", f"missing source input: {path}: {error}") from error
 
 
 def git(root, *args):
@@ -143,15 +160,46 @@ def operation_remaining():
 def source_snapshot(checkout):
     if git(checkout, "status", "--porcelain", "--untracked-files=all"):
         raise QualificationFailure("source", "checkout is not clean")
+    inputs, regressions = verify_source_input_inventories(checkout)
     return {
         "sha": git(checkout, "rev-parse", "HEAD"),
         "tree": git(checkout, "rev-parse", "HEAD^{tree}"),
         "workflow_sha256": sha256(checkout / WORKFLOW),
         "locks": {name: sha256(checkout / name) for name in LOCK_SHA256},
-        "inputs": {target: {name: sha256(checkout / "fuzz/corpus" / target / name)
-                            for name in expected}
-                   for target, (_, expected) in INPUTS.items()},
+        "inputs": inputs,
+        "regression_inputs": regressions,
     }
+
+
+def verify_source_input_inventories(checkout):
+    """Require the complete pinned source inventories, including ignored entries."""
+    inputs, regressions = {}, {}
+    for parent in (checkout / "fuzz", checkout / "fuzz/corpus", checkout / "fuzz/regressions"):
+        real_dir(parent)
+    for target, (_, expected) in INPUTS.items():
+        corpus_dir = checkout / "fuzz/corpus" / target
+        regression_dir = checkout / "fuzz/regressions" / target
+        real_dir(corpus_dir)
+        real_dir(regression_dir)
+        if {path.name for path in corpus_dir.iterdir()} != set(expected):
+            raise QualificationFailure("input", f"{target}: corpus inventory changed")
+        if {path.name for path in regression_dir.iterdir()} != {"README.md", *REGRESSION_INPUTS[target]}:
+            raise QualificationFailure("input", f"{target}: regression inventory changed")
+        readme = regression_dir / "README.md"
+        if not stat.S_ISREG(readme.lstat().st_mode) or sha256(readme) != REGRESSION_README[target]:
+            raise QualificationFailure("input", f"{target}: regression README changed")
+        inputs[target], regressions[target] = {}, {}
+        for name, (size, digest) in expected.items():
+            path = corpus_dir / name
+            if not stat.S_ISREG(path.lstat().st_mode) or path.stat().st_size != size or sha256(path) != digest:
+                raise QualificationFailure("input", f"{target}/{name}: approved identity changed")
+            inputs[target][name] = digest
+        for name, (size, digest) in REGRESSION_INPUTS[target].items():
+            path = regression_dir / name
+            if not stat.S_ISREG(path.lstat().st_mode) or path.stat().st_size != size or sha256(path) != digest:
+                raise QualificationFailure("input", f"{target}/{name}: approved regression identity changed")
+            regressions[target][name] = digest
+    return inputs, regressions
 
 
 def git_expected_manifest(checkout):
@@ -284,19 +332,6 @@ def preflight(checkout, environ):
             raise QualificationFailure("source", "PR integration parents mismatch")
     if identity["locks"] != LOCK_SHA256:
         raise QualificationFailure("dependency", "approved lockfile identity changed")
-    for target, (_, expected) in INPUTS.items():
-        actual_dir = checkout / "fuzz/corpus" / target
-        real_dir(actual_dir)
-        if {p.name for p in actual_dir.iterdir()} != set(expected):
-            raise QualificationFailure("input", f"{target}: corpus inventory changed")
-        for name, (size, digest) in expected.items():
-            path = actual_dir / name
-            if not stat.S_ISREG(path.lstat().st_mode) or path.stat().st_size != size or sha256(path) != digest:
-                raise QualificationFailure("input", f"{target}/{name}: approved identity changed")
-        regression = checkout / "fuzz/regressions" / target
-        real_dir(regression)
-        if {p.name for p in regression.iterdir()} != {"README.md"} or sha256(regression / "README.md") != REGRESSION_README[target]:
-            raise QualificationFailure("input", f"{target}: regression inventory changed")
     return {
         **identity, "repository": REPOSITORY, "event": environ["GITHUB_EVENT_NAME"],
         "run_id": environ["GITHUB_RUN_ID"], "attempt": environ["GITHUB_RUN_ATTEMPT"],
@@ -747,20 +782,90 @@ def copy_inputs(root):
         corpus.mkdir()
         for name, (size, digest) in expected.items():
             source = root / "source/fuzz/corpus" / target / name
-            if source.stat().st_size != size or sha256(source) != digest:
+            if (not stat.S_ISREG(source.lstat().st_mode) or
+                    source.stat().st_size != size or sha256(source) != digest):
                 raise QualificationFailure("input", f"{target}/{name}: exported input drift")
             copy = corpus / name
             shutil.copyfile(source, copy)
-            if sha256(copy) != digest:
+            if (not stat.S_ISREG(copy.lstat().st_mode) or
+                    copy.stat().st_size != size or sha256(copy) != digest):
                 raise QualificationFailure("input", f"{target}/{name}: copied input drift")
-        if len(expected) >= 128:
+        regressions = REGRESSION_INPUTS[target]
+        if len(expected) + len(regressions) >= 128:
             raise QualificationFailure("input", f"{target}: too many initial inputs")
-        (root / "regressions" / target).mkdir()
+        regression_dir = root / "regressions" / target
+        regression_dir.mkdir()
+        for name, (size, digest) in regressions.items():
+            source = root / "source/fuzz/regressions" / target / name
+            if not stat.S_ISREG(source.lstat().st_mode) or source.stat().st_size != size or sha256(source) != digest:
+                raise QualificationFailure("input", f"{target}/{name}: exported regression drift")
+            copy = regression_dir / name
+            shutil.copyfile(source, copy)
+            if not stat.S_ISREG(copy.lstat().st_mode) or copy.stat().st_size != size or sha256(copy) != digest:
+                raise QualificationFailure("input", f"{target}/{name}: copied regression drift")
         manifest[target] = {"count": len(expected),
                             "entries": {name: {"bytes": size, "sha256": digest}
                                         for name, (size, digest) in expected.items()},
-                            "regressions": [], "excluded": ["README.md"]}
+                            "regression_count": len(regressions),
+                            "regressions": {name: {"bytes": size, "sha256": digest}
+                                            for name, (size, digest) in regressions.items()},
+                            "effective_count": len(expected) + len(regressions),
+                            "excluded": ["README.md"]}
     return manifest
+
+
+def verify_run_inputs(root, target, *, allow_generated=False):
+    """Verify owned execution directories and the exact pinned input baseline."""
+    marker = root / ".css-instrumented-owned"
+    real_dir(root)
+    try:
+        owned = stat.S_ISREG(marker.lstat().st_mode) and marker.read_text() == SCHEMA + "\n"
+    except OSError as error:
+        raise QualificationFailure("ownership", "operation ownership marker missing") from error
+    if not owned:
+        raise QualificationFailure("ownership", "operation ownership marker missing")
+    paths = {"root": root, "corpus_root": root / "corpus",
+             "regressions_root": root / "regressions",
+             "corpus": root / "corpus" / target,
+             "regressions": root / "regressions" / target}
+    for path in paths.values():
+        real_dir(path)
+    identities = {name: {"device": path.stat().st_dev, "inode": path.stat().st_ino}
+                  for name, path in paths.items()}
+    expected_corpus = INPUTS[target][1]
+    expected_regressions = REGRESSION_INPUTS[target]
+    corpus_names = {path.name for path in paths["corpus"].iterdir()}
+    regression_names = {path.name for path in paths["regressions"].iterdir()}
+    if (not set(expected_corpus).issubset(corpus_names) or
+            (not allow_generated and corpus_names != set(expected_corpus))):
+        raise QualificationFailure("input", f"{target}: initial corpus inventory changed")
+    if regression_names != set(expected_regressions):
+        raise QualificationFailure("input", f"{target}: copied regression inventory changed")
+    def checked_rows(directory, expected, label):
+        rows = {}
+        for name, (size, digest) in expected.items():
+            path = directory / name
+            if (not stat.S_ISREG(path.lstat().st_mode) or
+                    path.stat().st_size != size or sha256(path) != digest):
+                raise QualificationFailure("input", f"{target}/{name}: copied {label} changed")
+            rows[name] = {"bytes": size, "sha256": digest}
+        return rows
+    corpus = checked_rows(paths["corpus"], expected_corpus, "seed")
+    regressions = checked_rows(paths["regressions"], expected_regressions, "regression")
+    generated = []
+    for name in sorted(corpus_names - set(expected_corpus)):
+        path = paths["corpus"] / name
+        if not stat.S_ISREG(path.lstat().st_mode) or path.stat().st_size > 4096:
+            raise QualificationFailure("input", f"{target}: invalid generated corpus entry")
+        generated.append({"name": name, "bytes": path.stat().st_size,
+                          "sha256": sha256(path)})
+    directories = [str(paths["corpus"])]
+    if expected_regressions:
+        directories.append(str(paths["regressions"]))
+    return {"directories": directories, "directory_identities": identities,
+            "corpus": corpus, "regressions": regressions,
+            "effective_count": len(corpus) + len(regressions),
+            "generated_corpus": generated}
 
 
 def build(root, tools, target, evidence):
@@ -940,9 +1045,15 @@ def run(root, built, target, seed, supervisor):
     if operation_remaining() <= PROCESS_SECONDS + 30:
         raise QualificationFailure("resource", "insufficient helper budget for supervised execution")
     artifact = root / "artifacts" / (target + "-failure")
-    argv = [built["binary"], str(root / "corpus" / target), f"-seed={seed}",
+    argv = [built["binary"], str(root / "corpus" / target)]
+    if REGRESSION_INPUTS[target]:
+        argv.append(str(root / "regressions" / target))
+    argv += [f"-seed={seed}",
             "-runs=128", "-timeout=5", "-max_total_time=60", "-rss_limit_mb=2048",
             "-exact_artifact_path=" + str(artifact)]
+    admission = verify_run_inputs(root, target)
+    if argv[1:1 + len(admission["directories"])] != admission["directories"]:
+        raise QualificationFailure("input", f"{target}: execution input directory order changed")
     stop = threading.Event()
     armed_lock = threading.Lock()
     armed = True
@@ -1053,6 +1164,7 @@ def run(root, built, target, seed, supervisor):
          "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER")}
     receipt["core_dump_soft_limit"] = 0
     receipt["working_directory"] = str(direct_directory)
+    receipt["input_before_run"] = admission
     return receipt, artifact
 
 
@@ -1099,17 +1211,32 @@ def validate_run(root, built, target, receipt, artifact):
         raise QualificationFailure("source", f"{target}: executable changed during execution")
     if sha256(Path(built["css_rlib"])) != built["css_rlib_sha256"]:
         raise QualificationFailure("source", f"{target}: CSS dependency artifact changed")
-    for name, (_, digest) in INPUTS[target][1].items():
-        if sha256(root / "corpus" / target / name) != digest:
-            raise QualificationFailure("input", f"{target}: copied seed changed")
-    generated = []
-    for path in sorted((root / "corpus" / target).iterdir()):
-        if path.name in INPUTS[target][1]:
-            continue
-        if path.is_symlink() or not path.is_file() or path.stat().st_size > 4096:
-            raise QualificationFailure("input", f"{target}: invalid generated corpus entry")
-        generated.append({"name": path.name, "bytes": path.stat().st_size, "sha256": sha256(path)})
-    return {**parsed, "generated_corpus": generated}
+    before = receipt.get("input_before_run")
+    after = verify_run_inputs(root, target, allow_generated=True)
+    if (not isinstance(before, dict) or
+            before != {**after, "generated_corpus": []}):
+        raise QualificationFailure("input", f"{target}: pre-execution inventory or directory identity changed")
+    for name, (size, digest) in INPUTS[target][1].items():
+        original = root / "source/fuzz/corpus" / target / name
+        copied = root / "corpus" / target / name
+        if (not stat.S_ISREG(original.lstat().st_mode) or
+                original.stat().st_size != size or sha256(original) != digest or
+                not stat.S_ISREG(copied.lstat().st_mode) or
+                copied.stat().st_size != size or sha256(copied) != digest):
+            raise QualificationFailure("input", f"{target}/{name}: original or copied seed changed")
+    regression_dir = root / "regressions" / target
+    for name, (size, digest) in REGRESSION_INPUTS[target].items():
+        original = root / "source/fuzz/regressions" / target / name
+        copied = regression_dir / name
+        if (not stat.S_ISREG(original.lstat().st_mode) or original.stat().st_size != size or
+                sha256(original) != digest or not stat.S_ISREG(copied.lstat().st_mode) or
+                copied.stat().st_size != size or sha256(copied) != digest):
+            raise QualificationFailure("input", f"{target}/{name}: regression changed during execution")
+    return {**parsed, "generated_corpus": after["generated_corpus"],
+            "corpus_after_run": after["corpus"],
+            "directory_identities_after_run": after["directory_identities"],
+            "regressions_after_run": {name: {"bytes": size, "sha256": digest}
+                                      for name, (size, digest) in REGRESSION_INPUTS[target].items()}}
 
 
 def retain_failure(root, evidence):
@@ -1326,10 +1453,12 @@ def validate_pass_evidence(evidence, environ, *, terminal=True, checkout=None):
         raise QualificationFailure("evidence", "incomplete workflow/source identity")
     if identity.get("locks") != LOCK_SHA256 or identity.get("inputs") != {
             name: {filename: digest for filename, (_size, digest) in rows.items()}
-            for name, (_seed, rows) in INPUTS.items()}:
+            for name, (_seed, rows) in INPUTS.items()} or identity.get("regression_inputs") != {
+            name: {filename: digest for filename, (_size, digest) in rows.items()}
+            for name, rows in REGRESSION_INPUTS.items()}:
         raise QualificationFailure("evidence", "approved source lock/input identities missing")
     if evidence.get("source_final") != {key: identity.get(key) for key in
-                                         ("sha", "tree", "workflow_sha256", "locks", "inputs")}:
+                                         ("sha", "tree", "workflow_sha256", "locks", "inputs", "regression_inputs")}:
         raise QualificationFailure("evidence", "final source verification missing")
     if evidence.get("export_final_verified") is not True:
         raise QualificationFailure("evidence", "final exported source verification missing")
@@ -1429,9 +1558,18 @@ def validate_pass_evidence(evidence, environ, *, terminal=True, checkout=None):
             "RUSTUP_TOOLCHAIN": NIGHTLY, "CARGO_NET_OFFLINE": "true"}:
         raise QualificationFailure("evidence", "locked Linux dependency preparation identity missing")
     previous_css = None
+    shared_input_directories = None
     for name, (seed, expected_inputs) in INPUTS.items():
         row = targets[name]
+        expected_corpus = {filename: {"bytes": size, "sha256": digest}
+                           for filename, (size, digest) in expected_inputs.items()}
+        expected_regressions = {filename: {"bytes": size, "sha256": digest}
+                                for filename, (size, digest) in REGRESSION_INPUTS[name].items()}
         if (row.get("seed") != seed or inputs[name].get("count") != len(expected_inputs) or
+                inputs[name].get("regression_count") != len(expected_regressions) or
+                inputs[name].get("effective_count") != len(expected_inputs) + len(expected_regressions) or
+                inputs[name].get("regressions") != expected_regressions or
+                inputs[name].get("excluded") != ["README.md"] or
                 set(inputs[name].get("entries", {})) != set(expected_inputs)):
             raise QualificationFailure("evidence", f"{name}: seed or input identity missing")
         for filename, (size, digest) in expected_inputs.items():
@@ -1445,7 +1583,35 @@ def validate_pass_evidence(evidence, environ, *, terminal=True, checkout=None):
         if not binary.is_absolute() or len(binary.parents) < 4:
             raise QualificationFailure("evidence", f"{name}: executable path missing")
         root = binary.parents[3]
-        expected_argv = [str(binary), str(root / "corpus" / name), f"-seed={seed}",
+        admission = receipt.get("input_before_run", {})
+        expected_directories = [str(root / "corpus" / name)]
+        if expected_regressions:
+            expected_directories.append(str(root / "regressions" / name))
+        directory_identities = admission.get("directory_identities", {}) if isinstance(admission, dict) else {}
+        if (not isinstance(admission, dict) or
+                admission.get("directories") != expected_directories or
+                admission.get("corpus") != expected_corpus or
+                admission.get("regressions") != expected_regressions or
+                admission.get("effective_count") != len(expected_corpus) + len(expected_regressions) or
+                admission.get("generated_corpus") != [] or
+                not isinstance(directory_identities, dict) or
+                set(directory_identities) != {"root", "corpus_root", "regressions_root",
+                                              "corpus", "regressions"} or
+                any(not isinstance(identity, dict) or
+                    set(identity) != {"device", "inode"} or
+                    not all(type(value) is int and value > 0 for value in identity.values())
+                    for identity in directory_identities.values())):
+            raise QualificationFailure("evidence", f"{name}: pre-execution input admission missing")
+        shared_now = {key: directory_identities[key] for key in
+                      ("root", "corpus_root", "regressions_root")}
+        if shared_input_directories is None:
+            shared_input_directories = shared_now
+        elif shared_now != shared_input_directories:
+            raise QualificationFailure("evidence", f"{name}: owned input parent changed between targets")
+        expected_argv = [str(binary), str(root / "corpus" / name)]
+        if expected_regressions:
+            expected_argv.append(str(root / "regressions" / name))
+        expected_argv += [f"-seed={seed}",
                          "-runs=128", "-timeout=5", "-max_total_time=60", "-rss_limit_mb=2048",
                          "-exact_artifact_path=" + str(root / "artifacts" / (name + "-failure"))]
         build_argv = [tools["cargo"], "fuzz", "build", name, "--fuzz-dir",
@@ -1550,6 +1716,9 @@ def validate_pass_evidence(evidence, environ, *, terminal=True, checkout=None):
                 not complete_cleanup(receipt) or receipt.get("low_disk") or
                 receipt.get("disk_monitor_failure") or
                 not valid_disk_samples(receipt.get("disk_samples")) or
+                accepted.get("corpus_after_run") != expected_corpus or
+                accepted.get("directory_identities_after_run") != directory_identities or
+                accepted.get("regressions_after_run") != expected_regressions or
                 accepted.get("executions") != 128 or accepted.get("runtime_feedback") is not True or
                 not isinstance(accepted.get("max_reported_rss_mib"), int) or
                 not 0 < accepted["max_reported_rss_mib"] <= 2048 or
@@ -1633,7 +1802,7 @@ def main(argv=None, environ=None):
             write_evidence(root, evidence)
         final_source = source_snapshot(args.checkout)
         if final_source != {key: identity[key] for key in
-                            ("sha", "tree", "workflow_sha256", "locks", "inputs")}:
+                            ("sha", "tree", "workflow_sha256", "locks", "inputs", "regression_inputs")}:
             raise QualificationFailure("source", "final checkout source changed")
         verify_export(root / "source", evidence["export"]["manifest"])
         evidence["export_final_verified"] = True
@@ -1647,7 +1816,7 @@ def main(argv=None, environ=None):
         cleanup_owned(root, evidence)
         final_source = source_snapshot(args.checkout)
         if final_source != {key: identity[key] for key in
-                            ("sha", "tree", "workflow_sha256", "locks", "inputs")}:
+                            ("sha", "tree", "workflow_sha256", "locks", "inputs", "regression_inputs")}:
             raise QualificationFailure("source", "final checkout source changed after cleanup")
         evidence["source_final"] = final_source
         validate_pass_evidence(evidence, env, terminal=False, checkout=args.checkout)

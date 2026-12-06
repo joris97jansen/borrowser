@@ -464,8 +464,24 @@ can also prevent upload, and missing evidence cannot qualify.
 PR #1494's first hosted attempt (CI run 47507021072, attempt 1) failed during
 Rustup bootstrap before any target build or execution. Its uploaded `BLOCKED`
 receipt confirms owned cleanup; the final CI qualification barrier rejected
-the attempt. The corrected hosted/private Cargo lifecycle still requires a
-fresh hosted run before any Linux instrumentation claim.
+the attempt. The corrected hosted/private Cargo lifecycle ran in the second
+attempt (CI run 47619767981, attempt 1; job 145987976185). Its tokenizer
+completed 128/128, but the parser found a structural invariant violation on
+a retained 54-byte input before cascade ran. Artifact 15974689160 has SHA-256
+`7ac4fc53f55358604714fcf3ce9dd0233127eed4700b6f126a93af4bdbb5fb3d`;
+the exact input has SHA-256
+`77a6fd2098a8a2f2a610e732b9cb59dd627e33752a5646cd515de2539be31cb7`.
+The parser repair retains this input raw and in a byte-identical promoted v1
+fixture. Qualification evidence v2 separately pins that parser regression,
+keeps the original 13 corpus inputs and uses effective initial counts 5/6/3.
+Immediately before each target runs, the helper verifies owned real input
+directories and the exact pinned corpus and separate regression inventories;
+undeclared inputs cannot enter as generated corpus. It records that admission
+and rechecks directory identities and original inputs after execution. Only
+entries created after the verified initial inventory can be reported as
+generated, and the shared terminal PASS validator requires both receipts.
+Fresh hosted qualification of all three targets on the corrected parser is
+pending; the earlier tokenizer result cannot qualify changed parser bytes.
 Ordinary stable smoke and promoted regression replay remain required on their
 existing platforms and commands. A passing Linux run establishes Linux
 instrumented coverage only; native macOS ARM64 instrumentation remains a
