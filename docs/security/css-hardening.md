@@ -436,8 +436,11 @@ The job retains bounded evidence with its exact source, executing workflow,
 toolchain, inputs, binary and cleanup identities. Its outputs enter the
 fail-closed `ci_qualification` barrier only after evidence upload succeeds.
 The helper derives the exported inventory independently from Git blob bytes,
-selects a verified C++17 compiler, uses the verified hosted Rustup home and an
-isolated private Cargo home, and keeps Linux-filtered dependency preparation
+selects a verified C++17 compiler, and first installs the pinned nightly with
+the verified hosted Rustup executable, its actual hosted Cargo/Rustup homes and
+per-invocation self-update suppression. It selects the isolated private Cargo
+home only after successful toolchain verification, with absolute verified Cargo
+and Rust compiler paths. Linux-filtered dependency preparation remains
 outside the initially empty instrumented target directory. It resolves Cargo's
 recorded relative Rust source arguments against their verified package/workspace
 working directories, records the selected build environment separately, and
@@ -458,6 +461,11 @@ allowance therefore covers legitimate generated failure reproducers. A larger
 or nonregular artifact fails visibly as a resource-integrity error; its full
 bytes are not claimed as durable evidence. A runner loss or hard cancellation
 can also prevent upload, and missing evidence cannot qualify.
+PR #1494's first hosted attempt (CI run 47507021072, attempt 1) failed during
+Rustup bootstrap before any target build or execution. Its uploaded `BLOCKED`
+receipt confirms owned cleanup; the final CI qualification barrier rejected
+the attempt. The corrected hosted/private Cargo lifecycle still requires a
+fresh hosted run before any Linux instrumentation claim.
 Ordinary stable smoke and promoted regression replay remain required on their
 existing platforms and commands. A passing Linux run establishes Linux
 instrumented coverage only; native macOS ARM64 instrumentation remains a

@@ -299,7 +299,8 @@ class AcceptanceTests(unittest.TestCase):
             "binary": str(self.binary), "sha256": qualify.sha256(self.binary),
             "css_rlib": str(self.rlib), "css_rlib_sha256": qualify.sha256(self.rlib),
             "tools": {"rustc": sys.executable, "nm": sys.executable, "readelf": sys.executable,
-                      "cargo": sys.executable, "hashes": {"rustc": qualify.sha256(Path(sys.executable))}},
+                      "cargo": sys.executable, "rustup_home": str(self.root / "host-rustup"),
+                      "hashes": {"rustc": qualify.sha256(Path(sys.executable))}},
         }
         self.output = ("INFO: Loaded 1 modules (17 inline 8-bit counters)\n"
                        "INFO: Loaded 1 PC tables (17 PCs)\n"
@@ -600,17 +601,24 @@ class GuardAdmissionTests(unittest.TestCase):
     def test_main_records_pass_only_after_source_and_owned_cleanup(self):
         operation = self.case / "campaign"
         executable_hash = qualify.sha256(Path(sys.executable))
+        host_cargo = self.case / "host-cargo"
+        rustup = host_cargo / "bin/rustup"
+        rustup.parent.mkdir(parents=True)
+        rustup.write_bytes(b"hosted rustup fixture")
+        rustup.chmod(0o755)
         tool_names = ("cargo", "rustc", "clang", "clang++", "rustup", "nm",
                       "readelf", "cargo_fuzz")
         fake_tools = {"cargo": sys.executable, "rustc": sys.executable,
                       "clang": sys.executable, "clang++": sys.executable,
-                      "rustup": sys.executable, "nm": sys.executable,
+                      "rustup": str(rustup), "nm": sys.executable,
                       "readelf": sys.executable, "rustup_home": str(self.case / "host-rustup"),
+                      "host_cargo_home": str(host_cargo),
                       "versions": {name: "fixture " + name for name in
                                    ("rustc", "cargo", "rustup", "components", "target",
                                     "clang", "clang++", "nm", "readelf")},
                       "cargo_fuzz": sys.executable,
-                      "hashes": {name: executable_hash for name in tool_names}}
+                      "hashes": {name: (qualify.sha256(rustup) if name == "rustup"
+                                        else executable_hash) for name in tool_names}}
         fake_tools["versions"].update({
             "rustc": "rustc 1.94.0-nightly (ba2142a19 2025-12-07)\n"
                      "host: x86_64-unknown-linux-gnu\nLLVM version: 21.1.0\n",
@@ -682,11 +690,22 @@ class GuardAdmissionTests(unittest.TestCase):
                     "symbols": symbols, "sections": sections}
         def fake_verify_tools(_root, evidence, _started):
             rows = []
-            for argv in qualify.expected_command_argv(operation, fake_tools):
+            for index, argv in enumerate(qualify.expected_command_argv(operation, fake_tools)):
                 row = {"argv": argv, "exit": 0, "failure": None,
                        "cleanup": {"leader_reaped": True,
                                    "verified_absent": True, "failure": None},
                        "disk_samples": [{"free_bytes": qualify.INITIAL_FREE}]}
+                if 2 <= index < 16:
+                    row["selected_environment"] = {
+                        "CARGO_HOME": str(host_cargo),
+                        "RUSTUP_HOME": fake_tools["rustup_home"] if index > 2 else None,
+                        "RUSTUP_TOOLCHAIN": None, "RUSTC": None,
+                        "PATH_PREFIX": str(rustup.parent)}
+                if 16 <= index < 20:
+                    env = qualify.controlled_env(operation, fake_tools)
+                    env["CARGO_TARGET_DIR"] = str(operation / "tool-build")
+                    env["CARGO_NET_OFFLINE"] = "true" if index == 19 else "false"
+                    row["selected_environment"] = qualify.private_environment_identity(env)
                 if argv[1:3] == ["show", "home"]:
                     row["stdout"] = fake_tools["rustup_home"] + "\n"
                 if argv[1:] == ["--version"] and argv[0] == fake_tools["cargo_fuzz"]:
@@ -695,13 +714,9 @@ class GuardAdmissionTests(unittest.TestCase):
                     target = argv[3]
                     row["compiler_log_sha256"] = hashlib.sha256(
                         compiler_log(target).encode()).hexdigest()
-                    row["selected_environment"] = {
-                        "CARGO_HOME": str(operation / "cargo-home"),
-                        "RUSTUP_HOME": fake_tools["rustup_home"],
-                        "CARGO_TARGET_DIR": str(operation / "target"),
-                        "CARGO_NET_OFFLINE": "true", "RUSTC": sys.executable,
-                        "CC": sys.executable, "CXX": sys.executable,
-                        "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER": sys.executable}
+                    env = qualify.controlled_env(operation, fake_tools)
+                    env["CARGO_NET_OFFLINE"] = "true"
+                    row["selected_environment"] = qualify.private_environment_identity(env)
                 if argv[1:3] == ["-g", "--defined-only"]:
                     row["stdout_sha256"] = hashlib.sha256(symbols.encode()).hexdigest()
                     row["stdout"] = "<retained in instrumentation witness>"
@@ -798,7 +813,111 @@ class EvidenceAndBuildTests(unittest.TestCase):
                      "corpus", "regressions", "artifacts", "tmp", "evidence"):
             (self.root / name).mkdir()
 
+    def test_hosted_rustup_bootstrap_precedes_private_cargo_home(self):
+        hosted = tempfile.TemporaryDirectory(prefix="host-cargo-fixture-")
+        self.addCleanup(hosted.cleanup)
+        host_cargo = Path(hosted.name).resolve()
+        rustup = host_cargo / "bin/rustup"
+        rustup.parent.mkdir()
+        rustup.write_bytes(b"hosted rustup fixture")
+        rustup.chmod(0o755)
+        toolchain_bin = self.host_rustup / "toolchains" / (qualify.NIGHTLY + "-" +
+                                                          qualify.TARGET_TRIPLE) / "bin"
+        toolchain_bin.mkdir(parents=True)
+        for name in ("rustc", "cargo"):
+            binary = toolchain_bin / name
+            binary.write_bytes((name + " fixture").encode())
+            binary.chmod(0o755)
+        manifest = "".join(
+            f'[pkg.{name}.target."{qualify.TARGET_TRIPLE}"]\nxz_hash = "{digest}"\n'
+            for name, digest in qualify.COMPONENT_XZ.items()).encode()
+        seen = []
+        fail_install = [True]
+
+        def fake_run(argv, _cwd, env, _deadline, _limit, _root):
+            seen.append((argv, dict(env)))
+            output, error, code = "", "", 0
+            if argv[0] == "curl":
+                Path(argv[-1]).write_bytes(
+                    manifest if not argv[-1].endswith(".sha256") else
+                    (qualify.MANIFEST_SHA256 + "\n").encode())
+            elif argv[0] == str(rustup):
+                if argv[1:3] == ["show", "home"]:
+                    output = str(self.host_rustup) + "\n"
+                elif argv[1:3] == ["toolchain", "install"]:
+                    output = "nightly installed\n"
+                    if env.get("CARGO_HOME") != str(host_cargo):
+                        code, error = 1, "rustup is not installed at private Cargo home"
+                    elif fail_install[0]:
+                        code, error = 1, "fixture installation exit failure"
+                elif argv[1:2] == ["which"]:
+                    output = str(toolchain_bin / argv[2]) + "\n"
+                elif argv[1:3] == ["component", "list"]:
+                    output = "\n".join(name + "-" + qualify.TARGET_TRIPLE
+                                       for name in qualify.COMPONENT_XZ)
+                elif argv[1:3] == ["target", "list"]:
+                    output = qualify.TARGET_TRIPLE
+                elif argv[1:] == ["--version"]:
+                    output = "rustup fixture"
+            elif argv[1:] == ["--version", "--verbose"]:
+                output = ("rustc 1.94.0-nightly (ba2142a19 2025-12-07)\n"
+                          "host: x86_64-unknown-linux-gnu\nLLVM version: 21.1.0\n")
+            elif argv[1:] == ["-Vv"]:
+                output = "cargo 1.94.0-nightly"
+            elif argv[1:] == ["--version"]:
+                output = "clang GNU fixture"
+            return {"argv": argv, "exit": code, "failure": None,
+                    "cleanup": {"leader_reaped": True, "verified_absent": True, "failure": None},
+                    "stdout": output, "stderr": error,
+                    "disk_samples": [{"free_bytes": qualify.INITIAL_FREE}]}
+
+        def which(name):
+            return str(rustup) if name == "rustup" else sys.executable
+
+        with mock.patch.object(qualify, "run_command", side_effect=fake_run), \
+                mock.patch.object(qualify.shutil, "which", side_effect=which), \
+                mock.patch.object(qualify, "sha256", side_effect=lambda path: (
+                    qualify.MANIFEST_SHA256 if Path(path).name == "channel-rust-nightly.toml"
+                    else hashlib.sha256(Path(path).read_bytes()).hexdigest())):
+            failed = {"commands": []}
+            with self.assertRaisesRegex(qualify.QualificationFailure,
+                                        "command failed.*toolchain.*install"):
+                qualify.verify_tools(self.root, failed, time.monotonic())
+            self.assertEqual(failed["commands"][-1]["exit"], 1)
+            self.assertEqual(failed["commands"][-1]["stdout"], "nightly installed\n")
+            self.assertIn("fixture installation exit failure", failed["commands"][-1]["stderr"])
+            fail_install[0] = False
+            evidence = {"commands": []}
+            tools = qualify.verify_tools(self.root, evidence, time.monotonic())
+
+        self.assertEqual(tools["host_cargo_home"], str(host_cargo))
+        self.assertEqual(tools["rustup_home"], str(self.host_rustup))
+        self.assertEqual(tools["rustup"], str(rustup))
+        self.assertEqual(tools["rustc"], str((toolchain_bin / "rustc").resolve()))
+        self.assertEqual(tools["cargo"], str((toolchain_bin / "cargo").resolve()))
+        self.assertIn("--no-self-update", evidence["commands"][3]["argv"])
+        self.assertTrue(all(row["selected_environment"]["CARGO_HOME"] == str(host_cargo)
+                            for row in evidence["commands"][2:16]))
+        self.assertTrue(all(row["selected_environment"]["RUSTUP_TOOLCHAIN"] is None
+                            for row in evidence["commands"][2:16]))
+        self.assertIsNone(evidence["commands"][2]["selected_environment"]["RUSTUP_HOME"])
+        self.assertTrue(all(row["selected_environment"]["RUSTUP_HOME"] ==
+                            str(self.host_rustup) for row in evidence["commands"][3:16]))
+        private = qualify.controlled_env(self.root, tools)
+        self.assertEqual(private["CARGO_HOME"], str(self.root / "cargo-home"))
+        self.assertEqual(private["RUSTUP_HOME"], str(self.host_rustup))
+        self.assertEqual(private["RUSTC"], tools["rustc"])
+        self.assertTrue(Path(private["PATH"].split(os.pathsep)[1]).samefile(toolchain_bin))
+        self.assertFalse(any((self.root / "cargo-home").iterdir()))
+
     def test_verified_cxx17_selection_and_private_tool_environment(self):
+        hosted = tempfile.TemporaryDirectory(prefix="host-cargo-cxx-fixture-")
+        self.addCleanup(hosted.cleanup)
+        host_cargo = Path(hosted.name).resolve()
+        rustup = host_cargo / "bin/rustup"
+        rustup.parent.mkdir()
+        rustup.write_bytes(b"hosted rustup fixture")
+        rustup.chmod(0o755)
         manifest = "".join(
             f'[pkg.{name}.target."{qualify.TARGET_TRIPLE}"]\nxz_hash = "{digest}"\n'
             for name, digest in qualify.COMPONENT_XZ.items()).encode()
@@ -830,7 +949,8 @@ class EvidenceAndBuildTests(unittest.TestCase):
                     "cleanup": {"leader_reaped": True, "verified_absent": True, "failure": None},
                     "stdout": output, "stderr": "", "disk_samples": []}
         with mock.patch.object(qualify, "run_command", side_effect=fake_run), \
-                mock.patch.object(qualify.shutil, "which", return_value=sys.executable), \
+                mock.patch.object(qualify.shutil, "which", side_effect=lambda name: (
+                    str(rustup) if name == "rustup" else sys.executable)), \
                 mock.patch.object(qualify, "sha256", side_effect=lambda path: (
                     qualify.MANIFEST_SHA256 if Path(path).name == "channel-rust-nightly.toml"
                     else hashlib.sha256(Path(path).read_bytes()).hexdigest())):
@@ -843,6 +963,7 @@ class EvidenceAndBuildTests(unittest.TestCase):
         self.assertEqual(env["CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER"], tools["clang"])
         self.assertEqual(env["RUSTUP_HOME"], str(self.host_rustup))
         self.assertEqual(env["CARGO_HOME"], str(self.root / "cargo-home"))
+        self.assertEqual(env["RUSTC"], tools["rustc"])
 
     def test_failure_reproducer_moves_to_evidence_before_owned_cleanup(self):
         failure = self.root / "artifacts/css_tokenizer-failure"
@@ -908,7 +1029,7 @@ class EvidenceAndBuildTests(unittest.TestCase):
                     "cleanup": {"leader_reaped": True, "verified_absent": True, "failure": None},
                     "stdout": "", "stderr": ""}
         with mock.patch.object(qualify, "run_command", side_effect=fake_command):
-            built = qualify.build(self.root, {"cargo": "cargo", "rustc": "rustc",
+            built = qualify.build(self.root, {"cargo": sys.executable, "rustc": sys.executable,
                                               "rustup_home": str(self.host_rustup)},
                                   "css_tokenizer", {"commands": []})
         self.assertEqual(built["sha256"], qualify.sha256(binary))
@@ -934,7 +1055,8 @@ class EvidenceAndBuildTests(unittest.TestCase):
         with mock.patch.object(qualify, "run_command", side_effect=fake_command), \
                 mock.patch.object(qualify, "sha256", side_effect=fixed_hash):
             result = qualify.fetch_locked(self.root, {
-                "cargo": sys.executable, "cargo_fuzz": sys.executable,
+                "cargo": sys.executable, "rustc": sys.executable,
+                "cargo_fuzz": sys.executable,
                 "rustup_home": str(self.host_rustup)}, {"commands": []})
         self.assertEqual(result["locks"], qualify.LOCK_SHA256)
         self.assertTrue(all(env["CARGO_TARGET_DIR"] == str(self.root / "tool-build")
@@ -947,6 +1069,7 @@ class EvidenceAndBuildTests(unittest.TestCase):
         with mock.patch.object(qualify, "run_command", side_effect=fake_command):
             with self.assertRaisesRegex(qualify.QualificationFailure, "closure incomplete"):
                 qualify.fetch_locked(self.root, {"cargo": sys.executable,
+                                                 "rustc": sys.executable,
                                                  "cargo_fuzz": sys.executable,
                                                  "rustup_home": str(self.host_rustup)},
                                      {"commands": []})
@@ -957,7 +1080,10 @@ class EvidenceAndBuildTests(unittest.TestCase):
                   "stdout": "", "stderr": "fixture build failure"}
         with mock.patch.object(qualify, "run_command", return_value=failed):
             with self.assertRaises(qualify.QualificationFailure):
-                qualify.install_cargo_fuzz(self.root, {"cargo": "cargo"}, {"commands": []},
+                qualify.install_cargo_fuzz(self.root, {"cargo": sys.executable,
+                                                      "rustc": sys.executable,
+                                                      "rustup_home": str(self.host_rustup)},
+                                           {"commands": []},
                                            time.monotonic())
         with self.assertRaisesRegex(qualify.QualificationFailure, "64 MiB"):
             qualify.write_evidence(self.root, {"schema": qualify.SCHEMA,

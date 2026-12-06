@@ -342,8 +342,13 @@ The required `css_instrumented_fuzz` CI job moves that outstanding bounded
 qualification to hosted Linux x86-64 while preserving the three approved
 targets, seeds, initial corpus hashes, execution bounds and fail-closed
 evidence rules. Existing deterministic CSS regression and stable native smoke
-results retain their own scope. The new job has not run at this documentation
-candidate stage; no hosted instrumentation PASS is claimed. Linux evidence
+results retain their own scope. The job has not completed an accepted
+instrumented campaign. The first hosted attempt on PR #1494 (CI run 47507021072,
+attempt 1) stopped during Rustup installation because the hosted Rustup
+executable was given the empty private Cargo home. Its retained evidence is
+`BLOCKED`; no instrumented target was built or executed, and the final
+qualification barrier failed. The corrected bootstrap lifecycle has not yet
+run in hosted CI, so no hosted instrumentation PASS is claimed. Linux evidence
 will not establish native macOS ARM64 sanitizer behavior. The macOS gap, if
 needed, requires separately approved qualification.
 The job checks the exported tree against Git object bytes, rejects incomplete
@@ -352,8 +357,11 @@ cleanup or retained evidence is incomplete. Historical AJ8 source and stable
 smoke evidence remains applicable only while their tested inputs and production
 bytes remain unchanged; a future lockfile or corpus update needs independent
 review before its qualification constants change.
-The hosted setup uses the verified runner Rustup installation and a private
-Cargo home. Linux-filtered dependency preparation is isolated from the empty
+The hosted setup uses the verified runner Rustup installation with its actual
+hosted Cargo home and Rustup home for the pinned nightly install, suppressing
+self-update for that invocation. Only after a successful install and binary
+verification does it use the private Cargo home with absolute verified Cargo
+and Rust compiler paths. Linux-filtered dependency preparation is isolated from the empty
 instrumented build directory. Cargo compiler source arguments retain their
 original form and verified working-directory context; final evidence checks
 those commands, the executed binaries and every owned cleanup receipt. An

@@ -495,6 +495,8 @@ class QualificationGate(unittest.TestCase):
             deps = operation / "target" / CSS_QUALIFIER.TARGET_TRIPLE / "release/deps"
             css_rlib = deps / "libcss-fixture.rlib"
             rustc = sys.executable
+            host_cargo = "/host/cargo"
+            rustup = host_cargo + "/bin/rustup"
             css_args = [rustc, "--crate-name", "css", "--edition=2021",
                         str(operation / "source/crates/css/src/lib.rs"), "--crate-type", "lib",
                         "--out-dir", str(deps), *compiler_flags, "-Cextra-filename=-fixture"]
@@ -583,9 +585,10 @@ class QualificationGate(unittest.TestCase):
                                              for name in ("rustc", "cargo", "rustup", "clang",
                                                           "clang++", "nm", "readelf", "cargo_fuzz")},
                                   "rustc": rustc, "cargo": rustc, "clang": rustc,
-                                  "clang++": rustc, "rustup": rustc, "nm": rustc,
+                                  "clang++": rustc, "rustup": rustup, "nm": rustc,
                                   "readelf": rustc, "cargo_fuzz": rustc,
                                   "rustup_home": "/host/rustup",
+                                  "host_cargo_home": host_cargo,
                                   "versions": {
                                       **{name: "fixture " + name for name in
                                          ("cargo", "rustup", "clang", "clang++", "nm", "readelf")},
@@ -618,11 +621,24 @@ class QualificationGate(unittest.TestCase):
                                      "target", "corpus", "regressions", "artifacts", "tmp")],
                         "failure_inputs": [], "primary_failure": None, "secondary_failures": []}
             accepted["commands"] = []
-            for argv in CSS_QUALIFIER.expected_command_argv(operation, accepted["tools"]):
+            for index, argv in enumerate(CSS_QUALIFIER.expected_command_argv(
+                    operation, accepted["tools"])):
                 command = {"argv": argv, "exit": 0, "failure": None,
                            "cleanup": {"leader_reaped": True, "verified_absent": True,
                                        "failure": None},
                            "disk_samples": [{"free_bytes": CSS_QUALIFIER.INITIAL_FREE}]}
+                if 2 <= index < 16:
+                    command["selected_environment"] = {
+                        "CARGO_HOME": host_cargo,
+                        "RUSTUP_HOME": "/host/rustup" if index > 2 else None,
+                        "RUSTUP_TOOLCHAIN": None, "RUSTC": None,
+                        "PATH_PREFIX": host_cargo + "/bin"}
+                if 16 <= index < 20:
+                    private = CSS_QUALIFIER.controlled_env(operation, accepted["tools"])
+                    private["CARGO_TARGET_DIR"] = str(operation / "tool-build")
+                    private["CARGO_NET_OFFLINE"] = "true" if index == 19 else "false"
+                    command["selected_environment"] = CSS_QUALIFIER.private_environment_identity(
+                        private)
                 if argv[1:3] == ["show", "home"]:
                     command["stdout"] = "/host/rustup\n"
                 if argv[1:] == ["--version"] and argv[0] == accepted["tools"]["cargo_fuzz"]:
@@ -631,13 +647,10 @@ class QualificationGate(unittest.TestCase):
                     name = argv[3]
                     command["compiler_log_sha256"] = hashlib.sha256(
                         compiler_log(name).encode()).hexdigest()
-                    command["selected_environment"] = {
-                        "CARGO_HOME": str(operation / "cargo-home"),
-                        "RUSTUP_HOME": "/host/rustup",
-                        "CARGO_TARGET_DIR": str(operation / "target"),
-                        "CARGO_NET_OFFLINE": "true", "RUSTC": rustc,
-                        "CC": rustc, "CXX": rustc,
-                        "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER": rustc}
+                    private = CSS_QUALIFIER.controlled_env(operation, accepted["tools"])
+                    private["CARGO_NET_OFFLINE"] = "true"
+                    command["selected_environment"] = CSS_QUALIFIER.private_environment_identity(
+                        private)
                 if argv[1:3] == ["-g", "--defined-only"]:
                     command["stdout_sha256"] = hashlib.sha256(binary_symbols.encode()).hexdigest()
                     command["stdout"] = "<retained in instrumentation witness>"
@@ -686,6 +699,18 @@ class QualificationGate(unittest.TestCase):
                 row["commands"] = []
             def missing_tool_phase(row):
                 row["commands"].pop(2)
+            def wrong_hosted_cargo_home(row):
+                row["commands"][3]["selected_environment"]["CARGO_HOME"] = str(
+                    operation / "cargo-home")
+            def premature_bootstrap_toolchain(row):
+                row["commands"][2]["selected_environment"]["RUSTUP_TOOLCHAIN"] = (
+                    CSS_QUALIFIER.NIGHTLY)
+            def missing_self_update_suppression(row):
+                row["commands"][3]["argv"].remove("--no-self-update")
+            def private_cargo_home_not_selected(row):
+                row["commands"][16]["selected_environment"]["CARGO_HOME"] = host_cargo
+            def private_compiler_proxy(row):
+                row["commands"][18]["selected_environment"]["RUSTC"] = rustup
             def changed_build_flag(row):
                 next(command for command in row["commands"] if command["argv"][:4] ==
                      [rustc, "fuzz", "build", "css_parser"])["argv"].remove("--debug-assertions")
@@ -754,7 +779,10 @@ class QualificationGate(unittest.TestCase):
                              uncertain_cleanup, wrong_run, wrong_workflow, wrong_source,
                              missing_tools, missing_input, missing_source_input_identity,
                              wrong_lock_identity, missing_commands, missing_export, incomplete_export,
-                             missing_tool_phase, changed_build_flag,
+                             missing_tool_phase, wrong_hosted_cargo_home,
+                             premature_bootstrap_toolchain, missing_self_update_suppression,
+                             private_cargo_home_not_selected, private_compiler_proxy,
+                             changed_build_flag,
                              false_binary_witness, missing_coverage_pass,
                              contradictory_runtime, wrong_run_arguments,
                              zero_disk_sample, failed_command_cleanup,

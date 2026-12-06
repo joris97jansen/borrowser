@@ -504,6 +504,39 @@ def require_command(receipt, category):
         raise QualificationFailure(category, f"command failed: {receipt['argv']}: {receipt['failure'] or receipt['exit']}")
 
 
+def bootstrap_environment_identity(env):
+    return {**{key: env.get(key) for key in ("CARGO_HOME", "RUSTUP_HOME",
+                                             "RUSTUP_TOOLCHAIN", "RUSTC")},
+            "PATH_PREFIX": env["PATH"].split(os.pathsep)[0]}
+
+
+def private_environment_identity(env):
+    return {**{key: env[key] for key in
+               ("CARGO_HOME", "RUSTUP_HOME", "CARGO_TARGET_DIR", "CARGO_NET_OFFLINE",
+                "RUSTUP_TOOLCHAIN", "RUSTC", "CC", "CXX",
+                "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER")},
+            "PATH_PREFIX": env["PATH"].split(os.pathsep)[:2]}
+
+
+def hosted_rustup_env(root, rustup):
+    """Use the selected installed Rustup's Cargo home before private Cargo exists."""
+    executable = Path(rustup).resolve(strict=True)
+    if (executable.name != "rustup" or executable.parent.name != "bin" or
+            not executable.is_file() or not os.access(executable, os.X_OK)):
+        raise QualificationFailure("toolchain", "hosted Rustup executable identity invalid")
+    cargo_home = executable.parent.parent
+    real_dir(cargo_home)
+    real_dir(executable.parent)
+    if cargo_home.is_relative_to(root) or cargo_home == root or not (
+            cargo_home / "bin/rustup").samefile(executable):
+        raise QualificationFailure("toolchain", "hosted Cargo home does not own Rustup")
+    env = {key: os.environ[key] for key in ("HOME", "LANG", "LC_ALL", "TZ", "SSL_CERT_FILE",
+                                           "SSL_CERT_DIR", "PATH") if key in os.environ}
+    env.update(CARGO_HOME=str(cargo_home), CARGO_TERM_COLOR="never", TMPDIR=str(root / "tmp"),
+               PATH=str(executable.parent) + os.pathsep + env.get("PATH", "/usr/bin:/bin"))
+    return str(executable), str(cargo_home), env
+
+
 def verify_tools(root, evidence, setup_started):
     """Verify approved manifest, installed nightly and mutable host tools."""
     dist = "https://static.rust-lang.org/dist/2025-12-08/channel-rust-nightly.toml"
@@ -534,11 +567,11 @@ def verify_tools(root, evidence, setup_started):
     rustup = shutil.which("rustup")
     if rustup is None:
         raise QualificationFailure("toolchain", "host rustup unavailable")
-    rustup = str(Path(rustup).resolve())
-    install_env = controlled_env(root, {"cargo": rustup})
+    rustup, host_cargo_home, install_env = hosted_rustup_env(root, rustup)
     home_receipt = run_command([rustup, "show", "home"], root, install_env,
                                min(30, remaining(setup_started, SETUP_SECONDS, "toolchain")),
                                COMMAND_OUTPUT, root)
+    home_receipt["selected_environment"] = bootstrap_environment_identity(install_env)
     evidence["commands"].append(home_receipt)
     require_command(home_receipt, "toolchain")
     rustup_home = Path(home_receipt["stdout"].strip())
@@ -548,9 +581,10 @@ def verify_tools(root, evidence, setup_started):
     real_dir(rustup_home)
     install_env["RUSTUP_HOME"] = str(rustup_home)
     receipt = run_command([rustup, "toolchain", "install", NIGHTLY, "--profile", "minimal",
-                           "--target", TARGET_TRIPLE], root, install_env,
+                           "--target", TARGET_TRIPLE, "--no-self-update"], root, install_env,
                           remaining(setup_started, SETUP_SECONDS, "toolchain"),
                           COMMAND_OUTPUT, root)
+    receipt["selected_environment"] = bootstrap_environment_identity(install_env)
     evidence["commands"].append(receipt)
     require_command(receipt, "toolchain")
     binary = {}
@@ -558,14 +592,16 @@ def verify_tools(root, evidence, setup_started):
         receipt = run_command([rustup, "which", name, "--toolchain", NIGHTLY], root, install_env,
                               min(30, remaining(setup_started, SETUP_SECONDS, "toolchain")),
                               COMMAND_OUTPUT, root)
+        receipt["selected_environment"] = bootstrap_environment_identity(install_env)
         evidence["commands"].append(receipt)
         require_command(receipt, "toolchain")
         path = Path(receipt["stdout"].strip())
-        if not path.is_file() or not os.access(path, os.X_OK):
+        if not path.is_absolute() or not path.is_file() or not os.access(path, os.X_OK):
             raise QualificationFailure("toolchain", f"missing installed {name}")
-        binary[name] = str(path)
+        binary[name] = str(path.resolve(strict=True))
     binary["rustup"] = rustup
     binary["rustup_home"] = str(rustup_home)
+    binary["host_cargo_home"] = host_cargo_home
     for name in ("clang", "clang++", "nm", "readelf"):
         found = shutil.which(name)
         if found is None:
@@ -584,6 +620,7 @@ def verify_tools(root, evidence, setup_started):
         receipt = run_command(argv, root, install_env,
                               min(30, remaining(setup_started, SETUP_SECONDS, "toolchain")),
                               COMMAND_OUTPUT, root)
+        receipt["selected_environment"] = bootstrap_environment_identity(install_env)
         evidence["commands"].append(receipt)
         require_command(receipt, "toolchain")
         if marker not in receipt["stdout"]:
@@ -600,27 +637,32 @@ def verify_tools(root, evidence, setup_started):
     receipt = run_command([binary["clang++"], "-std=c++17", "-fsyntax-only", str(test_cpp)], root, install_env,
                           min(30, remaining(setup_started, SETUP_SECONDS, "toolchain")),
                           COMMAND_OUTPUT, root)
+    receipt["selected_environment"] = bootstrap_environment_identity(install_env)
     evidence["commands"].append(receipt)
     require_command(receipt, "toolchain")
     binary["cargo_fuzz"] = str(root / "tools/bin/cargo-fuzz")
     binary["hashes"] = {name: sha256(Path(path)) for name, path in binary.items()
-                        if name not in ("cargo_fuzz", "rustup_home", "hashes")}
+                        if name not in ("cargo_fuzz", "rustup_home", "host_cargo_home", "hashes")}
     binary["versions"] = versions
     return binary
 
 
 def controlled_env(root, tools):
+    if (not Path(tools["cargo"]).is_absolute() or
+            not Path(tools["rustc"]).is_absolute() or
+            not Path(tools["rustup_home"]).is_absolute()):
+        raise QualificationFailure("toolchain", "verified private Cargo tools missing")
     env = {key: os.environ[key] for key in ("HOME", "LANG", "LC_ALL", "TZ", "SSL_CERT_FILE",
                                            "SSL_CERT_DIR", "PATH") if key in os.environ}
     env.update(CARGO_HOME=str(root / "cargo-home"), CARGO_TARGET_DIR=str(root / "target"),
                CARGO_TERM_COLOR="never", RUSTUP_TOOLCHAIN=NIGHTLY,
                TMPDIR=str(root / "tmp"),
-               CARGO_NET_OFFLINE="false", CC=tools.get("clang", ""), CXX=tools.get("clang++", ""),
+               CARGO_NET_OFFLINE="false", RUSTC=tools["rustc"],
+               CC=tools.get("clang", ""), CXX=tools.get("clang++", ""),
                CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=tools.get("clang", ""),
                PATH=str(root / "tools/bin") + os.pathsep + str(Path(tools["cargo"]).parent) +
                     os.pathsep + env.get("PATH", "/usr/bin:/bin"))
-    if tools.get("rustup_home"):
-        env["RUSTUP_HOME"] = tools["rustup_home"]
+    env["RUSTUP_HOME"] = tools["rustup_home"]
     return env
 
 
@@ -631,6 +673,7 @@ def install_cargo_fuzz(root, tools, evidence, setup_started):
                            "--locked", "--root", str(root / "tools")], root / "source", env,
                           remaining(setup_started, SETUP_SECONDS, "toolchain"),
                           COMMAND_OUTPUT, root)
+    receipt["selected_environment"] = private_environment_identity(env)
     evidence["commands"].append(receipt)
     require_command(receipt, "dependency")
     if time.monotonic() - setup_started > SETUP_SECONDS:
@@ -662,6 +705,7 @@ def fetch_locked(root, tools, evidence):
         receipt = run_command(argv, root / "source", env,
                               remaining(fetch_started, FETCH_SECONDS, "dependency"),
                               COMMAND_OUTPUT, root)
+        receipt["selected_environment"] = private_environment_identity(env)
         evidence["commands"].append(receipt)
         require_command(receipt, "dependency")
     if "0.13.1" not in evidence["commands"][-2]["stdout"]:
@@ -672,6 +716,7 @@ def fetch_locked(root, tools, evidence):
                            "--filter-platform", TARGET_TRIPLE, "--format-version", "1"], root / "source", env,
                           remaining(fetch_started, FETCH_SECONDS, "dependency"),
                           COMMAND_OUTPUT, root)
+    receipt["selected_environment"] = private_environment_identity(env)
     evidence["commands"].append(receipt)
     require_command(receipt, "dependency")
     closure = json.loads(receipt["stdout"])
@@ -732,9 +777,7 @@ def build(root, tools, target, evidence):
                         if key not in ("stdout", "stderr")}
     command_evidence["compiler_log_sha256"] = hashlib.sha256(
         (receipt["stdout"] + receipt["stderr"]).encode()).hexdigest()
-    command_evidence["selected_environment"] = {key: env[key] for key in
-        ("CARGO_HOME", "RUSTUP_HOME", "CARGO_TARGET_DIR", "CARGO_NET_OFFLINE",
-         "RUSTC", "CC", "CXX", "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER")}
+    command_evidence["selected_environment"] = private_environment_identity(env)
     if receipt["exit"] != 0 or receipt["failure"]:
         command_evidence["diagnostic_tail"] = (receipt["stdout"] + receipt["stderr"])[-16384:]
     evidence["commands"].append(command_evidence)
@@ -1215,7 +1258,7 @@ def expected_command_argv(root, tools):
                 for suffix in ("", ".sha256")]
     commands += [[tools["rustup"], "show", "home"],
                  [tools["rustup"], "toolchain", "install", NIGHTLY, "--profile", "minimal",
-                  "--target", TARGET_TRIPLE]]
+                  "--target", TARGET_TRIPLE, "--no-self-update"]]
     commands += [[tools["rustup"], "which", name, "--toolchain", NIGHTLY]
                  for name in ("rustc", "cargo")]
     commands += [[tools["rustc"], "--version", "--verbose"], [tools["cargo"], "-Vv"],
@@ -1323,6 +1366,10 @@ def validate_pass_evidence(evidence, environ, *, terminal=True, checkout=None):
             any(not isinstance(tools.get(name), str) or not Path(tools[name]).is_absolute()
                 for name in tool_names) or
             not Path(tools.get("rustup_home", "")).is_absolute() or
+            not Path(tools.get("host_cargo_home", "")).is_absolute() or
+            Path(tools.get("rustup", "/")).name != "rustup" or
+            Path(tools.get("rustup", "/")).parent.parent !=
+                Path(tools.get("host_cargo_home", "")) or
             evidence.get("tools_final") != tool_hashes or
             not is_sha256(dependencies.get("cargo_fuzz_sha256")) or
             dependencies.get("cargo_fuzz_sha256") != tool_hashes["cargo_fuzz"] or
@@ -1363,6 +1410,19 @@ def validate_pass_evidence(evidence, environ, *, terminal=True, checkout=None):
                                   [tools["cargo_fuzz"], "--version"]).get("stdout", "")):
         raise QualificationFailure("evidence", "host Rustup/cargo-fuzz command identity mismatch")
     operation_root = operation.parents[3]
+    bootstrap = {"CARGO_HOME": tools["host_cargo_home"], "RUSTUP_HOME": None,
+                 "RUSTUP_TOOLCHAIN": None, "RUSTC": None,
+                 "PATH_PREFIX": str(Path(tools["rustup"]).parent)}
+    for index in range(2, 16):
+        expected = {**bootstrap, "RUSTUP_HOME": tools["rustup_home"] if index > 2 else None}
+        if commands[index].get("selected_environment") != expected:
+            raise QualificationFailure("evidence", "hosted Rustup bootstrap environment missing")
+    private = controlled_env(operation_root, tools)
+    private["CARGO_TARGET_DIR"] = str(operation_root / "tool-build")
+    for index in range(16, 20):
+        private["CARGO_NET_OFFLINE"] = "true" if index == 19 else "false"
+        if commands[index].get("selected_environment") != private_environment_identity(private):
+            raise QualificationFailure("evidence", "private Cargo preparation environment missing")
     if dependencies.get("environment") != {
             "CARGO_HOME": str(operation_root / "cargo-home"),
             "CARGO_TARGET_DIR": str(operation_root / "tool-build"),
@@ -1403,12 +1463,9 @@ def validate_pass_evidence(evidence, environ, *, terminal=True, checkout=None):
                 hashlib.sha256(compiler_log.encode()).hexdigest()):
             raise QualificationFailure("evidence", f"{name}: raw compiler evidence incomplete")
         selected = build_receipt.get("selected_environment", {})
-        if selected != {"CARGO_HOME": str(root / "cargo-home"),
-                        "RUSTUP_HOME": tools["rustup_home"],
-                        "CARGO_TARGET_DIR": str(root / "target"),
-                        "CARGO_NET_OFFLINE": "true", "RUSTC": tools["rustc"],
-                        "CC": tools["clang"], "CXX": tools["clang++"],
-                        "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER": tools["clang"]}:
+        private["CARGO_TARGET_DIR"] = str(root / "target")
+        private["CARGO_NET_OFFLINE"] = "true"
+        if selected != private_environment_identity(private):
             raise QualificationFailure("evidence", f"{name}: build environment identity missing")
         invocations = compiler_invocations(compiler_log)
         target_commands = [args for args in invocations if
