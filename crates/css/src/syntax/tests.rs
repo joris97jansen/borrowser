@@ -5,6 +5,230 @@ use super::{
 };
 
 #[test]
+fn declaration_accounting_regressions_hosted_bytes_and_selectorless_block() {
+    let raw = include_bytes!(
+        "../../tests/regressions/css_fuzz/rg-css-parser-discarded-rule-declaration-count-2026-12-06/input.bin"
+    );
+    assert_eq!(raw.len(), 45);
+    assert_eq!(super::derive_css_fuzz_seed(raw), 1830885892121121179);
+    let decoded = String::from_utf8_lossy(raw).into_owned();
+    assert_eq!(decoded.len(), 61);
+    let limits = SyntaxLimits {
+        max_stylesheet_input_bytes: 16 * 1024,
+        max_declaration_list_input_bytes: 16 * 1024,
+        max_lexical_tokens: 16 * 1024,
+        max_rules: 256,
+        max_selectors_per_rule: 128,
+        max_selector_component_values: 1024,
+        max_selector_segments_per_selector: 64,
+        max_simple_selectors_per_compound: 64,
+        max_declarations_per_rule: 256,
+        max_component_values_per_container: 1024,
+        max_component_nesting_depth: 64,
+        max_diagnostics: 64,
+    };
+    let config = super::CssParserFuzzConfig {
+        seed: super::derive_css_fuzz_seed(raw),
+        max_input_bytes: 4 * 1024,
+        max_decoded_bytes: 16 * 1024,
+        max_rules_observed: 256,
+        max_declarations_observed: 2048,
+        max_component_values_observed: 8192,
+        max_diagnostics_observed: 64,
+        syntax_limits: limits.clone(),
+    };
+    let parsed = parse_stylesheet_with_options(
+        &decoded,
+        &ParseOptions {
+            limits,
+            ..ParseOptions::stylesheet()
+        },
+    );
+    assert_eq!(parsed.input.as_str(), decoded);
+    assert!(parsed.stylesheet.rules.is_empty());
+    assert_eq!(
+        (
+            parsed.stats.rules_emitted,
+            parsed.stats.declarations_emitted
+        ),
+        (0, 0)
+    );
+    assert!(!parsed.stats.hit_limit && !parsed.stats.had_invariant_violation);
+    assert_eq!(
+        parsed
+            .diagnostics
+            .iter()
+            .map(|diagnostic| (diagnostic.kind, diagnostic.byte_offset))
+            .collect::<Vec<_>>(),
+        vec![
+            (DiagnosticKind::UnexpectedToken, 31),
+            (DiagnosticKind::UnexpectedToken, 33),
+            (DiagnosticKind::UnexpectedToken, 36),
+        ]
+    );
+    let replay = super::run_seeded_parser_fuzz_case(raw, config).unwrap();
+    assert_eq!(
+        replay.termination,
+        super::CssParserFuzzTermination::Completed
+    );
+    assert_eq!(
+        (replay.rules_observed, replay.declarations_observed),
+        (0, 0)
+    );
+    assert_eq!(replay.diagnostics_observed, 3);
+
+    let minimal = parse_stylesheet_with_options("{ color: red; }", &ParseOptions::stylesheet());
+    assert!(minimal.stylesheet.rules.is_empty());
+    assert_eq!(
+        (
+            minimal.stats.rules_emitted,
+            minimal.stats.declarations_emitted
+        ),
+        (0, 0)
+    );
+    assert_eq!(minimal.diagnostics.len(), 1);
+    assert_eq!(minimal.diagnostics[0].kind, DiagnosticKind::UnexpectedToken);
+    assert_eq!(minimal.diagnostics[0].byte_offset, 0);
+}
+
+#[test]
+fn declaration_accounting_regressions_discarded_blocks_and_retained_siblings() {
+    for (source, expected_names) in [
+        ("{ color: red; } { width: 1px; }", vec![]),
+        (
+            "a { color: red; } { width: 1px; } b { height: 2px; }",
+            vec!["color", "height"],
+        ),
+        (
+            "a { color: f([{}]); } { width: calc(1px); } b { height: 2px; }",
+            vec!["color", "height"],
+        ),
+        ("{ width: calc(1px;", vec![]),
+    ] {
+        let parsed = parse_stylesheet_with_options(source, &ParseOptions::stylesheet());
+        assert_eq!(parsed.input.as_str(), source);
+        assert!(!parsed.stats.had_invariant_violation, "{source:?}");
+        assert_eq!(
+            parsed.stylesheet.rules.len(),
+            expected_names.len(),
+            "{source:?}"
+        );
+        assert_eq!(
+            parsed.stats.rules_emitted,
+            expected_names.len(),
+            "{source:?}"
+        );
+        assert_eq!(
+            parsed.stats.declarations_emitted,
+            expected_names.len(),
+            "{source:?}"
+        );
+        let actual_names = parsed
+            .stylesheet
+            .rules
+            .iter()
+            .map(|rule| match rule {
+                CssRule::Qualified(rule) => {
+                    assert_eq!(rule.block.declarations.len(), 1);
+                    let declaration = &rule.block.declarations[0];
+                    assert_eq!(declaration.span.input_id, parsed.input.id());
+                    declaration
+                        .name
+                        .resolve(&parsed.input)
+                        .unwrap()
+                        .into_owned()
+                }
+                CssRule::At(_) => panic!("expected qualified rule"),
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(actual_names, expected_names, "{source:?}");
+        assert!(
+            parsed
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.kind == DiagnosticKind::UnexpectedToken),
+            "{source:?}"
+        );
+    }
+}
+
+#[test]
+fn declaration_accounting_regressions_retained_at_rules_limits_and_inline_lists() {
+    let parsed = parse_stylesheet_with_options(
+        "@media print { color: red; } a { width: 1px; height: 2px; }",
+        &ParseOptions::stylesheet(),
+    );
+    assert_eq!(parsed.stylesheet.rules.len(), 2);
+    assert!(matches!(parsed.stylesheet.rules[0], CssRule::At(_)));
+    let CssRule::Qualified(rule) = &parsed.stylesheet.rules[1] else {
+        panic!("expected retained qualified rule")
+    };
+    assert_eq!(
+        rule.block
+            .declarations
+            .iter()
+            .map(|declaration| declaration
+                .name
+                .resolve(&parsed.input)
+                .unwrap()
+                .into_owned())
+            .collect::<Vec<_>>(),
+        ["width", "height"]
+    );
+    assert_eq!(
+        (
+            parsed.stats.rules_emitted,
+            parsed.stats.declarations_emitted
+        ),
+        (2, 2)
+    );
+
+    let mut options = ParseOptions::stylesheet();
+    options.limits.max_declarations_per_rule = 1;
+    let limited =
+        parse_stylesheet_with_options("{ width: 1px; height: 2px; } a { color: red; }", &options);
+    assert_eq!(limited.stylesheet.rules.len(), 1);
+    assert_eq!(
+        (
+            limited.stats.rules_emitted,
+            limited.stats.declarations_emitted
+        ),
+        (1, 1)
+    );
+    assert!(limited.stats.hit_limit);
+    assert!(
+        limited
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.kind == DiagnosticKind::LimitExceeded)
+    );
+
+    options.limits.max_rules = 1;
+    let rule_limited = parse_stylesheet_with_options(
+        "{ width: 1px; } a { color: red; } b { height: 2px; }",
+        &options,
+    );
+    assert_eq!(rule_limited.stylesheet.rules.len(), 1);
+    assert_eq!(
+        (
+            rule_limited.stats.rules_emitted,
+            rule_limited.stats.declarations_emitted
+        ),
+        (1, 1)
+    );
+    assert!(rule_limited.stats.hit_limit);
+
+    let inline = super::parse_declaration_list_structured(
+        "color: red; width: 1px;",
+        19,
+        &ParseOptions::style_attribute(),
+    );
+    assert_eq!(inline.declarations.len(), 2);
+    assert_eq!(inline.stats.declarations_emitted, 2);
+    assert!(!inline.stats.had_invariant_violation);
+}
+
+#[test]
 fn component_boundary_regressions_original_hosted_reproducer() {
     let bytes = include_bytes!(
         "../../tests/regressions/css_fuzz/rg-css-parser-unterminated-function-brace-eof-2026-12-06/input.bin"

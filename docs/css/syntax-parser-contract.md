@@ -19,6 +19,17 @@ so the containing rule, declaration block and declaration extend to EOF at
 byte 54. This repair changes no public Rust API or supported CSS feature.
 The corrected candidate still requires fresh hosted qualification.
 
+A later hosted parser input exposed a separate accounting error: an empty
+qualified-rule prelude can cause a parsed declaration block to be discarded.
+`declarations_emitted` now advances only when a checked qualified rule is
+retained in the stylesheet. Discarded rules and at-rule component blocks add
+zero; the inline declaration-list entry point retains its own accounting.
+The exact 45-byte finding, including invalid UTF-8 bytes and its final newline,
+is retained at `fuzz/regressions/css_parser/discarded-rule-declaration-count`.
+Its lossy-decoded parser replay keeps ordinary syntax diagnostics and emits
+neither a rule nor a declaration. The correction does not change boundary
+ownership, author-error recovery or the typed internal-failure path.
+
 Last updated: 2026-04-10  
 Scope: `crates/css/src/syntax/mod.rs`, `crates/css/src/syntax/compat.rs`,
 `crates/css/src/syntax/input.rs`, `crates/css/src/syntax/token.rs`,

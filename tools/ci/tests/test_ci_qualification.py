@@ -454,12 +454,14 @@ class QualificationGate(unittest.TestCase):
             helper = repo / "tools/ci/css_instrumented_fuzz.py"
             helper.parent.mkdir(parents=True)
             shutil.copyfile(ROOT / "tools/ci/css_instrumented_fuzz.py", helper)
-            regression = repo / "fuzz/regressions/css_parser/unterminated-function-brace-eof"
-            regression.parent.mkdir(parents=True)
-            shutil.copyfile(ROOT / "fuzz/regressions/css_parser/unterminated-function-brace-eof", regression)
+            regression_paths = ["fuzz/regressions/css_parser/" + name
+                                for name in CSS_QUALIFIER.REGRESSION_INPUTS["css_parser"]]
+            for regression_path in regression_paths:
+                regression = repo / regression_path
+                regression.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / regression_path, regression)
             subprocess.run(["git", "-C", str(repo), "add", ".github/workflows/ci.yml",
-                            "tools/ci/css_instrumented_fuzz.py",
-                            "fuzz/regressions/css_parser/unterminated-function-brace-eof"], check=True)
+                            "tools/ci/css_instrumented_fuzz.py", *regression_paths], check=True)
             subprocess.run(["git", "-C", str(repo), "-c", "user.name=Fixture",
                             "-c", "user.email=fixture@example.invalid", "commit",
                             "-qm", "fixture"], check=True)
@@ -731,10 +733,19 @@ class QualificationGate(unittest.TestCase):
             def wrong_regression_source_identity(row):
                 row["identity"]["regression_inputs"]["css_parser"]["unterminated-function-brace-eof"] = "0" * 64
                 row["source_final"]["regression_inputs"]["css_parser"]["unterminated-function-brace-eof"] = "0" * 64
+            def missing_second_regression_source_identity(row):
+                row["identity"]["regression_inputs"]["css_parser"].pop("discarded-rule-declaration-count")
+            def wrong_second_regression_source_identity(row):
+                row["identity"]["regression_inputs"]["css_parser"]["discarded-rule-declaration-count"] = "0" * 64
+                row["source_final"]["regression_inputs"]["css_parser"]["discarded-rule-declaration-count"] = "0" * 64
             def missing_copied_regression(row):
                 row["inputs"]["css_parser"]["regressions"] = {}
             def wrong_copied_regression_hash(row):
                 row["inputs"]["css_parser"]["regressions"]["unterminated-function-brace-eof"]["sha256"] = "0" * 64
+            def missing_second_copied_regression(row):
+                row["inputs"]["css_parser"]["regressions"].pop("discarded-rule-declaration-count")
+            def wrong_second_copied_regression_hash(row):
+                row["inputs"]["css_parser"]["regressions"]["discarded-rule-declaration-count"]["sha256"] = "0" * 64
             def wrong_effective_count(row):
                 row["inputs"]["css_parser"]["effective_count"] = 5
             def missing_post_run_regression(row):
@@ -748,6 +759,9 @@ class QualificationGate(unittest.TestCase):
                     "bytes": 1, "sha256": "0" * 64}
             def wrong_pre_execution_regression(row):
                 row["targets"]["css_parser"]["run"]["input_before_run"]["regressions"].clear()
+            def missing_second_pre_execution_regression(row):
+                row["targets"]["css_parser"]["run"]["input_before_run"]["regressions"].pop(
+                    "discarded-rule-declaration-count")
             def wrong_pre_execution_order(row):
                 directories = row["targets"]["css_parser"]["run"]["input_before_run"]["directories"]
                 directories.reverse()
@@ -850,10 +864,15 @@ class QualificationGate(unittest.TestCase):
                              uncertain_cleanup, wrong_run, wrong_workflow, wrong_source,
                              missing_tools, missing_input, missing_source_input_identity,
                              missing_regression_source_identity, wrong_regression_source_identity,
+                             missing_second_regression_source_identity,
+                             wrong_second_regression_source_identity,
                              missing_copied_regression, wrong_copied_regression_hash,
+                             missing_second_copied_regression,
+                             wrong_second_copied_regression_hash,
                              wrong_effective_count, missing_post_run_regression,
                              missing_pre_execution_inventory, wrong_pre_execution_count,
                              extra_pre_execution_corpus, wrong_pre_execution_regression,
+                             missing_second_pre_execution_regression,
                              wrong_pre_execution_order, changed_directory_after_execution,
                              changed_shared_input_parent_between_targets,
                              missing_post_run_corpus,

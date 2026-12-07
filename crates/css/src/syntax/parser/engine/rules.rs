@@ -73,6 +73,9 @@ impl<'a> StylesheetParser<'a> {
                         CssRule::At(rule) => rule.span,
                     };
                     self.checked_child(span, input_span)?;
+                    if let CssRule::Qualified(qualified) = &rule {
+                        self.stats.declarations_emitted += qualified.block.declarations.len();
+                    }
                     rules.push(rule);
                     cursor = next_cursor;
                 }

@@ -70,6 +70,8 @@ REGRESSION_README = {
 REGRESSION_INPUTS = {
     "css_tokenizer": {},
     "css_parser": {
+        "discarded-rule-declaration-count":
+            (45, "b101479c0e01b90c4682d1edadc2a1799a71799a5284767250f3363434b5b094"),
         "unterminated-function-brace-eof":
             (54, "77a6fd2098a8a2f2a610e732b9cb59dd627e33752a5646cd515de2539be31cb7"),
     },

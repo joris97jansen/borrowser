@@ -349,6 +349,20 @@ optimized and actual-worker AJ8 claims likewise require fresh source-bound
 evidence. The earlier Rustup bootstrap failure and native macOS ARM64
 instrumentation gap remain historical and separate.
 
+The subsequent published correction `2d7d4110546e40fe30d50db8f00d40de7c26252d`
+encountered deny-warnings Clippy failures and a parser declaration-count
+invariant during its hosted campaign (CI run 47694889807, attempt 1). The
+45-byte finding is retained as a second byte-identical raw/promoted parser
+regression, separately admitted beside the earlier 54-byte input. Its lossy
+decode yields ordinary malformed-rule diagnostics and no retained rule; the
+counter must therefore remain zero. Accounting now belongs to checked rule
+admission, while inline declaration-list accounting remains independent.
+Qualification evidence v2 retains the original 13 corpus inputs and pins both
+parser regressions, giving initial counts 5/7/3. Fresh Linux instrumented and
+parser-dependent AJ8 hosted evidence is still pending. The historical Rustup
+failure, both parser findings and native macOS instrumentation gap remain
+distinct; no prior partial campaign qualifies the corrected source.
+
 PR #1493 merged AJ8 at `3b33449c66426e6e33c9809eea2a4546c1e01458`;
 the merge commit `371c6c14063f6d4ccb12537632708f6c10dd4d29`
 has the same production tree

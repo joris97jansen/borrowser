@@ -206,7 +206,6 @@ impl<'a> StylesheetParser<'a> {
             boundary.source_end(self.tokens, eof)?,
         )?;
         let declarations = self.parse_declaration_list(start + 1, boundary.stop_index, span)?;
-        self.stats.declarations_emitted += declarations.len();
         Ok(ConsumedDeclarationBlock {
             block: CssDeclarationBlock { span, declarations },
             next_index: boundary.next_index(eof),

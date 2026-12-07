@@ -2096,3 +2096,13 @@ separately pinned parser input while retaining all 13 original corpus entries.
 The corrected candidate has not completed hosted instrumented qualification;
 the prior tokenizer result cannot qualify changed parser source. The earlier
 Rustup failure and native macOS instrumentation gap remain separate.
+
+The next hosted run on `2d7d4110546e40fe30d50db8f00d40de7c26252d`
+(CI run 47694889807, attempt 1) exposed deny-warnings Clippy failures and a
+separate parser declaration-count invariant for a discarded selectorless rule.
+Its exact 45-byte input is retained as a second raw/promoted parser regression;
+the corrected candidate counts declarations only in retained qualified rules.
+Qualification evidence v2 now pins both parser regressions, with effective
+initial counts 5/7/3 and the original 13 corpus inputs unchanged. Fresh hosted
+L2, parser-dependent L3 and all-three-target L4 qualification remain pending;
+neither previous partial tokenizer result qualifies this corrected source.

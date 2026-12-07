@@ -62,11 +62,11 @@ impl ComponentBoundaries {
             if is_opener(&token.kind) {
                 stop_by_opener[index] = eof_index;
                 stack.push(index);
-            } else if let Some(&top) = stack.last() {
-                if closes(&tokens[top].kind, &token.kind) {
-                    stop_by_opener[top] = index;
-                    stack.pop();
-                }
+            } else if let Some(&top) = stack.last()
+                && closes(&tokens[top].kind, &token.kind)
+            {
+                stop_by_opener[top] = index;
+                stack.pop();
             }
         }
         drop(stack);
@@ -151,151 +151,6 @@ impl ComponentBoundaries {
             });
         }
         Ok(next)
-    }
-}
-
-#[cfg(test)]
-mod component_boundary_index_tests {
-    use super::super::super::super::tokenize_str_with_options;
-    use super::*;
-
-    fn indexed(source: &str) -> (Vec<CssToken>, ComponentBoundaries) {
-        let lexed = tokenize_str_with_options(source, &ParseOptions::stylesheet());
-        let boundaries = ComponentBoundaries::build(&lexed.tokens).unwrap();
-        (lexed.tokens, boundaries)
-    }
-
-    #[test]
-    fn component_boundary_index_tests_matched_mixed_nesting() {
-        let (tokens, index) = indexed("f([{}])");
-        let eof = index.eof_index();
-        let openers = (0..eof)
-            .filter(|&i| is_opener(&tokens[i].kind))
-            .collect::<Vec<_>>();
-        assert_eq!(openers.len(), 3);
-        for opener in openers {
-            let boundary = index.boundary(&tokens, opener, eof).unwrap();
-            assert!(boundary.is_closed(eof));
-            assert!(boundary.next_index(eof) <= eof);
-            assert_eq!(
-                index.next_component_index(&tokens, opener, eof).unwrap(),
-                boundary.next_index(eof)
-            );
-        }
-        assert_eq!(index.next_component_index(&tokens, 0, eof).unwrap(), eof);
-    }
-
-    #[test]
-    fn component_boundary_index_tests_unclosed_shared_eof_and_invalid_lookup() {
-        let (tokens, index) = indexed("f([x");
-        let eof = index.eof_index();
-        for opener in 0..eof {
-            if is_opener(&tokens[opener].kind) {
-                let boundary = index.boundary(&tokens, opener, eof).unwrap();
-                assert_eq!(boundary.stop_index, eof);
-                assert_eq!(boundary.next_index(eof), eof);
-                assert_eq!(
-                    boundary.source_end(&tokens, eof).unwrap(),
-                    tokens[eof].span.start
-                );
-            }
-        }
-        assert!(matches!(
-            index.next_component_index(&tokens, eof, eof),
-            Err(ParserInvariant::InvalidLookup { token_index }) if token_index == eof
-        ));
-        assert!(matches!(
-            index.boundary(&tokens, 0, 0),
-            Err(ParserInvariant::InvalidLookup { token_index: 0 })
-        ));
-    }
-
-    #[test]
-    fn component_boundary_index_tests_mismatched_closer_does_not_close_top() {
-        let (tokens, index) = indexed("f([})");
-        let eof = index.eof_index();
-        let function = index.boundary(&tokens, 0, eof).unwrap();
-        assert_eq!(function.stop_index, eof);
-        let square = (0..eof)
-            .find(|&i| matches!(tokens[i].kind, CssTokenKind::LeftSquareBracket))
-            .unwrap();
-        assert_eq!(
-            index.boundary(&tokens, square, eof).unwrap().stop_index,
-            eof
-        );
-    }
-
-    #[test]
-    fn component_boundary_index_tests_eof_only_and_empty_token_budget() {
-        let (tokens, index) = indexed("");
-        assert_eq!(index.eof_index(), 0);
-        assert!(index.next_component_index(&tokens, 0, 0).is_err());
-        let mut options = ParseOptions::stylesheet();
-        options.limits.max_lexical_tokens = 0;
-        let limited = tokenize_str_with_options("f([x])", &options);
-        let boundaries = ComponentBoundaries::build(&limited.tokens).unwrap();
-        assert_eq!(boundaries.eof_index(), 0);
-        assert!(matches!(
-            boundaries.next_component_index(&limited.tokens, 0, 0),
-            Err(ParserInvariant::InvalidLookup { token_index: 0 })
-        ));
-    }
-
-    #[test]
-    fn component_boundary_index_tests_typed_transition_and_span_failures() {
-        let (tokens, index) = indexed("f(é)");
-        let eof = index.eof_index();
-        assert!(matches!(
-            index.boundary(&tokens, 0, 2),
-            Err(ParserInvariant::ParentEscape {
-                start: 0,
-                next: 3,
-                parent_stop: 2
-            })
-        ));
-        let options = ParseOptions::stylesheet();
-        let tokenization = tokenize_str_with_options("f(é)", &options);
-        let mut diagnostics = Vec::new();
-        let mut stats = ParseStats::default();
-        let parser = StylesheetParser::new(
-            &tokenization.input,
-            &tokenization.tokens,
-            &options,
-            0,
-            &mut diagnostics,
-            &mut stats,
-        )
-        .unwrap();
-        assert!(matches!(
-            parser.checked_transition(1, 1, eof),
-            Err(ParserInvariant::NoProgress { cursor: 1, next: 1 })
-        ));
-        assert!(matches!(
-            parser.checked_transition(0, eof + 1, eof),
-            Err(ParserInvariant::ParentEscape { start: 0, next, parent_stop })
-                if next == eof + 1 && parent_stop == eof
-        ));
-        let parent = parser.input.span(0, parser.input.len_bytes()).unwrap();
-        let foreign = CssInput::from_string("f(é)".to_string());
-        let foreign_child = foreign.span(0, 1).unwrap();
-        assert!(matches!(
-            parser.checked_child(foreign_child, parent),
-            Err(ParserInvariant::ChildSpanEscape { child, .. }) if child == foreign_child
-        ));
-        let escaping = CssSpan::new(parser.input.id(), 0, parser.input.len_bytes() + 1).unwrap();
-        assert!(matches!(
-            parser.checked_child(escaping, parent),
-            Err(ParserInvariant::ChildSpanEscape { child, .. }) if child == escaping
-        ));
-        let mid_utf8 = CssSpan::new(parser.input.id(), 3, 4).unwrap();
-        assert!(matches!(
-            parser.checked_child(mid_utf8, parent),
-            Err(ParserInvariant::ChildSpanEscape { child, .. }) if child == mid_utf8
-        ));
-        assert!(matches!(
-            parser.checked_span(3, 4),
-            Err(ParserInvariant::InvalidSpan { start: 3, end: 4 })
-        ));
     }
 }
 
@@ -484,5 +339,150 @@ impl<'a> StylesheetParser<'a> {
         self.input
             .span(start, end)
             .ok_or(ParserInvariant::InvalidSpan { start, end })
+    }
+}
+
+#[cfg(test)]
+mod component_boundary_index_tests {
+    use super::super::super::super::tokenize_str_with_options;
+    use super::*;
+
+    fn indexed(source: &str) -> (Vec<CssToken>, ComponentBoundaries) {
+        let lexed = tokenize_str_with_options(source, &ParseOptions::stylesheet());
+        let boundaries = ComponentBoundaries::build(&lexed.tokens).unwrap();
+        (lexed.tokens, boundaries)
+    }
+
+    #[test]
+    fn component_boundary_index_tests_matched_mixed_nesting() {
+        let (tokens, index) = indexed("f([{}])");
+        let eof = index.eof_index();
+        let openers = (0..eof)
+            .filter(|&i| is_opener(&tokens[i].kind))
+            .collect::<Vec<_>>();
+        assert_eq!(openers.len(), 3);
+        for opener in openers {
+            let boundary = index.boundary(&tokens, opener, eof).unwrap();
+            assert!(boundary.is_closed(eof));
+            assert!(boundary.next_index(eof) <= eof);
+            assert_eq!(
+                index.next_component_index(&tokens, opener, eof).unwrap(),
+                boundary.next_index(eof)
+            );
+        }
+        assert_eq!(index.next_component_index(&tokens, 0, eof).unwrap(), eof);
+    }
+
+    #[test]
+    fn component_boundary_index_tests_unclosed_shared_eof_and_invalid_lookup() {
+        let (tokens, index) = indexed("f([x");
+        let eof = index.eof_index();
+        for opener in 0..eof {
+            if is_opener(&tokens[opener].kind) {
+                let boundary = index.boundary(&tokens, opener, eof).unwrap();
+                assert_eq!(boundary.stop_index, eof);
+                assert_eq!(boundary.next_index(eof), eof);
+                assert_eq!(
+                    boundary.source_end(&tokens, eof).unwrap(),
+                    tokens[eof].span.start
+                );
+            }
+        }
+        assert!(matches!(
+            index.next_component_index(&tokens, eof, eof),
+            Err(ParserInvariant::InvalidLookup { token_index }) if token_index == eof
+        ));
+        assert!(matches!(
+            index.boundary(&tokens, 0, 0),
+            Err(ParserInvariant::InvalidLookup { token_index: 0 })
+        ));
+    }
+
+    #[test]
+    fn component_boundary_index_tests_mismatched_closer_does_not_close_top() {
+        let (tokens, index) = indexed("f([})");
+        let eof = index.eof_index();
+        let function = index.boundary(&tokens, 0, eof).unwrap();
+        assert_eq!(function.stop_index, eof);
+        let square = (0..eof)
+            .find(|&i| matches!(tokens[i].kind, CssTokenKind::LeftSquareBracket))
+            .unwrap();
+        assert_eq!(
+            index.boundary(&tokens, square, eof).unwrap().stop_index,
+            eof
+        );
+    }
+
+    #[test]
+    fn component_boundary_index_tests_eof_only_and_empty_token_budget() {
+        let (tokens, index) = indexed("");
+        assert_eq!(index.eof_index(), 0);
+        assert!(index.next_component_index(&tokens, 0, 0).is_err());
+        let mut options = ParseOptions::stylesheet();
+        options.limits.max_lexical_tokens = 0;
+        let limited = tokenize_str_with_options("f([x])", &options);
+        let boundaries = ComponentBoundaries::build(&limited.tokens).unwrap();
+        assert_eq!(boundaries.eof_index(), 0);
+        assert!(matches!(
+            boundaries.next_component_index(&limited.tokens, 0, 0),
+            Err(ParserInvariant::InvalidLookup { token_index: 0 })
+        ));
+    }
+
+    #[test]
+    fn component_boundary_index_tests_typed_transition_and_span_failures() {
+        let (tokens, index) = indexed("f(é)");
+        let eof = index.eof_index();
+        assert!(matches!(
+            index.boundary(&tokens, 0, 2),
+            Err(ParserInvariant::ParentEscape {
+                start: 0,
+                next: 3,
+                parent_stop: 2
+            })
+        ));
+        let options = ParseOptions::stylesheet();
+        let tokenization = tokenize_str_with_options("f(é)", &options);
+        let mut diagnostics = Vec::new();
+        let mut stats = ParseStats::default();
+        let parser = StylesheetParser::new(
+            &tokenization.input,
+            &tokenization.tokens,
+            &options,
+            0,
+            &mut diagnostics,
+            &mut stats,
+        )
+        .unwrap();
+        assert!(matches!(
+            parser.checked_transition(1, 1, eof),
+            Err(ParserInvariant::NoProgress { cursor: 1, next: 1 })
+        ));
+        assert!(matches!(
+            parser.checked_transition(0, eof + 1, eof),
+            Err(ParserInvariant::ParentEscape { start: 0, next, parent_stop })
+                if next == eof + 1 && parent_stop == eof
+        ));
+        let parent = parser.input.span(0, parser.input.len_bytes()).unwrap();
+        let foreign = CssInput::from_string("f(é)".to_string());
+        let foreign_child = foreign.span(0, 1).unwrap();
+        assert!(matches!(
+            parser.checked_child(foreign_child, parent),
+            Err(ParserInvariant::ChildSpanEscape { child, .. }) if child == foreign_child
+        ));
+        let escaping = CssSpan::new(parser.input.id(), 0, parser.input.len_bytes() + 1).unwrap();
+        assert!(matches!(
+            parser.checked_child(escaping, parent),
+            Err(ParserInvariant::ChildSpanEscape { child, .. }) if child == escaping
+        ));
+        let mid_utf8 = CssSpan::new(parser.input.id(), 3, 4).unwrap();
+        assert!(matches!(
+            parser.checked_child(mid_utf8, parent),
+            Err(ParserInvariant::ChildSpanEscape { child, .. }) if child == mid_utf8
+        ));
+        assert!(matches!(
+            parser.checked_span(3, 4),
+            Err(ParserInvariant::InvalidSpan { start: 3, end: 4 })
+        ));
     }
 }

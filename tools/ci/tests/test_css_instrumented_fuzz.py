@@ -528,7 +528,7 @@ class ExecutionInputAdmissionTests(unittest.TestCase):
         supervisor, receipt, artifact = self.exercise()
         supervisor.assert_called_once()
         before = receipt["input_before_run"]
-        self.assertEqual(before["effective_count"], 6)
+        self.assertEqual(before["effective_count"], 7)
         self.assertEqual(before["directories"], [str(self.root / "corpus/css_parser"),
                                                   str(self.root / "regressions/css_parser")])
         self.assertEqual(receipt["argv"][1:3], before["directories"])
@@ -545,14 +545,21 @@ class ExecutionInputAdmissionTests(unittest.TestCase):
         self.reject_before_supervisor("initial corpus inventory changed")
 
     def test_missing_altered_and_extra_regression_reject_before_supervisor(self):
-        regression = self.root / "regressions/css_parser/unterminated-function-brace-eof"
-        regression.unlink()
-        self.reject_before_supervisor("copied regression inventory changed")
-        shutil.copyfile(ROOT / "fuzz/regressions/css_parser/unterminated-function-brace-eof", regression)
-        regression.write_bytes(b"changed")
-        self.reject_before_supervisor("copied regression changed")
-        shutil.copyfile(ROOT / "fuzz/regressions/css_parser/unterminated-function-brace-eof", regression)
-        (regression.parent / "extra").write_bytes(b"extra")
+        for name in qualify.REGRESSION_INPUTS["css_parser"]:
+            regression = self.root / "regressions/css_parser" / name
+            source = ROOT / "fuzz/regressions/css_parser" / name
+            with self.subTest(name=name):
+                regression.unlink()
+                self.reject_before_supervisor("copied regression inventory changed")
+                shutil.copyfile(source, regression)
+                regression.write_bytes(b"changed")
+                self.reject_before_supervisor("copied regression changed")
+                shutil.copyfile(source, regression)
+                renamed = regression.with_name(name + "-renamed")
+                regression.rename(renamed)
+                self.reject_before_supervisor("copied regression inventory changed")
+                renamed.rename(regression)
+        (self.root / "regressions/css_parser/extra").write_bytes(b"extra")
         self.reject_before_supervisor("copied regression inventory changed")
 
     def test_symlinked_directory_and_files_reject_before_supervisor(self):
@@ -643,15 +650,19 @@ class GuardAdmissionTests(unittest.TestCase):
             shutil.copyfile(ROOT / relative, path)
         shutil.rmtree(cls.candidate / guard.COMMITTED_TESTS)
         shutil.copytree(ROOT / guard.COMMITTED_TESTS, cls.candidate / guard.COMMITTED_TESTS)
-        regression = "fuzz/regressions/css_parser/unterminated-function-brace-eof"
-        (cls.candidate / regression).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(ROOT / regression, cls.candidate / regression)
-        cls.command(cls.candidate, "add", "-A", "--", *guard.COMMITTED_INPUTS, guard.COMMITTED_TESTS, regression)
+        regressions = ["fuzz/regressions/css_parser/" + name
+                       for name in qualify.REGRESSION_INPUTS["css_parser"]]
+        for regression in regressions:
+            (cls.candidate / regression).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / regression, cls.candidate / regression)
+        cls.command(cls.candidate, "add", "-A", "--", *guard.COMMITTED_INPUTS,
+                    guard.COMMITTED_TESTS, *regressions)
         cls.command(cls.candidate, "commit", "--allow-empty", "-m", "Disposable CSS qualification fixture")
         assert cls.command(cls.candidate, "rev-parse", "HEAD^"), "fixture parent missing"
         assert cls.command(cls.candidate, "rev-parse", "HEAD^{tree}"), "fixture tree missing"
-        assert cls.command(cls.candidate, "rev-parse", "HEAD:" + regression) == \
-            subprocess.check_output(["git", "hash-object", str(ROOT / regression)], text=True).strip()
+        for regression in regressions:
+            assert cls.command(cls.candidate, "rev-parse", "HEAD:" + regression) == \
+                subprocess.check_output(["git", "hash-object", str(ROOT / regression)], text=True).strip()
 
     @classmethod
     def command(cls, cwd, *args):
@@ -757,12 +768,15 @@ class GuardAdmissionTests(unittest.TestCase):
             self.preflight()
 
     def test_pinned_parser_regression_is_separate_and_copied_exactly(self):
-        regression = "unterminated-function-brace-eof"
-        size, digest = qualify.REGRESSION_INPUTS["css_parser"][regression]
-        self.assertEqual(size, 54)
-        self.assertEqual(qualify.sha256(ROOT / "fuzz/regressions/css_parser" / regression), digest)
+        expected = qualify.REGRESSION_INPUTS["css_parser"]
+        self.assertEqual({name: size for name, (size, _) in expected.items()},
+                         {"discarded-rule-declaration-count": 45,
+                          "unterminated-function-brace-eof": 54})
+        for regression, (_, digest) in expected.items():
+            self.assertEqual(qualify.sha256(ROOT / "fuzz/regressions/css_parser" / regression), digest)
         identity = self.preflight()
-        self.assertEqual(identity["regression_inputs"]["css_parser"], {regression: digest})
+        self.assertEqual(identity["regression_inputs"]["css_parser"],
+                         {name: digest for name, (_, digest) in expected.items()})
         operation = self.case / "regression-owned"
         operation.mkdir()
         (operation / ".css-instrumented-owned").write_text(qualify.SCHEMA + "\n")
@@ -771,10 +785,12 @@ class GuardAdmissionTests(unittest.TestCase):
         with mock.patch.object(qualify, "free_bytes", return_value=qualify.INITIAL_FREE):
             qualify.prepare(self.repo, operation)
         inventory = qualify.copy_inputs(operation)
-        self.assertEqual([inventory[name]["effective_count"] for name in qualify.INPUTS], [5, 6, 3])
-        copied = operation / "regressions/css_parser" / regression
-        self.assertEqual(copied.read_bytes(), (self.repo / "fuzz/regressions/css_parser" / regression).read_bytes())
-        self.assertEqual(qualify.sha256(copied), digest)
+        self.assertEqual([inventory[name]["effective_count"] for name in qualify.INPUTS], [5, 7, 3])
+        for regression, (_, digest) in expected.items():
+            copied = operation / "regressions/css_parser" / regression
+            self.assertEqual(copied.read_bytes(),
+                             (self.repo / "fuzz/regressions/css_parser" / regression).read_bytes())
+            self.assertEqual(qualify.sha256(copied), digest)
         binary = operation / "tools/fixture-binary"
         binary.write_bytes(b"fixture")
         rlib = operation / "tools/fixture-css.rlib"
@@ -789,20 +805,28 @@ class GuardAdmissionTests(unittest.TestCase):
                                             "INFO: Loaded 1 PC tables (17 PCs)\n"
                                             "#1 INITED cov: 3 ft: 4 rss: 32Mb\n"
                                             "#128 DONE cov: 3 ft: 4 rss: 32Mb\nDone 128 runs in 0 second(s)\n")}
-        copied.write_bytes(b"changed")
-        with self.assertRaisesRegex(qualify.QualificationFailure, "regression changed"):
-            qualify.validate_run(operation, built, "css_parser", receipt,
-                                 operation / "artifacts/css_parser-failure")
+        for regression in expected:
+            copied = operation / "regressions/css_parser" / regression
+            original = copied.read_bytes()
+            copied.write_bytes(b"changed")
+            with self.assertRaisesRegex(qualify.QualificationFailure, "regression changed"):
+                qualify.validate_run(operation, built, "css_parser", receipt,
+                                     operation / "artifacts/css_parser-failure")
+            copied.write_bytes(original)
         receipts = qualify.cleanup_owned(operation, {})
         self.assertTrue(all(row["verified_absent"] for row in receipts))
-        altered = self.repo / "fuzz/regressions/css_parser" / regression
-        altered.write_bytes(b"changed")
-        with self.assertRaises(qualify.QualificationFailure):
-            self.preflight()
-        altered.unlink()
-        altered.symlink_to(self.case / "outside")
-        with self.assertRaises(qualify.QualificationFailure):
-            self.preflight()
+        for regression in expected:
+            altered = self.repo / "fuzz/regressions/css_parser" / regression
+            original = altered.read_bytes()
+            altered.write_bytes(b"changed")
+            with self.assertRaises(qualify.QualificationFailure):
+                self.preflight()
+            altered.unlink()
+            altered.symlink_to(self.case / "outside")
+            with self.assertRaises(qualify.QualificationFailure):
+                self.preflight()
+            altered.unlink()
+            altered.write_bytes(original)
 
     def test_export_manifest_detects_any_source_drift_and_cleanup_retains_evidence(self):
         self.preflight()

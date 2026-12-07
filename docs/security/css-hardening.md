@@ -480,8 +480,20 @@ undeclared inputs cannot enter as generated corpus. It records that admission
 and rechecks directory identities and original inputs after execution. Only
 entries created after the verified initial inventory can be reported as
 generated, and the shared terminal PASS validator requires both receipts.
-Fresh hosted qualification of all three targets on the corrected parser is
-pending; the earlier tokenizer result cannot qualify changed parser bytes.
+The next hosted attempt (CI run 47694889807, attempt 1) found a separate
+discarded-rule declaration-count invariant on an exact 45-byte parser input;
+the parser executable exited 77. The raw bytes, including invalid UTF-8 and
+the final newline, have SHA-256
+`b101479c0e01b90c4682d1edadc2a1799a71799a5284767250f3363434b5b094`.
+The candidate retains byte-identical raw and promoted regressions and pins both
+parser regressions in qualification evidence v2. Effective initial counts are
+now 5/7/3 (five original parser corpus entries and two separate regressions).
+The parser accounts for declarations only when their checked qualified rule is
+retained; discarded blocks still parse and report ordinary diagnostics. The
+same hosted run also failed the Rust correctness and AG2 Chromium Clippy lanes
+under deny-warnings checks, including the boundary-index nested conditional.
+Fresh hosted qualification of all three targets is pending; earlier partial
+campaigns cannot qualify changed parser bytes.
 Ordinary stable smoke and promoted regression replay remain required on their
 existing platforms and commands. A passing Linux run establishes Linux
 instrumented coverage only; native macOS ARM64 instrumentation remains a
