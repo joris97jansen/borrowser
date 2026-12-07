@@ -1,0 +1,8 @@
+# format: css-fuzz-regression-v1
+# tool: css_parser
+# profile: default
+# seed: 1830885892121121179
+# date: 2026-12-06
+# issue: #1139
+# guard: discarded selectorless declaration block does not contribute to retained stylesheet statistics
+# source: fuzz/regressions/css_parser/discarded-rule-declaration-count

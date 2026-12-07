@@ -2072,3 +2072,37 @@ AWS is not needed because AG's existing projections cannot qualify these interna
 contracts. No live operations are part of AJ8. Earlier qualification narratives
 remain historical; this candidate supersedes the prior missing AJ8 implementation
 description without closing its review/publication gates.
+
+Current post-merge status (2026-11-28): PR #1493 is merged and issue #1139
+closed. The accepted AJ8 production commit `3b33449c66426e6e33c9809eea2a4546c1e01458`
+and master merge `371c6c14063f6d4ccb12537632708f6c10dd4d29`
+have identical tree `e75159ca9d8d3c3d9c5995146e978b9ac476d931`.
+The earlier candidate-gate language above is historical. A separate required
+Linux instrumented CSS tokenizer/parser/cascade CI qualification is being
+added; it is NOT RUN until its hosted job, retained evidence and final
+qualification barrier actually complete. The failed native macOS Rustup
+setup remains historical and leaves macOS ARM64 instrumentation unqualified.
+The hosted candidate uses the verified runner Rustup home, isolated locked
+Linux dependency preparation, source-context-bound compiler evidence, owned
+direct execution and fail-closed cleanup/evidence validation. These are
+candidate contracts, not a completed hosted sanitizer result.
+
+The subsequent hosted attempt on head `65a3128fa4812bc40eb60a47b1a12da5c134ade8`
+completed Rustup setup and the 128-run tokenizer campaign, but parser fuzzing
+found an unclosed-function boundary invariant violation (CI run 47619767981,
+attempt 1). The exact input is retained as a raw and promoted regression in
+the parser correction candidate. Qualification evidence v2 adds that one
+separately pinned parser input while retaining all 13 original corpus entries.
+The corrected candidate has not completed hosted instrumented qualification;
+the prior tokenizer result cannot qualify changed parser source. The earlier
+Rustup failure and native macOS instrumentation gap remain separate.
+
+The next hosted run on `2d7d4110546e40fe30d50db8f00d40de7c26252d`
+(CI run 47694889807, attempt 1) exposed deny-warnings Clippy failures and a
+separate parser declaration-count invariant for a discarded selectorless rule.
+Its exact 45-byte input is retained as a second raw/promoted parser regression;
+the corrected candidate counts declarations only in retained qualified rules.
+Qualification evidence v2 now pins both parser regressions, with effective
+initial counts 5/7/3 and the original 13 corpus inputs unchanged. Fresh hosted
+L2, parser-dependent L3 and all-three-target L4 qualification remain pending;
+neither previous partial tokenizer result qualifies this corrected source.

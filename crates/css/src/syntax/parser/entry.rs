@@ -1,10 +1,24 @@
 use super::super::{
-    ParseOptions, ParseStats, StylesheetParse, SyntaxDiagnostic, append_diagnostics,
-    tokenize_str_with_options,
+    DiagnosticKind, DiagnosticSeverity, ParseOptions, ParseStats, StylesheetParse,
+    SyntaxDiagnostic, append_diagnostics, push_diagnostic, tokenize_str_with_options,
 };
-use super::engine::StylesheetParser;
+use super::engine::{ParserInvariant, StylesheetParser};
 use super::model::{CssStylesheet, StructuredDeclarationListParse};
 use super::support::validate_token_stream_invariants;
+
+#[cfg(test)]
+thread_local! {
+    static INJECT_INVALID_FUNCTION_BOUNDARY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+fn inject_boundary_fault_if_armed(parser: &mut StylesheetParser<'_>) {
+    INJECT_INVALID_FUNCTION_BOUNDARY.with(|armed| {
+        if armed.replace(false) {
+            parser.invalidate_first_function_boundary_for_test();
+        }
+    });
+}
 
 pub(super) fn parse_stylesheet_structured(input: &str, options: &ParseOptions) -> StylesheetParse {
     let tokenization = tokenize_str_with_options(input, options);
@@ -36,10 +50,32 @@ pub(super) fn parse_stylesheet_structured(input: &str, options: &ParseOptions) -
         };
     }
 
-    let mut parser =
-        StylesheetParser::new(&input, &tokens, options, 0, &mut diagnostics, &mut stats);
-    let stylesheet = parser.parse_stylesheet();
-    parser.stats_mut().rules_emitted = stylesheet.rules.len();
+    let parsed = StylesheetParser::new(&input, &tokens, options, 0, &mut diagnostics, &mut stats)
+        .and_then(|mut parser| {
+            #[cfg(test)]
+            inject_boundary_fault_if_armed(&mut parser);
+            parser.parse_stylesheet()
+        });
+    let stylesheet = match parsed {
+        Ok(stylesheet) => {
+            stats.rules_emitted = stylesheet.rules.len();
+            stylesheet
+        }
+        Err(error) => {
+            record_invariant(
+                options,
+                &tokens,
+                &input,
+                0,
+                &mut diagnostics,
+                &mut stats,
+                error,
+            );
+            stats.rules_emitted = 0;
+            stats.declarations_emitted = 0;
+            CssStylesheet::default()
+        }
+    };
 
     StylesheetParse {
         input,
@@ -94,16 +130,45 @@ pub(super) fn parse_declaration_list_structured(
         };
     }
 
-    let mut parser = StylesheetParser::new(
+    let parsed = StylesheetParser::new(
         &input,
         &tokens,
         options,
         base_offset,
         &mut diagnostics,
         &mut stats,
-    );
-    let declarations = parser.parse_declaration_list(0, None);
-    parser.stats_mut().declarations_emitted = declarations.len();
+    )
+    .and_then(|mut parser| {
+        #[cfg(test)]
+        inject_boundary_fault_if_armed(&mut parser);
+        let parent_span = input
+            .span(0, input.len_bytes())
+            .ok_or(ParserInvariant::InvalidSpan {
+                start: 0,
+                end: input.len_bytes(),
+            })?;
+        parser.parse_declaration_list(0, tokens.len() - 1, parent_span)
+    });
+    let declarations = match parsed {
+        Ok(declarations) => {
+            stats.declarations_emitted = declarations.len();
+            declarations
+        }
+        Err(error) => {
+            record_invariant(
+                options,
+                &tokens,
+                &input,
+                base_offset,
+                &mut diagnostics,
+                &mut stats,
+                error,
+            );
+            stats.rules_emitted = 0;
+            stats.declarations_emitted = 0;
+            Vec::new()
+        }
+    };
 
     StructuredDeclarationListParse {
         input,
@@ -111,6 +176,27 @@ pub(super) fn parse_declaration_list_structured(
         diagnostics,
         stats,
     }
+}
+
+fn record_invariant(
+    options: &ParseOptions,
+    tokens: &[super::super::CssToken],
+    input: &super::super::CssInput,
+    base_offset: usize,
+    diagnostics: &mut Vec<SyntaxDiagnostic>,
+    stats: &mut ParseStats,
+    error: ParserInvariant,
+) {
+    let offset = error.byte_offset(tokens, input.len_bytes());
+    push_diagnostic(
+        options,
+        diagnostics,
+        stats,
+        DiagnosticSeverity::Error,
+        DiagnosticKind::InvariantViolation,
+        base_offset.saturating_add(offset),
+        format!("parser invariant violated: {}", error.detail()),
+    );
 }
 
 fn append_offset_diagnostics(
@@ -132,4 +218,91 @@ fn append_offset_diagnostics(
         })
         .collect();
     append_diagnostics(options, diagnostics, adjusted);
+}
+
+#[cfg(test)]
+mod component_boundary_entry_tests {
+    use super::*;
+
+    fn arm_fault() {
+        INJECT_INVALID_FUNCTION_BOUNDARY.with(|armed| {
+            assert!(!armed.replace(true), "test fault was already armed");
+        });
+    }
+
+    #[test]
+    fn component_boundary_entry_tests_discards_partial_output_for_typed_failure() {
+        let stylesheet = "a{width:1px;} b{color:f(x)}";
+        let declarations = "width:1px; color:f(x)";
+        assert_eq!(
+            parse_stylesheet_structured(stylesheet, &ParseOptions::stylesheet())
+                .stylesheet
+                .rules
+                .len(),
+            2
+        );
+        assert_eq!(
+            parse_declaration_list_structured(declarations, 17, &ParseOptions::style_attribute())
+                .declarations
+                .len(),
+            2
+        );
+        for mode in 0..3 {
+            let mut options = ParseOptions::stylesheet();
+            if mode == 1 {
+                options.collect_diagnostics = false;
+            } else if mode == 2 {
+                options.limits.max_diagnostics = 0;
+            }
+            arm_fault();
+            let parsed = parse_stylesheet_structured(stylesheet, &options);
+            assert!(parsed.stylesheet.rules.is_empty());
+            assert_eq!(
+                (
+                    parsed.stats.rules_emitted,
+                    parsed.stats.declarations_emitted
+                ),
+                (0, 0)
+            );
+            assert!(parsed.stats.had_invariant_violation);
+            assert_eq!(parsed.stats.diagnostics_emitted, 1);
+            assert!(!parsed.stats.hit_limit);
+            if mode == 0 {
+                assert_eq!(parsed.diagnostics.len(), 1);
+                let diagnostic = &parsed.diagnostics[0];
+                assert_eq!(diagnostic.kind, DiagnosticKind::InvariantViolation);
+                assert_eq!(diagnostic.byte_offset, stylesheet.find("f(").unwrap());
+                assert!(diagnostic.message.contains("invalid token lookup"));
+            } else {
+                assert!(parsed.diagnostics.is_empty());
+            }
+
+            options.origin = super::super::super::CssParseOrigin::StyleAttribute;
+            arm_fault();
+            let parsed = parse_declaration_list_structured(declarations, 17, &options);
+            assert!(parsed.declarations.is_empty());
+            assert_eq!(
+                (
+                    parsed.stats.rules_emitted,
+                    parsed.stats.declarations_emitted
+                ),
+                (0, 0)
+            );
+            assert!(parsed.stats.had_invariant_violation);
+            assert_eq!(parsed.stats.diagnostics_emitted, 1);
+            assert!(!parsed.stats.hit_limit);
+            if mode == 0 {
+                assert_eq!(parsed.diagnostics.len(), 1);
+                let diagnostic = &parsed.diagnostics[0];
+                assert_eq!(diagnostic.kind, DiagnosticKind::InvariantViolation);
+                assert_eq!(
+                    diagnostic.byte_offset,
+                    17 + declarations.find("f(").unwrap()
+                );
+                assert!(diagnostic.message.contains("invalid token lookup"));
+            } else {
+                assert!(parsed.diagnostics.is_empty());
+            }
+        }
+    }
 }

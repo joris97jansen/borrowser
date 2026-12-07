@@ -102,10 +102,10 @@ pub(super) fn skip_trivia(tokens: &[CssToken], mut cursor: usize) -> Option<usiz
 pub(super) fn skip_trivia_until(
     tokens: &[CssToken],
     mut cursor: usize,
-    end_index: Option<usize>,
+    end_index: usize,
 ) -> Option<usize> {
     while let Some(token) = tokens.get(cursor) {
-        if Some(cursor) == end_index {
+        if cursor == end_index {
             return Some(cursor);
         }
         if !is_trivia(&token.kind) {
@@ -119,10 +119,10 @@ pub(super) fn skip_trivia_until(
 pub(super) fn skip_trivia_and_semicolons_until(
     tokens: &[CssToken],
     mut cursor: usize,
-    end_index: Option<usize>,
+    end_index: usize,
 ) -> Option<usize> {
     while let Some(token) = tokens.get(cursor) {
-        if Some(cursor) == end_index {
+        if cursor == end_index {
             return Some(cursor);
         }
         if !is_trivia(&token.kind) && !matches!(token.kind, CssTokenKind::Semicolon) {
@@ -149,32 +149,7 @@ pub(super) fn component_value_start(value: &CssComponentValue) -> usize {
     }
 }
 
-pub(super) fn next_component_value_index(tokens: &[CssToken], start: usize) -> usize {
-    match tokens.get(start).map(|token| &token.kind) {
-        Some(CssTokenKind::LeftCurlyBracket) => {
-            find_component_closer(tokens, start, CssBlockKind::Curly)
-                .map_or(tokens.len().saturating_sub(1), |index| index + 1)
-        }
-        Some(CssTokenKind::LeftSquareBracket) => {
-            find_component_closer(tokens, start, CssBlockKind::Square)
-                .map_or(tokens.len().saturating_sub(1), |index| index + 1)
-        }
-        Some(CssTokenKind::LeftParenthesis) => {
-            find_component_closer(tokens, start, CssBlockKind::Parenthesis)
-                .map_or(tokens.len().saturating_sub(1), |index| index + 1)
-        }
-        Some(CssTokenKind::Function(_)) => find_function_closer(tokens, start)
-            .map_or(tokens.len().saturating_sub(1), |index| index + 1),
-        Some(_) => start + 1,
-        None => start,
-    }
-}
-
-pub(super) fn is_declaration_start(
-    tokens: &[CssToken],
-    start: usize,
-    end_index: Option<usize>,
-) -> bool {
+pub(super) fn is_declaration_start(tokens: &[CssToken], start: usize, end_index: usize) -> bool {
     if !matches!(
         tokens.get(start).map(|token| &token.kind),
         Some(CssTokenKind::Ident(_))
@@ -184,7 +159,7 @@ pub(super) fn is_declaration_start(
 
     let mut cursor = start + 1;
     while let Some(token) = tokens.get(cursor) {
-        if Some(cursor) == end_index {
+        if cursor == end_index {
             return false;
         }
         match token.kind {
@@ -197,46 +172,6 @@ pub(super) fn is_declaration_start(
     false
 }
 
-pub(super) fn find_component_closer(
-    tokens: &[CssToken],
-    start: usize,
-    kind: CssBlockKind,
-) -> Option<usize> {
-    let mut depth = 0usize;
-    for (index, token) in tokens.iter().enumerate().skip(start + 1) {
-        match &token.kind {
-            kind_token if block_kind_matches_opener(kind, kind_token) => depth += 1,
-            kind_token if block_kind_matches_closer(kind, kind_token) => {
-                if depth == 0 {
-                    return Some(index);
-                }
-                depth -= 1;
-            }
-            CssTokenKind::Eof => return Some(index),
-            _ => {}
-        }
-    }
-    None
-}
-
-pub(super) fn find_function_closer(tokens: &[CssToken], start: usize) -> Option<usize> {
-    let mut depth = 0usize;
-    for (index, token) in tokens.iter().enumerate().skip(start + 1) {
-        match token.kind {
-            CssTokenKind::Function(_) | CssTokenKind::LeftParenthesis => depth += 1,
-            CssTokenKind::RightParenthesis => {
-                if depth == 0 {
-                    return Some(index);
-                }
-                depth -= 1;
-            }
-            CssTokenKind::Eof => return Some(index),
-            _ => {}
-        }
-    }
-    None
-}
-
 pub(super) fn block_kind_for_opener(kind: &CssTokenKind) -> Option<CssBlockKind> {
     match kind {
         CssTokenKind::LeftCurlyBracket => Some(CssBlockKind::Curly),
@@ -244,22 +179,4 @@ pub(super) fn block_kind_for_opener(kind: &CssTokenKind) -> Option<CssBlockKind>
         CssTokenKind::LeftParenthesis => Some(CssBlockKind::Parenthesis),
         _ => None,
     }
-}
-
-pub(super) fn block_kind_matches_opener(kind: CssBlockKind, token_kind: &CssTokenKind) -> bool {
-    matches!(
-        (kind, token_kind),
-        (CssBlockKind::Curly, CssTokenKind::LeftCurlyBracket)
-            | (CssBlockKind::Square, CssTokenKind::LeftSquareBracket)
-            | (CssBlockKind::Parenthesis, CssTokenKind::LeftParenthesis)
-    )
-}
-
-pub(super) fn block_kind_matches_closer(kind: CssBlockKind, token_kind: &CssTokenKind) -> bool {
-    matches!(
-        (kind, token_kind),
-        (CssBlockKind::Curly, CssTokenKind::RightCurlyBracket)
-            | (CssBlockKind::Square, CssTokenKind::RightSquareBracket)
-            | (CssBlockKind::Parenthesis, CssTokenKind::RightParenthesis)
-    )
 }

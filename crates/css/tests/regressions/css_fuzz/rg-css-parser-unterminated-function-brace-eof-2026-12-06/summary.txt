@@ -1,0 +1,14 @@
+version: 1
+css-fuzz-regression
+tool: css_parser
+profile: default
+seed: 4743553328374464586
+termination: completed
+input-bytes: 54
+decoded-bytes: 54
+rules-observed: 1
+declarations-observed: 1
+component-values-observed: 14
+diagnostics-observed: 2
+hit-limit: false
+digest: 4244152843978028750

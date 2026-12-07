@@ -378,11 +378,12 @@ The smoke scripts live in `tools/ci/` and print:
 
 ## CI Hardening Lanes
 
-GitHub Actions now runs three CSS hardening jobs:
+GitHub Actions runs these CSS hardening jobs:
 
 - `css_fuzz_regressions`
 - `css_syntax_fuzz_smoke`
 - `css_pipeline_fuzz_smoke`
+- `css_instrumented_fuzz` (required Linux x86-64 ASan and sanitizer coverage qualification)
 
 The workflow lives in `.github/workflows/ci.yml`.
 
@@ -402,6 +403,101 @@ cost:
 
 - syntax job: tokenizer + parser
 - downstream job: selector parser + selector matching + cascade + values
+
+The instrumented job is a separate, uncached `ubuntu-24.04` lane. It builds
+`css_tokenizer`, `css_parser` and `css_cascade` with pinned
+`nightly-2025-12-08` and `cargo-fuzz 0.13.1`, verifies compiler, binary and
+runtime coverage witnesses, then directly supervises 128 executions per target.
+Its fixed seeds are respectively `1873819023`, `2718281828` and
+`1873819023`. The cascade seed in the stable smoke table above remains
+`1414213562`; the two lanes qualify different execution modes.
+
+The instrumented lane requires 8 GiB initially free, observes a 5 GiB disk
+floor every second during expensive phases, and has an 80-minute hard job
+deadline. The disk rule is an observed stop condition, not a filesystem
+quota. Each input has a five-second timeout; libFuzzer has a 60-second limit
+and a 2048 MiB RSS guard, while the unchanged AJ5 supervisor has a 90-second
+process deadline and ten-second owned-group cleanup. The RSS guard is not an
+OS hard memory limit. The initial lockfile and 13 input hashes are explicit
+reviewed qualification inputs in `tools/ci/css_instrumented_fuzz.py`; future
+intentional updates need independent review and a deliberate constant change.
+No expected hash is regenerated automatically.
+The helper has a separate 70-minute aggregate stop rule, leaving ten minutes
+under the hosted job deadline for workflow output validation and artifact upload. Its
+individual ceilings are ten minutes for tool setup, five for locked dependency
+preparation, fifteen per target build, 45 seconds per binary inspection command,
+and 90 seconds plus ten seconds of owned-group cleanup per target run. Source
+archive/extraction, Git-object verification, hashing, evidence serialization and
+directory cleanup consume the remaining aggregate time. The phase ceilings are
+not additive success promises: a cold run that exhausts them fails closed
+before the job deadline. These are limits, not measured CI durations.
+
+The job retains bounded evidence with its exact source, executing workflow,
+toolchain, inputs, binary and cleanup identities. Its outputs enter the
+fail-closed `ci_qualification` barrier only after evidence upload succeeds.
+The helper derives the exported inventory independently from Git blob bytes,
+selects a verified C++17 compiler, and first installs the pinned nightly with
+the verified hosted Rustup executable, its actual hosted Cargo/Rustup homes and
+per-invocation self-update suppression. It selects the isolated private Cargo
+home only after successful toolchain verification, with absolute verified Cargo
+and Rust compiler paths. Linux-filtered dependency preparation remains
+outside the initially empty instrumented target directory. It resolves Cargo's
+recorded relative Rust source arguments against their verified package/workspace
+working directories, records the selected build environment separately, and
+retains bounded raw compiler commands for final
+validation. Direct fuzz execution uses an owned working directory with core
+dumps disabled. It requires complete compiler, binary, runtime, disk and
+process cleanup receipts for all three targets. An uncertain process group
+preserves owned source and failure artifacts in the runner directory. Such an
+artifact is marked as unretained: active or uncertain resources are not moved
+into the uploaded evidence, and runner loss may remove their full bytes. If
+detailed failure evidence
+exceeds its budget, a small terminal failure receipt remains alongside any
+fully retained bounded reproducer; this never qualifies as PASS. The pinned
+`libfuzzer-sys 0.4.12` runtime bounds generated
+inputs by `clamp(largest initial input, 4096, 1 MiB)` when `-max_len` is absent;
+all approved initial inputs are smaller than 1 MiB. The 32 MiB retained-input
+allowance therefore covers legitimate generated failure reproducers. A larger
+or nonregular artifact fails visibly as a resource-integrity error; its full
+bytes are not claimed as durable evidence. A runner loss or hard cancellation
+can also prevent upload, and missing evidence cannot qualify.
+PR #1494's first hosted attempt (CI run 47507021072, attempt 1) failed during
+Rustup bootstrap before any target build or execution. Its uploaded `BLOCKED`
+receipt confirms owned cleanup; the final CI qualification barrier rejected
+the attempt. The corrected hosted/private Cargo lifecycle ran in the second
+attempt (CI run 47619767981, attempt 1; job 145987976185). Its tokenizer
+completed 128/128, but the parser found a structural invariant violation on
+a retained 54-byte input before cascade ran. Artifact 15974689160 has SHA-256
+`7ac4fc53f55358604714fcf3ce9dd0233127eed4700b6f126a93af4bdbb5fb3d`;
+the exact input has SHA-256
+`77a6fd2098a8a2f2a610e732b9cb59dd627e33752a5646cd515de2539be31cb7`.
+The parser repair retains this input raw and in a byte-identical promoted v1
+fixture. Qualification evidence v2 separately pins that parser regression,
+keeps the original 13 corpus inputs and uses effective initial counts 5/6/3.
+Immediately before each target runs, the helper verifies owned real input
+directories and the exact pinned corpus and separate regression inventories;
+undeclared inputs cannot enter as generated corpus. It records that admission
+and rechecks directory identities and original inputs after execution. Only
+entries created after the verified initial inventory can be reported as
+generated, and the shared terminal PASS validator requires both receipts.
+The next hosted attempt (CI run 47694889807, attempt 1) found a separate
+discarded-rule declaration-count invariant on an exact 45-byte parser input;
+the parser executable exited 77. The raw bytes, including invalid UTF-8 and
+the final newline, have SHA-256
+`b101479c0e01b90c4682d1edadc2a1799a71799a5284767250f3363434b5b094`.
+The candidate retains byte-identical raw and promoted regressions and pins both
+parser regressions in qualification evidence v2. Effective initial counts are
+now 5/7/3 (five original parser corpus entries and two separate regressions).
+The parser accounts for declarations only when their checked qualified rule is
+retained; discarded blocks still parse and report ordinary diagnostics. The
+same hosted run also failed the Rust correctness and AG2 Chromium Clippy lanes
+under deny-warnings checks, including the boundary-index nested conditional.
+Fresh hosted qualification of all three targets is pending; earlier partial
+campaigns cannot qualify changed parser bytes.
+Ordinary stable smoke and promoted regression replay remain required on their
+existing platforms and commands. A passing Linux run establishes Linux
+instrumented coverage only; native macOS ARM64 instrumentation remains a
+separate gap.
 
 ## Reproducing Failures
 

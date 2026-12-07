@@ -1,0 +1,8 @@
+# format: css-fuzz-regression-v1
+# tool: css_parser
+# profile: default
+# seed: 4743553328374464586
+# date: 2026-12-06
+# issue: #1139
+# guard: unclosed nested function owns the apparent declaration-block closer through EOF
+# source: fuzz/regressions/css_parser/unterminated-function-brace-eof

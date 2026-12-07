@@ -1,6 +1,8 @@
 //! One-time grammar-migration audit against the immutable approved-base expectations.
 //! Production hashing always consumes full v2 snapshots; the private RAII mode
 //! reconstructs only the known old grammar for these six fixed regression inputs.
+//! The approved component-boundary repair has one reviewed semantic delta; OLD
+//! remains the immutable approved-base record.
 use crate::fuzz_regressions::{
     CssFuzzRegressionProfile, CssFuzzRegressionTool,
     render_css_fuzz_regression_summary_with_profile,
@@ -118,8 +120,14 @@ digest: 17483231146213737592
 "###,
     ),
 ];
+const REVIEWED_COMPONENT_BOUNDARY_DELTA: (&str, &str, &str) = (
+    "rg-css-values-malformed-function-2026-04-26",
+    "digest: 17483231146213737592\n",
+    "digest: 10470308515281452222\n",
+);
+
 #[test]
-fn aj8_snapshot_grammar_migration_preserves_six_promoted_fuzz_behaviors() {
+fn aj8_snapshot_grammar_migration_preserves_reviewed_promoted_fuzz_behaviors() {
     struct Restore;
     impl Drop for Restore {
         fn drop(&mut self) {
@@ -145,7 +153,21 @@ fn aj8_snapshot_grammar_migration_preserves_six_promoted_fuzz_behaviors() {
         let bytes = std::fs::read(input).unwrap();
         let actual =
             render_css_fuzz_regression_summary_with_profile(tool, profile, &bytes, seed).unwrap();
-        assert_eq!(actual, expected, "legacy behavior drift in {directory}");
+        let expected_current = if directory == REVIEWED_COMPONENT_BOUNDARY_DELTA.0 {
+            let (_, old_digest, corrected_digest) = REVIEWED_COMPONENT_BOUNDARY_DELTA;
+            assert_eq!(
+                expected.matches(old_digest).count(),
+                1,
+                "immutable AJ8 baseline changed"
+            );
+            expected.replacen(old_digest, corrected_digest, 1)
+        } else {
+            expected.to_string()
+        };
+        assert_eq!(
+            actual, expected_current,
+            "reviewed behavior drift in {directory}"
+        );
     }
     drop(restore);
     println!("AJ8 legacy grammar audit rows=6");
