@@ -109,4 +109,9 @@ impl Tab {
 #[cfg(feature = "conformance-observation")]
 pub(crate) mod observation;
 #[cfg(feature = "conformance-observation")]
-pub use observation::{CompletedPageFrame, FrameElementStyle, FrameObservationError};
+pub use crate::page::StyleDependencyEvidence;
+#[cfg(feature = "conformance-observation")]
+pub use observation::{
+    AssemblyEvidence, AssemblyObservationError, CompletedPageFrame, FrameElementStyle,
+    FrameObservationError, StaticPageAssemblyObservation,
+};

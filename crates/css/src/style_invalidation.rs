@@ -13,7 +13,9 @@ use html::internal::Id;
 mod dependencies;
 
 use dependencies::DependencyClassificationFailure;
-pub use dependencies::{STYLE_DEPENDENCY_ARTIFACT_DEBUG_VERSION, StyleDependencyArtifact};
+pub use dependencies::{
+    STYLE_DEPENDENCY_ARTIFACT_DEBUG_VERSION, StyleDependencyArtifact, StyleDependencyAvailability,
+};
 
 /// CSS-owned, invariant-safe facts for one changed-node mutation dimension.
 ///

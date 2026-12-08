@@ -14,7 +14,15 @@ struct PendingSheet {
 }
 
 pub fn start_css_runtime(cmd_rx: Receiver<CoreCommand>, evt_tx: Sender<CoreEvent>) {
-    std::thread::spawn(move || run(cmd_rx, evt_tx));
+    drop(start_css_runtime_joinable(cmd_rx, evt_tx));
+}
+
+/// Owns the CSS command and event dispatcher.
+pub fn start_css_runtime_joinable(
+    cmd_rx: Receiver<CoreCommand>,
+    evt_tx: Sender<CoreEvent>,
+) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || run(cmd_rx, evt_tx))
 }
 fn reserve_session(
     map: &mut HashMap<Key, PendingSheet>,

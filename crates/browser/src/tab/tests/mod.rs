@@ -33,3 +33,4 @@ mod stylesheet_discovery;
 mod aj7_stylesheets;
 
 mod aj8_stylesheets;
+mod aj9_assembly;

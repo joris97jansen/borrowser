@@ -562,6 +562,8 @@ jobs:
     outputs:
       qualified_sha: ${{ steps.qualification_source.outputs.qualified_sha }}
       qualified_tree: ${{ steps.qualification_source.outputs.qualified_tree }}
+      aj9_artifact_id: ${{ steps.aj9_debug_identity.outputs.artifact_id }}
+      aj9_artifact_digest: ${{ steps.aj9_debug_identity.outputs.artifact_digest }}
     steps:
       - *integration_checkout
       - *integration_identity
@@ -625,6 +627,16 @@ jobs:
           python3 -I -B tools/ci/aj8_tests.py --exact --evidence "$RUNNER_TEMP/aj8-debug/exact"
           cargo test -p browser --example aj8_stylesheet_probe --features conformance-observation --locked
           python3 -I -B -m unittest discover -s tools/ci/tests -p 'test_aj8_*.py'
+      - name: AJ9 accepted static page assembly evidence
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/aj9-debug-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          python3 -I -B tools/ci/aj9_tests.py --hosted --evidence "$evidence/qualification"
+          python3 -I -B -m unittest discover -s tools/ci/tests -p 'test_aj9_*.py'
+          python3 -I -B -m unittest discover -s tools/ci/tests -p test_ci_qualification.py -k QualificationGate
+          python3 -I -B -m unittest discover -s tools/ci/tests -p test_ci_qualification.py -k Aj9EvidenceOwnership
       - name: Clippy (deny warnings)
         run: |
           cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -690,6 +702,30 @@ jobs:
           path: ${{ runner.temp }}/aj8-debug/
           if-no-files-found: error
           retention-days: 14
+      - name: Retain AJ9 debug evidence
+        id: aj9_debug_upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aj9-debug-${{ github.job }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/aj9-debug-${{ github.run_id }}-${{ github.run_attempt }}/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publish completed AJ9 debug evidence identity
+        id: aj9_debug_identity
+        env:
+          ARTIFACT_ID: ${{ steps.aj9_debug_upload.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.aj9_debug_upload.outputs.artifact-digest }}
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/aj9-debug-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/qualification"
+          python3 -I -B tools/ci/aj9_tests.py --verify --hosted --evidence "$evidence"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
+          [[ "$ARTIFACT_DIGEST" =~ ^(sha256:)?[0-9a-f]{64}$ ]] || exit 1
+          echo "artifact_id=$ARTIFACT_ID" >> "$GITHUB_OUTPUT"
+          echo "artifact_digest=$ARTIFACT_DIGEST" >> "$GITHUB_OUTPUT"
 
   rust_release:
     name: Release, networking abort and benches
@@ -788,6 +824,118 @@ jobs:
           path: ${{ runner.temp }}/aj8-release/
           if-no-files-found: error
           retention-days: 14
+
+  aj9_release_assembly:
+    name: AJ9 optimized accepted assembly
+    if: ${{ !startsWith(github.ref, 'refs/heads/qualification/ag4-native-proxy-timing-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    outputs:
+      qualified_sha: ${{ steps.qualification_source.outputs.qualified_sha }}
+      qualified_tree: ${{ steps.qualification_source.outputs.qualified_tree }}
+      artifact_id: ${{ steps.aj9_release_identity.outputs.artifact_id }}
+      artifact_digest: ${{ steps.aj9_release_identity.outputs.artifact_digest }}
+    steps:
+      - *integration_checkout
+      - *integration_identity
+      - *committed_preflight
+      - *rust_dependencies
+      - *pinned_toolchain
+      - name: Cache cargo (aj9-release-assembly)
+        uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: v1-ci-1458
+          key: aj9-release-assembly
+          cache-targets: 'true'
+          cache-workspace-crates: 'false'
+          cache-bin: 'false'
+          cache-on-failure: 'false'
+      - name: Build AJ9 optimized assembly probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I -B - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import runpy
+          import subprocess
+          import sys
+          import time
+
+          evidence = Path(os.environ["RUNNER_TEMP"]) / (
+              "aj9-release-" + os.environ["GITHUB_RUN_ID"] + "-" + os.environ["GITHUB_RUN_ATTEMPT"])
+          evidence.mkdir(parents=True, exist_ok=False)
+          aj9 = runpy.run_path("tools/ci/aj9_tests.py")
+          source = aj9["source_identity"]()
+          hosted = aj9["hosted_identity"](source, "aj9_release_assembly")
+          argv = ["cargo", "build", "-p", "browser", "--example", "aj9_assembly_probe",
+                  "--features", "conformance-observation", "--release", "--locked", "--timings"]
+          started = time.monotonic()
+          build_log = evidence / "build.log"
+          with build_log.open("xb") as stream:
+              result = subprocess.run(argv, stdout=stream, stderr=subprocess.STDOUT, check=False)
+          binary = Path("target/release/examples/aj9_assembly_probe")
+          same_source = aj9["source_identity"]() == source
+          receipt = {"schema": "aj9-release-build-1", "result": "FAIL", "argv": argv,
+                     "exit_code": result.returncode, "seconds": round(time.monotonic() - started, 3),
+                     "source": source, "hosted": hosted, "source_unchanged": same_source,
+                     "build_log": build_log.name,
+                     "build_log_sha256": hashlib.sha256(build_log.read_bytes()).hexdigest(),
+                     "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest()
+                     if result.returncode == 0 and binary.is_file() else None}
+          if result.returncode == 0 and same_source and receipt["binary_sha256"]:
+              aj9["hosted_identity"](source, "aj9_release_assembly")
+              receipt["result"] = "PASS"
+          (evidence / "build.json").write_text(json.dumps(receipt, indent=2) + "\n")
+          if receipt["result"] != "PASS":
+              print(build_log.read_text(errors="replace")[-12000:], file=sys.stderr)
+              raise SystemExit(1)
+          PY
+      - name: Qualify AJ9 optimized accepted assembly
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/aj9-release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          python3 -I -B tools/perf/aj9_assembly_probe.py --hosted --binary target/release/examples/aj9_assembly_probe --evidence "$evidence/qualification"
+          python3 -I -B tools/perf/aj9_assembly_probe.py --verify --hosted --binary target/release/examples/aj9_assembly_probe --evidence "$evidence/qualification"
+      - *source_complete
+      - name: Retain AJ9 optimized evidence
+        id: aj9_release_upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aj9-release-${{ github.job }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/aj9-release-${{ github.run_id }}-${{ github.run_attempt }}/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain AJ9 compilation timings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aj9-build-${{ github.job }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: target/cargo-timings/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publish completed AJ9 release evidence identity
+        id: aj9_release_identity
+        env:
+          ARTIFACT_ID: ${{ steps.aj9_release_upload.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.aj9_release_upload.outputs.artifact-digest }}
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/aj9-release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/qualification"
+          python3 -I -B tools/perf/aj9_assembly_probe.py --verify --hosted --binary target/release/examples/aj9_assembly_probe --evidence "$evidence"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]] || exit 1
+          [[ "$ARTIFACT_DIGEST" =~ ^(sha256:)?[0-9a-f]{64}$ ]] || exit 1
+          echo "artifact_id=$ARTIFACT_ID" >> "$GITHUB_OUTPUT"
+          echo "artifact_digest=$ARTIFACT_DIGEST" >> "$GITHUB_OUTPUT"
 
   rust_conformance:
     name: Conformance execution
@@ -1757,6 +1905,7 @@ jobs:
       - source_provenance
       - rust_correctness
       - rust_release
+      - aj9_release_assembly
       - rust_conformance
       - streaming_integration
       - streaming_head
@@ -1789,6 +1938,7 @@ jobs:
               'source_provenance',
               'rust_correctness',
               'rust_release',
+              'aj9_release_assembly',
               'rust_conformance',
               'streaming_integration',
               'streaming_head',
@@ -1805,7 +1955,7 @@ jobs:
               'css_pipeline_fuzz_smoke',
               'css_instrumented_fuzz',
           }
-          source_jobs = {"source_provenance", "rust_correctness", "rust_release", "rust_conformance", "streaming_integration", "css_instrumented_fuzz"}
+          source_jobs = {"source_provenance", "rust_correctness", "rust_release", "aj9_release_assembly", "rust_conformance", "streaming_integration", "css_instrumented_fuzz"}
           try:
               results = json.loads(os.environ["QUALIFICATION_RESULTS"])
               if not isinstance(results, dict) or set(results) != expected:
@@ -1831,6 +1981,14 @@ jobs:
               if not re.fullmatch(r"[1-9][0-9]*", artifact.get("artifact_id", "")) or not re.fullmatch(
                       r"(?:sha256:)?[0-9a-f]{64}", artifact.get("artifact_digest", "")):
                   raise ValueError("instrumented CSS evidence artifact is missing")
+              for job, id_key, digest_key in (
+                  ("rust_correctness", "aj9_artifact_id", "aj9_artifact_digest"),
+                  ("aj9_release_assembly", "artifact_id", "artifact_digest"),
+              ):
+                  evidence = results[job]["outputs"]
+                  if not re.fullmatch(r"[1-9][0-9]*", evidence.get(id_key, "")) or not re.fullmatch(
+                          r"(?:sha256:)?[0-9a-f]{64}", evidence.get(digest_key, "")):
+                      raise ValueError("AJ9 evidence artifact is missing: " + job)
               head = results["streaming_head"].get("outputs", {})
               if pull_request:
                   sha = os.environ["PR_HEAD_SHA"]

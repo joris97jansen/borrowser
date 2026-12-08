@@ -43,3 +43,7 @@ required-features = ["conformance-observation"]
 [[example]]
 name = "aj8_stylesheet_probe"
 required-features = ["conformance-observation"]
+
+[[example]]
+name = "aj9_assembly_probe"
+required-features = ["conformance-observation"]

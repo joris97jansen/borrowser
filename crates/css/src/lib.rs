@@ -163,9 +163,10 @@ pub use specified::{
 pub use style_invalidation::{
     ChangedStyleNodeFacts, DomStyleAttributeMutation, DomStyleChangeFacts,
     DomStyleChangeFactsBuilder, DomStyleTextMutation, STYLE_DEPENDENCY_ARTIFACT_DEBUG_VERSION,
-    StyleChangeFacts, StyleDependencyArtifact, StyleInvalidationDecision, StyleInvalidationInput,
-    StyleInvalidationPlan, classify_style_invalidation,
-    classify_style_invalidation_with_dependencies, merge_style_invalidation_plans,
+    StyleChangeFacts, StyleDependencyArtifact, StyleDependencyAvailability,
+    StyleInvalidationDecision, StyleInvalidationInput, StyleInvalidationPlan,
+    classify_style_invalidation, classify_style_invalidation_with_dependencies,
+    merge_style_invalidation_plans,
 };
 
 // Explicit syntax-layer surface for parser/tokenizer work and syntax tests.

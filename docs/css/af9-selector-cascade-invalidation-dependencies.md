@@ -313,6 +313,14 @@ are deterministic internal regression contracts, not CSSOM or public web APIs.
 - AD7 impact is evaluated only after new computed style exists.
 - Canonical record ordering/deduplication and debug output are deterministic.
 
+AJ9's accepted-frame certificate validates the current retained computed style
+and selector environment independently of the dependency index. A current
+`ConservativeUnavailable` dependency artifact is valid future-invalidation
+evidence: it widens later work and does not invalidate already computed values.
+Missing or mismatched dependency metadata is reported as such, never silently
+substituted or eagerly recomputed merely to complete an observation. See the
+[AJ9 assembly contract](../platform/aj9-static-page-assembly.md).
+
 ## Deliberate remaining limitations
 
 AF9 does not add Blink/Gecko-scale invalidation sets, per-node dependency
