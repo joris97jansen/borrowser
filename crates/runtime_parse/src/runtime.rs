@@ -36,6 +36,28 @@ pub(crate) fn start_parse_runtime_with_policy_and_clock<C: PreviewClock + 'stati
     policy: PreviewPolicy,
     clock: C,
 ) {
+    drop(spawn_parse_runtime(cmd_rx, evt_tx, policy, clock));
+}
+
+/// Owns the parser dispatcher, using the same body as the compatibility APIs.
+pub fn start_parse_runtime_joinable(
+    cmd_rx: Receiver<CoreCommand>,
+    evt_tx: Sender<CoreEvent>,
+) -> thread::JoinHandle<()> {
+    spawn_parse_runtime(
+        cmd_rx,
+        evt_tx,
+        PreviewPolicy::default().ensure_bounded(),
+        SystemClock,
+    )
+}
+
+fn spawn_parse_runtime<C: PreviewClock + 'static>(
+    cmd_rx: Receiver<CoreCommand>,
+    evt_tx: Sender<CoreEvent>,
+    policy: PreviewPolicy,
+    clock: C,
+) -> thread::JoinHandle<()> {
     thread::spawn(move || {
         let patch_buffer_retain =
             patch_buffer_retain_target(policy.patch_threshold, policy.patch_byte_threshold);
@@ -85,7 +107,7 @@ pub(crate) fn start_parse_runtime_with_policy_and_clock<C: PreviewClock + 'stati
                 state.take_diagnostics(),
             );
         }
-    });
+    })
 }
 
 fn handle_parse_start(

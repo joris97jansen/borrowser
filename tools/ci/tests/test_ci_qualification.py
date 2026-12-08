@@ -31,7 +31,7 @@ INTEGRATION = "a" * 40
 HEAD = "b" * 40
 INTEGRATION_TREE = "c" * 40
 HEAD_TREE = "d" * 40
-SOURCE_JOBS = {"source_provenance", "rust_correctness", "rust_release", "rust_conformance", "streaming_integration"}
+SOURCE_JOBS = {"source_provenance", "rust_correctness", "rust_release", "aj9_release_assembly", "rust_conformance", "streaming_integration"}
 INTEGRATION_OUTPUT_JOBS = SOURCE_JOBS | {"css_instrumented_fuzz"}
 
 
@@ -345,6 +345,10 @@ class QualificationGate(unittest.TestCase):
             results[name]["outputs"] = {"qualified_sha": INTEGRATION, "qualified_tree": INTEGRATION_TREE}
         results["css_instrumented_fuzz"]["outputs"].update(
             artifact_id="123456", artifact_digest="a" * 64)
+        results["rust_correctness"]["outputs"].update(
+            aj9_artifact_id="123457", aj9_artifact_digest="b" * 64)
+        results["aj9_release_assembly"]["outputs"].update(
+            artifact_id="123458", artifact_digest="c" * 64)
         results["source_provenance"]["outputs"]["pr_head_tree"] = HEAD_TREE
         results["streaming_head"]["outputs"] = {"qualified_sha": HEAD, "qualified_tree": HEAD_TREE}
         return results
@@ -420,6 +424,36 @@ class QualificationGate(unittest.TestCase):
                 results = self.successful_results()
                 results["css_instrumented_fuzz"]["outputs"][key] = value
                 self.assertNotEqual(self.gate(results).returncode, 0)
+
+    def test_aj9_debug_and_release_artifacts_are_mandatory(self):
+        for job, id_key, digest_key in (("rust_correctness", "aj9_artifact_id", "aj9_artifact_digest"),
+                                        ("aj9_release_assembly", "artifact_id", "artifact_digest")):
+            for key, value in ((id_key, ""), (id_key, "0"), (id_key, "wrong"),
+                               (digest_key, ""), (digest_key, "wrong")):
+                with self.subTest(job=job, key=key, value=value):
+                    results = self.successful_results()
+                    results[job]["outputs"][key] = value
+                    self.assertNotEqual(self.gate(results).returncode, 0)
+
+    def test_aj9_evidence_jobs_verify_receipts_before_outputs(self):
+        debug = job_block("rust_correctness")
+        release = job_block("aj9_release_assembly")
+        self.assertIn("timeout-minutes: 30", debug)
+        self.assertIn("timeout-minutes: 25", release)
+        self.assertIn("python3 -I -B tools/ci/aj9_tests.py --hosted", debug)
+        self.assertIn("python3 -I -B tools/ci/aj9_tests.py --verify", debug)
+        self.assertIn("-k Aj9EvidenceOwnership", debug)
+        self.assertIn("build.log", release)
+        self.assertIn("python3 -I -B tools/perf/aj9_assembly_probe.py --hosted", release)
+        self.assertIn("python3 -I -B tools/perf/aj9_assembly_probe.py --verify", release)
+        self.assertIn("key: aj9-release-assembly", release)
+        for block in (debug, release):
+            self.assertIn("if-no-files-found: error", block)
+            self.assertIn("ARTIFACT_ID", block)
+            self.assertIn("ARTIFACT_DIGEST", block)
+            self.assertNotIn("continue-on-error", block)
+        self.assertLess(debug.index("Retain AJ9 debug evidence"), debug.index("Publish completed AJ9 debug evidence identity"))
+        self.assertLess(release.index("Retain AJ9 optimized evidence"), release.index("Publish completed AJ9 release evidence identity"))
 
     def test_instrumented_job_is_bounded_required_and_uncached(self):
         block = job_block("css_instrumented_fuzz")
@@ -1749,6 +1783,293 @@ class ExactHeadGuard(unittest.TestCase):
         bad = bash(SOURCE, {"GITHUB_SHA": "0" * 40}, self.repo)
         self.assertEqual(good.returncode, 0, good.stdout + good.stderr)
         self.assertNotEqual(bad.returncode, 0)
+
+
+class Aj9EvidenceOwnership(unittest.TestCase):
+    """Run AJ9's literal publication shell against real hosted-mode verifiers.
+
+    Only Cargo's costly test execution is replaced by a deterministic libtest
+    output fixture. Source, receipts, hashes and workflow shell remain real.
+    """
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="aj9-evidence-tests-")
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        self.repo = self.root / "checkout"
+        self.runner = self.root / "runner"
+        self.bin = self.root / "bin"
+        for directory in (self.repo, self.runner, self.bin):
+            directory.mkdir()
+        for relative in (
+            ".github/workflows/ci.yml",
+            "tools/ci/aj9_tests.py", "tools/perf/aj9_assembly_probe.py",
+            "tools/perf/aj5_diagnostics_probe.py",
+            "crates/browser/src/tab/tests/fixtures/aj9-no-author.snap",
+            "crates/browser/src/tab/tests/fixtures/aj9-mixed-order.snap",
+            "crates/browser/src/tab/tests/fixtures/aj9-recovered-errors.snap",
+        ):
+            target = self.repo / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / relative, target)
+        (self.repo / ".gitignore").write_text("/target/\n")
+        (self.repo / "source.txt").write_text("qualified source\n")
+        self.git("init", "-q")
+        self.git("config", "core.hooksPath", "/dev/null")
+        self.git("config", "commit.gpgsign", "false")
+        self.git("add", ".")
+        self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                 "commit", "-qm", "AJ9 disposable source")
+        self.head = self.git("rev-parse", "HEAD")
+        self.environment = dict(
+            RUNNER_TEMP=str(self.runner), GITHUB_OUTPUT=str(self.runner / "github-output"),
+            GITHUB_SHA=self.head, GITHUB_RUN_ID="123456", GITHUB_RUN_ATTEMPT="1",
+            GITHUB_WORKFLOW="CI", GITHUB_EVENT_NAME="pull_request",
+            GITHUB_JOB="rust_correctness", GITHUB_WORKFLOW_SHA=self.head,
+            GITHUB_WORKFLOW_REF="joris97jansen/borrowser/.github/workflows/ci.yml@refs/pull/1/merge",
+            ARTIFACT_ID="1234567", ARTIFACT_DIGEST="sha256:" + "a" * 64,
+            PATH=str(self.bin) + os.pathsep + os.environ["PATH"],
+            GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+            PYTHONDONTWRITEBYTECODE="1",
+        )
+        fake_cargo = self.bin / "cargo"
+        fake_cargo.write_text(textwrap.dedent('''\
+            #!/usr/bin/env python3
+            import os, runpy, sys
+            from pathlib import Path
+            if "build" in sys.argv:
+                binary = Path("target/release/examples/aj9_assembly_probe")
+                binary.parent.mkdir(parents=True, exist_ok=True)
+                binary.write_bytes(b"bounded fake binary identity")
+                print("Finished optimized AJ9 fixture build")
+                if os.environ.get("AJ9_FAKE_BUILD_DRIFT") == "1":
+                    Path("source.txt").write_text("drift during build\\n")
+                sys.exit(0)
+            spec = runpy.run_path("tools/ci/aj9_tests.py")
+            exact = "--features" in sys.argv
+            names = sorted(spec["PREFIX"] + name for name in
+                           spec["DEFAULT"] + (spec["EXACT"] if exact else ()))
+            if "--list" in sys.argv:
+                for name in names: print(name + ": test")
+                print(f"\\n{len(names)} tests, 0 benchmarks")
+            else:
+                print("running", len(names), "tests")
+                for name in names:
+                    cases = [case for case, owner in spec["CASE_OWNER"].items()
+                             if name == spec["PREFIX"] + owner]
+                    if cases:
+                        print("test " + name + " ... " + "\\n".join("AJ9_CASE_PASS " + case for case in cases))
+                        print("ok")
+                    elif name == spec["CLEANUP_OWNER"]:
+                        print("test " + name + " ... " + spec["CLEANUP_MARKER"])
+                        print("ok")
+                    else:
+                        print("test " + name + " ... ok")
+                print(f"\\ntest result: ok. {len(names)} passed; 0 failed; 0 ignored; 0 measured; 574 filtered out; finished in 0.01s")
+        '''))
+        fake_cargo.chmod(0o755)
+
+    def git(self, *args):
+        return subprocess.check_output(["git", *args], cwd=self.repo, text=True).strip()
+
+    def alternate_workflow_sha(self):
+        """Keep the qualified checkout fixed; retain a real wrong workflow commit."""
+        self.git("switch", "-c", "aj9-other-workflow")
+        workflow = self.repo / ".github/workflows/ci.yml"
+        workflow.write_text(workflow.read_text() + "\n# different executing workflow bytes\n")
+        self.git("add", ".github/workflows/ci.yml")
+        self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                 "commit", "-qm", "Alternate workflow revision")
+        other = self.git("rev-parse", "HEAD")
+        self.git("switch", "-")
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.head)
+        return other
+
+    def command(self, *args):
+        return subprocess.run(args, cwd=self.repo, env=dict(os.environ, **self.environment),
+                              capture_output=True, text=True, timeout=30)
+
+    def debug_evidence(self):
+        self.environment["GITHUB_JOB"] = "rust_correctness"
+        evidence = self.runner / "aj9-debug-123456-1/qualification"
+        result = self.command("python3", "-I", "-B", "tools/ci/aj9_tests.py", "--hosted",
+                              "--evidence", str(evidence))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        receipt = json.loads((evidence / "receipt.json").read_text())
+        self.assertEqual(set(receipt["lanes"]), {"default", "exact"})
+        self.assertEqual(len(receipt["lanes"]["exact"]["cases"]), 15)
+        return evidence
+
+    def release_evidence(self):
+        self.environment["GITHUB_JOB"] = "aj9_release_assembly"
+        build_result = bash(workflow_program("Build AJ9 optimized assembly probe"), self.environment, self.repo)
+        self.assertEqual(build_result.returncode, 0, build_result.stdout + build_result.stderr)
+        binary = self.repo / "target/release/examples/aj9_assembly_probe"
+        digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+        build = self.runner / "aj9-release-123456-1/build.json"
+        build_receipt = json.loads(build.read_text())
+        self.assertEqual(build_receipt["result"], "PASS")
+        build_log = self.runner / "aj9-release-123456-1/build.log"
+        self.assertTrue(build_log.is_file())
+        self.assertEqual(build_receipt["build_log_sha256"], hashlib.sha256(build_log.read_bytes()).hexdigest())
+        identity = {"source": build_receipt["source"], "binary_sha256": digest,
+                    "binary": str(binary)}
+        hosted = build_receipt["hosted"]
+        evidence = self.runner / "aj9-release-123456-1/qualification"
+        evidence.mkdir(parents=True)
+        import socket
+        listener = socket.socket()
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+        listener.close()
+        for case in ("success", "pending"):
+            lines = [f"AJ9_SMOKE_SERVER 127.0.0.1:{port}"]
+            if case == "pending":
+                lines.append("AJ9_PENDING_REJECTED reason=IncompleteDocument")
+            lines.extend([
+                f"AJ9_ASSEMBLY_PASS case={case} sheets=3 color=34,85,136,255 box=40x12 paint=68,119,170,255 output-fill=matched",
+                "AJ9_SMOKE_RESULT primary=Ok(()) cleanup=Ok(()) fetches=disconnected cleanup_verified=true",
+            ])
+            result = {"case": case, "argv": [str(binary), "--case", case], "exit": 0,
+                      "failure": None, "rows": [], "records": [], "seconds": 0.01,
+                      "cleanup": {"pgid": 1234, "signal_while_leader_owned": True,
+                                  "leader_reaped": True, "verified_absent": True, "failure": None},
+                      "stdout": "\n".join(lines) + "\n", "stderr": "",
+                      "listener_verified_closed": True, "source_unchanged": True,
+                      "binary_sha256": digest, "qualification_passed": True}
+            (evidence / f"{case}.json").write_text(json.dumps(result))
+        identity_file = evidence / "identity.json"
+        identity_file.write_text(json.dumps({"identity": identity, "hosted": hosted}))
+        (evidence / "receipt.json").write_text(json.dumps({
+            "schema": "aj9-release-1", "result": "PASS", "identity": identity,
+            "hosted": hosted, "cases": ["success", "pending"],
+            "identity_file_sha256": hashlib.sha256(identity_file.read_bytes()).hexdigest(),
+            "build_sha256": hashlib.sha256(build.read_bytes()).hexdigest()}))
+        return evidence
+
+    def test_literal_release_build_receipt_rejects_source_drift(self):
+        self.environment["GITHUB_JOB"] = "aj9_release_assembly"
+        self.environment["AJ9_FAKE_BUILD_DRIFT"] = "1"
+        result = bash(workflow_program("Build AJ9 optimized assembly probe"), self.environment, self.repo)
+        self.assertNotEqual(result.returncode, 0)
+        receipt = json.loads((self.runner / "aj9-release-123456-1/build.json").read_text())
+        self.assertEqual(receipt["result"], "FAIL")
+        self.assertFalse(receipt["source_unchanged"])
+
+    def test_literal_debug_publication_requires_real_complete_evidence(self):
+        evidence = self.debug_evidence()
+        program = workflow_program("Publish completed AJ9 debug evidence identity")
+        success = bash(program, self.environment, self.repo)
+        self.assertEqual(success.returncode, 0, success.stdout + success.stderr)
+        self.assertIn("artifact_id=1234567", (self.runner / "github-output").read_text())
+        receipt = evidence / "receipt.json"
+        original = receipt.read_text()
+        original_files = {path.name: path.read_bytes() for path in evidence.iterdir() if path.is_file()}
+        alternate_workflow = self.alternate_workflow_sha()
+        for fault in ("missing", "empty-lanes", "missing-hosted", "missing-command",
+                      "missing-inventory", "missing-snapshots", "missing-identity",
+                      "tampered-command", "tampered-inventory", "wrong-sha",
+                      "wrong-workflow-sha", "wrong-workflow-blob", "wrong-job", "source-drift", "wrong-artifact"):
+            with self.subTest(fault=fault):
+                for name, content in original_files.items():
+                    (evidence / name).write_bytes(content)
+                (self.repo / "source.txt").write_text("qualified source\n")
+                self.environment["ARTIFACT_ID"] = "1234567"
+                self.environment["GITHUB_WORKFLOW_SHA"] = self.head
+                self.environment["GITHUB_JOB"] = "rust_correctness"
+                if fault == "missing": receipt.unlink()
+                elif fault in ("empty-lanes", "missing-hosted"):
+                    altered = json.loads(original)
+                    altered["lanes" if fault == "empty-lanes" else "hosted"] = {} if fault == "empty-lanes" else None
+                    receipt.write_text(json.dumps(altered))
+                elif fault == "missing-command": (evidence / "default-list.command.json").unlink()
+                elif fault == "missing-inventory": (evidence / "exact-inventory.json").unlink()
+                elif fault == "missing-snapshots": (evidence / "snapshots.json").unlink()
+                elif fault == "missing-identity": (evidence / "identity.json").unlink()
+                elif fault == "tampered-command": (evidence / "exact-run.command.json").write_text("{}")
+                elif fault == "tampered-inventory": (evidence / "default-inventory.json").write_text("{}")
+                elif fault == "wrong-sha": self.environment["GITHUB_SHA"] = "0" * 40
+                elif fault == "wrong-workflow-sha": self.environment["GITHUB_WORKFLOW_SHA"] = "0" * 40
+                elif fault == "wrong-workflow-blob":
+                    self.environment["GITHUB_WORKFLOW_SHA"] = alternate_workflow
+                    altered = json.loads(original)
+                    altered["hosted"]["github_workflow_sha"] = alternate_workflow
+                    receipt.write_text(json.dumps(altered))
+                elif fault == "wrong-job": self.environment["GITHUB_JOB"] = "wrong_job"
+                elif fault == "source-drift": (self.repo / "source.txt").write_text("drift\n")
+                elif fault == "wrong-artifact": self.environment["ARTIFACT_ID"] = "0"
+                output = self.runner / "github-output"
+                output.unlink(missing_ok=True)
+                failed = bash(program, self.environment, self.repo)
+                self.assertNotEqual(failed.returncode, 0, failed.stdout + failed.stderr)
+                if fault == "wrong-workflow-blob":
+                    self.assertIn("AJ9 executing workflow differs from integration checkout",
+                                  failed.stdout + failed.stderr)
+                self.assertFalse(output.exists())
+                self.environment["GITHUB_SHA"] = self.head
+        self.environment["GITHUB_JOB"] = "rust_correctness"
+        self.environment["GITHUB_WORKFLOW_SHA"] = self.head
+
+    def test_literal_release_publication_rejects_receipt_and_source_faults(self):
+        evidence = self.release_evidence()
+        program = workflow_program("Publish completed AJ9 release evidence identity")
+        success = bash(program, self.environment, self.repo)
+        self.assertEqual(success.returncode, 0, success.stdout + success.stderr)
+        receipt = evidence / "receipt.json"
+        original = receipt.read_text()
+        pending = evidence / "pending.json"
+        pending_original = pending.read_text()
+        build = evidence.parent / "build.json"
+        build_original = build.read_text()
+        build_log = evidence.parent / "build.log"
+        build_log_original = build_log.read_bytes()
+        identity_file = evidence / "identity.json"
+        identity_original = identity_file.read_bytes()
+        for fault in ("missing", "missing-hosted", "missing-build", "missing-build-log",
+                      "wrong-build-hash", "wrong-build-log", "missing-identity",
+                      "wrong-semantics", "contradictory-terminal", "bare-pending",
+                      "missing-cleanup", "wrong-duration",
+                      "wrong-qualification-pass", "source-drift", "wrong-digest"):
+            with self.subTest(fault=fault):
+                receipt.write_text(original)
+                pending.write_text(pending_original)
+                build.write_text(build_original)
+                build_log.write_bytes(build_log_original)
+                identity_file.write_bytes(identity_original)
+                (self.repo / "source.txt").write_text("qualified source\n")
+                self.environment["ARTIFACT_DIGEST"] = "sha256:" + "a" * 64
+                if fault == "missing": receipt.unlink()
+                elif fault == "missing-hosted":
+                    altered = json.loads(original); altered["hosted"] = None
+                    receipt.write_text(json.dumps(altered))
+                elif fault == "missing-build": build.unlink()
+                elif fault == "missing-build-log": build_log.unlink()
+                elif fault == "wrong-build-hash": build.write_text(build_original + " ")
+                elif fault == "wrong-build-log": build_log.write_bytes(build_log_original + b"drift")
+                elif fault == "missing-identity": identity_file.unlink()
+                elif fault == "wrong-semantics":
+                    altered = json.loads(pending_original); altered["stdout"] = "missing semantic marker\n"
+                    pending.write_text(json.dumps(altered))
+                elif fault in ("contradictory-terminal", "bare-pending"):
+                    altered = json.loads(pending_original)
+                    terminal = "AJ9_SMOKE_RESULT primary=Ok(()) cleanup=Ok(()) fetches=disconnected cleanup_verified=true"
+                    extra = ('AJ9_SMOKE_RESULT primary=Err("failure") cleanup_verified=false'
+                             if fault == "contradictory-terminal" else "AJ9_PENDING_REJECTED")
+                    altered["stdout"] = altered["stdout"].replace(terminal, extra + "\n" + terminal)
+                    pending.write_text(json.dumps(altered))
+                elif fault in ("missing-cleanup", "wrong-duration", "wrong-qualification-pass"):
+                    altered = json.loads(pending_original)
+                    if fault == "missing-cleanup": del altered["cleanup"]["leader_reaped"]
+                    elif fault == "wrong-duration": altered["seconds"] = 81
+                    else: altered["qualification_passed"] = "yes"
+                    pending.write_text(json.dumps(altered))
+                elif fault == "source-drift": (self.repo / "source.txt").write_text("drift\n")
+                elif fault == "wrong-digest": self.environment["ARTIFACT_DIGEST"] = "wrong"
+                output = self.runner / "github-output"
+                output.unlink(missing_ok=True)
+                failed = bash(program, self.environment, self.repo)
+                self.assertNotEqual(failed.returncode, 0, failed.stdout + failed.stderr)
+                self.assertFalse(output.exists())
 
 
 if __name__ == "__main__":

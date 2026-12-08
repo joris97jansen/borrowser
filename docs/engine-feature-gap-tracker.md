@@ -2106,3 +2106,28 @@ Qualification evidence v2 now pins both parser regressions, with effective
 initial counts 5/7/3 and the original 13 corpus inputs unchanged. Fresh hosted
 L2, parser-dependent L3 and all-three-target L4 qualification remain pending;
 neither previous partial tokenizer result qualifies this corrected source.
+
+Current instrumented CSS status (2026-12-07): PR #1494 merged. Its PR-head
+[run 47788138064](https://github.com/joris97jansen/borrowser/actions/runs/47788138064)
+and master-merge
+[run 47800494204](https://github.com/joris97jansen/borrowser/actions/runs/47800494204)
+reported successful hosted instrumented qualification and final barriers for
+their qualified source. The earlier failed/partial attempts remain historical.
+No independent full log/artifact audit or native macOS ARM64 sanitizer
+qualification is claimed.
+
+## AJ9 local implementation candidate (#1140)
+
+[AJ9](platform/aj9-static-page-assembly.md) adds a borrowed accepted-frame
+certificate and bounded, redacted structured and snapshot evidence through the
+existing production loading, AJ8 ordered stylesheet, AF computed-style and AC
+retained render path. It distinguishes settled inputs from accepted final
+assembly, current computed style from conservative future-invalidation metadata,
+and semantic layout/paint/output evidence from mere acceptance flags. Its
+actual-worker loopback cases and source-bound local receipts belong to the
+external review packet. Hosted debug/release qualification, publication and
+issue closure remain pending for this uncommitted candidate. AJ10 (#1141)
+retains AG resource-backed fixture infrastructure, broader conformance corpus
+and Milestone AJ closeout. No full media/stylesheet-set semantics, recursive
+imports, scripting, CSSOM, physical presentation or readiness events are
+claimed. AWS is not needed for AJ9.

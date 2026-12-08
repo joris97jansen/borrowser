@@ -195,6 +195,13 @@ preloads and other deferred capabilities are outside the static stylesheet set.
 They do not implicitly delay its assembly, even where other existing Browser
 resource work runs independently.
 
+The preceding discovery statement records the AJ1-era behavior. AJ8 now excludes
+initially disabled, alternate and named external sheets before requesting them;
+named inline sheets remain inactive. Nonempty media, including `all` and
+`screen`, remains deferred under the supported AF/AJ8 policy. See the current
+[AJ8 contract](aj8-ordered-static-stylesheet-set.md). AJ9 observes the actual
+selected set and never resurrects an excluded request.
+
 ### Assembly completion conditions
 
 **Required architecture:** final static inputs are settled for the current
@@ -322,6 +329,13 @@ Standards references here identify semantic authority rather than copy algorithm
 and [CSS imports](https://drafts.csswg.org/css-cascade-5/#at-import).
 These references were checked on 2026-11-22. Current limitations below are not
 permanent normative loading rules.
+
+The disabled/alternate and empty-external-CSS rows below preserve the AJ1
+baseline. AJ8 supersedes them for the current implementation: selected empty
+CSS is a successful parsed contribution, while initially disabled and alternate
+external sheets do not issue requests. The media row's request sentence is
+likewise historical for sheets excluded by AJ8 selection; selected sheets with
+nonempty media remain deferred. Historical qualification results are unchanged.
 
 | Behavior | Existing implemented subset / incomplete behavior | Future responsibility |
 | --- | --- | --- |
@@ -497,6 +511,8 @@ capture completeness. This does not complete later stylesheet discovery or full
 static page assembly, and remains subject to independent implementation review.
 
 AJ8's [ordered static stylesheet contract](aj8-ordered-static-stylesheet-set.md)
-now specifies the local candidate's complete author-input boundary, host eligibility,
-byte decoding, parser completeness and passive observation. This qualifies the
-stylesheet foundation; AJ9 assembly and AJ10 conformance remain separate gates.
+specifies the implemented author-input boundary, host eligibility, byte
+decoding, parser completeness and passive observation. AJ9 adds a borrowed
+accepted-frame assembly certificate and bounded semantic evidence through the
+production render path; see its [contract](aj9-static-page-assembly.md). AJ10
+retains resource-backed conformance infrastructure and milestone closeout.

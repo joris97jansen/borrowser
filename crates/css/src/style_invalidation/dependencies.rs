@@ -25,6 +25,14 @@ pub struct StyleDependencyArtifact {
     max_transition_evaluations_per_publication: usize,
 }
 
+/// Completeness of the index used to classify later mutations. A conservative
+/// index does not invalidate the current computed style.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StyleDependencyAvailability {
+    Complete,
+    ConservativeUnavailable,
+}
+
 impl fmt::Debug for StyleDependencyArtifact {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut debug = formatter.debug_struct("StyleDependencyArtifact");
@@ -231,6 +239,15 @@ enum SelectorEffectStep {
 }
 
 impl StyleDependencyArtifact {
+    pub fn availability(&self) -> StyleDependencyAvailability {
+        match self.state {
+            StyleDependencyArtifactState::Complete(_) => StyleDependencyAvailability::Complete,
+            StyleDependencyArtifactState::ConservativeUnavailable(_) => {
+                StyleDependencyAvailability::ConservativeUnavailable
+            }
+        }
+    }
+
     pub fn from_rule_collection(
         collection: &RuleCollection<'_>,
         matching_environment: SelectorMatchingEnvironment,
@@ -1716,6 +1733,29 @@ mod tests {
         );
         let collection = RuleCollection::try_new(&[input], limits).expect("collection");
         StyleDependencyArtifact::from_rule_collection(&collection, environment, limits)
+    }
+
+    #[test]
+    fn aj9_dependency_availability_distinguishes_complete_and_conservative() {
+        let complete = artifact(".a { color: red; }", &StyleResolutionLimits::default());
+        assert_eq!(
+            complete.availability(),
+            StyleDependencyAvailability::Complete
+        );
+        let limits = StyleResolutionLimits {
+            max_selector_dependency_records_per_document: 1,
+            ..StyleResolutionLimits::default()
+        };
+        let conservative = artifact(".a.b { color: red; }", &limits);
+        assert_eq!(
+            conservative.availability(),
+            StyleDependencyAvailability::ConservativeUnavailable
+        );
+        assert!(
+            conservative.matches_environment(SelectorMatchingEnvironment::new(
+                html::DocumentMode::NoQuirks
+            ))
+        );
     }
 
     #[test]

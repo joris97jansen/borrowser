@@ -50,9 +50,13 @@ discard. After recording results, Browser checks clean style/layout/paint state,
 current style key/cache, layout key/generations/domain, and the paint key tied
 to that layout. Cached presence alone establishes nothing.
 
-`CompletedPageFrame` borrows the committed DOM and owns the frame's copied style
-facts, layout artifact and `FullOutput`. Its immutable accessors cannot mutate
-Tab or PageState. The borrow prevents navigation/publication during observation.
+`CompletedPageFrame` now borrows its originating `Tab`, including the committed
+DOM, and owns the frame's copied style facts, layout artifact and `FullOutput`.
+Its existing immutable document/style/layout/output accessors remain available.
+The borrow prevents navigation/publication during observation. AJ9's
+`assembly()` adds a structured borrowed view of the same accepted frame,
+current load/stylesheet/style evidence and actual render output; see the
+[AJ9 contract](../platform/aj9-static-page-assembly.md).
 Tooling constructs its owned selected values before the local Tab is dropped.
 There are no leaked objects, unsafe lifetime extensions or self-references.
 
@@ -60,9 +64,11 @@ AJ2 qualification: checked frame entry additionally requires accepted main-body
 completion and derived settlement of current supported stylesheet work, including
 CSS runtime completion after installation. Pending or unavailable evidence is
 IncompleteDocument; contradictory slot/request evidence is InvalidArtifacts.
-The observation does not mutate or repair those facts. An accepted frame remains
-evidence of rendering current committed inputs, not response installation
-eligibility or full static page assembly. AJ3's HTTP status/MIME and 204/205
+The observation does not mutate or repair those facts. For the AJ9 view, the
+additional settlement and frame-artifact checks certify the supported static
+assembly; the earlier AG5 observation alone was not a full assembly
+certificate. Neither observation establishes physical GPU presentation or HTML
+readiness/event semantics. AJ3's HTTP status/MIME and 204/205
 lifetime gaps remain open; see the [AJ2 contract](../platform/aj2-document-load-completion-and-lifecycle-observation.md).
 
 `RetainedBoxView` exposes immutable rectangle/children/direct-DOM identity. It

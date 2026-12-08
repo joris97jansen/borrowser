@@ -9,4 +9,6 @@ mod state;
 mod tests;
 
 pub use policy::PreviewPolicy;
-pub use runtime::{start_parse_runtime, start_parse_runtime_with_policy};
+pub use runtime::{
+    start_parse_runtime, start_parse_runtime_joinable, start_parse_runtime_with_policy,
+};

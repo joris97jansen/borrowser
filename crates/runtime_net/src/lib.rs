@@ -14,6 +14,15 @@ use net::{NetEvent, fetch_stream};
 mod tests;
 
 pub fn start_net_runtime(cmd_rx: Receiver<CoreCommand>, evt_tx: Sender<CoreEvent>) {
+    drop(start_net_runtime_joinable(cmd_rx, evt_tx));
+}
+
+/// Owns the command dispatcher. Per-request fetch threads remain separately
+/// observable through terminal events and event-channel retirement.
+pub fn start_net_runtime_joinable(
+    cmd_rx: Receiver<CoreCommand>,
+    evt_tx: Sender<CoreEvent>,
+) -> thread::JoinHandle<()> {
     thread::spawn(move || {
         // one cancel flag per navigation request_id
         let mut cancels: HashMap<(TabId, RequestId), Arc<AtomicBool>> = HashMap::new();
@@ -150,5 +159,5 @@ pub fn start_net_runtime(cmd_rx: Receiver<CoreCommand>, evt_tx: Sender<CoreEvent
                 _ => {}
             }
         }
-    });
+    })
 }

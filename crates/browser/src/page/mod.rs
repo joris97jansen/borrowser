@@ -40,6 +40,16 @@ use html::{
 };
 use layout::{RetainedLayoutArtifact, RetainedLayoutFrameResult, RetainedLayoutKeySeed};
 
+/// Read-only status of AF metadata for later invalidation. The current style
+/// artifact is validated independently of this index.
+#[cfg(feature = "conformance-observation")]
+pub enum StyleDependencyEvidence<'a> {
+    Current(&'a css::StyleDependencyArtifact),
+    Missing,
+    IncompatibleKey,
+    IncompatibleEnvironment,
+}
+
 pub(crate) use retained_render_state::AppliedCssStyleInvalidation;
 use retained_render_state::RetainedRenderState;
 
@@ -316,6 +326,76 @@ impl PageState {
                 .paint_cache
                 .as_ref()
                 .is_some_and(|a| a.key == draft.paint_key)
+            && self.accepted_style_artifacts(draft).is_some()
+    }
+
+    #[cfg(feature = "conformance-observation")]
+    pub(crate) fn accepted_style_artifacts(
+        &self,
+        draft: &crate::tab::observation::FrameDraft,
+    ) -> Option<(&css::ResolvedDocumentStyle, &css::ComputedDocumentStyle)> {
+        let cache = self.rendering.style_cache.as_ref()?;
+        let environment = css::SelectorMatchingEnvironment::new(self.document_mode?);
+        (cache.key == draft.style_key
+            && cache.key == self.rendering.current_style_artifact_key()
+            && cache.resolved.matching_environment() == environment
+            && cache.computed.matching_environment() == environment)
+            .then_some((&cache.resolved, &cache.computed))
+    }
+
+    #[cfg(feature = "conformance-observation")]
+    pub(crate) fn style_dependency_evidence(&self) -> StyleDependencyEvidence<'_> {
+        let Some(entry) = self.rendering.style_dependency_cache.as_ref() else {
+            return StyleDependencyEvidence::Missing;
+        };
+        if entry.key != self.rendering.current_style_dependency_key() {
+            return StyleDependencyEvidence::IncompatibleKey;
+        }
+        let Some(mode) = self.document_mode else {
+            return StyleDependencyEvidence::IncompatibleEnvironment;
+        };
+        if !entry
+            .artifact
+            .matches_environment(css::SelectorMatchingEnvironment::new(mode))
+        {
+            return StyleDependencyEvidence::IncompatibleEnvironment;
+        }
+        StyleDependencyEvidence::Current(&entry.artifact)
+    }
+
+    #[cfg(all(test, feature = "conformance-observation"))]
+    pub(crate) fn set_style_dependency_evidence_for_tests(
+        &mut self,
+        artifact: Option<css::StyleDependencyArtifact>,
+        mismatch_key: bool,
+    ) {
+        let mut key = self.rendering.current_style_dependency_key();
+        if mismatch_key {
+            key.stylesheet_generation = key
+                .stylesheet_generation
+                .checked_add(1)
+                .expect("test generation");
+        }
+        self.rendering.style_dependency_cache =
+            artifact.map(|artifact| style_cache::PageStyleDependencyCache { key, artifact });
+    }
+
+    /// Corrupt only the retained CSS environment for a frame-observation
+    /// regression. The artifact key remains current so the environment guard
+    /// is exercised independently of ordinary stale-key rejection.
+    #[cfg(all(test, feature = "conformance-observation"))]
+    pub(crate) fn replace_style_artifacts_for_tests(
+        &mut self,
+        resolved: css::ResolvedDocumentStyle,
+        computed: css::ComputedDocumentStyle,
+    ) {
+        let cache = self
+            .rendering
+            .style_cache
+            .as_mut()
+            .expect("retained style pair");
+        cache.resolved = resolved;
+        cache.computed = computed;
     }
 
     pub(crate) fn style_dirty_for_rendering(&self) -> bool {

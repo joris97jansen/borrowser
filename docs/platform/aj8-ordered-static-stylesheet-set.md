@@ -296,7 +296,8 @@ streaming exact-head qualification. No hosted pass is claimed here.
 
 AWS is not needed: the AG runner profile does not expose AJ8 internal evidence;
 local actual workers and direct semantic contracts answer AJ8 acceptance. No AWS
-operation/authentication occurs. AJ9/AJ10, full legacy decoding, complete preferred
+operation/authentication occurs. AJ9's separately owned assembly and AJ10's
+resource-backed conformance, full legacy decoding, complete preferred
 or alternate set selection, real media evaluation, CSSOM, imports, security policy,
 cache, image/font loading and JavaScript remain excluded.
 
@@ -402,3 +403,17 @@ original form and verified working-directory context; final evidence checks
 those commands, the executed binaries and every owned cleanup receipt. An
 uncertain process group leaves owned diagnostic resources in place, and an
 evidence overflow records a bounded terminal failure rather than PASS.
+
+### Current qualification status after PR #1494
+
+PR #1494 merged the Linux instrumented CSS qualification change. Its PR-head
+[run 47788138064](https://github.com/joris97jansen/borrowser/actions/runs/47788138064)
+and master-merge
+[run 47800494204](https://github.com/joris97jansen/borrowser/actions/runs/47800494204)
+reported successful instrumented CSS qualification and final CI barriers.
+This status update supersedes the earlier *pending* sentences above for the
+source qualified by those runs; it does not rewrite the recorded failed or
+partial attempts. It is based on the independently verified run statuses,
+without an independent full log/artifact audit. Native macOS ARM64 sanitizer
+qualification remains unestablished. AJ9's local candidate requires its own
+source-bound evidence; the AJ8 run status cannot qualify changed AJ9 source.
