@@ -317,6 +317,67 @@ class DependencySubtrees(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "staged qualification"):
             check.check_repo(self.repo)
 
+    def test_aj9_helpers_are_committed_qualification_inputs(self):
+        helpers = ("tools/ci/aj9_tests.py", "tools/perf/aj9_assembly_probe.py")
+        for relative in helpers:
+            self.assertIn(relative, check.COMMITTED_INPUTS)
+        check.check_repo(self.repo)
+        preflight = self.run_entry("check_dependency_subtrees.py", "--python-preflight")
+        self.assertEqual(preflight.returncode, 0, preflight.stderr)
+
+        for relative in helpers:
+            path = self.repo / relative
+            original = path.read_bytes()
+            mode = path.stat().st_mode & 0o777
+
+            def restore():
+                path.unlink(missing_ok=True)
+                path.write_bytes(original)
+                path.chmod(mode)
+                self.run_git(self.repo, "reset", "HEAD", "--", relative)
+
+            with self.subTest(helper=relative, state="uncommitted"):
+                try:
+                    path.write_bytes(original + b"\n# Uncommitted AJ9 qualification input\n")
+                    with self.assertRaisesRegex(ValueError, "uncommitted qualification input") as error:
+                        check.check_python_inputs(self.repo)
+                    self.assertIn(relative, str(error.exception))
+                finally:
+                    restore()
+
+            with self.subTest(helper=relative, state="staged restored worktree"):
+                try:
+                    path.write_bytes(original + b"\n# Staged AJ9 qualification input\n")
+                    self.run_git(self.repo, "add", relative)
+                    path.write_bytes(original)
+                    with self.assertRaisesRegex(ValueError, "staged qualification input") as error:
+                        check.check_python_inputs(self.repo)
+                    self.assertIn(relative, str(error.exception))
+                finally:
+                    restore()
+
+            with self.subTest(helper=relative, state="missing"):
+                try:
+                    path.unlink()
+                    with self.assertRaises(OSError):
+                        check.check_python_inputs(self.repo)
+                finally:
+                    restore()
+
+            with self.subTest(helper=relative, state="symlink"):
+                try:
+                    substitute = self.case / "substituted-aj9-helper"
+                    substitute.write_bytes(original)
+                    path.unlink()
+                    path.symlink_to(substitute)
+                    with self.assertRaisesRegex(ValueError, "Nonregular Python tooling|expected regular file"):
+                        check.check_python_inputs(self.repo)
+                finally:
+                    restore()
+
+            check.check_python_inputs(self.repo)
+        check.check_repo(self.repo)
+
     def test_unstaged_qualification_test_changes_are_rejected(self):
         path = self.repo / "tools/ci/tests/test_dependency_subtrees.py"
         path.write_bytes(path.read_bytes() + b"\n# Changed qualification implementation\n")
