@@ -274,7 +274,7 @@ pub fn declarations(root: &Path) -> BTreeMap<String, Value> {
             } else if path.to_string_lossy().ends_with(".fixture.json") {
                 let mut m: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
                 let expected = match m["expected"]["kind"].as_str() {
-                    Some("addressing" | "networking") => serde_json::from_slice(
+                    Some("addressing" | "networking" | "assembly") => serde_json::from_slice(
                         &std::fs::read(
                             path.parent()
                                 .unwrap()
@@ -449,6 +449,40 @@ pub fn assert_catalogue(
             assert!(c["upstream_assertion"].is_null());
         }
 
+        if !m["assembly"].is_null() && classification == "runnable" {
+            assert_eq!(c["family"], "assembly/static-page");
+            assert_eq!(c["status"], "incomplete");
+            assert_eq!(c["borrowser_status"], "PASS");
+            assert_eq!(c["coverage"]["chromium"]["state"], "unsupported");
+            assert_eq!(c["fields"], json!([]));
+            for key in [
+                "descriptor",
+                "captures",
+                "projections",
+                "reference_document",
+                "relationships",
+            ] {
+                assert!(
+                    c[key].is_null(),
+                    "assembly phase data fabricated: {id}/{key}"
+                );
+            }
+            assert_eq!(
+                c["borrowser_expectation"]["expected"],
+                m["authored_expected"]
+            );
+            assert_eq!(c["borrowser_expectation"]["status"], "PASS");
+            let local = &c["local_observations"];
+            assert_eq!(local["semantic"], m["authored_expected"]["semantic"]);
+            let schedules: Vec<_> = local["scenarios"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|row| row["schedule"].clone())
+                .collect();
+            assert_eq!(json!(schedules), m["authored_expected"]["schedules"]);
+            continue;
+        }
         if !m["networking"].is_null() && classification == "runnable" {
             assert_eq!(c["family"], "networking/fetch");
             assert_eq!(c["status"], "incomplete");
@@ -659,15 +693,20 @@ pub fn assert_catalogue(
         );
     }
     let mut expected_summary = summary(&cases.iter().collect::<Vec<_>>());
-    let networking = cases
-        .iter()
-        .filter(|c| c["family"] == "networking/fetch")
-        .collect::<Vec<_>>();
-    expected_summary["groups"] = if networking.is_empty() {
-        json!({})
-    } else {
-        json!({"networking/fetch":summary(&networking)["borrowser_cases"]})
-    };
+    let mut groups = serde_json::Map::new();
+    for family in ["networking/fetch", "assembly/static-page"] {
+        let cases = cases
+            .iter()
+            .filter(|c| c["family"] == family)
+            .collect::<Vec<_>>();
+        if !cases.is_empty() {
+            groups.insert(
+                family.to_owned(),
+                summary(&cases)["borrowser_cases"].clone(),
+            );
+        }
+    }
+    expected_summary["groups"] = Value::Object(groups);
     assert_eq!(report["summary"], expected_summary);
     // Exact known RGB differences require failure, regardless of additional passes.
     assert_eq!(exit, 1);
@@ -685,7 +724,8 @@ pub fn assert_structural_fetch_diagnostics(bytes: &[u8]) {
         assert!(
             line.starts_with("[net][req=1][html][stage=redirect]")
                 || line.starts_with("[net][req=1][html][top-level][stage=")
-                || line.starts_with("[net][req=1][css][subresource][stage="),
+                || line.starts_with("[net][req=1][css][subresource][stage=")
+                || line.starts_with("[net][req=1][css][stage=redirect]"),
             "unexpected diagnostic: {line}"
         );
     }

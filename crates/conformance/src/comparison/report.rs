@@ -159,7 +159,9 @@ pub(super) struct Case {
     borrowser_status: &'static str,
     family: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    local_observations: Option<crate::networking::observations::NetworkingObservation>,
+    local_observations: Option<LocalObservations>,
+    #[serde(skip)]
+    assembly_storage: usize,
     #[serde(skip)]
     networking_storage: usize,
     reproduce: String,
@@ -185,6 +187,7 @@ pub(super) struct Case {
 #[serde(untagged)]
 enum IndependentReport {
     Phases(Value),
+    Assembly(Box<crate::report::AssemblyExpectationReport>),
     Networking {
         expected: crate::networking::observations::NetworkingObservation,
         metadata: &'static str,
@@ -193,9 +196,17 @@ enum IndependentReport {
         differences: Vec<String>,
     },
 }
+#[derive(Serialize)]
+#[serde(untagged)]
+enum LocalObservations {
+    Networking(crate::networking::observations::NetworkingObservation),
+    Assembly(Box<crate::assembly::AssemblyExecution>),
+}
+
 impl IndependentReport {
     fn status(&self) -> Option<&str> {
         match self {
+            Self::Assembly(v) => Some(v.status),
             Self::Phases(v) => v["status"].as_str(),
             Self::Networking { status, .. } => Some(status),
         }
@@ -205,6 +216,7 @@ fn family(fixture: &Fixture) -> &'static str {
     match fixture.input {
         crate::model::FixtureInput::Networking(_) => "networking/fetch",
         crate::model::FixtureInput::Addressing(_) => "addressing",
+        crate::model::FixtureInput::Assembly(_) => crate::assembly::FAMILY,
         _ => "phases",
     }
 }
@@ -319,6 +331,7 @@ impl Case {
             test_id: fixture.id.0,
             family: family(fixture),
             local_observations: None,
+            assembly_storage: 0,
             networking_storage: 0,
             source: fixture.source(),
             status,
@@ -352,7 +365,7 @@ impl Case {
         let mut case = Self::unsupported(fixture, crate::networking::COMPARISON_UNSUPPORTED);
         case.borrowser_status = status;
         case.coverage = json!({"chromium":{"state":"unsupported","reason":crate::networking::COMPARISON_UNSUPPORTED}});
-        case.local_observations = Some(actual);
+        case.local_observations = Some(LocalObservations::Networking(actual));
         case.networking_storage = storage;
         case.borrowser_expectation = Some(IndependentReport::Networking {
             expected,
@@ -363,6 +376,25 @@ impl Case {
         });
         Ok(case)
     }
+    pub(super) fn assembly(fixture: &Fixture, execution: Execution) -> Result<Self, HarnessError> {
+        crate::assembly::require_retirement(&execution)?;
+        let evaluation = crate::report::evaluate(fixture, execution);
+        let storage = evaluation.assembly_storage();
+        let (actual, expected) = evaluation.into_assembly()?;
+        let reason = crate::assembly::CHROMIUM_UNSUPPORTED;
+        let mut case = Self::unsupported(fixture, reason);
+        case.borrowser_status = expected.status;
+        case.coverage = json!({"chromium":{"state":"unsupported","reason":reason}});
+        case.local_observations = Some(LocalObservations::Assembly(actual));
+        case.borrowser_expectation = Some(IndependentReport::Assembly(Box::new(expected)));
+        case.assembly_storage = storage;
+        Ok(case)
+    }
+
+    pub(super) fn assembly_storage(&self) -> usize {
+        self.assembly_storage
+    }
+
     pub(super) fn networking_storage(&self) -> usize {
         self.networking_storage
     }
@@ -399,6 +431,7 @@ impl Case {
             test_id: fixture.id.0,
             family: family(fixture),
             local_observations: None,
+            assembly_storage: 0,
             networking_storage: 0,
             source: fixture.source(),
             descriptor: None,
@@ -423,6 +456,7 @@ impl Case {
             test_id: fixture.id.0,
             family: family(fixture),
             local_observations: None,
+            assembly_storage: 0,
             networking_storage: 0,
             source: fixture.source(),
             descriptor: None,
@@ -534,9 +568,9 @@ impl Report {
         let mut s = Summary::default();
         for case in &cases {
             s.borrowser_cases.record(case.borrowser_status);
-            if case.family == "networking/fetch" {
+            if matches!(case.family, "networking/fetch" | crate::assembly::FAMILY) {
                 s.groups
-                    .entry("networking/fetch")
+                    .entry(case.family)
                     .or_default()
                     .record(case.borrowser_status);
             }

@@ -1,0 +1,24 @@
+static-page-assembly: 1
+document-load: response=accepted status=Some(200) body=complete bytes=218 redirects=0 response-url=parsed encoding=utf-8-declared base=fallback base-differs=false origin=tuple decoder-eof=true invalid-utf8=0 incomplete-utf8-eof=0
+document: phase=Parsed tree=Final address=Committed mode=NoQuirks parser-diagnostics=Reported count=0 precision=exact retained=0 producer-dropped=0 decoder-final=true
+stylesheets: ua=present author-slots=2
+sheet[0]: source=inline slot-offset=0 css-order=1 state=available acquisition=absent decode=unicode installation=absent receipt=absent parse=complete participation=eligible-static-input media-deferred=false provenance=document-base diagnostics=reported retained=Some(0) emitted=Some(0) producer-omitted=Some(false)
+sheet[1]: source=external slot-offset=1 css-order=2 state=available acquisition=ready decode=finalized installation=installed receipt=done parse=complete participation=media-deferred media-deferred=true provenance=final-response-base diagnostics=reported retained=Some(0) emitted=Some(0) producer-omitted=Some(false)
+computed: resolved=6 computed=6 frame-elements=6 dependency=current-complete
+computed[0]: element-local=Some(0) color=0,0,0,255 color-source=initial background=0,0,0,0 background-source=initial display=Block display-source=ua-stylesheet
+computed[1]: element-local=Some(1) color=0,0,0,255 color-source=inherited background=0,0,0,0 background-source=initial display=None display-source=ua-stylesheet
+computed[2]: element-local=Some(2) color=0,0,0,255 color-source=inherited background=0,0,0,0 background-source=initial display=None display-source=ua-stylesheet
+computed[3]: element-local=Some(3) color=0,0,0,255 color-source=inherited background=0,0,0,0 background-source=initial display=None display-source=ua-stylesheet
+computed[4]: element-local=Some(4) color=0,0,0,255 color-source=inherited background=0,0,0,0 background-source=initial display=Block display-source=ua-stylesheet
+computed[5]: element-local=Some(5) color=24,40,56,255 color-source=author-stylesheet background=51,85,119,255 background-source=author-stylesheet display=Block display-source=ua-stylesheet
+render-work: style=Requested layout=Requested paint=Requested orchestration=Requested repaint=Document
+semantic-phase-order: Style Layout Paint
+final-render: layout=current paint=current output=accepted discard=false paint-tree=artifact-tree
+layout[0]: element-local=None rect=0.0,0.0,640.0,12.0
+layout[1]: element-local=Some(0) rect=0.0,0.0,640.0,12.0
+layout[2]: element-local=Some(4) rect=0.0,0.0,640.0,12.0
+layout[3]: element-local=Some(5) rect=0.0,0.0,40.0,12.0
+paint[0]: background element-local=Some(5) anonymous=false rect=0.0,0.0,40.0,12.0 color=51,85,119,255
+output-fill[0]: correlation=unattributed-egui rect=0.0,0.0,640.0,480.0 color=255,255,255,255
+output-fill[1]: correlation=paint-size-color-candidate rect=0.0,0.0,40.0,12.0 color=51,85,119,255
+omitted: sheets=0 css-diagnostics=0 css-producer-omitted-sheets=0 computed=0 layout=0 paint=0 output-fills=0 layout-lower-bound=false paint-lower-bound=false paint-background-correlation-lower-bound=false output-lower-bound=false

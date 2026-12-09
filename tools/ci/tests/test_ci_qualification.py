@@ -349,6 +349,8 @@ class QualificationGate(unittest.TestCase):
             aj9_artifact_id="123457", aj9_artifact_digest="b" * 64)
         results["aj9_release_assembly"]["outputs"].update(
             artifact_id="123458", artifact_digest="c" * 64)
+        for job, artifact in (("rust_conformance", "123459"), ("rust_release", "123460")):
+            results[job]["outputs"].update(aj10_artifact_id=artifact, aj10_artifact_digest="d" * 64)
         results["source_provenance"]["outputs"]["pr_head_tree"] = HEAD_TREE
         results["streaming_head"]["outputs"] = {"qualified_sha": HEAD, "qualified_tree": HEAD_TREE}
         return results
@@ -424,6 +426,33 @@ class QualificationGate(unittest.TestCase):
                 results = self.successful_results()
                 results["css_instrumented_fuzz"]["outputs"][key] = value
                 self.assertNotEqual(self.gate(results).returncode, 0)
+
+    def test_aj10_debug_and_release_artifacts_are_mandatory(self):
+        for job in ("rust_conformance", "rust_release"):
+            for key, bad in (("aj10_artifact_id", ""), ("aj10_artifact_id", "0"),
+                             ("aj10_artifact_digest", ""), ("aj10_artifact_digest", "wrong")):
+                with self.subTest(job=job, key=key, bad=bad):
+                    rows = self.successful_results()
+                    rows[job]["outputs"][key] = bad
+                    result = self.gate(rows)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("AJ10 evidence artifact is missing", result.stderr)
+            rows = self.successful_results()
+            rows[job]["result"] = "skipped"
+            self.assertNotEqual(self.gate(rows).returncode, 0)
+            rows = self.successful_results()
+            rows[job]["outputs"]["qualified_tree"] = "e" * 40
+            self.assertNotEqual(self.gate(rows).returncode, 0)
+
+    def test_aj10_evidence_is_produced_and_verified_by_existing_jobs(self):
+        for job, lane in (("rust_conformance", "debug"), ("rust_release", "release")):
+            block = job_block(job)
+            commands = [block.index(f"tools/ci/aj10_assembly.py {step} --lane {lane}")
+                        for step in ("build", "execute", "verify")]
+            self.assertEqual(commands, sorted(commands))
+            self.assertIn(f"steps.aj10_{lane}_identity.outputs.artifact_id", block)
+            self.assertIn("if-no-files-found: error", block[commands[1]:commands[2]])
+            self.assertNotIn("continue-on-error", block[commands[0]:commands[2]])
 
     def test_aj9_debug_and_release_artifacts_are_mandatory(self):
         for job, id_key, digest_key in (("rust_correctness", "aj9_artifact_id", "aj9_artifact_digest"),
@@ -1090,11 +1119,11 @@ class QualificationGate(unittest.TestCase):
                 'cargo test -p html --test html5_pipeline_regressions --features "html5 html5-fuzzing dom-snapshot parser_invariants" --locked',
                 'cargo test -p html --test wpt_html5_tree_builder --features "html5 dom-snapshot" --locked',
                 'cargo build --workspace --all-targets --features html5 --locked', 'make html-entities-check'],
-            "rust_release": ['cargo build --workspace --release --locked', 'cargo build --workspace --release --features html5 --locked',
+            "rust_release": ['python3 -I -B tools/ci/aj10_assembly.py build --lane release --evidence "$RUNNER_TEMP/aj10-release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"', 'cargo build --workspace --release --features html5 --locked',
                              'make qualify-network-release', 'cargo bench -p html --bench html_bench --features html5 --no-run --locked',
                              'make compile-css-benches',
                              'cargo run -p browser --example aj5_document_probe --features conformance-observation --release --locked'],
-            "rust_conformance": ['cargo build -p borrowser-conformance --locked', 'make conformance-addressing', 'make conformance-ci'],
+            "rust_conformance": ['python3 -I -B tools/ci/aj10_assembly.py build --lane debug --evidence "$RUNNER_TEMP/aj10-debug-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"', 'make conformance-addressing', 'make conformance-ci'],
             "ag4_nonbillable": ['python -m pip install --require-hashes -r crates/conformance/aws/requirements.lock',
                                 'python -m unittest discover -s crates/conformance/aws/tests -v',
                                 'python -m unittest discover -s tools/conformance/tests -v'],
@@ -1148,7 +1177,12 @@ class QualificationGate(unittest.TestCase):
     def test_each_build_job_retains_its_own_timing_reports(self):
         for name in ("rust_correctness", "rust_release", "rust_conformance"):
             block = job_block(name)
-            self.assertIn(" --timings", block)
+            if name == "rust_conformance":
+                from runpy import run_path
+                builder = run_path("tools/ci/aj10_assembly.py")["build_command"]
+                self.assertIn("--timings", builder("debug"))
+            else:
+                self.assertIn(" --timings", block)
             self.assertIn("path: target/cargo-timings/", block)
             self.assertIn("if-no-files-found: error", block)
         self.assertIn("--message-format=json --timings", HEAD_GUARD)

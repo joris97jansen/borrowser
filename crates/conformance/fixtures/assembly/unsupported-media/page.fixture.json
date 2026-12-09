@@ -1,0 +1,33 @@
+{
+  "id": "assembly/unsupported-media",
+  "requires_javascript": false,
+  "classification": {
+    "kind": "runnable"
+  },
+  "assembly": {
+    "version": 1,
+    "entry": "/page.html",
+    "routes": [
+      {
+        "path": "/page.html",
+        "kind": "html",
+        "status": 200,
+        "body": "page.html"
+      },
+      {
+        "path": "/deferred.css",
+        "kind": "css",
+        "status": 200,
+        "body": "sheet-1.css"
+      }
+    ],
+    "snapshot": "page.assembly.snap"
+  },
+  "expectation": {
+    "kind": "match"
+  },
+  "expected": {
+    "kind": "assembly",
+    "path": "page.expected.json"
+  }
+}

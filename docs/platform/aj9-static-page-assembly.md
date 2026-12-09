@@ -1,6 +1,9 @@
 # AJ9 — Certified static page assembly
 
-Status: local implementation candidate for issue #1140. Hosted qualification and issue closure remain pending.
+AJ9 merged in [PR #1495](https://github.com/joris97jansen/borrowser/pull/1495)
+at `5e386812655bf85fda93a4a13464f23c7bb15928`. [Issue #1140](https://github.com/joris97jansen/borrowser/issues/1140)
+is closed. [Master CI 48104786872](https://github.com/joris97jansen/borrowser/actions/runs/48104786872)
+reports successful AJ9 debug, optimized and final qualification for that baseline.
 
 AJ9 observes the existing production path. The accepted HTML response and completed
 body feed the streaming parser; Browser commits a parser-created document and its
@@ -147,10 +150,11 @@ add clean integration SHA/tree and workflow/run/attempt identity. The existing
 release lane also retains an exact Cargo build command/duration/source/binary
 receipt and its raw build log, then binds the receipt hash into the optimized probe receipt. The existing CI
 final barrier gains fail-closed AJ9 debug and optimized artifact identities.
-Hosted debug/release runs are **not yet run** for this local candidate.
+Hosted debug/release runs were pending at the local-candidate checkpoint.
+The merged baseline qualification is recorded above.
 
 AJ10 (#1141) owns AG resource-backed fixture infrastructure, broader
-conformance corpus and Milestone AJ closeout. AJ9 does not add image/font/media
+conformance corpus and [Milestone AJ closeout](aj10-static-page-assembly-closeout.md). AJ9 does not add image/font/media
 loading, recursive imports, full media or stylesheet-set evaluation, CSSOM
 mutation, cache/cookies/history redesign, CORS/CSP/mixed-content, JavaScript,
 parser-blocking scripts, `document.write`, full event-loop/load-event semantics

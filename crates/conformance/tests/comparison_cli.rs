@@ -603,3 +603,37 @@ fn ai9_local_assertions_and_comparison_coverage_are_separate_without_backend_con
         }
     }
 }
+
+#[test]
+fn aj10_assembly_comparison_reports_unsupported_chromium() {
+    let result = command().args(["--suite", "assembly"]).output().unwrap();
+    assert_eq!(result.status.code(), Some(3));
+    let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(report["schema"], "borrowser.cross-engine-phases.v4");
+    assert_eq!(
+        report["summary"]["groups"]["assembly/static-page"]["passed"],
+        14
+    );
+    assert_eq!(report["summary"]["executed_documents"], 0);
+    for case in report["cases"].as_array().unwrap() {
+        assert_eq!(case["status"], "incomplete");
+        assert_eq!(case["borrowser_expectation"]["status"], "PASS");
+        assert_eq!(case["coverage"]["chromium"]["state"], "unsupported");
+        assert!(case["descriptor"].is_null() && case.get("captures").is_none());
+    }
+}
+
+#[test]
+fn aj10_comparison_invalid_selection_publishes_nothing() {
+    let result = command()
+        .args(["--suite", "assembly", "canvas/root"])
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(2));
+    assert!(result.stdout.is_empty());
+    assert!(
+        String::from_utf8(result.stderr)
+            .unwrap()
+            .contains("case_results=not_published")
+    );
+}

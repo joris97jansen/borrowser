@@ -66,6 +66,16 @@ fn display(value: &str) -> Result<StyleValue, HarnessError> {
         Ok(StyleValue::Keyword(value.into()))
     }
 }
+pub(crate) fn validate_value(p: StyleProperty, value: &StyleValue) -> Result<(), HarnessError> {
+    match (p, value) {
+        (StyleProperty::Color, StyleValue::Rgba8([_, _, _, 255]))
+        | (StyleProperty::BackgroundColor, _) => validate_color(value),
+        (StyleProperty::Display, StyleValue::Keyword(value)) => display(value).map(|_| ()),
+        (StyleProperty::FontSize, StyleValue::CssPx(value)) => font(*value).map(|_| ()),
+        _ => Err(error("computed style payload does not match property")),
+    }
+}
+
 pub(crate) fn borrowser(
     s: &css::ComputedStyle,
     p: StyleProperty,

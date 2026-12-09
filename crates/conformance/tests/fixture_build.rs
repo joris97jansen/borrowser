@@ -1225,3 +1225,78 @@ fn ai9_discovery_is_strict_bounded_embedded_and_rejects_mixed_families() {
         }
     }
 }
+
+#[test]
+fn aj10_assembly_ingestion_rejects_malformed_and_mixed_metadata() {
+    let source =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/assembly/redirected-document");
+    let temp = tempfile::tempdir().unwrap();
+    let target = temp.path().join("fixtures/assembly/redirected-document");
+    copy_fixture_tree(&source, &target);
+    let path = target.join("page.fixture.json");
+    let original = fs::read(&path).unwrap();
+    let valid: Value = serde_json::from_slice(&original).unwrap();
+    for field in [
+        "observations",
+        "networking",
+        "requires_javascript",
+        "invalid_location",
+        "duplicate_route",
+        "unknown",
+    ] {
+        let mut bad = valid.clone();
+        match field {
+            "invalid_location" => {
+                bad["assembly"]["routes"][0]["location"] = serde_json::json!("/x\r\nHost: other")
+            }
+            "duplicate_route" => {
+                bad["assembly"]["routes"][1]["path"] = bad["assembly"]["routes"][0]["path"].clone()
+            }
+            "observations" => bad[field] = serde_json::json!({}),
+            "networking" => bad[field] = serde_json::json!({"kind":"deferred","reason":"mixed"}),
+            _ => bad[field] = serde_json::json!(true),
+        }
+        fs::write(&path, bad.to_string()).unwrap();
+        assert!(fixture_build::generate(temp.path()).is_err(), "{field}");
+    }
+    fs::write(&path, original).unwrap();
+    fs::write(target.join("page.html"), vec![b'x'; 4097]).unwrap();
+    assert!(
+        fixture_build::generate(temp.path())
+            .unwrap_err()
+            .contains("budget")
+    );
+}
+
+#[test]
+fn aj10_asset_changes_affect_embedded_hashes_and_dependencies() {
+    let temp = tempfile::tempdir().unwrap();
+    let case = "assembly/external-stylesheet";
+    let target = temp.path().join("fixtures").join(case);
+    copy_fixture_tree(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("fixtures")
+            .join(case),
+        &target,
+    );
+    for asset in [
+        "page.html",
+        "sheet-0.css",
+        "page.expected.json",
+        "page.assembly.snap",
+    ] {
+        let before = fixture_build::generate(temp.path()).unwrap();
+        let data = fs::read(target.join(asset)).unwrap();
+        fs::write(target.join(asset), [data.as_slice(), b"\n"].concat()).unwrap();
+        let after = fixture_build::generate(temp.path()).unwrap();
+        assert_ne!(before, after);
+        assert!(after.contains(&format!("fixtures/{case}/{asset}")));
+    }
+    assert!(include_str!("../build.rs").contains("cargo:rerun-if-changed=fixtures"));
+    fs::write(target.join("unreferenced.css"), b"").unwrap();
+    assert!(
+        fixture_build::generate(temp.path())
+            .unwrap_err()
+            .contains("orphan")
+    );
+}

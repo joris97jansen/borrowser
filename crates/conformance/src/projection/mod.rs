@@ -8,7 +8,7 @@ use crate::model::{CanvasColor, HarnessError};
 pub(crate) use dom::DomNode;
 pub(crate) use layout::BorderBox;
 use serde::{Deserialize, Serialize};
-pub(crate) use style::{StyleProperty, StyleValue};
+pub(crate) use style::{StyleProperty, StyleValue, validate_value as validate_style_value};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Request<T> {

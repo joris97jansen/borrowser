@@ -32,6 +32,12 @@ AJ8 can be inspected and qualified before computed style or rendering. Existing
 style execution only supplies a small invalidation regression; AJ9 assembly and
 AJ10 cross-engine resource-backed conformance remain separate.
 
+The wording above records the AJ8 checkpoint. The approved
+[AJ10 closeout scope](aj10-static-page-assembly-closeout.md) covers AG-compatible
+resource-backed Borrowser execution against independently authored expectations.
+Resource-backed Chromium and AG4 comparison are deferred to separately reviewed
+work.
+
 ## Encoding subset and exact byte grammar
 
 Inline DOM Unicode bypasses byte decoding. External selection requires coherent

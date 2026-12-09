@@ -12,7 +12,18 @@ pub(crate) struct CaseReport<'a> {
     addressing_expected: Option<crate::addressing::observations::AddressingObservation>,
     networking_expected: Option<crate::networking::observations::NetworkingObservation>,
     networking_differences: Vec<String>,
+    assembly: Option<AssemblyExpectationReport>,
     pub(crate) relationship: Option<crate::relationship::Evaluation>,
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct AssemblyExpectationReport {
+    pub expected: crate::assembly::ExpectedAssembly,
+    pub status: &'static str,
+    metadata: &'static str,
+    pub differences: Vec<&'static str>,
+    #[serde(skip)]
+    storage: usize,
 }
 
 pub(crate) fn evaluate(fixture: &Fixture, execution: Execution) -> CaseReport<'_> {
@@ -143,6 +154,27 @@ pub(crate) fn evaluate(fixture: &Fixture, execution: Execution) -> CaseReport<'_
             comparison = None;
         }
     }
+    let mut assembly = None;
+    if let Execution::AssemblyObserved(actual) = &execution {
+        match crate::assembly::evaluate(fixture, actual).and_then(|(expected, differences)| {
+            let storage = crate::assembly::storage(&expected, actual)?;
+            let status = if differences.is_empty() {
+                "PASS"
+            } else {
+                "FAIL"
+            };
+            Ok(AssemblyExpectationReport {
+                expected,
+                status,
+                metadata: "match",
+                differences,
+                storage,
+            })
+        }) {
+            Ok(value) => assembly = Some(value),
+            Err(e) => execution = Execution::Error(e),
+        }
+    }
     CaseReport {
         fixture,
         execution,
@@ -151,18 +183,50 @@ pub(crate) fn evaluate(fixture: &Fixture, execution: Execution) -> CaseReport<'_
         addressing_expected,
         networking_expected,
         networking_differences,
+        assembly,
         relationship,
     }
 }
 
 impl CaseReport<'_> {
+    pub(crate) fn assembly_storage(&self) -> usize {
+        self.assembly.as_ref().map_or(0, |row| row.storage)
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    pub(crate) fn into_assembly(
+        self,
+    ) -> Result<
+        (
+            Box<crate::assembly::AssemblyExecution>,
+            AssemblyExpectationReport,
+        ),
+        crate::model::HarnessError,
+    > {
+        match (self.execution, self.assembly) {
+            (Execution::AssemblyObserved(actual), Some(expected)) => Ok((actual, expected)),
+            (Execution::AssemblyError(failure), _) => Err(crate::assembly::error(
+                "assembly.execution",
+                failure.detail(),
+            )),
+            (Execution::Error(error), _) => Err(error),
+            _ => Err(crate::assembly::error(
+                "assembly.report",
+                "missing assembly expectation evidence",
+            )),
+        }
+    }
+
     pub(crate) fn independent_status(&self) -> Option<&'static str> {
         let independent = self.fixture.independent()?;
         if matches!(
             self.execution,
-            Execution::Error(_) | Execution::NetworkingError(_)
+            Execution::Error(_) | Execution::NetworkingError(_) | Execution::AssemblyError(_)
         ) {
             return Some("ERROR");
+        }
+        if let Some(assembly) = &self.assembly {
+            return Some(assembly.status);
         }
         if matches!(
             &self.execution,
@@ -192,12 +256,15 @@ impl CaseReport<'_> {
     }
     pub(crate) fn status(&self) -> &'static str {
         match &self.execution {
-            Execution::Error(_) | Execution::NetworkingError(_) => "ERROR",
+            Execution::Error(_) | Execution::NetworkingError(_) | Execution::AssemblyError(_) => {
+                "ERROR"
+            }
             Execution::Unsupported { .. } => "UNSUPPORTED",
             Execution::Skipped { .. } => "SKIP",
             Execution::Observed(_)
             | Execution::AddressingObserved(_)
-            | Execution::NetworkingObserved(_) => {
+            | Execution::NetworkingObserved(_)
+            | Execution::AssemblyObserved(_) => {
                 let independent = self.independent_status();
                 if independent == Some("ERROR") {
                     return "ERROR";
@@ -339,6 +406,8 @@ pub(crate) fn write_suite_report(
     let mut counts = CaseCounts::default();
     let mut networking_counts = CaseCounts::default();
     let mut has_networking = false;
+    let mut assembly_counts = CaseCounts::default();
+    let mut has_assembly = false;
     for report in reports {
         let status = report.status();
         counts.record(status);
@@ -348,6 +417,13 @@ pub(crate) fn write_suite_report(
         ) {
             has_networking = true;
             networking_counts.record(status);
+        }
+        if matches!(
+            report.fixture.input,
+            crate::model::FixtureInput::Assembly(_)
+        ) {
+            has_assembly = true;
+            assembly_counts.record(status);
         }
         writeln!(out, "{status} {}", report.fixture.id.0)?;
         writeln!(out, "  source: {}", report.fixture.source())?;
@@ -362,6 +438,21 @@ pub(crate) fn write_suite_report(
             writeln!(out, "  reference source: {}", reference.source)?;
         }
         match (&report.execution, report.fixture.independent()) {
+            (Execution::AssemblyObserved(actual), _) => {
+                let expectation = report
+                    .assembly
+                    .as_ref()
+                    .ok_or_else(|| io::Error::other("missing assembly evaluation"))?;
+                write!(out, "  assembly: ")?;
+                serde_json::to_writer(&mut *out, actual)?;
+                writeln!(out)?;
+                write!(out, "  assembly expectation: ")?;
+                serde_json::to_writer(&mut *out, expectation)?;
+                writeln!(out)?;
+            }
+            (Execution::AssemblyError(failure), _) => {
+                writeln!(out, "  error: {}", failure.detail())?
+            }
             (Execution::NetworkingObserved(actual), Some(independent)) => {
                 writeln!(
                     out,
@@ -568,6 +659,13 @@ pub(crate) fn write_suite_report(
     if has_networking {
         write!(out, "GROUP networking/fetch")?;
         for (status, count) in networking_counts.fields() {
+            write!(out, " {status}={count}")?;
+        }
+        writeln!(out)?;
+    }
+    if has_assembly {
+        write!(out, "GROUP {}", crate::assembly::FAMILY)?;
+        for (status, count) in assembly_counts.fields() {
             write!(out, " {status}={count}")?;
         }
         writeln!(out)?;

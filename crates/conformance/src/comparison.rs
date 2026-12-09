@@ -158,14 +158,29 @@ fn compare_captured(
     fixtures: &[&Fixture],
     captures: Vec<CapturedFixture>,
 ) -> Result<report::Report, Failure> {
+    compare_captured_with(fixtures, captures, crate::run_local_fixture)
+}
+
+fn compare_captured_with(
+    fixtures: &[&Fixture],
+    captures: Vec<CapturedFixture>,
+    mut execute_local: impl FnMut(&Fixture, std::time::Instant) -> crate::model::Execution,
+) -> Result<report::Report, Failure> {
     validate_selection(fixtures)?;
     let inputs = chromium::inputs(fixtures);
     validate_captures(&inputs, &captures)?;
     let mut captures = captures.into_iter();
     let mut cases = Vec::with_capacity(fixtures.len());
+    let mut assembly_storage = 0;
+    let deadline = std::time::Instant::now() + crate::assembly::INVOCATION;
     // Phase 2 never launches children or calls the native launcher/reaper.
     for fixture in fixtures {
         let case = match fixture.kind {
+            FixtureKind::Runnable { .. }
+                if matches!(fixture.input, crate::model::FixtureInput::Assembly(_)) =>
+            {
+                report::Case::assembly(fixture, execute_local(fixture, deadline))?
+            }
             FixtureKind::Runnable { .. }
                 if matches!(fixture.input, crate::model::FixtureInput::Networking(_)) =>
             {
@@ -213,6 +228,7 @@ fn compare_captured(
             )
             .into());
         }
+        crate::assembly::add_storage(&mut assembly_storage, case.assembly_storage())?;
         cases.push(case);
     }
     Ok(report::Report::new(cases))

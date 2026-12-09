@@ -426,6 +426,7 @@ ci:
 	@$(MAKE) conformance-ci
 	@$(MAKE) conformance-addressing
 	@$(MAKE) conformance-networking
+	@$(MAKE) conformance-assembly
 	@$(MAKE) fmt-check
 	@$(MAKE) lint
 	@$(MAKE) lint-html5
@@ -541,3 +542,7 @@ conformance-addressing:
 .PHONY: conformance-networking
 conformance-networking:
 	cargo run -q -p borrowser-conformance --locked -- --suite networking
+
+.PHONY: conformance-assembly
+conformance-assembly:
+	cargo run -q -p borrowser-conformance --locked -- --suite assembly

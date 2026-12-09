@@ -1,0 +1,27 @@
+{
+  "id": "assembly/inline-stylesheet",
+  "requires_javascript": false,
+  "classification": {
+    "kind": "runnable"
+  },
+  "assembly": {
+    "version": 1,
+    "entry": "/page.html",
+    "routes": [
+      {
+        "path": "/page.html",
+        "kind": "html",
+        "status": 200,
+        "body": "page.html"
+      }
+    ],
+    "snapshot": "page.assembly.snap"
+  },
+  "expectation": {
+    "kind": "match"
+  },
+  "expected": {
+    "kind": "assembly",
+    "path": "page.expected.json"
+  }
+}

@@ -203,6 +203,12 @@ inputs without a new loader or eager style stage. AJ1 is documentation only;
 its source/status and known implementation gaps are explicit in the contract
 and [feature-gap tracker](../engine-feature-gap-tracker.md).
 
+The [AJ closeout](../platform/aj10-static-page-assembly-closeout.md) links the
+implemented lifecycle and the resource-backed AG observations. AG owns the
+finite loopback inputs, authored expectations and verdicts. The frame certificate
+and runtime loading semantics remain in Browser and their existing producers.
+
+
 [AJ2](../platform/aj2-document-load-completion-and-lifecycle-observation.md)
 retains accepted document body completion and typed fatal causes within the
 existing load. Its tab-private query derives current supported input settlement

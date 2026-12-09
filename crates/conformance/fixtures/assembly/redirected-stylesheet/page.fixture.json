@@ -1,0 +1,40 @@
+{
+  "id": "assembly/redirected-stylesheet",
+  "requires_javascript": false,
+  "classification": {
+    "kind": "runnable"
+  },
+  "assembly": {
+    "version": 1,
+    "entry": "/docs/page.html",
+    "routes": [
+      {
+        "path": "/docs/page.html",
+        "kind": "html",
+        "status": 200,
+        "body": "page.html"
+      },
+      {
+        "path": "/docs/style/final/theme.css",
+        "kind": "css",
+        "status": 200,
+        "body": "sheet-0.css"
+      },
+      {
+        "path": "/docs/style/start.css",
+        "kind": "redirect",
+        "purpose": "css",
+        "status": 307,
+        "location": "final/theme.css#sheet"
+      }
+    ],
+    "snapshot": "page.assembly.snap"
+  },
+  "expectation": {
+    "kind": "match"
+  },
+  "expected": {
+    "kind": "assembly",
+    "path": "page.expected.json"
+  }
+}
