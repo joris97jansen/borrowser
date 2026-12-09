@@ -745,6 +745,7 @@ class GuardAdmissionTests(unittest.TestCase):
     def test_preflight_binds_source_workflow_inputs_and_tool_environment(self):
         identity = self.preflight()
         self.assertEqual(identity["sha"], self.hosted_environment()["GITHUB_SHA"])
+        self.assertEqual(identity["locks"], qualify.LOCK_SHA256)
         # The approved base predates this workflow, even when the disposable
         # fixture commit has the same tree as its already-published parent.
         old_workflow = "371c6c14063f6d4ccb12537632708f6c10dd4d29"
@@ -766,6 +767,24 @@ class GuardAdmissionTests(unittest.TestCase):
         source.write_bytes(original + b"\nsource drift\n")
         with self.assertRaises(qualify.QualificationFailure):
             self.preflight()
+
+    def assert_unapproved_committed_lock_rejected(self, name):
+        self.assertEqual(self.preflight()["locks"], qualify.LOCK_SHA256)
+        path = self.repo / name
+        path.write_bytes(path.read_bytes() + b"\n# Unapproved lockfile bytes\n")
+        self.command(self.repo, "add", "--", name)
+        self.command(self.repo, "commit", "-m", "Disposable unapproved lockfile")
+        self.assertEqual(self.command(self.repo, "status", "--porcelain"), "")
+        with self.assertRaisesRegex(qualify.QualificationFailure,
+                                    "^approved lockfile identity changed$") as caught:
+            self.preflight()
+        self.assertEqual(caught.exception.category, "dependency")
+
+    def test_preflight_rejects_unapproved_committed_workspace_lock(self):
+        self.assert_unapproved_committed_lock_rejected("Cargo.lock")
+
+    def test_preflight_rejects_unapproved_committed_fuzz_lock(self):
+        self.assert_unapproved_committed_lock_rejected("fuzz/Cargo.lock")
 
     def test_pinned_parser_regression_is_separate_and_copied_exactly(self):
         expected = qualify.REGRESSION_INPUTS["css_parser"]
@@ -1027,6 +1046,22 @@ class GuardAdmissionTests(unittest.TestCase):
         self.assertTrue(all(row["verified_absent"] for row in evidence["cleanup"]))
         self.assertFalse((operation / "source").exists())
         self.assertTrue((operation / "evidence").is_dir())
+        environment = self.hosted_environment()
+        qualify.validate_pass_evidence(evidence, environment, checkout=self.repo)
+        for name in qualify.LOCK_SHA256:
+            with self.subTest(unapproved_source_lock=name):
+                substituted = copy.deepcopy(evidence)
+                for section in ("identity", "source_final", "dependencies"):
+                    substituted[section]["locks"][name] = "0" * 64
+                with self.assertRaisesRegex(qualify.QualificationFailure,
+                                            "^approved source lock/input identities missing$"):
+                    qualify.validate_pass_evidence(substituted, environment, checkout=self.repo)
+            with self.subTest(unapproved_dependency_lock=name):
+                substituted = copy.deepcopy(evidence)
+                substituted["dependencies"]["locks"][name] = "0" * 64
+                with self.assertRaisesRegex(qualify.QualificationFailure,
+                                            "^tool/dependency proof incomplete$"):
+                    qualify.validate_pass_evidence(substituted, environment, checkout=self.repo)
 
     def test_main_overflow_keeps_bounded_terminal_failure_and_complete_reproducer(self):
         operation = self.case / "overflow-campaign"
