@@ -129,3 +129,21 @@ fn ai9_networking_only_aws_comparison_executes_locally_without_cloud_configurati
     assert_eq!(report["summary"]["equal_fields"], 0);
     assert_eq!(report["environment"]["phases"]["state"], "inapplicable");
 }
+
+#[test]
+fn aj10_exact_aws_comparison_is_local_only() {
+    let exe = env!("CARGO_BIN_EXE_borrowser-conformance");
+    let result = Command::new(exe)
+        .args(["--compare-aws", "assembly/simple-document"])
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(3));
+    assert!(result.stderr.is_empty());
+    let json: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(json["summary"]["executed_documents"], 0);
+    assert_eq!(json["cases"][0]["borrowser_expectation"]["status"], "PASS");
+    assert_eq!(
+        json["cases"][0]["coverage"]["chromium"]["state"],
+        "unsupported"
+    );
+}

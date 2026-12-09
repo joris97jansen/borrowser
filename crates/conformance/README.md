@@ -1036,3 +1036,30 @@ unsupported (exit 3) and capture-only selection has no capturable documents
 (exit 2); required local assertions still run in the separate CI step. AH9 adds
 no Chromium addressing capture or new networking. Full AH milestone closeout
 belongs to AH10 / #1120; current qualification limitations must remain visible.
+
+## Resource-backed static page assembly
+
+`make conformance-assembly` runs the fixed AJ10 suite. Use
+`--suite assembly assembly/<slug>` for one case. The suite uses real production
+workers and embedded HTML and CSS over owned loopback. It requires no browser
+reference backend, public network, or credentials.
+
+The [fixture directories](fixtures/assembly/) hold strict version-1
+declarations, HTTP bodies, authored semantic expectations and supplementary AJ9
+debug goldens. Each declaration names the entry and finite route table. It
+admits GET, declared HTML/CSS or one restricted same-listener redirect.
+The two ordering cases name the external pair whose responses are gated in
+opposite orders. The observations report the achieved terminal sequences and
+pending-frame rejection. The document and stylesheet URLs are drawn from actual
+retained provenance. Browser's accepted frame, computed styles, layout,
+target-attributed paint and matching visible egui fill supply the render evidence.
+The report gives the requested dimensions, both production-derived layout
+widths and the accepted output pixel scale. Required diagnostics must establish
+completeness before their presence or absence can satisfy an expectation.
+
+The local suite requires 14 PASS and 16 execution records. A successful
+assembly-only `--compare` reports local PASS with unsupported Chromium coverage
+and exit 3. Capture-only assembly selection has no eligible descriptor.
+An independent failure is visible in both local and mixed comparison reports.
+See the [Milestone AJ closeout](../../docs/platform/aj10-static-page-assembly-closeout.md)
+for the corpus boundaries and qualification.

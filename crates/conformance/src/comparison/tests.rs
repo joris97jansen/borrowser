@@ -1660,3 +1660,61 @@ fn ai9_physical_publication_failure_preserves_exit_two_after_accepted_bytes() {
             .contains("case_results=publication_failed")
     );
 }
+
+#[test]
+fn aj10_mixed_comparison_keeps_local_failure_and_stops_on_unresolved_cleanup() {
+    let assembly = crate::assembly::tests::wrong_expectation();
+    let second = crate::fixtures::fixture("assembly/inert-script");
+    let phase = crate::fixtures::fixture("canvas/cascade");
+    let fixtures = [&assembly, phase];
+    let captures = || {
+        chromium::inputs(&fixtures)
+            .into_iter()
+            .map(|input| CapturedFixture {
+                descriptor: input.descriptor(),
+                capture: capture([18, 52, 86]),
+            })
+            .collect()
+    };
+    let (code, output, _) = publish_bytes(compare_captured(&fixtures, captures()));
+    let wire: Value = serde_json::from_slice(&output).unwrap();
+    assert_eq!(code, 1);
+    assert_eq!(wire["cases"][0]["borrowser_status"], "FAIL");
+    assert_eq!(
+        wire["cases"][0]["borrowser_expectation"]["differences"],
+        json!(["style"])
+    );
+    assert_eq!(
+        wire["cases"][0]["coverage"]["chromium"]["state"],
+        "unsupported"
+    );
+    assert_eq!(wire["summary"]["expectation_failures"], 1);
+
+    println!(
+        "AJ10_WRONG_EXPECTATION mixed exit={code} {}",
+        wire["cases"][0]["borrowser_status"]
+    );
+    let mut starts = 0;
+    let (code, output, diagnostic) = publish_bytes(compare_captured_with(
+        &[&assembly, second, phase],
+        captures(),
+        |_, _| {
+            starts += 1;
+            crate::assembly::tests::unresolved()
+        },
+    ));
+    assert_eq!((code, starts), (2, 1));
+    assert!(output.is_empty());
+    assert!(diagnostic.contains("comparison.assembly.shutdown"));
+    assert!(diagnostic.contains("event-channel closure unverified"));
+    assert!(
+        diagnostic
+            .lines()
+            .any(|line| line.starts_with("RUN_ERROR ")
+                && line.contains("case_results=not_published"))
+    );
+    println!(
+        "AJ10_UNRESOLVED mixed starts={starts} exit={code} stdout_bytes={} {diagnostic}",
+        output.len()
+    );
+}

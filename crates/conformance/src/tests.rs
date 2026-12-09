@@ -120,18 +120,46 @@ fn execution_error_takes_exit_precedence_over_mismatch() {
 
 #[test]
 fn every_discovered_fixture_uses_the_production_execution_and_expectation_path() {
-    for fixture in crate::fixtures::catalogue().unwrap() {
-        let report = report::evaluate(fixture, run_fixture(fixture));
-        assert!(
-            matches!(
-                report.status(),
-                "PASS" | "XFAIL" | "UNSUPPORTED" | "SKIP" | "INCOMPLETE"
-            ),
-            "{}: {}",
-            fixture.id.0,
-            report.status()
-        );
+    const ACCEPTED: &[&str] = &["PASS", "XFAIL", "UNSUPPORTED", "SKIP", "INCOMPLETE"];
+    let selected = crate::fixtures::select(None).unwrap();
+    let deadline = std::time::Instant::now() + crate::assembly::INVOCATION;
+    let reports = crate::evaluate_selected(&selected, |fixture| {
+        crate::run_local_fixture(fixture, deadline)
+    })
+    .unwrap();
+    assert_eq!(reports.len(), selected.len());
+
+    let mut assembly_ids = Vec::new();
+    let mut expected_headers = Vec::new();
+    for (fixture, report) in selected.iter().zip(&reports) {
+        let status = report.status();
+        assert!(ACCEPTED.contains(&status), "{}: {}", fixture.id.0, status);
+        expected_headers.push(format!("{status} {}", fixture.id.0));
+        if matches!(fixture.input, FixtureInput::Assembly(_)) {
+            assert_eq!(
+                report.independent_status(),
+                Some("PASS"),
+                "{}",
+                fixture.id.0
+            );
+            assert!(report.assembly_storage() > 0, "{}", fixture.id.0);
+            assembly_ids.push(fixture.id.0);
+        }
     }
+    assert_eq!(assembly_ids, crate::assembly::input::IDS);
+
+    let mut output = Vec::new();
+    report::write_report(&reports, &mut output).unwrap();
+    let text = std::str::from_utf8(&output).unwrap();
+    let headers: Vec<_> = text
+        .lines()
+        .filter(|line| {
+            line.split_once(' ')
+                .is_some_and(|(status, _)| ACCEPTED.contains(&status))
+        })
+        .collect();
+    assert_eq!(headers, expected_headers);
+    assert!(text.contains("\nRUN harness_errors=0\n"));
 }
 
 #[test]

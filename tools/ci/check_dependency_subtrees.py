@@ -45,6 +45,7 @@ COMMITTED_INPUTS = (
     "tools/ci/aj8_tests.py", "tools/perf/aj8_stylesheet_probe.py",
     "tools/ci/aj9_tests.py", "tools/perf/aj9_assembly_probe.py",
     "tools/ci/css_instrumented_fuzz.py",
+    "tools/ci/aj10_assembly.py",
 )
 # Unlike the fixed entry points above, admit every committed test/helper/fixture
 # under this directory, including future additions, and reject uncaptured files.

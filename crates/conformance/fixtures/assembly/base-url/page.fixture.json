@@ -1,0 +1,33 @@
+{
+  "id": "assembly/base-url",
+  "requires_javascript": false,
+  "classification": {
+    "kind": "runnable"
+  },
+  "assembly": {
+    "version": 1,
+    "entry": "/docs/page.html",
+    "routes": [
+      {
+        "path": "/docs/page.html",
+        "kind": "html",
+        "status": 200,
+        "body": "page.html"
+      },
+      {
+        "path": "/assets/theme.css",
+        "kind": "css",
+        "status": 200,
+        "body": "sheet-0.css"
+      }
+    ],
+    "snapshot": "page.assembly.snap"
+  },
+  "expectation": {
+    "kind": "match"
+  },
+  "expected": {
+    "kind": "assembly",
+    "path": "page.expected.json"
+  }
+}

@@ -91,6 +91,9 @@ fn validate_catalogue(fixtures: &[Fixture]) -> Result<(), HarnessError> {
                 }
                 return Ok(());
             }
+            if matches!(fixture.input, crate::model::FixtureInput::Assembly(_)) {
+                return crate::assembly::validate_fixture(fixture);
+            }
             projection::validate_request(fixture.request())?;
             if matches!(fixture.kind, FixtureKind::Runnable { .. })
                 && matches!(fixture.request().dom, Request::NotRequested)
@@ -165,6 +168,7 @@ pub(crate) enum Suite {
     Extended,
     Addressing,
     Networking,
+    Assembly,
 }
 
 const CI: &[&str] = &[
@@ -245,6 +249,7 @@ impl Suite {
             Self::Extended => "extended",
             Self::Addressing => "addressing",
             Self::Networking => "networking",
+            Self::Assembly => "assembly",
         }
     }
 
@@ -254,6 +259,7 @@ impl Suite {
             Self::Extended => EXTENDED,
             Self::Addressing => ADDRESSING,
             Self::Networking => NETWORKING,
+            Self::Assembly => crate::assembly::input::IDS,
         }
     }
 }
@@ -265,7 +271,7 @@ pub(crate) fn select_suite(
     select_from(generated::fixtures(), suite, id)
 }
 
-fn select_from<'a>(
+pub(crate) fn select_from<'a>(
     fixtures: &'a [Fixture],
     suite: Option<Suite>,
     id: Option<&str>,
@@ -295,9 +301,13 @@ fn select_from<'a>(
             }
         }
         if members.windows(2).any(|pair| pair[0] >= pair[1])
-            || members
-                .iter()
-                .any(|id| !fixtures.iter().any(|f| f.id.0 == *id))
+            || members.iter().any(|id| {
+                !fixtures.iter().any(|f| {
+                    f.id.0 == *id
+                        && (suite != Suite::Assembly
+                            || matches!(f.input, crate::model::FixtureInput::Assembly(_)))
+                })
+            })
         {
             return Err(HarnessError::new(
                 "fixture.configuration",

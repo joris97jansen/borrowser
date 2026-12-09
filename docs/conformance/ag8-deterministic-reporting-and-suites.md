@@ -244,3 +244,20 @@ statuses and precedence are reused. Local-only comparison coverage is explicitly
 unsupported/incomplete and creates no independent local PASS. Addressing-only
 comparison returns 3 without backend work; capture-only has no capturable input
 and returns 2. Original named comparison suites remain fully available.
+
+## AJ10 fixed assembly suite
+
+`--suite assembly` selects fourteen explicitly reviewed local cases and sixteen
+executions. Existing suite memberships and the twelve native phase descriptors
+remain fixed. The all-catalogue path also evaluates the new family.
+
+Each case reports the independent verdict once. The structured execution rows
+include the actual schedules, Browser debug goldens and verified retirement.
+The versioned AJ payload is additive within comparison v4 under
+`assembly/static-page`. Native and AG4 capture continue to select only phase
+documents. The comparison path runs AJ after reference capture and cleanup,
+using the local oracle and explicit unsupported Chromium coverage. A local
+mismatch contributes an expectation failure and exit 1. A matching assembly-only
+comparison exits 3 for incomplete comparison coverage. Unresolved local
+producer ownership aborts either invocation with exit 2 before completed
+report publication. See the [AJ closeout](../platform/aj10-static-page-assembly-closeout.md).

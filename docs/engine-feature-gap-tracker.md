@@ -2116,7 +2116,7 @@ their qualified source. The earlier failed/partial attempts remain historical.
 No independent full log/artifact audit or native macOS ARM64 sanitizer
 qualification is claimed.
 
-## AJ9 local implementation candidate (#1140)
+## AJ9 accepted static page assembly (#1140)
 
 [AJ9](platform/aj9-static-page-assembly.md) adds a borrowed accepted-frame
 certificate and bounded, redacted structured and snapshot evidence through the
@@ -2125,9 +2125,27 @@ retained render path. It distinguishes settled inputs from accepted final
 assembly, current computed style from conservative future-invalidation metadata,
 and semantic layout/paint/output evidence from mere acceptance flags. Its
 actual-worker loopback cases and source-bound local receipts belong to the
-external review packet. Hosted debug/release qualification, publication and
-issue closure remain pending for this uncommitted candidate. AJ10 (#1141)
-retains AG resource-backed fixture infrastructure, broader conformance corpus
-and Milestone AJ closeout. No full media/stylesheet-set semantics, recursive
+external review packet. AJ9 merged at
+`5e386812655bf85fda93a4a13464f23c7bb15928`. The
+[merged baseline run](https://github.com/joris97jansen/borrowser/actions/runs/48104786872)
+reported successful debug, optimized and aggregate qualification. Issue #1140
+is closed. No full media/stylesheet-set semantics, recursive
 imports, scripting, CSSOM, physical presentation or readiness events are
 claimed. AWS is not needed for AJ9.
+
+## AJ10 resource-backed conformance candidate (#1141)
+
+The [Milestone AJ closeout](platform/aj10-static-page-assembly-closeout.md)
+describes the implemented bounded static HTML/CSS lifecycle, links its owner
+contracts, and records the fourteen-case Borrowser-only AG corpus. The corpus
+covers response, decode, committed DOM/addressing, stylesheet discovery and
+order, supported recovery, computed style and accepted retained render evidence.
+Resource-backed Chromium/AG4 parity is deferred. Hosted AJ10 qualification,
+publication, and issue and milestone closure remain pending.
+
+Image loading and decoding, fonts, media, preload/prefetch, cache/cookies,
+CORS/CSP/mixed-content, full navigation/history and browsing contexts, forms,
+JavaScript and parser-blocking scripts, document.write, dynamic DOM, service
+workers, the full event loop and document readiness/events remain gaps. The
+closeout also records the deliberately limited encoding, stylesheet media/import,
+selection, CSSOM and presentation support.

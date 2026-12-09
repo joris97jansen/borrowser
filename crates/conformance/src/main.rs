@@ -1,4 +1,5 @@
 mod addressing;
+mod assembly;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod aws;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -52,9 +53,10 @@ fn options(args: &[String], chromium: bool) -> Result<Options<'_>, model::Harnes
                     Some("extended") => fixtures::Suite::Extended,
                     Some("addressing") => fixtures::Suite::Addressing,
                     Some("networking") => fixtures::Suite::Networking,
+                    Some("assembly") => fixtures::Suite::Assembly,
                     _ => {
                         return Err(invalid(
-                            "--suite requires ci, extended, addressing or networking",
+                            "--suite requires ci, extended, addressing, networking or assembly",
                         ));
                     }
                 });
@@ -136,6 +138,11 @@ fn run_fixture(fixture: &Fixture) -> Execution {
     }
 }
 
+fn write_staged(out: &mut impl Write, bytes: &[u8]) -> io::Result<()> {
+    out.write_all(bytes)?;
+    out.flush()
+}
+
 fn run(args: &[String], out: &mut impl Write) -> io::Result<u8> {
     let result = run_selected(args, out);
     if matches!(result, Ok(2) | Err(_))
@@ -151,12 +158,23 @@ fn run(args: &[String], out: &mut impl Write) -> io::Result<u8> {
 }
 
 // One selection boundary: unresolved producer ownership prevents later execution.
+fn run_local_fixture(fixture: &Fixture, deadline: std::time::Instant) -> Execution {
+    if let model::FixtureInput::Assembly(input) = fixture.input {
+        return match assembly::run(input, deadline) {
+            Ok(value) => Execution::AssemblyObserved(value),
+            Err(error) => Execution::AssemblyError(Box::new(error)),
+        };
+    }
+    run_fixture(fixture)
+}
+
 fn evaluate_selected<'a>(
     selected: &[&'a Fixture],
     mut execute: impl FnMut(&Fixture) -> Execution,
 ) -> Result<Vec<report::CaseReport<'a>>, model::HarnessError> {
     let mut reports = Vec::with_capacity(selected.len());
     let mut storage = 0usize;
+    let mut assembly_storage = 0usize;
     for fixture in selected {
         let execution = execute(fixture);
         if let Execution::NetworkingError(e) = &execution
@@ -170,7 +188,9 @@ fn evaluate_selected<'a>(
                 ),
             ));
         }
+        assembly::require_retirement(&execution)?;
         let evaluated = report::evaluate(fixture, execution);
+        assembly::add_storage(&mut assembly_storage, evaluated.assembly_storage())?;
         storage = storage.saturating_add(evaluated.networking_storage());
         if storage > networking::bounds::INVOCATION_STORAGE {
             return Err(networking::observations::error(
@@ -218,7 +238,7 @@ fn run_selected(args: &[String], out: &mut impl Write) -> io::Result<u8> {
     if args == ["--help"] {
         writeln!(
             out,
-            "Usage: borrowser-conformance [--suite ci|extended|addressing|networking] [TEST_ID]\nRun the embedded discovered fixture set, a bounded named suite, or one exact test identity.\n       borrowser-conformance --chromium [--suite ci|extended|addressing|networking] [--chromium-executable PATH] [TEST_ID]\nCapture only, using the pinned Chrome for Testing (or BORROWSER_CHROMIUM_EXECUTABLE).\n       borrowser-conformance --compare [--suite ci|extended|addressing|networking] [--chromium-executable PATH] [TEST_ID]\nCompare the requested static DOM, computed-style, fixed-layout, and guarded canvas observations.\n       borrowser-conformance --compare-aws --config PATH --artifact-dir PATH --state-dir PATH [TEST_ID]\n       borrowser-conformance --aws-cleanup --operation PATH --aws-cli PATH\nSee docs/conformance/ag4-disposable-aws-chromium-runner.md for AG4 prerequisites and qualification."
+            "Usage: borrowser-conformance [--suite ci|extended|addressing|networking|assembly] [TEST_ID]\nRun the embedded discovered fixture set, a bounded named suite, or one exact test identity.\n       borrowser-conformance --chromium [--suite ci|extended|addressing|networking|assembly] [--chromium-executable PATH] [TEST_ID]\nCapture only, using the pinned Chrome for Testing (or BORROWSER_CHROMIUM_EXECUTABLE).\n       borrowser-conformance --compare [--suite ci|extended|addressing|networking|assembly] [--chromium-executable PATH] [TEST_ID]\nCompare the requested static DOM, computed-style, fixed-layout, and guarded canvas observations.\n       borrowser-conformance --compare-aws --config PATH --artifact-dir PATH --state-dir PATH [TEST_ID]\n       borrowser-conformance --aws-cleanup --operation PATH --aws-cli PATH\nSee docs/conformance/ag4-disposable-aws-chromium-runner.md for AG4 prerequisites and qualification."
         )?;
         return Ok(0);
     }
@@ -253,31 +273,68 @@ fn run_selected(args: &[String], out: &mut impl Write) -> io::Result<u8> {
             return Ok(2);
         }
     };
+    let deadline = std::time::Instant::now() + assembly::INVOCATION;
+    publish_local(
+        &selected,
+        options.suite,
+        |f| run_local_fixture(f, deadline),
+        out,
+        &mut io::stderr(),
+    )
+}
+
+// Enforce the same fail-closed orchestration and publication policy for CLI
+// execution and controlled ownership regressions.
+fn publish_local(
+    selected: &[&Fixture],
+    suite: Option<fixtures::Suite>,
+    execute: impl FnMut(&Fixture) -> Execution,
+    out: &mut impl Write,
+    diagnostics: &mut impl Write,
+) -> io::Result<u8> {
     let has_networking = selected
         .iter()
         .any(|f| matches!(f.input, model::FixtureInput::Networking(_)));
-    let reports = match evaluate_selected(&selected, run_fixture) {
+    let has_assembly = selected
+        .iter()
+        .any(|f| matches!(f.input, model::FixtureInput::Assembly(_)));
+    let reports = match evaluate_selected(selected, execute) {
         Ok(reports) => reports,
         Err(e) => {
-            writeln!(io::stderr().lock(), "ERROR {}: {}", e.code, e.detail)?;
-            report::write_run_error(&mut io::stderr().lock(), "harness", e.code, "not_published")?;
+            writeln!(diagnostics, "ERROR {}: {}", e.code, e.detail)?;
+            report::write_run_error(diagnostics, "harness", e.code, "not_published")?;
             return Ok(2);
         }
     };
-    if has_networking {
+    if has_networking || has_assembly {
         let mut buffer = networking::bounds::Buffer::new(networking::bounds::REPORT);
-        if report::write_suite_report(&reports, options.suite, &mut buffer).is_err() {
+        if report::write_suite_report(&reports, suite, &mut buffer).is_err() {
             report::write_run_error(
-                &mut io::stderr().lock(),
+                diagnostics,
                 "harness",
-                "networking.report-budget",
+                if has_assembly {
+                    "assembly.report-budget"
+                } else {
+                    "networking.report-budget"
+                },
                 "not_published",
             )?;
             return Ok(2);
         }
-        out.write_all(&buffer.finish())?;
+        let bytes = buffer.finish();
+        if !has_assembly {
+            out.write_all(&bytes)?;
+        } else if write_staged(out, &bytes).is_err() {
+            report::write_run_error(
+                diagnostics,
+                "harness",
+                "assembly.write",
+                "publication_failed",
+            )?;
+            return Ok(2);
+        }
     } else {
-        report::write_suite_report(&reports, options.suite, out)?;
+        report::write_suite_report(&reports, suite, out)?;
     }
     Ok(report::exit_code(&reports))
 }

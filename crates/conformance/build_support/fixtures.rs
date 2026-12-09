@@ -1,4 +1,7 @@
-//! AG6 build input only. Execution consumes the generated existing Fixture model.
+#[allow(dead_code)]
+#[path = "../src/assembly/input.rs"]
+mod assembly_input;
+// AG6 build input only. Execution consumes the generated existing Fixture model.
 #[path = "../src/addressing/input.rs"]
 mod addressing_input;
 use addressing_input as purpose;
@@ -24,6 +27,7 @@ struct FixtureMetadata {
     observations: Option<ObservationMetadata>,
     addressing: Option<addressing_input::AddressingCase>,
     networking: Option<networking_input::NetworkingCase>,
+    assembly: Option<AssemblyMetadata>,
     expectation: Option<ExpectationMetadata>,
     expected: Option<ExpectedMetadata>,
     provenance: Option<external::Provenance>,
@@ -53,6 +57,7 @@ enum ExpectedMetadata {
     Projection { path: String },
     Addressing { path: String },
     Networking { path: String },
+    Assembly { path: String },
 }
 
 #[derive(Deserialize)]
@@ -317,7 +322,13 @@ pub fn generate(manifest_dir: &Path) -> Result<String, String> {
     let mut referenced = BTreeSet::new();
     for path in declarations {
         let compile = || -> Result<(String, String, Vec<String>), String> {
-            let bytes = bounds::read(&root.join(path), bounds::DECLARATION)?;
+            let is_assembly = path.starts_with("assembly/");
+            let limit = if is_assembly {
+                assembly_input::DECLARATION
+            } else {
+                bounds::DECLARATION
+            };
+            let bytes = bounds::read(&root.join(path), limit)?;
             let metadata: FixtureMetadata =
                 serde_json::from_slice(&bytes).map_err(|e| format!("metadata: {e}"))?;
             if metadata.id.split('/').any(|part| {
@@ -328,6 +339,12 @@ pub fn generate(manifest_dir: &Path) -> Result<String, String> {
                     })
             }) {
                 return Err(format!("id: invalid fixture identity {:?}", metadata.id));
+            }
+            if is_assembly != metadata.assembly.is_some() {
+                return Err("assembly declarations must use the assembly fixture root".into());
+            }
+            if let Some(case) = &metadata.assembly {
+                return compile_assembly(&root, path, &metadata, case, &files, &bytes);
             }
             if let Some(case) = &metadata.networking {
                 return compile_networking(&root, path, &metadata, case, &files);
@@ -501,7 +518,8 @@ pub fn generate(manifest_dir: &Path) -> Result<String, String> {
                             };
                             let expected = match expected {
                                 ExpectedMetadata::Addressing { .. }
-                                | ExpectedMetadata::Networking { .. } => {
+                                | ExpectedMetadata::Networking { .. }
+                                | ExpectedMetadata::Assembly { .. } => {
                                     return Err(
                                         "addressing expectation requires addressing input".into()
                                     );
@@ -591,7 +609,10 @@ pub fn generate(manifest_dir: &Path) -> Result<String, String> {
         referenced.extend(references);
     }
     for path in &files {
-        if (path.ends_with(".html") || path.ends_with(".css") || path.ends_with(".expected.json"))
+        if (path.ends_with(".html")
+            || path.ends_with(".css")
+            || path.ends_with(".expected.json")
+            || path.ends_with(".assembly.snap"))
             && !referenced.contains(path)
         {
             return Err(format!("fixtures/{path}: orphan fixture input/expectation"));
@@ -786,5 +807,207 @@ fn compile_networking(
             metadata.requires_javascript
         ),
         references,
+    ))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AssemblyMetadata {
+    version: u8,
+    entry: String,
+    routes: Vec<AssemblyRoute>,
+    opposed_completion: Option<OpposedCompletion>,
+    snapshot: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OpposedCompletion {
+    first: String,
+    second: String,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum AssemblyRoute {
+    Html {
+        path: String,
+        status: u16,
+        body: String,
+    },
+    Css {
+        path: String,
+        status: u16,
+        body: String,
+    },
+    Redirect {
+        path: String,
+        purpose: assembly_input::Purpose,
+        status: u16,
+        location: String,
+    },
+}
+
+fn compile_assembly(
+    root: &Path,
+    path: &str,
+    metadata: &FixtureMetadata,
+    case: &AssemblyMetadata,
+    files: &BTreeSet<String>,
+    declaration: &[u8],
+) -> Result<(String, String, Vec<String>), String> {
+    use assembly_input as aj;
+    let id = &metadata.id;
+    if !aj::IDS.contains(&id.as_str())
+        || path != format!("{id}/page.fixture.json")
+        || case.version != 1
+        || metadata.input.is_some()
+        || metadata.observations.is_some()
+        || metadata.addressing.is_some()
+        || metadata.networking.is_some()
+        || metadata.provenance.is_some()
+        || metadata.upstream_assertion.is_some()
+        || metadata.relationship.is_some()
+        || metadata.requires_javascript
+        || !matches!(metadata.classification, ClassificationMetadata::Runnable {})
+        || !matches!(metadata.expectation, Some(ExpectationMetadata::Match {}))
+        || !(1..=aj::ROUTES).contains(&case.routes.len())
+    {
+        return Err("invalid assembly identity, classification or declaration".into());
+    }
+    let Some(ExpectedMetadata::Assembly { path: expected }) = &metadata.expected else {
+        return Err("assembly expectation required".into());
+    };
+    let embed = |path: &str, bytes: &[u8], text: bool| {
+        format!(
+            "crate::assembly::input::Embedded {{ source: {}, sha256: {}, content: {} }}",
+            literal(&format!("fixtures/{path}")),
+            literal(&external::sha256(bytes)),
+            embedded(path, text)
+        )
+    };
+    let mut referenced = Vec::new();
+    let mut asset = |name: &str, suffix: &str, max: usize, text: bool| {
+        let source = reference(path, name, files)?;
+        if !source.ends_with(suffix) || !aj::valid_source(id, &format!("fixtures/{source}")) {
+            return Err(format!("invalid assembly asset {name:?}"));
+        }
+        let bytes = bounds::read(&root.join(&source), max)?;
+        std::str::from_utf8(&bytes).map_err(|_| "assembly asset is not UTF-8")?;
+        let embedded = embed(&source, &bytes, text);
+        referenced.push(source);
+        Ok::<_, String>((embedded, bytes.len()))
+    };
+    let (expected, _) = asset(expected, ".expected.json", aj::EXPECTATION, true)?;
+    let (snapshot, _) = asset(&case.snapshot, ".assembly.snap", aj::SNAPSHOT, true)?;
+    let mut endpoints = BTreeMap::new();
+    let mut redirects = 0;
+    let mut total = 0;
+    let mut routes = Vec::new();
+    for route in &case.routes {
+        let (path, html, css_ok, reply) = match route {
+            AssemblyRoute::Html {
+                path,
+                status: 200,
+                body,
+            } => {
+                let (body, len) = asset(body, ".html", aj::BODY, false)?;
+                total += len;
+                (path, true, false, format!("Reply::Html({body})"))
+            }
+            AssemblyRoute::Css {
+                path,
+                status: status @ (200 | 404),
+                body,
+            } => {
+                let (body, len) = asset(body, ".css", aj::BODY, false)?;
+                total += len;
+                let label = if *status == 200 { "Ok" } else { "NotFound" };
+                (
+                    path,
+                    false,
+                    *status == 200,
+                    format!("Reply::Css {{ status: CssStatus::{label}, body: {body} }}"),
+                )
+            }
+            AssemblyRoute::Redirect {
+                path,
+                purpose,
+                status: status @ (302 | 307),
+                location,
+            } if aj::location(location) => {
+                redirects += 1;
+                let label = if *status == 302 {
+                    "Found"
+                } else {
+                    "TemporaryRedirect"
+                };
+                (
+                    path,
+                    *purpose == aj::Purpose::Html,
+                    false,
+                    format!(
+                        "Reply::Redirect {{ purpose: Purpose::{purpose:?}, status: RedirectStatus::{label}, location: {} }}",
+                        literal(location)
+                    ),
+                )
+            }
+            _ => return Err("invalid assembly route or Location".into()),
+        };
+        if !aj::wire_path(path) || endpoints.insert(path.as_str(), (html, css_ok)).is_some() {
+            return Err("invalid or duplicate assembly route".into());
+        }
+        routes.push(format!(
+            "Route {{ path: {}, reply: {reply} }}",
+            literal(path)
+        ));
+    }
+    if redirects > 1
+        || total > aj::BODY_TOTAL
+        || !endpoints
+            .get(case.entry.as_str())
+            .is_some_and(|entry| entry.0)
+        || case
+            .routes
+            .iter()
+            .filter(|r| matches!(r, AssemblyRoute::Html { .. }))
+            .count()
+            != 1
+    {
+        return Err("invalid assembly entry or route budget".into());
+    }
+    let opposed = match &case.opposed_completion {
+        None if !aj::schedules(id) => "None".into(),
+        Some(pair)
+            if aj::schedules(id)
+                && pair.first != pair.second
+                && [&pair.first, &pair.second]
+                    .into_iter()
+                    .all(|p| endpoints.get(p.as_str()).is_some_and(|entry| entry.1)) =>
+        {
+            format!(
+                "Some(({}, {}))",
+                literal(&pair.first),
+                literal(&pair.second)
+            )
+        }
+        _ => return Err("invalid opposed completion pair".into()),
+    };
+    let declaration = embed(path, declaration, true);
+    Ok((
+        id.clone(),
+        format!(
+            "Fixture {{ id: TestId({}), input: {{ use crate::assembly::input::*;
+        crate::model::FixtureInput::Assembly(AssemblyInput {{ entry: {}, routes: &[{}],
+        opposed_completion: {opposed}, declaration: {declaration}, snapshot: {snapshot} }}) }},
+        upstream: None, metadata_source: {}, requires_javascript: false,
+        kind: FixtureKind::Runnable {{ checks: Checks::Independent(IndependentExpectation {{
+        expected: Expected::Assembly({expected}), disposition: Expectation::Match }}) }} }}",
+            literal(id),
+            literal(&case.entry),
+            routes.join(","),
+            literal(&format!("fixtures/{path}"))
+        ),
+        referenced,
     ))
 }

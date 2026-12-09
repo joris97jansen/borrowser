@@ -739,6 +739,8 @@ jobs:
     outputs:
       qualified_sha: ${{ steps.qualification_source.outputs.qualified_sha }}
       qualified_tree: ${{ steps.qualification_source.outputs.qualified_tree }}
+      aj10_artifact_id: ${{ steps.aj10_release_identity.outputs.artifact_id }}
+      aj10_artifact_digest: ${{ steps.aj10_release_identity.outputs.artifact_digest }}
     steps:
       - *integration_checkout
       - *integration_identity
@@ -756,7 +758,37 @@ jobs:
           cache-bin: 'false'
           cache-on-failure: 'false'
       - name: Build (release)
-        run: cargo build --workspace --release --locked --timings
+        timeout-minutes: 16
+        run: |
+          python3 -I -B tools/ci/aj10_assembly.py build --lane release \
+            --evidence "$RUNNER_TEMP/aj10-release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+      - name: Qualify AJ10 optimized assembly
+        timeout-minutes: 2
+        run: |
+          python3 -I -B tools/ci/aj10_assembly.py execute --lane release \
+            --evidence "$RUNNER_TEMP/aj10-release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+      - name: Retain AJ10 optimized evidence
+        id: aj10_release_upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aj10-release-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/aj10-release-${{ github.run_id }}-${{ github.run_attempt }}/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publish completed AJ10 optimized evidence identity
+        id: aj10_release_identity
+        env:
+          ARTIFACT_ID: ${{ steps.aj10_release_upload.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.aj10_release_upload.outputs.artifact-digest }}
+        run: |
+          set -euo pipefail
+          python3 -I -B tools/ci/aj10_assembly.py verify --lane release \
+            --evidence "$RUNNER_TEMP/aj10-release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$ARTIFACT_DIGEST" =~ ^(sha256:)?[0-9a-f]{64}$ ]]
+          echo "artifact_id=$ARTIFACT_ID" >> "$GITHUB_OUTPUT"
+          echo "artifact_digest=$ARTIFACT_DIGEST" >> "$GITHUB_OUTPUT"
       - name: Build (release, html5)
         run: cargo build --workspace --release --features html5 --locked --timings
       - name: AJ5 optimized production retention and loopback qualification
@@ -941,7 +973,7 @@ jobs:
     name: Conformance execution
     if: ${{ !startsWith(github.ref, 'refs/heads/qualification/ag4-native-proxy-timing-') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
     env:
@@ -949,6 +981,8 @@ jobs:
     outputs:
       qualified_sha: ${{ steps.qualification_source.outputs.qualified_sha }}
       qualified_tree: ${{ steps.qualification_source.outputs.qualified_tree }}
+      aj10_artifact_id: ${{ steps.aj10_debug_identity.outputs.artifact_id }}
+      aj10_artifact_digest: ${{ steps.aj10_debug_identity.outputs.artifact_digest }}
     steps:
       - *integration_checkout
       - *integration_identity
@@ -969,7 +1003,10 @@ jobs:
       # two-minute execution budget; the workspace --all-targets build may use
       # a different unified feature configuration.
       - name: Build conformance execution binary
-        run: cargo build -p borrowser-conformance --locked --timings
+        timeout-minutes: 7
+        run: |
+          python3 -I -B tools/ci/aj10_assembly.py build --lane debug \
+            --evidence "$RUNNER_TEMP/aj10-debug-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
       - name: AH9 bounded offline addressing suite
         timeout-minutes: 2
         run: make conformance-addressing
@@ -979,6 +1016,36 @@ jobs:
       - name: AG8 bounded Borrowser-only suite
         timeout-minutes: 2
         run: make conformance-ci
+      - name: Qualify AJ10 debug assembly twice
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          python3 -I -B -m unittest discover -s tools/ci/tests -p test_aj10_assembly.py
+          python3 -I -B -m unittest discover -s tools/ci/tests -p test_ci_qualification.py -k aj10
+          python3 -I -B tools/ci/aj10_assembly.py execute --lane debug \
+            --evidence "$RUNNER_TEMP/aj10-debug-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+      - name: Retain AJ10 debug evidence
+        id: aj10_debug_upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aj10-debug-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/aj10-debug-${{ github.run_id }}-${{ github.run_attempt }}/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publish completed AJ10 debug evidence identity
+        id: aj10_debug_identity
+        env:
+          ARTIFACT_ID: ${{ steps.aj10_debug_upload.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.aj10_debug_upload.outputs.artifact-digest }}
+        run: |
+          set -euo pipefail
+          python3 -I -B tools/ci/aj10_assembly.py verify --lane debug \
+            --evidence "$RUNNER_TEMP/aj10-debug-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          [[ "$ARTIFACT_DIGEST" =~ ^(sha256:)?[0-9a-f]{64}$ ]]
+          echo "artifact_id=$ARTIFACT_ID" >> "$GITHUB_OUTPUT"
+          echo "artifact_digest=$ARTIFACT_DIGEST" >> "$GITHUB_OUTPUT"
       - *source_complete
       - name: Retain Cargo compilation timings
         if: always()
@@ -1989,6 +2056,11 @@ jobs:
                   if not re.fullmatch(r"[1-9][0-9]*", evidence.get(id_key, "")) or not re.fullmatch(
                           r"(?:sha256:)?[0-9a-f]{64}", evidence.get(digest_key, "")):
                       raise ValueError("AJ9 evidence artifact is missing: " + job)
+              for job in ("rust_conformance", "rust_release"):
+                  evidence = results[job]["outputs"]
+                  if not re.fullmatch(r"[1-9][0-9]*", evidence.get("aj10_artifact_id", "")) or not re.fullmatch(
+                          r"(?:sha256:)?[0-9a-f]{64}", evidence.get("aj10_artifact_digest", "")):
+                      raise ValueError("AJ10 evidence artifact is missing: " + job)
               head = results["streaming_head"].get("outputs", {})
               if pull_request:
                   sha = os.environ["PR_HEAD_SHA"]

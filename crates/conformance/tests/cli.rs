@@ -156,3 +156,81 @@ fn ai9_networking_suite_is_required_stable_and_source_independent() {
     assert_eq!(first.stdout, next.stdout);
     assert_eq!(first.stderr, next.stderr);
 }
+
+#[test]
+fn aj10_suite_inventory_and_fresh_process_snapshots() {
+    let elsewhere = tempfile::tempdir().unwrap();
+    let run = || {
+        Command::new(env!("CARGO_BIN_EXE_borrowser-conformance"))
+            .current_dir(elsewhere.path())
+            .env_remove("BORROWSER_CHROMIUM_EXECUTABLE")
+            .args(["--suite", "assembly"])
+            .output()
+            .unwrap()
+    };
+    let first = run();
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stdout)
+    );
+    support::assert_local_summary_exit(&first);
+    let output = std::str::from_utf8(&first.stdout).unwrap();
+    assert_eq!(
+        output
+            .lines()
+            .filter(|s| s.starts_with("PASS assembly/"))
+            .count(),
+        14
+    );
+    let scenarios: usize = output
+        .lines()
+        .filter_map(|s| s.strip_prefix("  assembly: "))
+        .map(|s| {
+            serde_json::from_str::<serde_json::Value>(s).unwrap()["scenarios"]
+                .as_array()
+                .unwrap()
+                .len()
+        })
+        .sum();
+    assert_eq!(scenarios, 16);
+    let next = run();
+    assert_eq!(
+        (next.status, next.stdout, next.stderr),
+        (first.status, first.stdout, first.stderr)
+    );
+    let catalogue = Command::new(env!("CARGO_BIN_EXE_borrowser-conformance"))
+        .current_dir(elsewhere.path())
+        .output()
+        .unwrap();
+    assert_eq!(catalogue.status.code(), Some(3));
+    support::assert_local_summary_exit(&catalogue);
+    let output = std::str::from_utf8(&catalogue.stdout).unwrap();
+    assert!(output.ends_with(
+        "SUMMARY PASS=59 FAIL=0 XFAIL=0 XPASS=0 UNSUPPORTED=6 SKIP=0 ERROR=0 INCOMPLETE=2\n"
+    ));
+}
+
+#[test]
+fn aj10_local_selection_and_write_failure() {
+    let exe = env!("CARGO_BIN_EXE_borrowser-conformance");
+    let bad = Command::new(exe)
+        .args(["--suite", "assembly", "canvas/root"])
+        .output()
+        .unwrap();
+    assert_eq!(bad.status.code(), Some(2));
+    assert!(!String::from_utf8(bad.stdout).unwrap().contains("SUMMARY"));
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let failed = Command::new(exe)
+        .arg("assembly/simple-document")
+        .stdout(writer)
+        .output()
+        .unwrap();
+    assert_eq!(failed.status.code(), Some(2));
+    assert!(
+        String::from_utf8(failed.stderr)
+            .unwrap()
+            .contains("code=assembly.write case_results=publication_failed")
+    );
+}

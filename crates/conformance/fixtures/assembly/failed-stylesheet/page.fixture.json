@@ -1,0 +1,33 @@
+{
+  "id": "assembly/failed-stylesheet",
+  "requires_javascript": false,
+  "classification": {
+    "kind": "runnable"
+  },
+  "assembly": {
+    "version": 1,
+    "entry": "/page.html",
+    "routes": [
+      {
+        "path": "/page.html",
+        "kind": "html",
+        "status": 200,
+        "body": "page.html"
+      },
+      {
+        "path": "/rejected.css",
+        "kind": "css",
+        "status": 404,
+        "body": "sheet-0.css"
+      }
+    ],
+    "snapshot": "page.assembly.snap"
+  },
+  "expectation": {
+    "kind": "match"
+  },
+  "expected": {
+    "kind": "assembly",
+    "path": "page.expected.json"
+  }
+}

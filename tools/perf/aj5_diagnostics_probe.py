@@ -119,7 +119,8 @@ def cleanup_group(process):
 
 
 def supervise(argv, *, inputs, process_seconds=PROCESS_SECONDS, case_seconds=CASE_SECONDS,
-              output_limit=PIPE_BYTES, progress_path=None, measurement_records=True):
+              output_limit=PIPE_BYTES, progress_path=None, measurement_records=True,
+              raw_streams=False, stderr_limit=None):
     if not all(hasattr(os, name) for name in ("waitid", "WNOWAIT", "WEXITED", "P_PID")):
         raise RuntimeError("non-reaping child observation is required before spawning")
     started = time.monotonic()
@@ -162,8 +163,9 @@ def supervise(argv, *, inputs, process_seconds=PROCESS_SECONDS, case_seconds=CAS
                     key.fileobj.close()
                     continue
                 stream = streams[key.data]
-                if len(stream) + len(data) > output_limit:
-                    stream.extend(data[:max(0, output_limit - len(stream))])
+                limit = stderr_limit if key.data == 1 and stderr_limit is not None else output_limit
+                if len(stream) + len(data) > limit:
+                    stream.extend(data[:max(0, limit - len(stream))])
                     failure = "output-limit"
                     break
                 stream.extend(data)
@@ -221,10 +223,13 @@ def supervise(argv, *, inputs, process_seconds=PROCESS_SECONDS, case_seconds=CAS
         failure = failure or "exit-status"
     if measurement_records and ({r[:3] for r in rows} != CASES or len(records) != 36):
         failure = failure or "incomplete-case-set"
+    stdout, stderr = map(bytes, streams)
+    if not raw_streams:
+        stdout = stdout.decode("utf-8", "replace")
+        stderr = stderr.decode("utf-8", "replace")
     return {"argv": argv, "exit": status, "failure": failure, "rows": rows,
             "records": records, "cleanup": cleanup, "seconds": time.monotonic() - started,
-            "stdout": bytes(streams[0]).decode("utf-8", "replace"),
-            "stderr": bytes(streams[1]).decode("utf-8", "replace")}
+            "stdout": stdout, "stderr": stderr}
 
 
 def source_fingerprint(directory):

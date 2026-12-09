@@ -1,0 +1,43 @@
+{
+  "id": "assembly/mixed-stylesheets",
+  "requires_javascript": false,
+  "classification": {
+    "kind": "runnable"
+  },
+  "assembly": {
+    "version": 1,
+    "entry": "/page.html",
+    "routes": [
+      {
+        "path": "/page.html",
+        "kind": "html",
+        "status": 200,
+        "body": "page.html"
+      },
+      {
+        "path": "/a.css",
+        "kind": "css",
+        "status": 200,
+        "body": "sheet-0.css"
+      },
+      {
+        "path": "/b.css",
+        "kind": "css",
+        "status": 200,
+        "body": "sheet-2.css"
+      }
+    ],
+    "snapshot": "page.assembly.snap",
+    "opposed_completion": {
+      "first": "/a.css",
+      "second": "/b.css"
+    }
+  },
+  "expectation": {
+    "kind": "match"
+  },
+  "expected": {
+    "kind": "assembly",
+    "path": "page.expected.json"
+  }
+}

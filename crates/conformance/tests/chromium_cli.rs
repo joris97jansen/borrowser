@@ -271,3 +271,15 @@ fn ai9_networking_only_capture_has_no_invented_phase_input_or_launch() {
     let error = String::from_utf8_lossy(&output.stderr);
     assert!(!error.contains("/must/not/launch:"));
 }
+
+#[test]
+fn aj10_capture_only_has_no_eligible_input() {
+    let result = command().args(["--suite", "assembly"]).output().unwrap();
+    assert_eq!(result.status.code(), Some(2));
+    assert!(result.stdout.is_empty());
+    assert!(
+        String::from_utf8(result.stderr)
+            .unwrap()
+            .contains("selection contains no runnable fixtures")
+    );
+}

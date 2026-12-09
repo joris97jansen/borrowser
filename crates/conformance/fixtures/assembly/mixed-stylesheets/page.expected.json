@@ -1,0 +1,473 @@
+{
+  "schema": "borrowser.static-page-assembly.expectation.v1",
+  "semantic": {
+    "lifecycle": {
+      "phase": "Parsed",
+      "tree": "Final",
+      "addressing": "Committed",
+      "mode": "NoQuirks",
+      "parser_diagnostics": {
+        "state": "reported",
+        "count": 0,
+        "exact": true,
+        "producer_dropped": 0,
+        "producer_omitted": false,
+        "formatter_omitted": 0,
+        "entries": []
+      }
+    },
+    "document_response": {
+      "original": {
+        "authority": "fixture_loopback",
+        "path": "/page.html",
+        "query": null,
+        "fragment": null
+      },
+      "final_url": {
+        "authority": "fixture_loopback",
+        "path": "/page.html",
+        "query": null,
+        "fragment": null
+      },
+      "status": 200,
+      "mime": "text/html",
+      "charset": "utf-8",
+      "declared_bytes": 225,
+      "delivered_bytes": 225,
+      "redirects": []
+    },
+    "decode": {
+      "encoding": "utf-8-declared",
+      "eof": true,
+      "normalized_bytes": 225,
+      "invalid_utf8": 0,
+      "incomplete_utf8": 0
+    },
+    "dom": {
+      "kind": "document",
+      "children": [
+        {
+          "kind": "doctype",
+          "name": "html",
+          "public_id": "",
+          "system_id": ""
+        },
+        {
+          "kind": "element",
+          "namespace": "http://www.w3.org/1999/xhtml",
+          "name": "html",
+          "attributes": [],
+          "children": [
+            {
+              "kind": "element",
+              "namespace": "http://www.w3.org/1999/xhtml",
+              "name": "head",
+              "attributes": [],
+              "children": [
+                {
+                  "kind": "element",
+                  "namespace": "http://www.w3.org/1999/xhtml",
+                  "name": "link",
+                  "attributes": [
+                    {
+                      "namespace": "",
+                      "name": "href",
+                      "prefix": "",
+                      "value": "/a.css"
+                    },
+                    {
+                      "namespace": "",
+                      "name": "rel",
+                      "prefix": "",
+                      "value": "stylesheet"
+                    }
+                  ],
+                  "children": [],
+                  "template": null
+                },
+                {
+                  "kind": "element",
+                  "namespace": "http://www.w3.org/1999/xhtml",
+                  "name": "style",
+                  "attributes": [],
+                  "children": [
+                    {
+                      "kind": "text",
+                      "value": "#target{color:#182838;background-color:#224466;height:12px}"
+                    }
+                  ],
+                  "template": null
+                },
+                {
+                  "kind": "element",
+                  "namespace": "http://www.w3.org/1999/xhtml",
+                  "name": "link",
+                  "attributes": [
+                    {
+                      "namespace": "",
+                      "name": "href",
+                      "prefix": "",
+                      "value": "/b.css"
+                    },
+                    {
+                      "namespace": "",
+                      "name": "rel",
+                      "prefix": "",
+                      "value": "stylesheet"
+                    }
+                  ],
+                  "children": [],
+                  "template": null
+                }
+              ],
+              "template": null
+            },
+            {
+              "kind": "element",
+              "namespace": "http://www.w3.org/1999/xhtml",
+              "name": "body",
+              "attributes": [],
+              "children": [
+                {
+                  "kind": "element",
+                  "namespace": "http://www.w3.org/1999/xhtml",
+                  "name": "div",
+                  "attributes": [
+                    {
+                      "namespace": "",
+                      "name": "id",
+                      "prefix": "",
+                      "value": "target"
+                    }
+                  ],
+                  "children": [],
+                  "template": null
+                }
+              ],
+              "template": null
+            }
+          ],
+          "template": null
+        }
+      ]
+    },
+    "address": {
+      "document": {
+        "authority": "fixture_loopback",
+        "path": "/page.html",
+        "query": null,
+        "fragment": null
+      },
+      "fallback": {
+        "authority": "fixture_loopback",
+        "path": "/page.html",
+        "query": null,
+        "fragment": null
+      },
+      "active": {
+        "authority": "fixture_loopback",
+        "path": "/page.html",
+        "query": null,
+        "fragment": null
+      },
+      "origin": "fixture_loopback",
+      "selection": "fallback"
+    },
+    "discovery": {
+      "sheets": [
+        {
+          "owner": 2,
+          "kind": "external",
+          "href": "/a.css",
+          "media": null,
+          "selected": {
+            "authority": "fixture_loopback",
+            "path": "/a.css",
+            "query": null,
+            "fragment": null
+          }
+        },
+        {
+          "owner": 3,
+          "kind": "inline",
+          "href": null,
+          "media": null,
+          "selected": null
+        },
+        {
+          "owner": 4,
+          "kind": "external",
+          "href": "/b.css",
+          "media": null,
+          "selected": {
+            "authority": "fixture_loopback",
+            "path": "/b.css",
+            "query": null,
+            "fragment": null
+          }
+        }
+      ],
+      "scripts": [],
+      "imports": []
+    },
+    "stylesheets": [
+      {
+        "owner": 2,
+        "order": 1,
+        "issued": {
+          "authority": "fixture_loopback",
+          "path": "/a.css",
+          "query": null,
+          "fragment": null
+        },
+        "response": {
+          "original": {
+            "authority": "fixture_loopback",
+            "path": "/a.css",
+            "query": null,
+            "fragment": null
+          },
+          "final_url": {
+            "authority": "fixture_loopback",
+            "path": "/a.css",
+            "query": null,
+            "fragment": null
+          },
+          "status": 200,
+          "mime": "text/css",
+          "charset": "utf-8",
+          "declared_bytes": 54,
+          "delivered_bytes": 54,
+          "redirects": []
+        },
+        "response_base": {
+          "authority": "fixture_loopback",
+          "path": "/a.css",
+          "query": null,
+          "fragment": null
+        },
+        "acquisition": "ready",
+        "decoding": "finalized",
+        "receipt": "Done",
+        "installed": true,
+        "parse": "complete",
+        "diagnostics": {
+          "state": "reported",
+          "count": 0,
+          "exact": true,
+          "producer_dropped": null,
+          "producer_omitted": false,
+          "formatter_omitted": 0,
+          "entries": []
+        },
+        "at_rules": [],
+        "participation": "eligible-static-input"
+      },
+      {
+        "owner": 3,
+        "order": 2,
+        "issued": null,
+        "response": null,
+        "response_base": null,
+        "acquisition": "not_applicable",
+        "decoding": "unicode",
+        "receipt": null,
+        "installed": null,
+        "parse": "complete",
+        "diagnostics": {
+          "state": "reported",
+          "count": 0,
+          "exact": true,
+          "producer_dropped": null,
+          "producer_omitted": false,
+          "formatter_omitted": 0,
+          "entries": []
+        },
+        "at_rules": [],
+        "participation": "eligible-static-input"
+      },
+      {
+        "owner": 4,
+        "order": 3,
+        "issued": {
+          "authority": "fixture_loopback",
+          "path": "/b.css",
+          "query": null,
+          "fragment": null
+        },
+        "response": {
+          "original": {
+            "authority": "fixture_loopback",
+            "path": "/b.css",
+            "query": null,
+            "fragment": null
+          },
+          "final_url": {
+            "authority": "fixture_loopback",
+            "path": "/b.css",
+            "query": null,
+            "fragment": null
+          },
+          "status": 200,
+          "mime": "text/css",
+          "charset": "utf-8",
+          "declared_bytes": 45,
+          "delivered_bytes": 45,
+          "redirects": []
+        },
+        "response_base": {
+          "authority": "fixture_loopback",
+          "path": "/b.css",
+          "query": null,
+          "fragment": null
+        },
+        "acquisition": "ready",
+        "decoding": "finalized",
+        "receipt": "Done",
+        "installed": true,
+        "parse": "complete",
+        "diagnostics": {
+          "state": "reported",
+          "count": 0,
+          "exact": true,
+          "producer_dropped": null,
+          "producer_omitted": false,
+          "formatter_omitted": 0,
+          "entries": []
+        },
+        "at_rules": [],
+        "participation": "eligible-static-input"
+      }
+    ],
+    "style": [
+      {
+        "value": {
+          "kind": "rgba8",
+          "value": [
+            24,
+            40,
+            56,
+            255
+          ]
+        },
+        "source": "sheet:1"
+      },
+      {
+        "value": {
+          "kind": "rgba8",
+          "value": [
+            51,
+            85,
+            119,
+            255
+          ]
+        },
+        "source": "sheet:2"
+      },
+      {
+        "value": {
+          "kind": "keyword",
+          "value": "block"
+        },
+        "source": "ua"
+      }
+    ],
+    "render_work": {
+      "style": "Requested",
+      "layout": "Requested",
+      "paint": "Requested",
+      "orchestration": "Requested",
+      "repaint": "Document",
+      "phases": [
+        "Style",
+        "Layout",
+        "Paint"
+      ]
+    },
+    "render": {
+      "requested_viewport": [
+        640,
+        480
+      ],
+      "layout_viewport_width": 640,
+      "layout_artifact_source_width": 640,
+      "output_pixels_per_point": 1,
+      "boxes": [
+        {
+          "left": 0,
+          "top": 0,
+          "right": 40,
+          "bottom": 12
+        }
+      ],
+      "paint": [
+        {
+          "rect": [
+            0,
+            0,
+            40,
+            12
+          ],
+          "rgba": [
+            51,
+            85,
+            119,
+            255
+          ]
+        }
+      ],
+      "output": [
+        {
+          "rect": [
+            0,
+            0,
+            40,
+            12
+          ],
+          "rgba": [
+            51,
+            85,
+            119,
+            255
+          ]
+        }
+      ]
+    }
+  },
+  "schedules": [
+    {
+      "kind": "first_then_second",
+      "http_routes": [
+        "/a.css",
+        "/b.css",
+        "/page.html"
+      ],
+      "network_terminal_order": [
+        "/a.css",
+        "/b.css"
+      ],
+      "css_terminal_order": [
+        "/a.css",
+        "/b.css"
+      ],
+      "pending_frame_rejected": true
+    },
+    {
+      "kind": "second_then_first",
+      "http_routes": [
+        "/a.css",
+        "/b.css",
+        "/page.html"
+      ],
+      "network_terminal_order": [
+        "/b.css",
+        "/a.css"
+      ],
+      "css_terminal_order": [
+        "/b.css",
+        "/a.css"
+      ],
+      "pending_frame_rejected": true
+    }
+  ]
+}
