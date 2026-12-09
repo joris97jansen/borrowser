@@ -1,20 +1,27 @@
 #[path = "support/ag7.rs"]
 mod ag7;
+use serde_json::{Value, json};
 use std::process::Command;
 
-fn authored_projection(projection: serde_json::Value) -> serde_json::Value {
+fn authored_numbers(kind: &str, expected: &Value) -> Value {
     let temp = tempfile::tempdir().unwrap();
     std::fs::write(
         temp.path().join("numeric.fixture.json"),
-        br#"{"id":"test/numeric","expected":{"kind":"projection","path":"numeric.expected.json"}}"#,
+        serde_json::to_vec(&json!({"id":"test/numeric",
+            "expected":{"kind":kind,"path":"numeric.expected.json"}}))
+        .unwrap(),
     )
     .unwrap();
     std::fs::write(
         temp.path().join("numeric.expected.json"),
-        serde_json::to_vec(&projection).unwrap(),
+        serde_json::to_vec(expected).unwrap(),
     )
     .unwrap();
     ag7::declarations(temp.path())["test/numeric"]["authored_expected"].clone()
+}
+
+fn authored_projection(projection: Value) -> Value {
+    authored_numbers("projection", &projection)
 }
 
 fn font_projection(value: serde_json::Value) -> serde_json::Value {
@@ -606,7 +613,14 @@ fn ai9_local_assertions_and_comparison_coverage_are_separate_without_backend_con
 
 #[test]
 fn aj10_assembly_comparison_reports_unsupported_chromium() {
-    let result = command().args(["--suite", "assembly"]).output().unwrap();
+    let authored = ag7::declarations(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/assembly"),
+    );
+    let result = command()
+        .args(["--suite", "assembly"])
+        .env_remove("BORROWSER_CHROMIUM_EXECUTABLE")
+        .output()
+        .unwrap();
     assert_eq!(result.status.code(), Some(3));
     let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
     assert_eq!(report["schema"], "borrowser.cross-engine-phases.v4");
@@ -615,12 +629,139 @@ fn aj10_assembly_comparison_reports_unsupported_chromium() {
         14
     );
     assert_eq!(report["summary"]["executed_documents"], 0);
-    for case in report["cases"].as_array().unwrap() {
-        assert_eq!(case["status"], "incomplete");
-        assert_eq!(case["borrowser_expectation"]["status"], "PASS");
-        assert_eq!(case["coverage"]["chromium"]["state"], "unsupported");
-        assert!(case["descriptor"].is_null() && case.get("captures").is_none());
+    let cases = report["cases"].as_array().unwrap();
+    assert_eq!(authored.len(), 14);
+    assert!(
+        cases
+            .iter()
+            .map(|case| case["test_id"].as_str().unwrap())
+            .eq(authored.keys().map(String::as_str)),
+        "exact assembly fixture order"
+    );
+    for (case, fixture) in cases.iter().zip(authored.values()) {
+        ag7::assert_assembly_case(case, &fixture["authored_expected"]);
+        assert!(case.get("captures").is_none());
     }
+}
+
+fn authored_assembly() -> Value {
+    serde_json::from_str(include_str!(
+        "../fixtures/assembly/base-url/page.expected.json"
+    ))
+    .unwrap()
+}
+
+#[test]
+fn aj10_authored_geometry_uses_exact_typed_numbers() {
+    let mut authored = authored_assembly();
+    let mut decimal = authored.clone();
+    for (field, value) in [
+        ("requested_viewport", json!([640.0, 480.0])),
+        ("layout_viewport_width", json!(640.0)),
+        ("layout_artifact_source_width", json!(640.0)),
+        ("output_pixels_per_point", json!(1.0)),
+        (
+            "boxes",
+            json!([{"left":0.0,"top":0.0,"right":40.0,"bottom":12.0}]),
+        ),
+    ] {
+        decimal["semantic"]["render"][field] = value;
+    }
+    for field in ["paint", "output"] {
+        decimal["semantic"]["render"][field][0]["rect"] = json!([0.0, 0.0, 40.0, 12.0]);
+    }
+    assert_ne!(authored, decimal);
+    assert_eq!(authored_numbers("assembly", &authored), decimal);
+
+    let right = "/semantic/render/boxes/0/right";
+    let fraction = 40.25_f64;
+    *authored.pointer_mut(right).unwrap() = json!(fraction);
+    *decimal.pointer_mut(right).unwrap() = json!(fraction);
+    assert_eq!(authored_numbers("assembly", &authored), decimal);
+    for different in [41.0, fraction.next_up()] {
+        *authored.pointer_mut(right).unwrap() = json!(different);
+        let decoded = authored_numbers("assembly", &authored);
+        assert_eq!(decoded.pointer(right), Some(&json!(different)));
+        assert_ne!(decoded, decimal);
+    }
+}
+
+#[test]
+fn aj10_authored_geometry_rejects_malformed_coordinates() {
+    let authored = authored_assembly();
+    for (pointer, invalid) in [
+        ("/semantic/render/layout_viewport_width", json!("640")),
+        ("/semantic/render/requested_viewport/0", Value::Null),
+        ("/semantic/render/boxes/0/right", json!(true)),
+        ("/semantic/render/paint/0/rect", json!([0, 0, 40])),
+        ("/semantic/render/output/0/rect", json!([0, 0, 40, 12, 0])),
+    ] {
+        let mut malformed = authored.clone();
+        *malformed.pointer_mut(pointer).unwrap() = invalid;
+        assert!(
+            std::panic::catch_unwind(|| authored_numbers("assembly", &malformed)).is_err(),
+            "{pointer}"
+        );
+    }
+    let mut missing = authored;
+    missing["semantic"]["render"]["boxes"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("right");
+    assert!(std::panic::catch_unwind(|| authored_numbers("assembly", &missing)).is_err());
+}
+
+#[test]
+fn aj10_assembly_acceptance_preserves_non_geometry() {
+    let authored = authored_assembly();
+    let expected = authored_numbers("assembly", &authored);
+    let case = json!({
+        "test_id":"assembly/base-url", "family":"assembly/static-page",
+        "status":"incomplete", "borrowser_status":"PASS", "fields":[],
+        "coverage":{"chromium":{"state":"unsupported"}},
+        "borrowser_expectation":{"status":"PASS", "expected":expected},
+        "local_observations":{"semantic":expected["semantic"],
+            "scenarios":[{"schedule":expected["schedules"][0]}]},
+    });
+    ag7::assert_assembly_case(&case, &expected);
+
+    for (pointer, different) in [
+        ("/semantic/discovery/sheets/0/owner", json!(5)),
+        ("/semantic/lifecycle/parser_diagnostics/count", json!(0.0)),
+        ("/semantic/document_response/status", json!(201)),
+        ("/semantic/render/paint/0/rgba/0", json!(52)),
+        ("/semantic/style/0/value/value/0", json!(24.0)),
+        (
+            "/semantic/style/2/value",
+            json!({"kind":"css_px","value":20}),
+        ),
+        ("/semantic/address/active/path", json!("/changed/")),
+        (
+            "/schedules/0/http_routes",
+            json!(["/docs/page.html", "/assets/theme.css"]),
+        ),
+    ] {
+        let mut changed = authored.clone();
+        *changed.pointer_mut(pointer).unwrap() = different.clone();
+        let changed = authored_numbers("assembly", &changed);
+        assert_eq!(changed.pointer(pointer), Some(&different), "{pointer}");
+        assert!(
+            std::panic::catch_unwind(|| ag7::assert_assembly_case(&case, &changed)).is_err(),
+            "{pointer}"
+        );
+    }
+    let mut extra = authored;
+    extra["semantic"]["render"]["boxes"][0]["extra"] = json!(1);
+    let extra = authored_numbers("assembly", &extra);
+    assert!(std::panic::catch_unwind(|| ag7::assert_assembly_case(&case, &extra)).is_err());
+
+    let mut changed_observation = case;
+    changed_observation["local_observations"]["semantic"]["render"]["layout_viewport_width"] =
+        json!(640);
+    assert!(
+        std::panic::catch_unwind(|| ag7::assert_assembly_case(&changed_observation, &expected))
+            .is_err()
+    );
 }
 
 #[test]

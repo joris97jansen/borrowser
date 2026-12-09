@@ -229,18 +229,25 @@ pub const BASELINE: [&str; 6] = [
 // leaves here: font-size CssPx and BorderBox coordinates. This is deliberately
 // not a recursive JSON-number conversion: colors, identities, states, variants,
 // array order and every other field retain exact JSON equality.
-fn decode_projection_numbers(mut projection: Value) -> Value {
-    fn css_pixels(value: &mut Value) {
-        let pixels: f64 = serde_json::from_value(value.clone()).expect("AG5 CSS-pixel number");
-        *value = json!(pixels);
+fn decode_css_pixels(value: &mut Value) {
+    let pixels: f64 = serde_json::from_value(value.clone()).expect("authored CSS-pixel number");
+    *value = json!(pixels);
+}
+
+fn decode_border_box_numbers(rect: &mut Value) {
+    for edge in ["left", "top", "right", "bottom"] {
+        decode_css_pixels(rect.get_mut(edge).expect("border-box coordinate"));
     }
+}
+
+fn decode_projection_numbers(mut projection: Value) -> Value {
     for record in projection["styles"].as_array_mut().expect("style records") {
         if record["property"] == "font-size"
             && record["value"]["state"] == "observed"
             && record["value"]["value"]["state"] == "present"
             && record["value"]["value"]["value"]["kind"] == "css_px"
         {
-            css_pixels(&mut record["value"]["value"]["value"]["value"]);
+            decode_css_pixels(&mut record["value"]["value"]["value"]["value"]);
         }
     }
     if projection["layout"]["state"] == "observed" {
@@ -253,14 +260,47 @@ fn decode_projection_numbers(mut projection: Value) -> Value {
                     .as_array_mut()
                     .expect("border boxes")
                 {
-                    for edge in ["left", "top", "right", "bottom"] {
-                        css_pixels(&mut rect[edge]);
-                    }
+                    decode_border_box_numbers(rect);
                 }
             }
         }
     }
     projection
+}
+
+// Match the f64 leaves of AssemblyFacts.render. The admitted style slots
+// contain two RGBA8 values and a display keyword, so they need no conversion.
+fn decode_assembly_numbers(mut expected: Value) -> Value {
+    fn coordinates(value: &mut Value, count: usize) {
+        let values = value.as_array_mut().expect("assembly coordinate array");
+        assert_eq!(values.len(), count, "assembly coordinate arity");
+        for value in values {
+            decode_css_pixels(value);
+        }
+    }
+    let render = expected
+        .pointer_mut("/semantic/render")
+        .expect("assembly render expectations");
+    coordinates(render.get_mut("requested_viewport").expect("viewport"), 2);
+    for field in [
+        "layout_viewport_width",
+        "layout_artifact_source_width",
+        "output_pixels_per_point",
+    ] {
+        decode_css_pixels(render.get_mut(field).expect("assembly render scalar"));
+    }
+    for rect in render["boxes"]
+        .as_array_mut()
+        .expect("assembly border boxes")
+    {
+        decode_border_box_numbers(rect);
+    }
+    for kind in ["paint", "output"] {
+        for fill in render[kind].as_array_mut().expect("assembly fills") {
+            coordinates(fill.get_mut("rect").expect("assembly fill rectangle"), 4);
+        }
+    }
+    expected
 }
 
 // Read authored semantic expectations before execution (also before the isolated
@@ -274,17 +314,8 @@ pub fn declarations(root: &Path) -> BTreeMap<String, Value> {
             } else if path.to_string_lossy().ends_with(".fixture.json") {
                 let mut m: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
                 let expected = match m["expected"]["kind"].as_str() {
-                    Some("addressing" | "networking" | "assembly") => serde_json::from_slice(
-                        &std::fs::read(
-                            path.parent()
-                                .unwrap()
-                                .join(m["expected"]["path"].as_str().unwrap()),
-                        )
-                        .unwrap(),
-                    )
-                    .unwrap(),
-                    Some("projection") => decode_projection_numbers(
-                        serde_json::from_slice(
+                    Some(kind @ ("addressing" | "networking" | "assembly" | "projection")) => {
+                        let expected = serde_json::from_slice(
                             &std::fs::read(
                                 path.parent()
                                     .unwrap()
@@ -292,8 +323,13 @@ pub fn declarations(root: &Path) -> BTreeMap<String, Value> {
                             )
                             .unwrap(),
                         )
-                        .unwrap(),
-                    ),
+                        .unwrap();
+                        match kind {
+                            "projection" => decode_projection_numbers(expected),
+                            "assembly" => decode_assembly_numbers(expected),
+                            _ => expected,
+                        }
+                    }
                     Some("canvas") => json!({"dom":{"state":"not_requested"},"styles":[],
                         "layout":{"state":"not_requested"},"canvas":{"state":"observed","value":m["expected"]["rgb8"]}}),
                     None => Value::Null,
@@ -399,6 +435,48 @@ fn summary(cases: &[&Value]) -> Value {
     s
 }
 
+pub fn assert_assembly_case(c: &Value, expected: &Value) {
+    let id = c["test_id"].as_str().unwrap();
+    assert_eq!(c["family"], "assembly/static-page");
+    assert_eq!(c["status"], "incomplete");
+    assert_eq!(c["borrowser_status"], "PASS");
+    assert_eq!(c["coverage"]["chromium"]["state"], "unsupported");
+    assert_eq!(c["fields"], json!([]));
+    for key in [
+        "descriptor",
+        "captures",
+        "projections",
+        "reference_document",
+        "relationships",
+    ] {
+        assert!(
+            c[key].is_null(),
+            "assembly phase data fabricated: {id}/{key}"
+        );
+    }
+    assert_eq!(
+        c["borrowser_expectation"]["expected"], *expected,
+        "{id}: authored assembly expectation"
+    );
+    assert_eq!(c["borrowser_expectation"]["status"], "PASS");
+    let local = &c["local_observations"];
+    assert_eq!(
+        local["semantic"], expected["semantic"],
+        "{id}: assembly semantics"
+    );
+    let schedules: Vec<_> = local["scenarios"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["schedule"].clone())
+        .collect();
+    assert_eq!(
+        json!(schedules),
+        expected["schedules"],
+        "{id}: assembly schedules"
+    );
+}
+
 pub fn assert_catalogue(
     report: &Value,
     exit: i32,
@@ -450,37 +528,7 @@ pub fn assert_catalogue(
         }
 
         if !m["assembly"].is_null() && classification == "runnable" {
-            assert_eq!(c["family"], "assembly/static-page");
-            assert_eq!(c["status"], "incomplete");
-            assert_eq!(c["borrowser_status"], "PASS");
-            assert_eq!(c["coverage"]["chromium"]["state"], "unsupported");
-            assert_eq!(c["fields"], json!([]));
-            for key in [
-                "descriptor",
-                "captures",
-                "projections",
-                "reference_document",
-                "relationships",
-            ] {
-                assert!(
-                    c[key].is_null(),
-                    "assembly phase data fabricated: {id}/{key}"
-                );
-            }
-            assert_eq!(
-                c["borrowser_expectation"]["expected"],
-                m["authored_expected"]
-            );
-            assert_eq!(c["borrowser_expectation"]["status"], "PASS");
-            let local = &c["local_observations"];
-            assert_eq!(local["semantic"], m["authored_expected"]["semantic"]);
-            let schedules: Vec<_> = local["scenarios"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|row| row["schedule"].clone())
-                .collect();
-            assert_eq!(json!(schedules), m["authored_expected"]["schedules"]);
+            assert_assembly_case(c, &m["authored_expected"]);
             continue;
         }
         if !m["networking"].is_null() && classification == "runnable" {
