@@ -218,6 +218,17 @@ Mechanical input settlement does not certify response eligibility or assembly;
 accepted rendering still requires AC's actual frame/artifact checks. Bounded
 redacted Debug observes the existing owners without a public loader API.
 
+## AK1 image and media resource loading contract
+
+[AK1](../platform/ak1-image-media-resource-loading-contract.md) assigns image
+dependencies, supported candidate selection, fetch and decode coordination,
+and artifact metadata to Image/Media Resource Loading within the existing
+Browser/runtime lifecycle. AJ coordinates resource work with the committed
+document and retained rendering. Layout uses current intrinsic metadata to
+produce used geometry and presentation. Paint consumes that presentation and
+eligible image artifacts. The contract records the production subset and the
+implementation and qualification boundaries for the later AK issues.
+
 # 📤 Message Bus (CoreCommand / CoreEvent)
 
 At the heart of the engine is a **message-driven architecture**.
