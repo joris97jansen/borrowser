@@ -2149,3 +2149,21 @@ JavaScript and parser-blocking scripts, document.write, dynamic DOM, service
 workers, the full event loop and document readiness/events remain gaps. The
 closeout also records the deliberately limited encoding, stylesheet media/import,
 selection, CSSOM and presentation support.
+
+## AK1 image and media resource loading architecture (#1142)
+
+The [AK1 contract](platform/ak1-image-media-resource-loading-contract.md)
+defines logical ownership, current attachment and resource lifetime, failure
+and resource limits, and the Layout/Paint handoffs. This is architecture-only
+progress. The existing production path loads, decodes, and draws a limited
+HTML `<img src>` subset. AH8 observes authored CSS URLs. The effective CSS
+image-loading subset is empty at this base.
+
+Supported candidate selection, typed acquisition and decode outcomes,
+density-aware intrinsic metadata, broader replaced-image layout and paint,
+static poster/media handling, and image-specific qualification remain with
+AK2–AK10. AK10 must recheck the effective CSS subset, obtain explicit owner
+acceptance of the conditional CSS criterion if it stays empty, and require
+effective discovery and loading evidence if a supported URL image property
+exists. Cache policy, media playback, and compositor/GPU integration remain
+deferred.
