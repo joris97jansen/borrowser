@@ -15,6 +15,7 @@ mod support;
 
 mod document_addressing;
 mod html_resources;
+mod image_discovery;
 mod resource_associations;
 
 #[cfg(feature = "conformance-observation")]
