@@ -3,6 +3,11 @@ use super::{
     Tab,
     state::{DocumentEncodingDecision, DocumentParseStatus},
 };
+use crate::page::image_discovery::{
+    ImageDiscovery, ImageDiscoveryError, ImageDiscoveryLimits,
+    debug::{ImageDiscoverySnapshot, ImageDiscoverySnapshotError},
+    discover_html_images,
+};
 use crate::page::stylesheet_discovery::{
     StylesheetDiscovery, StylesheetDiscoveryError, StylesheetDiscoveryLimits,
     StylesheetDiscoverySnapshotError, debug::Snapshot as StylesheetSnapshot, discover_stylesheets,
@@ -60,11 +65,13 @@ pub struct ParsedDocumentObservation<'tab> {
     tab: &'tab Tab,
 }
 
+struct CommittedDocumentInconsistency;
+
 impl<'tab> ParsedDocumentObservation<'tab> {
-    /// The sole AJ6 committed-input admission. Lifecycle evidence remains separate.
-    pub(super) fn committed_stylesheet_inputs(
+    /// Observe the published DOM and its authoritative base together.
+    fn committed_document_inputs(
         &self,
-    ) -> Result<Option<(&'tab Node, &'tab BrowserUrl)>, StylesheetDiscoveryError> {
+    ) -> Result<Option<(&'tab Node, &'tab BrowserUrl)>, CommittedDocumentInconsistency> {
         match (
             self.document(),
             self.document_handle(),
@@ -75,8 +82,25 @@ impl<'tab> ParsedDocumentObservation<'tab> {
             (Some(document), Some(_), Some(_), Some(addresses)) => {
                 Ok(Some((document, addresses.active_base_url())))
             }
-            _ => Err(StylesheetDiscoveryError::CommittedStateInconsistent),
+            _ => Err(CommittedDocumentInconsistency),
         }
+    }
+
+    pub(super) fn committed_stylesheet_inputs(
+        &self,
+    ) -> Result<Option<(&'tab Node, &'tab BrowserUrl)>, StylesheetDiscoveryError> {
+        self.committed_document_inputs()
+            .map_err(|_| StylesheetDiscoveryError::CommittedStateInconsistent)
+    }
+
+    pub(super) fn image_discovery(
+        &self,
+        limits: &ImageDiscoveryLimits,
+    ) -> Result<Option<ImageDiscovery<'tab>>, ImageDiscoveryError> {
+        self.committed_document_inputs()
+            .map_err(|_| ImageDiscoveryError::CommittedStateInconsistent)?
+            .map(|(document, base)| discover_html_images(document, base, limits))
+            .transpose()
     }
 
     pub(super) fn for_fetch_snapshot(tab: &'tab Tab) -> Self {
@@ -255,6 +279,13 @@ impl<'tab> ParsedDocumentObservation<'tab> {
 }
 
 impl Tab {
+    /// Bounded redacted evidence from the current committed HTML and AH base.
+    pub fn image_discovery_debug_snapshot(&self) -> Result<String, ImageDiscoverySnapshotError> {
+        let snapshot = ImageDiscoverySnapshot::new()?;
+        let view = ParsedDocumentObservation { tab: self };
+        snapshot.finish(&view.image_discovery(&ImageDiscoveryLimits::default()))
+    }
+
     /// Bounded redacted AJ6 regression text, not a public loading/assembly API.
     pub fn stylesheet_discovery_debug_snapshot(
         &self,

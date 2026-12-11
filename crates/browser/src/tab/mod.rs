@@ -50,6 +50,7 @@ pub use stylesheet_fetch_observation::{
     StylesheetLiveAcquisition,
 };
 mod parsed_document_observation;
+pub use crate::page::image_discovery::debug::ImageDiscoverySnapshotError;
 pub use crate::page::stylesheet_discovery::StylesheetDiscoverySnapshotError;
 #[cfg(feature = "conformance-observation")]
 pub use crate::page::stylesheet_discovery::{

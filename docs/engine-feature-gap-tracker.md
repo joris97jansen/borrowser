@@ -2167,3 +2167,17 @@ acceptance of the conditional CSS criterion if it stays empty, and require
 effective discovery and loading evidence if a supported URL image property
 exists. Cache policy, media playback, and compositor/GPU integration remain
 deferred.
+
+## AK2 HTML image candidate discovery (#1143)
+
+The [AK2 contract](platform/ak2-html-image-candidate-discovery.md) records
+passive discovery from the committed HTML DOM and AH base. The ordered inventory
+preserves authored image fallback, supported srcset syntax, picture source
+prefixes, and typed AH outcomes. It includes descriptorless and density
+candidates and exact width-descriptor facts. Browser exposes bounded redacted
+debug evidence without issuing image requests or changing existing bindings.
+
+Responsive selection, width normalization, sizes and media evaluation, MIME
+eligibility, acquisition, decoding, sizing, rendering, static media and posters,
+and the AK conformance corpus remain with AK3–AK10. The AH7 authored inventory
+keeps its existing occurrence scope.
