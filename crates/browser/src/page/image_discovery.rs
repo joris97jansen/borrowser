@@ -8,6 +8,7 @@ use html::{AttributeNamespace, ElementNamespace, ElementNode, Node, internal::Id
 use std::ops::Range;
 
 pub(crate) mod debug;
+pub(crate) mod selection;
 mod srcset;
 #[cfg(test)]
 mod tests;

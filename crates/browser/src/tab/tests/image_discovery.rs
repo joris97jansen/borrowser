@@ -562,3 +562,621 @@ fn ak2_publication_failure_isolation() {
         assert!(commands.try_recv().is_err());
     }
 }
+
+use crate::page::image_discovery::selection::{
+    CandidateDecision, CandidateFacts, DeferredSizes, DescriptorFact, EntrySyntax,
+    FallbackDecision, FallbackInput, ImageSelectionBatch, ImageSelectionError, ImageSourceKind,
+    MalformedReason, MediaEligibility, SelectedAddress, SelectionLimit, SelectionLimits,
+    SourceOutcome, SourcePrecedence, SyntaxNotices,
+};
+
+fn selection(tab: &Tab) -> ImageSelectionBatch<'_> {
+    tab.plan_image_fetches()
+        .unwrap()
+        .expect("committed document")
+}
+
+fn finish_ak3_fixture(tab: &mut Tab) {
+    complete_document_body(tab);
+    tab.on_core_event(CoreEvent::HtmlParseFinished {
+        tab_id: tab.tab_id,
+        request_id: tab.active_document_request_id().unwrap(),
+        diagnostics: Some(finalized_parser_diagnostics()),
+        decode_report: Some(html::internal::HtmlDecodeReport {
+            eof_processed: true,
+            replacements: Default::default(),
+        }),
+        result: Ok(HtmlParseCompletion {
+            handle: tab.dom_handle.unwrap(),
+            version: tab.dom_version,
+            document_mode: tab.page.document_mode.unwrap(),
+        }),
+    })
+    .unwrap();
+}
+
+fn drain_ak3_lifecycle_commands(commands: &Receiver<CoreCommand>) {
+    for command in commands.try_iter() {
+        assert!(
+            !matches!(command, CoreCommand::FetchStream { .. }),
+            "{command:?}"
+        );
+    }
+}
+
+fn render_ak3_fixture(tab: &mut Tab) {
+    let context = egui::Context::default();
+    context.begin_pass(egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(640.0, 480.0),
+        )),
+        ..Default::default()
+    });
+    assert_eq!(
+        tab.ui_content(&context).unwrap(),
+        super::super::PageFrameStatus::Rendered
+    );
+    assert!(!context.end_pass().platform_output.requested_discard());
+    assert!(tab.page.retained_layout_artifact().is_some());
+    assert!(tab.page.retained_paint_artifact().is_some());
+}
+
+#[test]
+fn ak3_publication_committed_state_matrix() {
+    for mask in 0..16 {
+        let (mut tab, commands) = addressing_tab("<!doctype html><p>empty");
+        if mask & 8 == 0 {
+            tab.page.dom = None;
+        }
+        if mask & 4 == 0 {
+            tab.dom_handle = None;
+        }
+        if mask & 2 == 0 {
+            tab.page.document_mode = None;
+        }
+        if mask & 1 == 0 {
+            tab.page.addresses = None;
+        }
+        match mask {
+            0 | 1 => assert!(matches!(tab.plan_image_fetches(), Ok(None))),
+            15 => {
+                let batch = selection(&tab);
+                assert_eq!(batch.jobs().len(), 0);
+                assert_eq!(batch.selections().len(), 0);
+                assert!(
+                    tab.image_selection_debug_snapshot()
+                        .unwrap()
+                        .contains("rows=0/0 diagnostics=0/0")
+                );
+                drop(batch);
+                tab.document_load = Default::default();
+                assert!(matches!(
+                    tab.plan_image_fetches(),
+                    Err(ImageSelectionError::CommittedStateInconsistent)
+                ));
+                // AK2 admission keeps its existing narrower definition.
+                assert!(
+                    view(&tab)
+                        .image_discovery(&ImageDiscoveryLimits::default())
+                        .unwrap()
+                        .is_some()
+                );
+            }
+            _ => assert!(matches!(
+                tab.plan_image_fetches(),
+                Err(ImageSelectionError::CommittedStateInconsistent)
+            )),
+        }
+        assert!(commands.try_recv().is_err());
+    }
+}
+
+#[test]
+fn ak3_publication_navigation_and_parser_lifecycle() {
+    let (mut tab, commands) = addressing_tab(
+        "<!doctype html><base id=b href='/old/'><img src=legacy srcset='responsive 1x'>",
+    );
+    let generation = tab.active_document_request_id().unwrap();
+    requests(&commands);
+    let stamp = selection(&tab).document().identity();
+    assert_eq!(
+        stamp,
+        (
+            tab.tab_id,
+            generation,
+            tab.dom_handle.unwrap(),
+            tab.dom_version
+        )
+    );
+    let assert_old = |tab: &Tab| {
+        let batch = selection(tab);
+        let job = batch.jobs().next().unwrap();
+        assert_eq!(job.document().identity(), stamp);
+        assert_eq!(
+            job.address().url().as_str(),
+            "https://example.test/old/responsive"
+        );
+    };
+    assert_eq!(view(&tab).tree_scope(), ParsedTreeScope::Preview);
+    assert_old(&tab);
+    assert!(matches!(
+        tab.navigate_to_new("https://USER:PASS@example.test/next".into()),
+        Err(super::super::NavigationError::Request(
+            net::RequestAdmissionError::UrlCredentialsUnsupported
+        ))
+    ));
+    assert_old(&tab);
+    assert!(commands.try_recv().is_err());
+    publish_markup(
+        &mut tab,
+        generation - 1,
+        "<!doctype html><img srcset='stale 1x'>",
+    );
+    assert_old(&tab);
+    assert!(commands.try_recv().is_err());
+
+    finish_ak3_fixture(&mut tab);
+    assert_eq!(view(&tab).tree_scope(), ParsedTreeScope::Final);
+    assert_old(&tab);
+    drain_ak3_lifecycle_commands(&commands);
+    tab.navigate_to_new("https://example.test/new/page".into())
+        .unwrap();
+    assert_old(&tab);
+    let pending = pending_id(&tab);
+    assert_eq!(
+        requests(&commands),
+        [(
+            ResourceKind::Html,
+            pending,
+            "https://example.test/new/page".into()
+        )]
+    );
+    let replacement = admit_pending(&mut tab);
+    assert_eq!(replacement, pending);
+    assert_ne!(replacement, generation);
+    assert!(matches!(tab.plan_image_fetches(), Ok(None)));
+    drain_ak3_lifecycle_commands(&commands);
+    publish_markup(
+        &mut tab,
+        replacement,
+        "<!doctype html><base id=b href='/fresh/'><img srcset='fresh 1x'>",
+    );
+    let next = selection(&tab);
+    let job = next.jobs().next().unwrap();
+    let next_stamp = job.document().identity();
+    assert_eq!(next_stamp.1, replacement);
+    assert_eq!(next_stamp.2, tab.dom_handle.unwrap());
+    assert_eq!(
+        job.address().url().as_str(),
+        "https://example.test/fresh/fresh"
+    );
+    assert!(commands.try_recv().is_err());
+    drop(next);
+
+    let base = element_id(tab.page.dom.as_deref().unwrap(), "b");
+    assert!(
+        publish_addressing_patches(
+            &mut tab,
+            vec![
+                attributes(base, &[("href", "/rejected/")]),
+                DomPatch::AppendText {
+                    key: PatchKey(99999),
+                    text: "invalid".into()
+                },
+            ]
+        )
+        .is_err()
+    );
+    assert_eq!(view(&tab).tree_scope(), ParsedTreeScope::RetainedPreview);
+    assert!(matches!(
+        commands.try_recv().unwrap(),
+        CoreCommand::CancelRequest { tab_id, request_id } if tab_id == tab.tab_id && request_id == replacement
+    ));
+    let retained = selection(&tab);
+    let job = retained.jobs().next().unwrap();
+    assert_eq!(job.document().identity(), next_stamp);
+    assert_eq!(
+        job.address().url().as_str(),
+        "https://example.test/fresh/fresh"
+    );
+    assert!(commands.try_recv().is_err());
+}
+
+#[test]
+fn ak3_publication_base_change_and_legacy_binding() {
+    let (mut tab, commands) = addressing_tab(concat!(
+        "<!doctype html><body id=body><img id=owner src=image.png srcset='responsive 1x'>",
+        "<img src=' &#9;'><base id=b href='/old/'>",
+    ));
+    let old = "https://example.test/old/image.png";
+    let initial = selection(&tab);
+    let jobs: Vec<_> = initial.jobs().collect();
+    let owner = jobs[0].owner();
+    assert_eq!(jobs[1].source().kind(), ImageSourceKind::ImgSrc);
+    assert_eq!(
+        jobs[1].address().url().as_str(),
+        "https://example.test/old/"
+    );
+    assert_eq!(
+        requests(&commands),
+        [(
+            ResourceKind::Image,
+            initial.document().identity().1,
+            old.into()
+        )]
+    );
+    let old_identity = initial.document().identity();
+    drop(initial);
+    let dom = tab.page.dom.as_deref().unwrap();
+    let base = element_id(dom, "b");
+    let parent = element_id(dom, "body");
+    publish_addressing_patches(
+        &mut tab,
+        vec![attributes(base, &[("id", "b"), ("href", "/new/")])],
+    )
+    .unwrap();
+    let rebound = selection(&tab);
+    let job = rebound.jobs().next().unwrap();
+    assert_eq!(job.owner(), owner);
+    assert_eq!(
+        job.address().url().as_str(),
+        "https://example.test/new/responsive"
+    );
+    assert_eq!(job.document().identity().1, old_identity.1);
+    assert!(job.document().identity().3 > old_identity.3);
+    let stamp = job.document().identity();
+    let document_url = rebound
+        .document()
+        .addresses()
+        .document_url()
+        .as_str()
+        .to_owned();
+    drop(rebound);
+    assert_eq!(selected(&tab, owner, "image.png").as_deref(), Some(old));
+    assert!(commands.try_recv().is_err());
+
+    let fragmentless = document_url
+        .split_once('#')
+        .map_or(document_url.as_str(), |(url, _)| url);
+    tab.activate_link(&format!("{fragmentless}#next")).unwrap();
+    let same_document = selection(&tab);
+    assert_eq!(same_document.document().identity(), stamp);
+    assert_eq!(
+        same_document
+            .document()
+            .addresses()
+            .document_url()
+            .fragment(),
+        Some("next")
+    );
+    let job = same_document.jobs().next().unwrap();
+    assert_eq!(
+        job.address().url().as_str(),
+        "https://example.test/new/responsive"
+    );
+    assert_eq!(
+        job.document().addresses().active_base_url().as_str(),
+        "https://example.test/new/"
+    );
+    drop(same_document);
+    tab.go_back().unwrap();
+    assert_eq!(
+        selection(&tab)
+            .document()
+            .addresses()
+            .document_url()
+            .as_str(),
+        document_url
+    );
+    assert!(commands.try_recv().is_err());
+
+    publish_addressing_patches(
+        &mut tab,
+        vec![DomPatch::RemoveNode {
+            key: PatchKey::from_id(owner),
+        }],
+    )
+    .unwrap();
+    assert!(selection(&tab).jobs().all(|job| job.owner() != owner));
+    assert!(selected(&tab, owner, "image.png").is_none());
+    let key = PatchKey(2000);
+    publish_addressing_patches(
+        &mut tab,
+        vec![
+            DomPatch::CreateElement {
+                key,
+                name: html::internal::html_name("img"),
+                attributes: vec![html::internal::unqualified_attribute("src", "image.png")],
+            },
+            DomPatch::AppendChild {
+                parent: PatchKey::from_id(parent),
+                child: key,
+            },
+        ],
+    )
+    .unwrap();
+    let batch = selection(&tab);
+    let new_owner = batch.jobs().last().unwrap();
+    assert_ne!(new_owner.owner(), owner);
+    assert_eq!(
+        new_owner.address().url().as_str(),
+        "https://example.test/new/image.png"
+    );
+    assert_eq!(
+        requests(&commands),
+        [(
+            ResourceKind::Image,
+            stamp.1,
+            "https://example.test/new/image.png".into()
+        )]
+    );
+}
+
+#[test]
+fn ak3_publication_repeated_selection_and_snapshot_are_pure() {
+    const MARKUP: &str = "<!doctype html><style>p{color:red}</style><img id=a src=legacy srcset='responsive 1x'><img srcset='extra 2x'><p>frame</p>";
+    const LEGACY: &str = "https://example.test/dir/legacy";
+    let (mut tab, commands) = addressing_tab(MARKUP);
+    let (mut control, control_commands) = addressing_tab(MARKUP);
+    let generation = tab.active_document_request_id().unwrap();
+    assert_eq!(
+        requests(&commands),
+        [(ResourceKind::Image, generation, LEGACY.into())]
+    );
+    assert_eq!(
+        requests(&control_commands),
+        [(ResourceKind::Image, generation, LEGACY.into())]
+    );
+    finish_ak3_fixture(&mut tab);
+    finish_ak3_fixture(&mut control);
+    drain_ak3_lifecycle_commands(&commands);
+    drain_ak3_lifecycle_commands(&control_commands);
+    render_ak3_fixture(&mut tab);
+    render_ak3_fixture(&mut control);
+    assert_eq!(
+        tab.static_input_settlement().unwrap(),
+        super::super::load_observation::StaticInputSettlement::SettledInputsOnly
+    );
+    let state = observation_state(&tab, LEGACY);
+    let owner = element_id(tab.page.dom.as_deref().unwrap(), "a");
+    let snapshot = tab.image_selection_debug_snapshot().unwrap();
+    for _ in 0..3 {
+        let before = super::super::load_observation::QUERY_WORK.with(|work| work.get());
+        let batch = selection(&tab);
+        let urls: Vec<_> = batch
+            .jobs()
+            .map(|job| job.address().url().as_str())
+            .collect();
+        assert_eq!(
+            urls,
+            [
+                "https://example.test/dir/responsive",
+                "https://example.test/dir/extra"
+            ]
+        );
+        assert_eq!(batch.jobs().next().unwrap().owner(), owner);
+        assert_eq!(tab.image_selection_debug_snapshot().unwrap(), snapshot);
+        assert_eq!(
+            super::super::load_observation::QUERY_WORK.with(|work| work.get()),
+            before
+        );
+        assert_eq!(observation_state(&tab, LEGACY), state);
+        assert_eq!(selected(&tab, owner, "legacy").as_deref(), Some(LEGACY));
+        assert!(commands.try_recv().is_err());
+    }
+    let next = "https://example.test/next";
+    tab.navigate_to_new(next.into()).unwrap();
+    control.navigate_to_new(next.into()).unwrap();
+    assert_eq!(pending_id(&tab), generation + 1);
+    assert_eq!(requests(&commands), requests(&control_commands));
+
+    let (typed, typed_commands) = addressing_tab(concat!(
+        "<!doctype html><picture>",
+        "<source id=rejected media=all type=bad sizes srcset=', bad 2x 3x 4h, comma,, later 2x'>",
+        "<img id=early srcset='early 1x'>",
+        "<source id=winner sizes='100vw' srcset='chosen 2x, rejected%zz 3x, wide 000120w'>",
+        "<source id=bypassed srcset='unreached%zz 1x'>",
+        "<img id=late src='http://[' srcset='own%zz 1x'></picture>",
+    ));
+    let batch = selection(&typed);
+    let doc = typed.page.dom.as_deref().unwrap();
+    let mut owners = batch.selections();
+    let early = owners.next().unwrap();
+    let late = owners.next().unwrap();
+    assert!(owners.next().is_none());
+    assert_eq!(early.owner(), element_id(doc, "early"));
+    assert_eq!(late.owner(), element_id(doc, "late"));
+    assert_eq!(late.declaration().element(), late.owner());
+    assert!(matches!(late.declaration().sizes(), DeferredSizes::Missing));
+    assert_eq!(early.preceding_sources().len(), 1);
+    let mut sources = late.preceding_sources();
+    let rejected = sources.next().unwrap();
+    let winner = sources.next().unwrap();
+    let bypassed = sources.next().unwrap();
+    assert!(sources.next().is_none());
+    let early_source = early.preceding_sources().next().unwrap();
+    assert_eq!(
+        early_source.declaration.occurrence(),
+        rejected.declaration.occurrence()
+    );
+    assert_eq!(early_source.precedence, SourcePrecedence::Rejected);
+    assert_eq!(rejected.precedence, SourcePrecedence::Rejected);
+    assert_eq!(rejected.declaration.element(), element_id(doc, "rejected"));
+    assert_eq!(rejected.eligibility.media, Some(MediaEligibility::Deferred));
+    assert!(matches!(
+        rejected.eligibility.outcome,
+        SourceOutcome::MediaDeferred
+    ));
+    assert_eq!(rejected.eligibility.mime, None);
+    assert!(matches!(rejected.declaration.sizes(), DeferredSizes::Empty));
+
+    let mut entries = rejected.declaration.entries();
+    let separator = entries.next().unwrap();
+    assert_eq!(separator.position, 0);
+    assert!(matches!(separator.syntax, EntrySyntax::Separator));
+    let malformed = entries.next().unwrap();
+    assert_eq!(malformed.position, 1);
+    assert_eq!(malformed.disposition, CandidateDecision::Malformed);
+    assert!(matches!(
+        malformed.syntax,
+        EntrySyntax::Candidate {
+            ordinal: 0,
+            notices: SyntaxNotices {
+                multiple_trailing_commas: false,
+                future_compat_height_count: 1
+            },
+            outcome: CandidateFacts::Malformed(MalformedReason::ConflictingDescriptors),
+        }
+    ));
+    let comma = entries.next().unwrap();
+    assert_eq!(comma.position, 2);
+    assert_eq!(comma.disposition, CandidateDecision::Unconsidered);
+    assert!(matches!(
+        comma.syntax,
+        EntrySyntax::Candidate {
+            ordinal: 1,
+            notices: SyntaxNotices {
+                multiple_trailing_commas: true,
+                future_compat_height_count: 0
+            },
+            outcome: CandidateFacts::Parsed {
+                descriptor: DescriptorFact::Omitted,
+                ..
+            },
+        }
+    ));
+
+    assert_eq!(winner.declaration.element(), element_id(doc, "winner"));
+    assert_eq!(winner.precedence, SourcePrecedence::Selected);
+    assert!(matches!(
+        winner.declaration.sizes(),
+        DeferredSizes::Present("100vw")
+    ));
+    let mut entries = winner.declaration.entries();
+    assert_eq!(
+        entries.next().unwrap().disposition,
+        CandidateDecision::Selected
+    );
+    let density_rejected = entries.next().unwrap();
+    assert_eq!(
+        density_rejected.disposition,
+        CandidateDecision::DensityRejected
+    );
+    assert!(matches!(density_rejected.syntax, EntrySyntax::Candidate {
+        ordinal: 1, outcome: CandidateFacts::Parsed {
+            descriptor: DescriptorFact::Density(3.0),
+            address: SelectedAddress::Resolved { address, retrieval: addressing::ResourceCapability::Supported, diagnostics },
+        }, ..
+    } if address.url().as_str() == "https://example.test/dir/rejected%zz"
+        && diagnostics.contains(&addressing::UrlDiagnostic::InvalidPercentEncoding)));
+    let width = entries.next().unwrap();
+    assert_eq!(width.disposition, CandidateDecision::WidthDeferred);
+    assert!(matches!(
+        width.syntax,
+        EntrySyntax::Candidate {
+            ordinal: 2,
+            outcome: CandidateFacts::Parsed {
+                descriptor: DescriptorFact::WidthDeferred,
+                address: SelectedAddress::Resolved { .. },
+            },
+            ..
+        }
+    ));
+
+    assert_eq!(bypassed.precedence, SourcePrecedence::Bypassed);
+    assert!(matches!(
+        bypassed.eligibility.outcome,
+        SourceOutcome::Unconsidered
+    ));
+    assert_eq!(bypassed.declaration.element(), element_id(doc, "bypassed"));
+    assert!(matches!(
+        bypassed.declaration.sizes(),
+        DeferredSizes::Missing
+    ));
+    let skipped = bypassed.declaration.entries().next().unwrap();
+    assert_eq!(skipped.disposition, CandidateDecision::Unconsidered);
+    assert!(matches!(skipped.syntax, EntrySyntax::Candidate {
+        ordinal: 0, outcome: CandidateFacts::Parsed {
+            descriptor: DescriptorFact::Density(1.0),
+            address: SelectedAddress::Resolved { address, diagnostics, .. },
+        }, ..
+    } if address.url().as_str() == "https://example.test/dir/unreached%zz"
+        && diagnostics.contains(&addressing::UrlDiagnostic::InvalidPercentEncoding)));
+    let fallback = late.fallback();
+    assert_eq!(
+        (fallback.input, fallback.disposition),
+        (FallbackInput::Present, FallbackDecision::Unconsidered)
+    );
+    assert!(
+        matches!(fallback.address, Some(SelectedAddress::Failed(failure))
+        if failure.kind == addressing::UrlFailureKind::InvalidInput(addressing::UrlParseError::InvalidIpv6Address))
+    );
+    assert_eq!(
+        late.declaration().entries().next().unwrap().disposition,
+        CandidateDecision::Unconsidered
+    );
+    assert_eq!(batch.jobs().len(), 2);
+    let job = batch.jobs().last().unwrap();
+    assert_eq!(job.owner(), late.owner());
+    assert_eq!(job.source().element(), winner.declaration.element());
+    assert_eq!(job.source().candidate_ordinal(), Some(0));
+    assert_eq!(job.density(), 2.0);
+    assert_eq!(job.document().identity(), batch.document().identity());
+    assert!(std::ptr::eq(
+        job.document().addresses(),
+        typed.page.addresses.as_ref().unwrap()
+    ));
+    assert_eq!(
+        job.address().url().as_str(),
+        "https://example.test/dir/chosen"
+    );
+    assert!(typed_commands.try_recv().is_err());
+}
+
+#[test]
+fn ak3_publication_failure_preserves_settlement_and_render() {
+    const IMAGE: &str = "https://example.test/dir/legacy";
+    let (mut tab, commands) =
+        addressing_tab("<!doctype html><img src=legacy srcset='responsive 1x'><p>frame");
+    assert_eq!(requests(&commands).len(), 1);
+    finish_ak3_fixture(&mut tab);
+    drain_ak3_lifecycle_commands(&commands);
+    render_ak3_fixture(&mut tab);
+    let state = observation_state(&tab, IMAGE);
+    let before = tab.image_selection_debug_snapshot().unwrap();
+    for _ in 0..3 {
+        assert!(matches!(
+            tab.plan_image_fetches_with_limits(&SelectionLimits::without_owners()),
+            Err(ImageSelectionError::LimitExceeded {
+                dimension: SelectionLimit::Owners,
+                maximum: 0
+            })
+        ));
+        assert_eq!(tab.image_selection_debug_snapshot().unwrap(), before);
+        assert_eq!(observation_state(&tab, IMAGE), state);
+        assert!(commands.try_recv().is_err());
+    }
+
+    let list = "item, ".repeat(1_025);
+    let (tab, commands) =
+        addressing_tab(&format!("<!doctype html><img src=legacy srcset='{list}'>"));
+    assert_eq!(requests(&commands).len(), 1);
+    let state = observation_state(&tab, IMAGE);
+    assert!(matches!(
+        tab.plan_image_fetches(),
+        Err(ImageSelectionError::Discovery(
+            ImageDiscoveryError::LimitExceeded {
+                dimension: Limit::EntriesPerDeclaration,
+                maximum: 1024
+            }
+        ))
+    ));
+    assert!(
+        tab.image_selection_debug_snapshot()
+            .unwrap()
+            .contains("semantic-complete=false")
+    );
+    assert_eq!(observation_state(&tab, IMAGE), state);
+    assert!(commands.try_recv().is_err());
+}
