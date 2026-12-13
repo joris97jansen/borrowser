@@ -3,17 +3,19 @@ use super::{
     Tab,
     state::{DocumentEncodingDecision, DocumentParseStatus},
 };
+use crate::page::DocumentAddressState;
 use crate::page::image_discovery::{
     ImageDiscovery, ImageDiscoveryError, ImageDiscoveryLimits,
     debug::{ImageDiscoverySnapshot, ImageDiscoverySnapshotError},
     discover_html_images,
+    selection::{ImageSelectionBatch, ImageSelectionError, SelectionLimits, select_images},
 };
 use crate::page::stylesheet_discovery::{
     StylesheetDiscovery, StylesheetDiscoveryError, StylesheetDiscoveryLimits,
     StylesheetDiscoverySnapshotError, debug::Snapshot as StylesheetSnapshot, discover_stylesheets,
 };
 use addressing::{BrowserUrl, Origin};
-use core_types::{DomHandle, DomVersion, RequestId};
+use core_types::{DomHandle, DomVersion, RequestId, TabId};
 use html::{
     DocumentMode, ElementNamespace, Node,
     internal::{EventPosition, HtmlDecodeReport, HtmlParserDiagnosticReport},
@@ -67,11 +69,37 @@ pub struct ParsedDocumentObservation<'tab> {
 
 struct CommittedDocumentInconsistency;
 
+struct CommittedInputs<'tab> {
+    document: &'tab Node,
+    handle: DomHandle,
+    addresses: &'tab DocumentAddressState,
+}
+
+pub(crate) struct AdmittedImageInputs<'tab> {
+    document: &'tab Node,
+    identity: (TabId, RequestId, DomHandle, DomVersion),
+    addresses: &'tab DocumentAddressState,
+}
+
+impl<'tab> AdmittedImageInputs<'tab> {
+    pub(crate) fn document(&self) -> &'tab Node {
+        self.document
+    }
+
+    pub(crate) fn identity(&self) -> (TabId, RequestId, DomHandle, DomVersion) {
+        self.identity
+    }
+
+    pub(crate) fn addresses(&self) -> &'tab DocumentAddressState {
+        self.addresses
+    }
+}
+
 impl<'tab> ParsedDocumentObservation<'tab> {
     /// Observe the published DOM and its authoritative base together.
     fn committed_document_inputs(
         &self,
-    ) -> Result<Option<(&'tab Node, &'tab BrowserUrl)>, CommittedDocumentInconsistency> {
+    ) -> Result<Option<CommittedInputs<'tab>>, CommittedDocumentInconsistency> {
         match (
             self.document(),
             self.document_handle(),
@@ -79,9 +107,11 @@ impl<'tab> ParsedDocumentObservation<'tab> {
             self.tab.page.addresses.as_ref(),
         ) {
             (None, None, None, _) => Ok(None),
-            (Some(document), Some(_), Some(_), Some(addresses)) => {
-                Ok(Some((document, addresses.active_base_url())))
-            }
+            (Some(document), Some(handle), Some(_), Some(addresses)) => Ok(Some(CommittedInputs {
+                document,
+                handle,
+                addresses,
+            })),
             _ => Err(CommittedDocumentInconsistency),
         }
     }
@@ -91,6 +121,7 @@ impl<'tab> ParsedDocumentObservation<'tab> {
     ) -> Result<Option<(&'tab Node, &'tab BrowserUrl)>, StylesheetDiscoveryError> {
         self.committed_document_inputs()
             .map_err(|_| StylesheetDiscoveryError::CommittedStateInconsistent)
+            .map(|inputs| inputs.map(|input| (input.document, input.addresses.active_base_url())))
     }
 
     pub(super) fn image_discovery(
@@ -99,7 +130,9 @@ impl<'tab> ParsedDocumentObservation<'tab> {
     ) -> Result<Option<ImageDiscovery<'tab>>, ImageDiscoveryError> {
         self.committed_document_inputs()
             .map_err(|_| ImageDiscoveryError::CommittedStateInconsistent)?
-            .map(|(document, base)| discover_html_images(document, base, limits))
+            .map(|input| {
+                discover_html_images(input.document, input.addresses.active_base_url(), limits)
+            })
             .transpose()
     }
 
@@ -279,6 +312,46 @@ impl<'tab> ParsedDocumentObservation<'tab> {
 }
 
 impl Tab {
+    /// Produces snapshot-scoped, unissued image jobs for the current committed document.
+    pub(crate) fn plan_image_fetches(
+        &self,
+    ) -> Result<Option<ImageSelectionBatch<'_>>, ImageSelectionError> {
+        select_images(self, &SelectionLimits::default())
+    }
+
+    #[cfg(test)]
+    pub(super) fn plan_image_fetches_with_limits(
+        &self,
+        limits: &SelectionLimits,
+    ) -> Result<Option<ImageSelectionBatch<'_>>, ImageSelectionError> {
+        select_images(self, limits)
+    }
+
+    pub(crate) fn admitted_image_inputs(
+        &self,
+    ) -> Result<Option<AdmittedImageInputs<'_>>, ImageSelectionError> {
+        let view = ParsedDocumentObservation { tab: self };
+        let Some(input) = view
+            .committed_document_inputs()
+            .map_err(|_| ImageSelectionError::CommittedStateInconsistent)?
+        else {
+            return Ok(None);
+        };
+        let generation = self
+            .active_document_request_id()
+            .ok_or(ImageSelectionError::CommittedStateInconsistent)?;
+        Ok(Some(AdmittedImageInputs {
+            document: input.document,
+            identity: (self.tab_id, generation, input.handle, self.dom_version),
+            addresses: input.addresses,
+        }))
+    }
+
+    /// Bounded redacted evidence from the same semantic operation used by Browser.
+    pub fn image_selection_debug_snapshot(&self) -> Result<String, ImageDiscoverySnapshotError> {
+        ImageDiscoverySnapshot::new()?.finish_selection(&self.plan_image_fetches())
+    }
+
     /// Bounded redacted evidence from the current committed HTML and AH base.
     pub fn image_discovery_debug_snapshot(&self) -> Result<String, ImageDiscoverySnapshotError> {
         let snapshot = ImageDiscoverySnapshot::new()?;

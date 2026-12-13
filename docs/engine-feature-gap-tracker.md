@@ -2177,7 +2177,18 @@ prefixes, and typed AH outcomes. It includes descriptorless and density
 candidates and exact width-descriptor facts. Browser exposes bounded redacted
 debug evidence without issuing image requests or changing existing bindings.
 
-Responsive selection, width normalization, sizes and media evaluation, MIME
-eligibility, acquisition, decoding, sizing, rendering, static media and posters,
-and the AK conformance corpus remain with AK3–AK10. The AH7 authored inventory
-keeps its existing occurrence scope.
+The [AK3 selector](platform/ak3-static-image-candidate-selection.md) consumes this
+inventory. The AH7 authored inventory keeps its existing occurrence scope.
+
+## AK3 static HTML image selection and unissued jobs (#1144)
+
+Browser selects density candidates at a fixed DPR of 1.0, with a bounded
+picture prefix, unconditional media support and bare PNG/JPEG type hints.
+The typed result preserves selected addressing failures. Eligible jobs are
+ordered and unissued, and the Browser debug snapshot explains the decision
+with redacted evidence. The incumbent HTML img src loader remains active.
+
+Live responsive acquisition, width/sizes and general media evaluation,
+decoder policy and decoding, intrinsic sizing, Layout/Paint handoff, static
+media and posters, and dedicated conformance remain deferred. Candidate
+qualification follows the normal local review and hosted CI gates.

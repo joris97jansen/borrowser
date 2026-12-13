@@ -1,5 +1,10 @@
 //! Redacted formatting of the exact inventory. No secondary discovery pass.
 
+use super::selection::{
+    CandidateFacts, DeclarationEvidence, DeferredSizes, DescriptorFact, EntryEvidence, EntrySyntax,
+    ImageSelectionBatch, ImageSelectionError, ImageSelectionOutcome, SelectedAddress,
+    SourceOutcome,
+};
 use super::{
     Authored, CandidateOutcome, DeferredAttribute, ImageAddress, ImageDescriptor, ImageDiscovery,
     ImageDiscoveryError, ImageOccurrence, ImgSrc, Limit, ResponsiveAttributes, SrcsetEntry,
@@ -280,6 +285,168 @@ impl ImageDiscoverySnapshot {
 }
 
 impl ImageDiscoverySnapshot {
+    pub(crate) fn finish_selection(
+        mut self,
+        selection: &Result<Option<ImageSelectionBatch<'_>>, ImageSelectionError>,
+    ) -> Result<String, ImageDiscoverySnapshotError> {
+        let header = self.write(format_args!("ImageSelection v1 {{\n"));
+        match selection {
+            Ok(Some(batch)) => {
+                if header {
+                    self.selection_rows(batch);
+                }
+                let (expected_rows, total_diagnostics) = batch.projection_totals();
+                let complete = header && self.rows == expected_rows
+                    && self.diagnostics == total_diagnostics && self.structural_omission.is_none();
+                let Self { rows, diagnostics, structural_omission, .. } = self;
+                let counts = &batch.counts;
+                let base = if batch.document().addresses().selected_key().is_some() { "frozen" } else { "fallback" };
+                let owners = batch.selections().len();
+                let jobs = batch.jobs().len();
+                self.footer(format_args!(
+                    "  availability=committed semantic-complete=true formatting-complete={complete}\n  base={base} owners={owners} unissued-jobs={jobs} sources-evaluated={} entries-inspected={} fallback-inspections={} ranks={} rank-visits={}\n  rows={rows}/{expected_rows} diagnostics={diagnostics}/{total_diagnostics} structural-omission={structural_omission:?} diagnostic-omission={}\n}}\n",
+                    counts.source_evaluations, counts.entry_visits, counts.fallback_inspections, counts.ranked, counts.rank_visits, diagnostics != total_diagnostics,
+                ))?;
+            }
+            Ok(None) => self.footer(format_args!(
+                "  availability=no-committed-document semantic-complete=not-applicable formatting-complete={header}\n  rows=not-applicable diagnostics=not-applicable\n}}\n",
+            ))?,
+            Err(error) => self.footer(format_args!(
+                "  availability=failed semantic-complete=false formatting-complete={header} error={error:?}\n  rows=unavailable diagnostics=unavailable\n}}\n",
+            ))?,
+        }
+        Ok(self.text)
+    }
+
+    fn selection_rows(&mut self, batch: &ImageSelectionBatch<'_>) {
+        let mut selections = batch.selections();
+        for declaration in batch.declarations() {
+            let index = declaration.occurrence();
+            let metadata = SelectionMetadata(&declaration);
+            let accepted = if let Some((picture, order)) = batch.source_position(index) {
+                let decision = batch.source_decision(index).expect("source row");
+                let outcome = match decision.outcome {
+                    SourceOutcome::Unconsidered => "unconsidered-after-earlier-source",
+                    SourceOutcome::NoSupportedCandidate => "no-supported-candidate",
+                    SourceOutcome::MediaDeferred => "media-deferred",
+                    SourceOutcome::MimeIneligible => "mime-ineligible",
+                    SourceOutcome::Eligible(_) => "eligible",
+                };
+                self.structure(format_args!(
+                    "  source[{index}] picture={picture} source-order={order} {metadata} outcome={outcome} media={:?} type={:?}\n",
+                    decision.media, decision.mime,
+                ))
+            } else {
+                let selection = selections.next().expect("one row per image owner");
+                let picture = selection.picture_order();
+                let fallback = selection.fallback();
+                self.structure(format_args!(
+                    "  img[{}] picture={picture:?} source-prefix={} src={:?}/{:?}/{} {metadata} {}\n",
+                    selection.declaration().occurrence(),
+                    selection.preceding_sources().len(),
+                    fallback.input,
+                    fallback.disposition,
+                    SelectionAddressLabel(fallback.address),
+                    SelectionLabel(&selection.outcome()),
+                )) && fallback.address.is_none_or(|address| {
+                    self.selection_address_diagnostics(index, None, address)
+                })
+            };
+            if !accepted
+                || !declaration
+                    .entries()
+                    .all(|entry| self.selection_entry(index, entry))
+            {
+                break;
+            }
+        }
+    }
+
+    fn selection_entry(&mut self, index: usize, entry: EntryEvidence<'_>) -> bool {
+        let EntryEvidence {
+            position,
+            disposition,
+            syntax,
+        } = entry;
+        let EntrySyntax::Candidate {
+            ordinal,
+            notices,
+            outcome,
+        } = syntax
+        else {
+            return self.structure(format_args!(
+                "    occurrence[{index}] separator decision={disposition:?} position={position}\n"
+            )) && self.diagnostic(format_args!(
+                "    occurrence[{index}] syntax=unexpected-separator\n"
+            ));
+        };
+        let label = CandidateLabel(index, ordinal);
+        let accepted = match outcome {
+            CandidateFacts::Parsed {
+                descriptor,
+                address,
+            } => self.structure(format_args!(
+                "    {label} decision={disposition:?} descriptor={} address={}\n",
+                match descriptor {
+                    DescriptorFact::Omitted => "omitted",
+                    DescriptorFact::Density(0.0) => "density-zero",
+                    DescriptorFact::Density(1.0) => "density-one",
+                    DescriptorFact::Density(_) => "density",
+                    DescriptorFact::WidthDeferred => "width-deferred",
+                },
+                SelectionAddressLabel(Some(address)),
+            )),
+            CandidateFacts::Malformed(error) => self.structure(format_args!(
+                "    {label} decision={disposition:?} malformed={error:?}\n",
+            )),
+        };
+        if !accepted {
+            return false;
+        }
+        if notices.multiple_trailing_commas
+            && !self.diagnostic(format_args!(
+                "    {label} syntax=multiple-trailing-commas\n"
+            ))
+        {
+            return false;
+        }
+        let height_rows = notices
+            .future_compat_height_count
+            .min(self.limits.diagnostics - self.diagnostics);
+        for _ in 0..height_rows {
+            if !self.diagnostic(format_args!("    {label} syntax=future-compat-height\n")) {
+                return false;
+            }
+        }
+        match outcome {
+            CandidateFacts::Parsed { address, .. } => {
+                self.selection_address_diagnostics(index, Some(ordinal), address)
+            }
+            CandidateFacts::Malformed(error) => {
+                self.diagnostic(format_args!("    {label} syntax={error:?}\n"))
+            }
+        }
+    }
+
+    fn selection_address_diagnostics(
+        &mut self,
+        index: usize,
+        ordinal: Option<usize>,
+        address: SelectedAddress<'_>,
+    ) -> bool {
+        address
+            .diagnostics()
+            .iter()
+            .take(self.limits.diagnostics - self.diagnostics)
+            .all(|diagnostic| match ordinal {
+                Some(ordinal) => self.diagnostic(format_args!(
+                    "    {} ah={diagnostic:?}\n",
+                    CandidateLabel(index, ordinal)
+                )),
+                None => self.diagnostic(format_args!("    img[{index}] src ah={diagnostic:?}\n")),
+            })
+    }
+
     pub(crate) fn finish(
         mut self,
         inventory: &Result<Option<ImageDiscovery<'_>>, ImageDiscoveryError>,
@@ -312,6 +479,77 @@ impl ImageDiscoverySnapshot {
         ))?,
     }
         Ok(self.text)
+    }
+}
+
+struct SelectionMetadata<'a>(&'a DeclarationEvidence<'a>);
+
+impl fmt::Display for SelectionMetadata<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let responsive = self.0.responsive;
+        let sizes = match self.0.sizes() {
+            DeferredSizes::Missing => "missing",
+            DeferredSizes::Empty => "empty/deferred",
+            DeferredSizes::Present(_) => "present/deferred",
+        };
+        write!(
+            f,
+            "srcset={} sizes={sizes} width={} height={}",
+            responsive.srcset.presence(),
+            responsive.width.presence(),
+            responsive.height.presence()
+        )
+    }
+}
+
+struct SelectionAddressLabel<'a>(Option<SelectedAddress<'a>>);
+
+impl fmt::Display for SelectionAddressLabel<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0 {
+            None => f.write_str("inapplicable"),
+            Some(SelectedAddress::Resolved {
+                address, retrieval, ..
+            }) => write!(f, "resolved/{:?}/{retrieval:?}", address.kind()),
+            Some(SelectedAddress::Failed(failure)) => write!(f, "failed/{:?}", failure.kind),
+        }
+    }
+}
+
+struct SelectionLabel<'a>(&'a ImageSelectionOutcome<'a>);
+
+impl fmt::Display for SelectionLabel<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let ImageSelectionOutcome::Selected(selected) = self.0 else {
+            return f.write_str("outcome=no-supported-candidate");
+        };
+        let density = match selected.density() {
+            0.0 => "zero",
+            1.0 => "one",
+            density if density.is_subnormal() => "subnormal",
+            density if density < 1.0 => "below-one",
+            _ => "above-one",
+        };
+        write!(
+            f,
+            "outcome=selected source={:?}/{} candidate={:?} density={density}",
+            selected.source().kind(),
+            selected.source().occurrence(),
+            selected.source().candidate_ordinal()
+        )?;
+        match selected.address() {
+            SelectedAddress::Resolved {
+                address,
+                retrieval,
+                diagnostics,
+            } => write!(
+                f,
+                " address=resolved/{:?}/{retrieval:?} ah-events={}",
+                address.kind(),
+                diagnostics.len()
+            ),
+            SelectedAddress::Failed(failure) => write!(f, " address=failed/{:?}", failure.kind),
+        }
     }
 }
 
@@ -393,4 +631,16 @@ pub(super) fn with_test_limits(
         diagnostics,
     })?
     .finish(inventory)
+}
+
+#[cfg(test)]
+pub(super) fn selection_with_test_output_bytes(
+    result: &Result<Option<ImageSelectionBatch<'_>>, ImageSelectionError>,
+    bytes: usize,
+) -> Result<String, ImageDiscoverySnapshotError> {
+    ImageDiscoverySnapshot::with_limits(FormatLimits {
+        bytes,
+        ..Default::default()
+    })?
+    .finish_selection(result)
 }
