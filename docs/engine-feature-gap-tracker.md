@@ -2192,3 +2192,11 @@ Live responsive acquisition, width/sizes and general media evaluation,
 decoder policy and decoding, intrinsic sizing, Layout/Paint handoff, static
 media and posters, and dedicated conformance remain deferred. Candidate
 qualification follows the normal local review and hosted CI gates.
+
+## AR1 forms, inputs, focus and native interaction architecture (#1217)
+
+The [AR1 contract](platform/ar1-forms-inputs-focus-native-interaction-contract.md)
+defines ownership of native control state, focus, validation, submission
+handoff and retained rendering without JavaScript. This is documentation
+only. Complete form association, sequential focus navigation, validation,
+state-dependent styling, submission and interaction conformance remain open.
