@@ -287,6 +287,7 @@ pub struct Tab {
 
     pub(super) page: PageState,
     pub(super) resources: ResourceManager,
+    pub(super) image_bindings: super::image::Bindings,
     pub(super) repaint: Option<RepaintHandle>,
     pub(super) cmd_tx: Option<mpsc::Sender<CoreCommand>>,
     pub(super) document_input: DocumentInputState,
@@ -313,6 +314,7 @@ impl Tab {
             stylesheet_loads: HashMap::new(),
             page: PageState::new(),
             resources: ResourceManager::new(),
+            image_bindings: Default::default(),
             repaint: None,
             cmd_tx: None,
             document_input: DocumentInputState::default(),
@@ -409,7 +411,7 @@ impl Tab {
             .expect("checked current attempt");
         self.retire_document_stylesheets();
         if let Some(previous) = self.active_document_request_id() {
-            self.resources.retire_pending_images(previous);
+            self.retire_document_images();
             self.send_cmd(CoreCommand::CancelRequest {
                 tab_id: self.tab_id,
                 request_id: previous,
@@ -505,6 +507,7 @@ impl Tab {
     }
 
     pub(crate) fn retire_and_cancel_requests(&mut self) {
+        self.retire_document_images();
         self.retire_document_stylesheets();
         if let Some(request_id) = self.active_document_request_id() {
             self.send_cmd(CoreCommand::CancelRequest {
@@ -556,6 +559,9 @@ impl Tab {
         }
         let inventory_failure = matches!(failure, DocumentLoadFailure::StylesheetInventory(_));
         self.document_load.parse_status = DocumentParseStatus::Failed(failure);
+        if self.resources.abort_images() {
+            self.image_resource_state_changed();
+        }
         self.loading = false;
         self.last_status = None;
         for index in 0..self.page.stylesheet_slot_count() {

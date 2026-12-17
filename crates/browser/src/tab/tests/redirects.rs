@@ -418,3 +418,100 @@ fn aj7_runtime_http_rejection_empty_sibling_style_and_checked_frame() {
     paths.sort();
     assert_eq!(paths, ["/bad.css", "/doc", "/empty.css", "/good.css"]);
 }
+
+#[test]
+fn runtime_selected_image_fetch_and_assembly() {
+    use super::image_fetch::{finish_and_render, load};
+    use crate::resources::acquisition::{Failure, Phase};
+    use std::time::Instant;
+
+    let server = Server::new(BTreeMap::from([
+        (
+            "/selected".into(),
+            reply(302, &[("Location", "/final")], b"discard"),
+        ),
+        (
+            "/final".into(),
+            reply(200, &[("Content-Type", "image/png")], b"result"),
+        ),
+        (
+            "/partial".into(),
+            reply(206, &[("Content-Range", "bytes 0-1/4")], b"ab"),
+        ),
+    ]));
+    let markup = format!(
+        "<!doctype html><p style='color:red'>frame</p><img src='{}' srcset='{}#source 1x'><img srcset='{} 1x'>",
+        server.url("/loser"),
+        server.url("/selected"),
+        server.url("/partial")
+    );
+    let (mut tab, commands) = addressing_tab(&markup);
+    let (tx, rx) = mpsc::channel();
+    let (events, input) = mpsc::channel();
+    let dispatcher = runtime_net::start_net_runtime_joinable(rx, events);
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let mut count = 0;
+    for command in commands.try_iter() {
+        assert!(matches!(
+            command,
+            CoreCommand::FetchStream {
+                kind: ResourceKind::Image,
+                stylesheet_slot_id: None,
+                ..
+            }
+        ));
+        tx.send(command).unwrap();
+        count += 1;
+    }
+    assert_eq!(count, 2);
+    drop(tx);
+    let mut terminals = Vec::new();
+    loop {
+        match input.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Ok(event) => {
+                if let CoreEvent::NetworkDone { response, .. } = &event {
+                    terminals.push(response.requested_url().to_owned());
+                }
+                tab.on_core_event(event).unwrap();
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            Err(e) => panic!("worker teardown {e:?}"),
+        }
+    }
+    terminals.sort();
+    assert_eq!(
+        terminals,
+        [server.url("/partial"), server.url("/selected#source")]
+    );
+    let response = load(&tab, 0).selected.as_ref().unwrap();
+    assert_eq!(response.redirect_chain().len(), 1);
+    assert_eq!(
+        response
+            .response_url()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .url
+            .as_str(),
+        server.url("/final#source")
+    );
+    assert_eq!(load(&tab, 0).bytes().unwrap(), b"result");
+    assert_eq!(load(&tab, 1).phase, Phase::Failed(Failure::Partial));
+    assert_eq!(tab.resources.flights(), 0);
+    finish_and_render(&mut tab);
+    assert!(
+        commands
+            .try_iter()
+            .all(|c| !matches!(c, CoreCommand::FetchStream { .. }))
+    );
+    let (done, joined) = mpsc::channel();
+    thread::spawn(move || {
+        dispatcher.join().unwrap();
+        done.send(server.finish()).unwrap();
+    });
+    let mut paths = joined
+        .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+        .unwrap();
+    paths.sort();
+    assert_eq!(paths, ["/final", "/partial", "/selected"]);
+}

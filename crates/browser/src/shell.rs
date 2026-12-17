@@ -107,6 +107,11 @@ impl ShellApp {
         &mut self.tabs[self.active]
     }
 
+    #[cfg(test)]
+    pub(crate) fn active_tab_for_test(&mut self) -> &mut Tab {
+        self.active_tab_mut()
+    }
+
     // --- UI helpers ---
     fn request_repaint(&self) {
         if let Some(r) = &self.repaint {
@@ -353,7 +358,10 @@ impl UiApp for ShellApp {
     }
 
     fn set_repaint_handle(&mut self, h: RepaintHandle) {
-        self.repaint = Some(h);
+        self.repaint = Some(h.clone());
+        for tab in &mut self.tabs {
+            tab.set_repaint_handle(h.clone());
+        }
     }
 }
 

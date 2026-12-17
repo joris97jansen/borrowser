@@ -233,7 +233,7 @@ impl Tab {
                 response,
                 body,
                 ..
-            } if self.is_current(tab_id, request_id) => {
+            } if tab_id == self.tab_id => {
                 self.on_image_network_done(request_id, response, body);
             }
             CoreEvent::NetworkError {
@@ -263,11 +263,11 @@ impl Tab {
                 kind: ResourceKind::Image,
                 url,
                 error_kind,
-                response: _,
-                body: _,
-                error,
-            } if self.is_current(tab_id, request_id) => {
-                self.on_image_network_error(request_id, url, error_kind, error);
+                response,
+                body,
+                error: _,
+            } if tab_id == self.tab_id => {
+                self.on_image_network_error(request_id, url, error_kind, response, body);
             }
 
             CoreEvent::CssDecodedBlock {
@@ -436,6 +436,8 @@ impl Tab {
                     slot,
                 } => DocumentCommitFailure::StylesheetParserIntegrity { owner, slot },
             })?;
+        let image_replacement =
+            mutation_facts.document_replaced() || self.dom_handle != Some(handle);
         self.page.addresses = Some(addresses);
         self.dom_store = staged_store;
         self.dom_handle = Some(handle);
@@ -450,7 +452,7 @@ impl Tab {
         self.page.update_visible_text_cache();
         self.dispatch_stylesheets(request_id, styles.fetches);
         self.request_optional_render_work(styles.render_invalidation);
-        self.discover_images(request_id);
+        self.discover_images(image_replacement);
         let settlement = self.update_loading();
         self.update_document_progress(settlement);
         self.request_dom_publication_render_work(render_work);

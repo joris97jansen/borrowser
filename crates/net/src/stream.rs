@@ -223,34 +223,50 @@ pub(crate) fn stream_reader<R: Read>(
     let mut buffer = [0_u8; 32 * 1024];
     let mut total = 0_usize;
     let byte_limit = resource_byte_limit(kind);
+    // Each event owns an issued URL. Bound Image queue amplification even
+    // for a source returning a single byte per read.
+    let mut pending = 0;
+    let emit = |bytes: &[u8]| {
+        if !bytes.is_empty() {
+            callback(NetEvent::Chunk {
+                request_id,
+                url: url.to_owned(),
+                chunk: bytes.to_vec(),
+            });
+        }
+    };
+    let progress = |count| BodyProgress::try_new(kind, count).expect("bounded stream accounting");
     loop {
-        let progress = || BodyProgress::try_new(kind, total).expect("bounded stream accounting");
         if cancel_token.load(Ordering::Relaxed) {
+            emit(&buffer[..pending]);
             return Err(StreamFailure {
                 kind: NetworkErrorKind::Cancelled,
-                body: progress(),
+                body: progress(total),
                 error: "cancelled".into(),
             });
         }
-        match reader.read(&mut buffer) {
-            Ok(0) => return Ok(progress()),
+        match reader.read(&mut buffer[pending..]) {
+            Ok(0) => {
+                emit(&buffer[..pending]);
+                pending = 0;
+                if kind != ResourceKind::Image || !cancel_token.load(Ordering::Relaxed) {
+                    return Ok(progress(total));
+                }
+            }
             Ok(n) => {
                 let take = n.min(byte_limit - total);
-                if take > 0 {
-                    total += take;
-                    callback(NetEvent::Chunk {
-                        request_id,
-                        url: url.to_string(),
-                        chunk: buffer[..take].to_vec(),
-                    });
+                pending += take;
+                total += take;
+                if pending == buffer.len() || kind != ResourceKind::Image || n > take {
+                    emit(&buffer[..pending]);
+                    pending = 0;
                 }
                 if n > take {
                     return Err(StreamFailure {
                         kind: NetworkErrorKind::ResourceLimit(
                             crate::ResourceLimitKind::DecodedBody,
                         ),
-                        body: BodyProgress::try_new(kind, total)
-                            .expect("bounded stream accounting"),
+                        body: progress(total),
                         error: format!(
                             "{} response exceeded byte limit of {} bytes",
                             kind.as_str(),
@@ -260,7 +276,8 @@ pub(crate) fn stream_reader<R: Read>(
                 }
             }
             Err(err) => {
-                return Err(read_failure(err, progress()));
+                emit(&buffer[..pending]);
+                return Err(read_failure(err, progress(total)));
             }
         }
     }
@@ -607,5 +624,33 @@ mod http_body_tests {
         ));
         assert!(reader.read(&mut [0]).is_err());
         assert_eq!(reader.read(&mut []).unwrap(), 0);
+    }
+
+    #[test]
+    fn ak4_image_encoded_limit() {
+        let cap = encoded_byte_limit(ResourceKind::Image);
+        assert_eq!(cap, 40 * 1024 * 1024);
+        for extra in [0, 1] {
+            let mut reader = EncodedReader::new(io::repeat(7).take((cap + extra) as u64), cap);
+            let mut buf = [0; 32768];
+            for _ in 0..cap / buf.len() {
+                assert_eq!(reader.read(&mut buf).unwrap(), buf.len());
+            }
+            for _ in 0..2 {
+                let result = reader.read(&mut buf);
+                if extra == 0 {
+                    assert_eq!(result.unwrap(), 0);
+                } else {
+                    let failure = read_failure(
+                        result.unwrap_err(),
+                        BodyProgress::try_new(ResourceKind::Image, 0).unwrap(),
+                    );
+                    assert_eq!(
+                        failure.kind,
+                        NetworkErrorKind::ResourceLimit(crate::ResourceLimitKind::EncodedBody)
+                    );
+                }
+            }
+        }
     }
 }

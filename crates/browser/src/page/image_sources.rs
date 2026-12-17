@@ -1,15 +1,23 @@
+#[cfg(test)]
 use super::PageState;
-use addressing::{BrowserUrl, ResourceAddress, ResourceKind};
-use html::{ElementNamespace, Node, internal::Id};
+use addressing::BrowserUrl;
+#[cfg(test)]
+use addressing::{ResourceAddress, ResourceKind};
+use html::internal::Id;
+#[cfg(test)]
+use html::{ElementNamespace, Node};
 use std::collections::HashMap;
 
 // Raw authored data is retained for mutation comparison, never formatted by
 // production diagnostics. Resource cache identity remains the selected URL.
+#[derive(PartialEq, Eq)]
 pub(crate) struct ImageSourceBinding {
-    authored_source: String,
-    resolved_url: Option<BrowserUrl>,
+    pub(crate) authored_source: std::sync::Arc<str>,
+    pub(crate) resolved_url: Option<BrowserUrl>,
 }
 
+// Isolated rendering fixtures do not own a Tab or perform Fetch.
+#[cfg(test)]
 impl PageState {
     pub(crate) fn reconcile_image_sources(&mut self) -> Vec<ResourceAddress> {
         let mut old = std::mem::take(&mut self.image_sources);
@@ -30,9 +38,9 @@ impl PageState {
                     {
                         let retained = old
                             .remove(&node.id())
-                            .filter(|binding| binding.authored_source == source);
+                            .filter(|binding| binding.authored_source.as_ref() == source);
                         let binding = retained.unwrap_or_else(|| ImageSourceBinding {
-                            authored_source: source.to_owned(),
+                            authored_source: source.into(),
                             resolved_url: crate::resources::resolve_image_source(base, source),
                         });
                         if let Some(url) = &binding.resolved_url {
@@ -57,7 +65,7 @@ pub(crate) fn selected_image_source(
     source: &str,
 ) -> Option<String> {
     let binding = bindings.get(&node_id)?;
-    if binding.authored_source != source {
+    if binding.authored_source.as_ref() != source {
         return None;
     }
     binding

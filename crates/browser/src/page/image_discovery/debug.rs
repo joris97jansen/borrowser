@@ -141,7 +141,7 @@ impl ImageDiscoverySnapshot {
         }
     }
 
-    fn structure(&mut self, args: fmt::Arguments<'_>) -> bool {
+    pub(crate) fn structure(&mut self, args: fmt::Arguments<'_>) -> bool {
         if self.rows == self.limits.rows {
             self.structural_omission = Some(StructuralOmission::RowCount);
             return false;
@@ -285,6 +285,26 @@ impl ImageDiscoverySnapshot {
 }
 
 impl ImageDiscoverySnapshot {
+    pub(crate) fn unavailable_fetch(
+        mut self,
+        reason: fmt::Arguments<'_>,
+    ) -> Result<String, ImageDiscoverySnapshotError> {
+        self.footer(format_args!("availability=unavailable failure={reason}\n"))?;
+        Ok(self.text)
+    }
+
+    pub(crate) fn finish_fetch(
+        mut self,
+        total: usize,
+    ) -> Result<String, ImageDiscoverySnapshotError> {
+        let omitted = total.saturating_sub(self.rows);
+        let reason = self.structural_omission;
+        self.footer(format_args!(
+            "owners={total} omitted={omitted} reason={reason:?}\n"
+        ))?;
+        Ok(self.text)
+    }
+
     pub(crate) fn finish_selection(
         mut self,
         selection: &Result<Option<ImageSelectionBatch<'_>>, ImageSelectionError>,
