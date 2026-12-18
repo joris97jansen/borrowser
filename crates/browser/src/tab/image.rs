@@ -27,7 +27,7 @@ impl Tab {
                 .iter()
                 .filter_map(|a| Some((a.operation.ok()?, a.presents())));
             self.resources
-                .install(publication.operations, owners, epoch, self.repaint.clone())
+                .install(publication.operations, owners, epoch)
                 .map_err(|_| InventoryError::Allocation)?;
             let changed = self.page.image_sources != publication.sources;
             self.page.image_sources = publication.sources;
@@ -48,20 +48,27 @@ impl Tab {
     }
 
     pub(super) fn dispatch_images(&mut self) {
+        let changed = self.dispatch_image_requests();
+        // Also runs after pumping a completion, even when a failed document
+        // can only present already acquired preview images.
+        self.reconcile_image_decodes(changed);
+    }
+
+    fn dispatch_image_requests(&mut self) -> bool {
         let Some(generation) = self.active_document_request_id() else {
-            return;
+            return false;
         };
         if self.document_load.failure().is_some()
             || !self.image_bindings.current(self.tab_id, generation)
         {
-            return;
+            return false;
         }
         let Some(addresses) = &self.page.addresses else {
-            return;
+            return false;
         };
         let tab_id = self.tab_id;
         let tx = self.cmd_tx.as_ref();
-        if self.resources.dispatch(
+        self.resources.dispatch(
             generation,
             self.image_bindings.epoch,
             addresses.document_origin(),
@@ -77,9 +84,7 @@ impl Tab {
                     .send(command)
                     .map_err(|_| Failure::Disconnected)
             },
-        ) {
-            self.image_resource_state_changed();
-        }
+        )
     }
 
     /// Internal regression evidence. This query never reconciles or drains work.
@@ -132,6 +137,38 @@ impl Tab {
         out.finish_fetch(bindings.rows.len())
     }
 
+    /// Internal evidence in binding order. Reading this never consumes a result.
+    pub fn image_decode_debug_snapshot(&self) -> Result<String, ImageDiscoverySnapshotError> {
+        let bindings = &self.image_bindings;
+        let mut out = ImageDiscoverySnapshot::new()?;
+        if bindings.stamp.is_none() {
+            return out.unavailable_fetch(format_args!("{:?}", bindings.failure));
+        }
+        for (index, row) in bindings.rows.iter().enumerate() {
+            let written = match row.operation {
+                Err(reason) => out.structure(format_args!("owner={index} unissued={reason:?}\n")),
+                Ok(id) => {
+                    let first = bindings.rows[..index]
+                        .iter()
+                        .position(|a| a.operation == Ok(id))
+                        .unwrap_or(index);
+                    let evidence = self
+                        .resources
+                        .decode_debug(id)
+                        .ok_or(ImageDiscoverySnapshotError::OutputLimit)?;
+                    out.structure(format_args!(
+                        "owner={index} operation={first} presents={} {evidence}\n",
+                        row.presents()
+                    ))
+                }
+            };
+            if !written {
+                break;
+            }
+        }
+        out.finish_fetch(bindings.rows.len())
+    }
+
     pub(super) fn on_image_network_start(
         &mut self,
         request_id: RequestId,
@@ -159,7 +196,7 @@ impl Tab {
     ) {
         if self
             .resources
-            .on_network_done(request_id, response, body, self.repaint.clone())
+            .on_network_done(request_id, response, body, None)
         {
             self.image_resource_state_changed();
         }
@@ -183,8 +220,15 @@ impl Tab {
     }
 
     pub(super) fn image_resource_state_changed(&mut self) {
-        self.request_render_work(render_intrinsic_invalidation_request(
-            IntrinsicRenderInvalidationSource::ResourceStateChanged,
-        ));
+        // A terminal start/chunk failure or abort can unblock a waiter.
+        self.reconcile_image_decodes(true);
+    }
+
+    fn reconcile_image_decodes(&mut self, changed: bool) {
+        if self.resources.schedule_tab(self.repaint.as_ref()) || changed {
+            self.request_render_work(render_intrinsic_invalidation_request(
+                IntrinsicRenderInvalidationSource::ResourceStateChanged,
+            ));
+        }
     }
 }

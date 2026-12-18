@@ -766,6 +766,124 @@ fn image_worker(url: &str) {
     println!("controlled-image-error panic=abort");
 }
 
+// Two 8x8 grayscale blocks, initial DC (+64, -96), then two AC EOBs.
+// The image encoder in the pinned stack produces sequential JPEG only.
+fn progressive_fixture() -> Vec<u8> {
+    let mut bytes = vec![255, 216, 255, 219, 0, 67, 0];
+    bytes.extend([8; 64]);
+    bytes.extend([
+        255, 194, 0, 11, 8, 0, 8, 0, 16, 1, 1, 17, 0, 255, 196, 0, 38,
+    ]);
+    for (class, symbol) in [(0, 7), (16, 0)] {
+        bytes.extend([class, 1]);
+        bytes.extend([0; 15]);
+        bytes.push(symbol);
+    }
+    bytes.extend([
+        255, 218, 0, 8, 1, 1, 0, 0, 0, 0, 64, 31, 255, 218, 0, 8, 1, 1, 0, 1, 63, 0, 63, 255, 217,
+    ]);
+    bytes
+}
+
+fn raster_worker() {
+    use browser::resources::{ImageState, ResourceManager};
+    log::set_logger(&Trace).unwrap();
+    log::set_max_level(log::LevelFilter::Trace);
+    let mut manager = ResourceManager::new();
+    let ctx = egui::Context::default();
+    let (wake, done) = mpsc::channel();
+    let repaint: app_api::RepaintHandle = std::sync::Arc::new(DecodeWake(wake));
+    let mut case = 0;
+    let mut check = |bytes: &[u8], expected: Option<[usize; 2]>| {
+        case += 1;
+        let url = format!("https://example.test/PRIVATE/{case}");
+        let address = addressing::ResourceAddress::new(
+            addressing::BrowserUrl::parse(&url).unwrap().url,
+            addressing::ResourceKind::Image,
+        );
+        let response = net::NetworkResponseInfo::http(
+            &address,
+            url.clone(),
+            Some(url.clone()),
+            net::HttpStatus::try_from(500).unwrap(),
+            net::HttpHeaders::new(),
+        )
+        .unwrap();
+        let id = manager.request_image(7, url.clone(), || Ok(()));
+        manager.on_network_start(7, response.clone());
+        manager.on_network_chunk(7, &url, bytes);
+        manager.on_network_done(
+            7,
+            response,
+            BodyProgress::try_new(ResourceKind::Image, bytes.len()).unwrap(),
+            Some(repaint.clone()),
+        );
+        done.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(manager.pump(&ctx));
+        match (manager.image_state(id), expected) {
+            (ImageState::Ready(image), Some(size)) => assert_eq!(image.size_px, size),
+            (ImageState::Error { error, .. }, None) => {
+                assert!(matches!(
+                    error.as_str(),
+                    "image decoding failed" | "decoded image size is not supported"
+                ));
+                assert_eq!(manager.image_intrinsic_size_px(&url), None);
+            }
+            _ => panic!("unexpected raster outcome for case {case}"),
+        }
+    };
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgba8(2, 1)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    let good = png.into_inner();
+    let mut bad = good.clone();
+    bad.splice(
+        bad.len() - 12..bad.len() - 12,
+        *b"\0\0\0\0PRIV\x26\xc2\x2a\xed",
+    );
+    check(&bad, None);
+    let mut oversized = good.clone();
+    oversized[16..20].copy_from_slice(&8193u32.to_be_bytes());
+    check(&oversized, None);
+    let mut jpeg = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(9, 8)
+        .write_to(&mut jpeg, image::ImageFormat::Jpeg)
+        .unwrap();
+    let baseline = jpeg.into_inner();
+    let mut extra = baseline[..baseline.len() - 2].to_vec();
+    extra.extend([255, 218, 0, 8, 1, 1, 0x33, 0, 63, 0, 1, 255, 217]);
+    check(&extra, None);
+    let start = baseline.windows(2).position(|p| p == [255, 218]).unwrap();
+    let mut partial = baseline[..start].to_vec();
+    partial.extend([
+        255, 218, 0, 8, 1, 1, 0, 0, 63, 0, 1, 255, 218, 0, 8, 1, 2, 0x33, 0, 63, 0, 1, 255, 217,
+    ]);
+    check(&partial, None);
+    check(&baseline, Some([9, 8]));
+    let progressive = progressive_fixture();
+    let first = progressive.len() - 25;
+    for (offset, value) in [(6, 0x30), (18, 3), (21, 0x10)] {
+        let mut bad = progressive.clone();
+        bad[first + offset] = value;
+        check(&bad, None);
+    }
+    check(
+        &[&progressive[..first + 10], &progressive[first + 12..]].concat(),
+        None,
+    );
+    check(&progressive[..progressive.len() - 1], None);
+    let mut late = progressive.clone();
+    late.splice(first + 12..first + 12, *b"\xff\xee\x00\x0eAdobe123456\x00");
+    check(&late, None);
+    let mut short = progressive.clone();
+    short.splice(2..2, *b"\xff\xe0\0\x061234");
+    check(&short, None);
+    check(&progressive, Some([16, 8]));
+    check(&good, Some([2, 1]));
+    println!("controlled-raster-recovery panic=abort");
+}
+
 fn qualify_supervision(executable: &std::path::Path) {
     let failure = supervise(
         Command::new(executable).arg("--stall-control"),
@@ -879,6 +997,10 @@ fn main() {
         image_worker(&args[2]);
         return;
     }
+    if args.get(1).map(String::as_str) == Some("--raster") {
+        raster_worker();
+        return;
+    }
     let executable = std::env::current_exe().unwrap();
     let control = supervise(
         Command::new(&executable)
@@ -896,6 +1018,22 @@ fn main() {
     assert!(!control.status.success());
     println!("PASS intentional abort control: {}", control.status);
     qualify_supervision(&executable);
+    let raster = supervise(
+        Command::new(&executable).arg("--raster"),
+        ChildMode::Capture,
+    )
+    .unwrap();
+    assert!(
+        raster.status.success(),
+        "raster child failed: {}",
+        raster.status
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&raster.stdout).trim(),
+        "controlled-raster-recovery panic=abort"
+    );
+    assert!(!String::from_utf8_lossy(&raster.stderr).contains("PRIV"));
+    println!("PASS supervised static raster admission and sibling recovery");
     for https in [false, true] {
         for (index, FailureCase { name, wire, .. }) in cases().into_iter().enumerate() {
             let server = WireServer::spawn(https, move |req, addr| {

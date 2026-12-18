@@ -2159,11 +2159,10 @@ progress. At AK1 the production path loaded, decoded, and drew a limited
 HTML `<img src>` subset. AH8 observes authored CSS URLs. The effective CSS
 image-loading subset is empty at this base.
 
-AK2–AK4 now cover discovery, supported selection and typed acquisition.
-Decoder outcomes, density-aware intrinsic metadata, broader replaced-image
-layout and paint,
-static poster/media handling, and image-specific qualification remain with
-AK5–AK10. AK10 must recheck the effective CSS subset, obtain explicit owner
+AK2–AK5 cover discovery, supported selection, typed acquisition and bounded
+static raster decoding. Density-aware intrinsic metadata, broader replaced-image
+layout and paint, static poster/media handling, and image-specific qualification
+remain with AK6–AK10. AK10 must recheck the effective CSS subset, obtain explicit owner
 acceptance of the conditional CSS criterion if it stays empty, and require
 effective discovery and loading evidence if a supported URL image property
 exists. Cache policy, media playback, and compositor/GPU integration remain
@@ -2197,12 +2196,21 @@ through AI, frozen request and owner context, entered redirects, selected
 response metadata, complete bounded bytes and recoverable failure evidence.
 Eligible HTTP error bodies survive and declared MIME is advisory. Browser
 bounds concurrent work and retention, exposes redacted diagnostics and keeps
-AJ9 assembly independent. Only a winning HTML img src retains the incumbent
-decoder and presentation path. Responsive winners have acquisition evidence.
+AJ9 assembly independent. Only a winning HTML img src grants presentation.
+Responsive winners retain acquisition evidence.
 
-AK5 decoder policy, broader intrinsic sizing and display, width/sizes and general
-media evaluation, CSS images, posters, media and dedicated qualification remain
-open. This entry makes no claim of milestone completion or CI qualification.
+## AK5 static image decoding (#1146)
+
+The [AK5 contract](platform/ak5-image-decoding.md) defines Browser's typed
+decoder, selected-response MIME and XML policy, static PNG and restricted
+baseline/progressive JPEG profiles, bounded serial work, pixel retention and
+redacted outcomes. GIF, WebP, SVG, APNG and other profiles remain unsupported.
+The JPEG backend permits some entropy recovery. Full color management and
+orientation handling remain open.
+
+AK6–AK10 retain broader intrinsic sizing and display, media references and
+dedicated qualification. Width/sizes, general media evaluation and CSS image
+loading remain open. This entry makes no milestone or CI qualification claim.
 
 ## AR1 forms, inputs, focus and native interaction architecture (#1217)
 

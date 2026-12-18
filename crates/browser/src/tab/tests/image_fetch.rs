@@ -1909,16 +1909,25 @@ fn finish_document(tab: &mut Tab) {
 pub(super) fn finish_and_render(tab: &mut Tab) {
     finish_document(tab);
     let ctx = egui::Context::default();
-    let input = || egui::RawInput {
+    render_accepted_frame(tab, &ctx);
+    #[cfg(feature = "conformance-observation")]
+    assert_observed_assembly(tab, &ctx);
+}
+
+fn frame_input() -> egui::RawInput {
+    egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(
             egui::Pos2::ZERO,
             egui::vec2(640., 480.),
         )),
         ..Default::default()
-    };
-    ctx.begin_pass(input());
+    }
+}
+
+fn render_accepted_frame(tab: &mut Tab, ctx: &egui::Context) {
+    ctx.begin_pass(frame_input());
     assert_eq!(
-        tab.ui_content(&ctx).unwrap(),
+        tab.ui_content(ctx).unwrap(),
         super::super::PageFrameStatus::Rendered
     );
     assert!(!ctx.end_pass().platform_output.requested_discard());
@@ -1926,9 +1935,12 @@ pub(super) fn finish_and_render(tab: &mut Tab) {
         tab.page.retained_layout_artifact().is_some()
             && tab.page.retained_paint_artifact().is_some()
     );
-    #[cfg(feature = "conformance-observation")]
+}
+
+#[cfg(feature = "conformance-observation")]
+fn assert_observed_assembly(tab: &mut Tab, ctx: &egui::Context) {
     assert!(
-        tab.render_observed_frame(&ctx, input())
+        tab.render_observed_frame(ctx, frame_input())
             .unwrap()
             .assembly()
             .is_ok()
@@ -2315,4 +2327,359 @@ fn ak4_observation_and_redaction() {
             && !snapshot.contains("PRIVATE")
     );
     assert!(snapshot.lines().filter(|l| l.starts_with("owner=")).count() <= 64);
+}
+
+fn ak5_fixture_png(width: u32) -> Vec<u8> {
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgba8(width, 1)
+        .write_to(&mut out, image::ImageFormat::Png)
+        .unwrap();
+    out.into_inner()
+}
+
+#[test]
+fn ak5_queued_decode_uses_replacement_handle_at_post_pump_admission() {
+    let (mut tab, commands) = addressing_tab("<!doctype html><img src=a><img src=b>");
+    let requests = take(&commands);
+    let first = tab.image_bindings.rows[0].operation.unwrap();
+    let second = tab.image_bindings.rows[1].operation.unwrap();
+    let recorder = || {
+        let (events, wakes) = mpsc::channel();
+        let handle = Arc::new(WakeRecorder {
+            ui: thread::current().id(),
+            events,
+        });
+        (handle, wakes)
+    };
+    let (a, old) = recorder();
+    let (b, current) = recorder();
+    tab.set_repaint_handle(a);
+    let (ready, decoded) = mpsc::channel();
+    let (release, gate) = mpsc::channel();
+    tab.resources.gate_first_decode(first, ready, gate);
+    deliver(&mut tab, requests[0].clone(), 200, ak5_fixture_png(1));
+    let worker = decoded.recv_timeout(WAKE_TIMEOUT).unwrap();
+    deliver(&mut tab, requests[1].clone(), 200, ak5_fixture_png(2));
+    finish_document(&mut tab);
+    assert_eq!(load(&tab, 1).phase, Phase::Acquired);
+    assert_eq!(tab.resources.attempts(second), 0);
+    tab.set_repaint_handle(b);
+    let ctx = egui::Context::default();
+    release.send(()).unwrap();
+
+    // The first wake is still A's. Its frame admits the waiting job with B.
+    // Keep each callback blocked until the corresponding result is consumed.
+    for (wakes, id) in [(&old, first), (&current, second)] {
+        let WorkerWake::Immediate(caller, resume) = wakes.recv_timeout(WAKE_TIMEOUT).unwrap()
+        else {
+            panic!("expected immediate decoder wake");
+        };
+        assert_eq!(caller, worker);
+        render_accepted_frame(&mut tab, &ctx);
+        assert!(matches!(
+            tab.resources.image_state(id),
+            ImageState::Ready(_)
+        ));
+        assert_eq!(tab.resources.attempts(second), 1);
+        resume.send(()).unwrap();
+        assert!(matches!(
+            wakes.recv_timeout(WAKE_TIMEOUT),
+            Ok(WorkerWake::Resumed)
+        ));
+    }
+    assert!(old.try_recv().is_err() && current.try_recv().is_err());
+}
+
+#[test]
+fn ak5_ordered_retention_with_reversed_arrivals_and_shared_owners() {
+    let mut snapshots = Vec::new();
+    for order in [[0, 1, 2], [2, 1, 0], [1, 0, 2]] {
+        let (mut tab, rx) =
+            addressing_tab("<!doctype html><img src=a><img src=b><img src=c><img src=a>");
+        let requests = take(&rx);
+        assert_eq!(requests.len(), 3);
+        tab.resources.restrict_retained(8);
+        let id = |i: usize| tab.image_bindings.rows[i].operation.unwrap();
+        let ids = [id(0), id(1), id(2)];
+        assert_eq!(id(3), ids[0]);
+        for i in order {
+            deliver(
+                &mut tab,
+                requests[i].clone(),
+                200,
+                ak5_fixture_png(if i == 1 { 2 } else { 1 }),
+            );
+        }
+        let ctx = egui::Context::default();
+        for (i, &id) in ids.iter().enumerate() {
+            assert_eq!(tab.resources.attempts(id), 1);
+            tab.resources.hold_completion(false, false);
+            for &later in &ids[i + 1..] {
+                assert_eq!(tab.resources.attempts(later), 0);
+                assert!(matches!(
+                    tab.resources.image_state(later),
+                    ImageState::Decoding { .. }
+                ));
+            }
+            assert!(tab.resources.pump(&ctx));
+            tab.dispatch_images();
+            assert_eq!(
+                matches!(tab.resources.image_state(id), ImageState::Ready(_)),
+                i != 1
+            );
+        }
+        assert_eq!(tab.resources.retained_bytes(), 8);
+        let snapshot = tab.image_decode_debug_snapshot().unwrap();
+        assert!(snapshot.contains("result=retained-limit"));
+        assert!(snapshot.contains("owner=3 operation=0"));
+        snapshots.push(snapshot);
+        assert!(take(&rx).is_empty());
+        tab.retire_and_cancel_requests();
+        assert_eq!(tab.resources.retained_bytes(), 0);
+    }
+    assert!(snapshots.windows(2).all(|pair| pair[0] == pair[1]));
+}
+
+#[test]
+fn ak5_hidden_ready_remains_charged_and_new_entitlement_reuses_bytes() {
+    let (mut tab, rx) =
+        addressing_tab("<!doctype html><img srcset='r 1x'><img srcset='s 1x'><img id=a src=s>");
+    let requests = take(&rx);
+    assert_eq!(requests.len(), 2);
+    tab.resources.restrict_retained(4);
+    let r = tab.image_bindings.rows[0].operation.unwrap();
+    let s = tab.image_bindings.rows[1].operation.unwrap();
+    for request in requests {
+        deliver(&mut tab, request, 200, ak5_fixture_png(1));
+    }
+    let ctx = egui::Context::default();
+    tab.resources.hold_completion(false, false);
+    assert!(tab.resources.pump(&ctx));
+    assert_eq!(tab.resources.attempts(r), 0);
+    assert!(matches!(tab.resources.image_state(s), ImageState::Ready(_)));
+    change(&mut tab, "a", &[("id", "a"), ("src", "r")]);
+    assert!(matches!(tab.resources.image_state(s), ImageState::Missing));
+    assert_eq!(tab.resources.retained_bytes(), 4);
+    tab.resources.hold_completion(false, false);
+    assert!(tab.resources.pump(&ctx));
+    assert!(matches!(
+        tab.resources.image_state(r),
+        ImageState::Error { .. }
+    ));
+    change(&mut tab, "a", &[("id", "a"), ("src", "s")]);
+    assert!(matches!(tab.resources.image_state(s), ImageState::Ready(_)));
+    assert_eq!(tab.resources.attempts(s), 1);
+    assert!(take(&rx).is_empty());
+}
+
+#[test]
+fn ak5_selected_response_and_passive_redacted_outcomes() {
+    for (mime, success) in [
+        ("image/jpeg", true),
+        ("text/plain", true),
+        ("IMAGE/PNG; charset=UTF-8", true),
+        ("application/xml", false),
+        ("text/xml", false),
+        ("image/svg+xml", false),
+        ("application/private+xml", false),
+    ] {
+        let (mut tab, rx) = addressing_tab("<!doctype html><img src=PRIVATE><img src=PRIVATE>");
+        let request = take(&rx).pop().unwrap();
+        let response = reply(
+            request.original_url().as_str(),
+            404,
+            &[("Content-Type", mime), ("x-private", "PRIVATE")],
+            ak5_fixture_png(2),
+        );
+        single(&mut tab, request, response);
+        let fetch = tab.image_fetch_debug_snapshot().unwrap();
+        let pending = tab.pending_render_work.clone();
+        let settlement = tab.static_input_settlement().unwrap();
+        tab.resources.hold_completion(false, false);
+        let before = tab.image_decode_debug_snapshot().unwrap();
+        assert!(before.contains("result=running"));
+        assert_eq!(before, tab.image_decode_debug_snapshot().unwrap());
+        assert_eq!(tab.pending_render_work, pending);
+        assert_eq!(tab.static_input_settlement().unwrap(), settlement);
+        assert!(tab.resources.pump(&egui::Context::default()));
+        let snapshot = tab.image_decode_debug_snapshot().unwrap();
+        assert_eq!(snapshot.contains("result=ready size=2x1"), success);
+        assert_eq!(snapshot.contains("reason=UnsupportedFormat"), !success);
+        assert_eq!(snapshot.contains("declared=Xml"), !success);
+        assert_eq!(
+            snapshot.contains("mismatch=Some(true)"),
+            !mime.starts_with("IMAGE/PNG")
+        );
+        assert!(
+            snapshot.contains("signature=Some(Png)") && snapshot.contains("owner=1 operation=0")
+        );
+        assert_eq!(fetch, tab.image_fetch_debug_snapshot().unwrap());
+        assert_eq!(load(&tab, 0).phase, Phase::Acquired);
+        assert_eq!(load(&tab, 0).response().unwrap().status_code(), Some(404));
+        for sentinel in [
+            "PRIVATE",
+            "private",
+            "example.test",
+            "ImageId",
+            "TextureId",
+            "ThreadId",
+            mime,
+        ] {
+            assert!(!snapshot.contains(sentinel));
+        }
+        assert!(take(&rx).is_empty());
+    }
+    let (tab, rx) = addressing_tab(&format!(
+        "<!doctype html>{}",
+        "<img src=PRIVATE>".repeat(90)
+    ));
+    assert_eq!(take(&rx).len(), 1);
+    let snapshot = tab.image_decode_debug_snapshot().unwrap();
+    assert!(
+        snapshot.len() <= 16 * 1024
+            && snapshot.contains("owners=90 omitted=26")
+            && !snapshot.contains("PRIVATE")
+    );
+}
+
+#[test]
+fn ak5_rejection_unblocks_waiter_and_keeps_assembly_independent() {
+    for status in [200, 206] {
+        let (mut tab, rx) =
+            addressing_tab("<!doctype html><img src=first><img src=second><img src=third>");
+        let requests = take(&rx);
+        tab.resources.restrict_retained(4);
+        let first = tab.image_bindings.rows[0].operation.unwrap();
+        let second = tab.image_bindings.rows[1].operation.unwrap();
+        deliver(&mut tab, requests[1].clone(), 500, b"PRIVATE".to_vec());
+        assert_eq!(tab.resources.attempts(second), 0);
+        deliver(
+            &mut tab,
+            requests[0].clone(),
+            status,
+            if status == 200 {
+                vec![]
+            } else {
+                ak5_fixture_png(1)
+            },
+        );
+        assert_eq!(tab.resources.attempts(first), 0);
+        assert!(matches!(
+            load(&tab, 0).phase,
+            Phase::Failed(Failure::Empty | Failure::Partial)
+        ));
+        assert_eq!(tab.resources.attempts(second), 1);
+        deliver(&mut tab, requests[2].clone(), 500, ak5_fixture_png(1));
+        tab.resources.hold_completion(false, false);
+        // Consume publication and acquisition invalidations in a setup
+        // frame. Its pump admits the third image only after the second fails.
+        finish_document(&mut tab);
+        let ctx = egui::Context::default();
+        render_accepted_frame(&mut tab, &ctx);
+        assert!(matches!(
+            tab.resources.image_state(second),
+            ImageState::Error { .. }
+        ));
+        tab.resources.hold_completion(false, false);
+        assert!(tab.pending_render_work.is_empty());
+        let unrelated = crate::rendering::render_intrinsic_invalidation_request(
+            crate::rendering::IntrinsicRenderInvalidationSource::InputStateChanged,
+        );
+        assert!(tab.request_render_work(unrelated));
+        assert_eq!(tab.pending_render_work.requests(), &[unrelated]);
+        let pending = tab.pending_render_work.clone();
+        let snapshot = tab.image_decode_debug_snapshot().unwrap();
+        assert!(snapshot.contains("reason=UnsupportedFormat") && !snapshot.contains("PRIVATE"));
+        assert_eq!(pending, tab.pending_render_work);
+        render_accepted_frame(&mut tab, &ctx);
+        let triggers = &tab
+            .last_render_trace
+            .as_ref()
+            .unwrap()
+            .triggered_entry_points;
+        assert!(triggers.contains(&RenderInvalidationEntryPoint::ResourceStateChanged));
+        assert!(triggers.contains(&RenderInvalidationEntryPoint::InputStateChanged));
+        assert!(tab.pending_render_work.is_empty());
+        // Observation performs another render and replaces last_render_trace.
+        #[cfg(feature = "conformance-observation")]
+        assert_observed_assembly(&mut tab, &ctx);
+        assert_eq!(
+            tab.resources
+                .image_intrinsic_size_px(requests[2].original_url().as_str()),
+            Some((1, 1))
+        );
+        assert_eq!(tab.resources.retained_bytes(), 4);
+        assert!(
+            rx.try_iter()
+                .all(|c| !matches!(c, CoreCommand::FetchStream { .. }))
+        );
+    }
+}
+
+#[test]
+fn ak5_post_idat_unknown_critical_fails_without_exposing_name() {
+    let (mut tab, rx) = addressing_tab("<!doctype html><img src=PRIVATE>");
+    let mut png = ak5_fixture_png(1);
+    png.splice(
+        png.len() - 12..png.len() - 12,
+        *b"\0\0\0\0PRIV\x26\xc2\x2a\xed",
+    );
+    deliver(&mut tab, take(&rx).pop().unwrap(), 200, png);
+    tab.resources.hold_completion(false, false);
+    assert!(tab.resources.pump(&egui::Context::default()));
+    let snapshot = tab.image_decode_debug_snapshot().unwrap();
+    assert!(snapshot.contains("UnknownCriticalChunk") && !snapshot.contains("PRIV"));
+    assert_eq!(tab.resources.retained_bytes(), 0);
+}
+
+#[test]
+fn ak5_jpeg_worker_and_dimension_limit_preserve_response_facts() {
+    let (mut tab, rx) = addressing_tab("<!doctype html><img src=one.png><img src=two.jpg>");
+    let requests = take(&rx);
+    let mut jpeg = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(7, 3)
+        .write_to(&mut jpeg, image::ImageFormat::Jpeg)
+        .unwrap();
+    let mut oversized = ak5_fixture_png(1);
+    oversized[16..20].copy_from_slice(&8193u32.to_be_bytes());
+    for (i, body) in [jpeg.into_inner(), oversized].into_iter().enumerate() {
+        let request = &requests[i];
+        single(
+            &mut tab,
+            request.clone(),
+            reply(
+                request.original_url().as_str(),
+                500,
+                &[(
+                    "content-type",
+                    if i == 0 { "image/png" } else { "image/jpeg" },
+                )],
+                body,
+            ),
+        );
+    }
+    let before = tab.image_fetch_debug_snapshot().unwrap();
+    let ctx = egui::Context::default();
+    for _ in 0..2 {
+        tab.resources.hold_completion(false, false);
+        assert!(tab.resources.pump(&ctx));
+        tab.dispatch_images();
+    }
+    assert_eq!(tab.image_fetch_debug_snapshot().unwrap(), before);
+    assert_eq!(
+        tab.resources
+            .image_intrinsic_size_px(requests[0].original_url().as_str()),
+        Some((7, 3))
+    );
+    assert_eq!(
+        tab.resources
+            .image_intrinsic_size_px(requests[1].original_url().as_str()),
+        None
+    );
+    let snapshot = tab.image_decode_debug_snapshot().unwrap();
+    assert!(
+        snapshot.contains("selected=Some(Jpeg)") && snapshot.contains("reason=Limit(Dimensions)")
+    );
+    assert_eq!(snapshot.matches("mismatch=Some(true)").count(), 2);
+    assert!(take(&rx).is_empty());
 }
