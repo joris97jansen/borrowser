@@ -2211,3 +2211,11 @@ defines ownership of native control state, focus, validation, submission
 handoff and retained rendering without JavaScript. This is documentation
 only. Complete form association, sequential focus navigation, validation,
 state-dependent styling, submission and interaction conformance remain open.
+
+## AQ2 rendering environment (#1207)
+
+Browser tracks [typed rendering environment facts](rendering/aq2-rendering-environment.md)
+before frame preparation. Changes to viewport, DPR, medium and optional
+target facts advance a document-local generation and invalidate retained
+Layout and Paint. Compatible style remains reusable. Media queries, viewport
+units, environment-driven image selection and print layout remain deferred.

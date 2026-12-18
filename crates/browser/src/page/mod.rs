@@ -26,6 +26,7 @@ pub(crate) use style_cache::{
 pub(crate) use stylesheets::PageStylesheetReconcile;
 
 use crate::form_controls::{FormControlIndex, seed_input_state_from_dom};
+use crate::rendering::environment::{EnvironmentUpdateError, RenderingEnvironment};
 use crate::rendering::{
     CssStyleInvalidationSource, IntrinsicRenderInvalidationSource, PendingRenderWork,
     RenderInvalidationRequest, RenderWorkPlan, RenderWorkPlanInput, RetainedPaintArtifactKeySeed,
@@ -257,6 +258,20 @@ impl PageState {
         }
     }
 
+    pub(crate) fn update_environment(
+        &mut self,
+        facts: RenderingEnvironment,
+    ) -> Result<Option<RenderInvalidationRequest>, EnvironmentUpdateError> {
+        self.rendering.update_environment(facts)
+    }
+
+    #[cfg(feature = "conformance-observation")]
+    pub(crate) fn environment_generation(
+        &self,
+    ) -> Option<crate::rendering::environment::EnvironmentGeneration> {
+        self.rendering.environment.map(|state| state.generation)
+    }
+
     pub(crate) fn derive_render_work_plan(
         &self,
         pending_work: &PendingRenderWork,
@@ -301,7 +316,8 @@ impl PageState {
         draft: &crate::tab::observation::FrameDraft,
     ) -> bool {
         let retained = &self.rendering;
-        draft.layout.source_viewport_width().is_finite()
+        self.environment_generation() == Some(draft.environment_generation)
+            && draft.layout.source_viewport_width().is_finite()
             && draft.layout.source_viewport_width() >= 0.0
             && draft.layout.key()
                 == retained

@@ -1,5 +1,6 @@
 //! Read-only observations of one accepted production frame. No retained cache.
 use super::{PageFrameStatus, Tab, state::DocumentParseStatus};
+use crate::rendering::environment::EnvironmentGeneration;
 use crate::rendering::{
     RenderFrameExecutionTrace, RetainedPaintArtifactKey, RetainedStyleArtifactKey,
 };
@@ -22,6 +23,7 @@ impl FrameElementStyle {
 }
 
 pub(crate) struct FrameDraft {
+    pub(crate) environment_generation: EnvironmentGeneration,
     pub(crate) style_key: RetainedStyleArtifactKey,
     pub(crate) paint_key: RetainedPaintArtifactKey,
     pub(crate) layout: RetainedLayoutArtifact,
@@ -32,6 +34,7 @@ impl FrameDraft {
     pub(crate) fn from_frame(
         output: &StylePhaseOutput<'_>,
         style_key: RetainedStyleArtifactKey,
+        environment_generation: EnvironmentGeneration,
         layout: RetainedLayoutArtifact,
         paint_key: RetainedPaintArtifactKey,
         layout_viewport_width: f32,
@@ -50,6 +53,7 @@ impl FrameDraft {
         let mut styles = Vec::new();
         collect(output.root(), &mut styles);
         Self {
+            environment_generation,
             style_key,
             paint_key,
             layout,

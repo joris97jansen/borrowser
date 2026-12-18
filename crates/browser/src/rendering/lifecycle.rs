@@ -28,12 +28,16 @@ impl RenderEpoch {
     }
 
     pub fn next(self) -> Self {
-        Self(
-            self.0
-                .checked_add(1)
-                .expect("retained render epoch exhausted"),
-        )
+        self.checked_next()
+            .expect("retained render epoch exhausted")
     }
+
+    pub(crate) fn checked_next(self) -> Option<Self> {
+        self.0.checked_add(1).map(Self)
+    }
+
+    #[cfg(test)]
+    pub(crate) const MAX: Self = Self(u64::MAX);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -235,6 +239,7 @@ pub enum FrameLocalIdentityState {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RetainedRenderStateDebugSnapshot {
     pub render_epoch: RenderEpoch,
+    pub(crate) environment: Option<super::environment::RetainedEnvironment>,
     pub has_dom: bool,
     pub resolved_styles: RenderArtifactState,
     pub computed_styles: RenderArtifactState,
@@ -261,12 +266,17 @@ pub struct RetainedRenderStateDebugSnapshot {
 impl RetainedRenderStateDebugSnapshot {
     pub fn to_debug_snapshot(&self) -> String {
         let mut out = String::new();
-        writeln!(&mut out, "version: 1").expect("write retained render state snapshot");
+        writeln!(&mut out, "version: 2").expect("write retained render state snapshot");
         writeln!(&mut out, "retained-render-state").expect("write retained render state snapshot");
         writeln!(&mut out, "render-epoch: {}", self.render_epoch.value())
             .expect("write retained render state snapshot");
         writeln!(&mut out, "has-dom: {}", self.has_dom)
             .expect("write retained render state snapshot");
+        match self.environment {
+            Some(environment) => environment.write_snapshot(&mut out),
+            None => writeln!(&mut out, "environment: unestablished generation=0"),
+        }
+        .expect("write rendering environment snapshot");
         writeln!(&mut out, "artifacts:").expect("write retained render state snapshot");
         writeln!(
             &mut out,

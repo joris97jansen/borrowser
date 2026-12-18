@@ -248,3 +248,55 @@ fn observation_followup_or_missing_frame_rejects_even_complete_artifacts() {
         );
     }
 }
+
+#[test]
+fn aq2_observed_frame_requires_current_environment_and_artifacts() {
+    use crate::rendering::environment::EnvironmentGeneration;
+    let mut tab = completed();
+    let ctx = egui::Context::default();
+    let mut old = None;
+    ctx.begin_pass(input());
+    assert_eq!(
+        tab.ui_content_inner(&ctx, Some(&mut old)).unwrap(),
+        PageFrameStatus::Rendered
+    );
+    let _ = ctx.end_pass();
+    let mut old = old.unwrap();
+    assert_eq!(old.environment_generation, EnvironmentGeneration(1));
+    assert!(tab.page.accepts_observed_artifacts(&old));
+    old.environment_generation = EnvironmentGeneration(2);
+    assert!(!tab.page.accepts_observed_artifacts(&old));
+    old.environment_generation = EnvironmentGeneration(1);
+
+    for (generation, width, height, scale) in [
+        (1, 640.0, 480.0, 1.0),
+        (2, 640.0, 500.0, 1.0),
+        (3, 640.0, 500.0, 2.0),
+        (4, 639.875, 500.0, 2.0),
+        (5, 640.125, 500.0, 2.0),
+    ] {
+        let mut raw = input();
+        raw.screen_rect = Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(width, height),
+        ));
+        raw.viewports
+            .get_mut(&egui::ViewportId::ROOT)
+            .unwrap()
+            .native_pixels_per_point = Some(scale);
+        let frame = tab.render_observed_frame(&ctx, raw).unwrap();
+        assert_eq!(frame.layout_viewport_width(), width);
+        assert_eq!(frame.layout().source_viewport_width(), width);
+        assert_eq!(
+            frame.layout().key().viewport_width,
+            old.layout.key().viewport_width
+        );
+        assert_eq!(frame.output().pixels_per_point, scale);
+        drop(frame);
+        assert_eq!(
+            tab.page.environment_generation(),
+            Some(EnvironmentGeneration(generation))
+        );
+        assert_eq!(tab.page.accepts_observed_artifacts(&old), generation == 1);
+    }
+}

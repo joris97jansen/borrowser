@@ -30,6 +30,7 @@ impl Tab {
             &mut Option<super::observation::FrameDraft>,
         >,
     ) -> Result<PageFrameStatus, css::ComputedStyleResolutionError> {
+        self.last_render_trace = None;
         // Drain completed decode jobs and upload textures before painting.
         if self.resources.pump(ctx) {
             self.request_render_work(render_intrinsic_invalidation_request(
@@ -38,8 +39,6 @@ impl Tab {
         }
 
         self.dispatch_images();
-        let pending_work = std::mem::take(&mut self.pending_render_work);
-        self.last_render_trace = None;
         let visible_status = self.visible_load_status();
         let presentation_loading = self.loading || self.navigation_pending();
         let outcome = content(
@@ -49,7 +48,7 @@ impl Tab {
             &self.resources,
             visible_status.as_ref(),
             presentation_loading,
-            pending_work,
+            &mut self.pending_render_work,
             #[cfg(feature = "conformance-observation")]
             observation,
         )?;

@@ -108,10 +108,11 @@ fn retained_render_state_debug_snapshot_is_deterministic() {
         page.retained_render_state_debug_snapshot()
             .to_debug_snapshot(),
         concat!(
-            "version: 1\n",
+            "version: 2\n",
             "retained-render-state\n",
             "render-epoch: 0\n",
             "has-dom: false\n",
+            "environment: unestablished generation=0\n",
             "artifacts:\n",
             "  resolved-styles: absent\n",
             "  computed-styles: absent\n",
@@ -190,10 +191,11 @@ fn retained_render_identities_allocate_deterministically_for_initial_document() 
     assert_eq!(
         snapshot.to_debug_snapshot(),
         concat!(
-            "version: 1\n",
+            "version: 2\n",
             "retained-render-state\n",
             "render-epoch: 1\n",
             "has-dom: true\n",
+            "environment: unestablished generation=0\n",
             "artifacts:\n",
             "  resolved-styles: absent\n",
             "  computed-styles: absent\n",
@@ -799,7 +801,14 @@ fn paint_only_style_change_preserves_existing_viewport_layout_dirty_entry() {
     );
     seed_retained_layout_for_test(&mut page);
     page.clear_all_dirty_for_tests();
-    page.mark_render_entry_point_for_tests(RenderInvalidationEntryPoint::ViewportChanged);
+    page.update_environment(environment::RenderingEnvironment {
+        viewport: environment::CssViewportSize::new(320.0, 480.0).unwrap(),
+        dpr: environment::DevicePixelRatio::new(1.0).unwrap(),
+        target: environment::RenderingTarget::Screen,
+        color_bits: None,
+    })
+    .unwrap()
+    .unwrap();
 
     let dirty_id = {
         let dom = page.dom.as_deref_mut().expect("dom should exist");
@@ -2018,4 +2027,187 @@ fn identity_for_dom_anchor_optional(
         .iter()
         .copied()
         .find(|identity| identity.anchor == RetainedRenderAnchor::DomNode(dom_anchor))
+}
+
+#[test]
+fn aq2_target_changes_are_atomic_and_feed_real_work_plans() {
+    use environment::{CssViewportSize, DevicePixelRatio, RenderingEnvironment, RenderingTarget};
+
+    let mut page = page_with_dom("<!doctype html><p>unchanged style</p>");
+    let screen = RenderingEnvironment {
+        viewport: CssViewportSize::new(320.0, 480.0).unwrap(),
+        dpr: DevicePixelRatio::new(1.0).unwrap(),
+        target: RenderingTarget::Screen,
+        color_bits: None,
+    };
+    page.update_environment(screen).unwrap().unwrap();
+    seed_retained_paint_for_test(&mut page);
+    let initial = page.retained_render_state_debug_snapshot();
+    let print = RenderingTarget::Print { page_box: None };
+    let paged = RenderingTarget::Print {
+        page_box: Some(CssViewportSize::new(800.0, 600.0).unwrap()),
+    };
+    let mut pending = PendingRenderWork::default();
+    for (target, color_bits, changed) in [
+        (print, None, "medium"),
+        (paged, None, "page-box"),
+        (paged, Some(0), "color"),
+        (paged, Some(8), "color"),
+        (RenderingTarget::Screen, None, "medium page-box color"),
+    ] {
+        let facts = RenderingEnvironment {
+            target,
+            color_bits,
+            ..screen
+        };
+        let before = page.retained_render_state_debug_snapshot();
+        let request = page.update_environment(facts).unwrap().unwrap();
+        assert_eq!(
+            request.entry_point(),
+            RenderInvalidationEntryPoint::ViewportChanged
+        );
+        pending.push(request);
+        assert_eq!(pending.requests().len(), 1);
+        let after = page.retained_render_state_debug_snapshot();
+        assert_eq!(
+            after.environment.unwrap().generation.0,
+            before.environment.unwrap().generation.0 + 1
+        );
+        assert_eq!(after.render_epoch, before.render_epoch.next());
+        assert_eq!(
+            after.generations.layout_input_generation,
+            before.generations.layout_input_generation + 1
+        );
+        assert_eq!(after.style_artifacts, initial.style_artifacts);
+        assert_eq!(
+            after.layout_artifacts.state,
+            RenderArtifactState::RetainedStale
+        );
+        assert_eq!(
+            after.paint_artifacts.state,
+            RenderArtifactState::RetainedStale
+        );
+        assert_eq!(after.paint_artifacts.key, initial.paint_artifacts.key);
+        assert!(
+            after
+                .to_debug_snapshot()
+                .contains(&format!("  changed: {changed}\n"))
+        );
+        assert_eq!(page.update_environment(facts), Ok(None));
+        assert_eq!(page.retained_render_state_debug_snapshot(), after);
+
+        let plan = page.derive_render_work_plan(&pending);
+        assert_eq!(
+            plan.restyle.decision,
+            RenderWorkDecision::ReuseRetainedStyle
+        );
+        assert!(matches!(
+            plan.relayout_execution,
+            RelayoutExecution::ConservativeDocumentFallback {
+                requested_scope: DirtyScope::Viewport,
+                ..
+            }
+        ));
+        assert_eq!(plan.repaint_execution, RepaintExecution::Viewport);
+    }
+    for source in [
+        IntrinsicRenderInvalidationSource::ResourceStateChanged,
+        IntrinsicRenderInvalidationSource::InputStateChanged,
+    ] {
+        pending.push(render_intrinsic_invalidation_request(source));
+    }
+    let prepared = prepare_page_frame(&mut page, pending).unwrap().unwrap();
+    let plan = prepared.work_plan;
+    assert_eq!(plan.relayout.scope, DirtyScope::Document);
+    assert_eq!(plan.repaint.scope, DirtyScope::Document);
+    for reason in [
+        DirtyReason::ViewportChanged,
+        DirtyReason::RuntimeInputState,
+        DirtyReason::ResourceStateChanged,
+    ] {
+        assert!(
+            plan.dirty_state
+                .entries()
+                .iter()
+                .any(|entry| entry.reason == reason)
+        );
+    }
+}
+
+#[test]
+fn aq2_document_boundaries_and_bounded_environment_evidence() {
+    use environment::{CssViewportSize, DevicePixelRatio, RenderingEnvironment, RenderingTarget};
+    let mut page = page_with_dom("<!doctype html><p>old</p>");
+    let mut facts = RenderingEnvironment {
+        viewport: CssViewportSize::new(320.0, 480.0).unwrap(),
+        dpr: DevicePixelRatio::new(1.0).unwrap(),
+        target: RenderingTarget::Screen,
+        color_bits: None,
+    };
+    let run = |page: &mut PageState, facts: &mut RenderingEnvironment| {
+        for width in 1..=128 {
+            facts.viewport = CssViewportSize::new(width as f32, 480.0).unwrap();
+            page.update_environment(*facts).unwrap().unwrap();
+        }
+        let snapshot = page.retained_render_state_debug_snapshot();
+        assert_eq!(snapshot.environment.unwrap().generation.0, 128);
+        assert_eq!(
+            snapshot
+                .dirty_state
+                .entries
+                .iter()
+                .filter(|e| e.reason == DirtyReason::ViewportChanged)
+                .count(),
+            1
+        );
+        let mut section = String::new();
+        snapshot
+            .environment
+            .unwrap()
+            .write_snapshot(&mut section)
+            .unwrap();
+        assert!(section.len() < 512);
+        section
+    };
+    let first = run(&mut page, &mut facts);
+    let before = page.retained_render_state_debug_snapshot();
+    assert_eq!(before, page.retained_render_state_debug_snapshot());
+    page.mark_dom_changed_for_tests(DomMutationFacts::tree_changed_for_tests());
+    assert_eq!(page.update_environment(facts), Ok(None));
+    assert_eq!(
+        before.environment,
+        page.retained_render_state_debug_snapshot().environment
+    );
+
+    let replacement = html::parse_document(
+        "<!doctype html><p>new</p>",
+        html::HtmlParseOptions::default(),
+    )
+    .unwrap();
+    let _ = page.replace_dom(
+        Box::new(replacement.document),
+        DomMutationFacts::document_replaced_for_tests(),
+    );
+    let reset = page.retained_render_state_debug_snapshot();
+    assert_ne!(
+        before.retained_identity_domain,
+        reset.retained_identity_domain
+    );
+    assert_eq!(reset.environment, None);
+    page.update_environment(facts).unwrap().unwrap();
+    assert_eq!(
+        page.retained_render_state_debug_snapshot()
+            .environment
+            .unwrap()
+            .generation
+            .0,
+        1
+    );
+    page.reset_for_navigation();
+    assert_eq!(
+        page.retained_render_state_debug_snapshot().environment,
+        None
+    );
+    let mut other = page_with_dom("<!doctype html><p>old</p>");
+    assert_eq!(first, run(&mut other, &mut facts));
 }

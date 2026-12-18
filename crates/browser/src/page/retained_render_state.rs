@@ -1,4 +1,7 @@
 use crate::document_style::DocumentStyleSet;
+use crate::rendering::environment::{
+    EnvironmentUpdateError, RenderingEnvironment, RetainedEnvironment,
+};
 use crate::rendering::{
     DirtyEntry, DirtyPhase, DirtyReason, DirtyScope, DirtyStateDebugSnapshot,
     FrameLocalIdentityState, RenderArtifactState, RenderDirtyState, RenderEpoch,
@@ -10,6 +13,10 @@ use crate::rendering::{
     RetainedRenderIdentityMap, RetainedRenderStateDebugSnapshot, RetainedStyleArtifactAction,
     RetainedStyleArtifactDebugSnapshot, RetainedStyleArtifactKey, RetainedStyleArtifactState,
     RetainedStyleArtifactStats,
+};
+use crate::rendering::{
+    IntrinsicRenderInvalidationSource, RenderInvalidationRequest,
+    render_intrinsic_invalidation_request,
 };
 use css::{
     ComputedDocumentStyleInvalidationImpact, ComputedStyleReuseStats, StyleChangeFacts,
@@ -50,6 +57,7 @@ fn initial_document_style_change() -> StyleChangeFacts {
 #[derive(Debug)]
 pub(super) struct RetainedRenderState {
     pub(super) render_epoch: RenderEpoch,
+    pub(super) environment: Option<RetainedEnvironment>,
     pub(super) document_styles: DocumentStyleSet,
     pub(super) generations: PageStyleGenerations,
     pub(super) style_cache: Option<PageStyleCache>,
@@ -81,6 +89,7 @@ impl RetainedRenderState {
     pub(super) fn new() -> Self {
         Self {
             render_epoch: RenderEpoch::initial(),
+            environment: None,
             document_styles: DocumentStyleSet::default(),
             generations: PageStyleGenerations::default(),
             style_cache: None,
@@ -108,6 +117,7 @@ impl RetainedRenderState {
 
     pub(super) fn reset_for_navigation(&mut self) {
         self.render_epoch = RenderEpoch::initial();
+        self.environment = None;
         self.document_styles.clear();
         self.generations = PageStyleGenerations::default();
         self.style_cache = None;
@@ -130,6 +140,34 @@ impl RetainedRenderState {
         self.paint_artifact_stats = RetainedPaintArtifactStats::default();
         self.last_paint_artifact_action = RetainedPaintArtifactAction::None;
         self.identities.reset_for_navigation();
+    }
+
+    pub(super) fn update_environment(
+        &mut self,
+        facts: RenderingEnvironment,
+    ) -> Result<Option<RenderInvalidationRequest>, EnvironmentUpdateError> {
+        let Some(next) = RetainedEnvironment::transition(self.environment, facts)? else {
+            return Ok(None);
+        };
+        // Reserve every version before changing any retained state. The aggregate
+        // layout key also protects Paint when the rounded width stays unchanged.
+        let layout_inputs = self
+            .generations
+            .layout_inputs
+            .checked_add(1)
+            .ok_or(EnvironmentUpdateError::GenerationExhausted)?;
+        let epoch = self
+            .render_epoch
+            .checked_next()
+            .ok_or(EnvironmentUpdateError::GenerationExhausted)?;
+        let request = render_intrinsic_invalidation_request(
+            IntrinsicRenderInvalidationSource::ViewportChanged,
+        );
+        self.environment = Some(next);
+        self.generations.layout_inputs = layout_inputs;
+        self.render_epoch = epoch;
+        self.mark_dirty_for_request(request);
+        Ok(Some(request))
     }
 
     pub(super) fn advance_render_epoch(&mut self) {
@@ -551,6 +589,7 @@ impl RetainedRenderState {
         let pipeline = self.debug_snapshot(has_dom);
         RetainedRenderStateDebugSnapshot {
             render_epoch: self.render_epoch,
+            environment: self.environment,
             has_dom: pipeline.has_dom,
             resolved_styles: pipeline.resolved_styles,
             computed_styles: pipeline.computed_styles,
@@ -577,6 +616,7 @@ impl RetainedRenderState {
 
     pub(super) fn reset_retained_identities_for_document_replacement(&mut self) {
         self.identities.reset_for_document_replacement();
+        self.environment = None;
         self.style_dependency_cache = None;
     }
 
@@ -754,6 +794,91 @@ impl Default for RetainedRenderState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn aq2_exhaustion_preserves_environment_artifacts_and_pending_work() {
+        use crate::page::PageState;
+        use crate::rendering::PendingRenderWork;
+        use crate::rendering::environment::DevicePixelRatio;
+        use crate::tab::PageFrameStatus;
+
+        let ctx = egui::Context::default();
+        let mut page = PageState::new();
+        let parsed = html::parse_document(
+            "<!doctype html><p>test</p>",
+            html::HtmlParseOptions::default(),
+        )
+        .unwrap();
+        page.document_mode = Some(parsed.document_mode);
+        let _ = page.replace_dom(
+            Box::new(parsed.document),
+            crate::page::DomMutationFacts::document_replaced_for_tests(),
+        );
+        let mut pending = PendingRenderWork::default();
+        let mut input = crate::input_state::DocumentInputState::new();
+        let resources = crate::resources::ResourceManager::new();
+        let mut frame = |page: &mut PageState, pending: &mut PendingRenderWork, width| {
+            ctx.begin_pass(egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(width, 480.0),
+                )),
+                ..Default::default()
+            });
+            let result = crate::view::content(
+                &ctx,
+                page,
+                &mut input,
+                &resources,
+                None,
+                false,
+                pending,
+                #[cfg(feature = "conformance-observation")]
+                None,
+            )
+            .unwrap();
+            let _ = ctx.end_pass();
+            result
+        };
+        assert_eq!(
+            frame(&mut page, &mut pending, 640.0).status,
+            PageFrameStatus::Rendered
+        );
+        pending.push(render_intrinsic_invalidation_request(
+            IntrinsicRenderInvalidationSource::InputStateChanged,
+        ));
+        let original = pending.clone();
+        let baseline = page.retained_render_state_debug_snapshot();
+        assert!(baseline.layout_artifacts.key.is_some() && baseline.paint_artifacts.key.is_some());
+        for counter in 0..3 {
+            match counter {
+                0 => page.rendering.environment.as_mut().unwrap().generation.0 = u64::MAX,
+                1 => page.rendering.generations.layout_inputs = u64::MAX,
+                _ => page.rendering.render_epoch = RenderEpoch::MAX,
+            }
+            let before = page.retained_render_state_debug_snapshot();
+            let mut facts = before.environment.unwrap().facts;
+            assert_eq!(page.update_environment(facts), Ok(None));
+            facts.dpr = DevicePixelRatio::new(2.0).unwrap();
+            assert_eq!(
+                page.update_environment(facts),
+                Err(EnvironmentUpdateError::GenerationExhausted)
+            );
+            let rejected = frame(&mut page, &mut pending, 800.0);
+            assert_eq!(rejected.status, PageFrameStatus::FollowupRequired);
+            assert!(rejected.trace.is_none() && rejected.followup_render_request.is_none());
+            assert_eq!(pending, original);
+            assert_eq!(page.retained_render_state_debug_snapshot(), before);
+            page.rendering.environment = baseline.environment;
+            page.rendering.generations.layout_inputs = baseline.generations.layout_input_generation;
+            page.rendering.render_epoch = baseline.render_epoch;
+        }
+        assert_eq!(
+            frame(&mut page, &mut pending, 800.0).status,
+            PageFrameStatus::Rendered
+        );
+        assert!(pending.is_empty());
+    }
 
     #[test]
     fn classified_none_preserves_style_generation_key_pending_plan_and_clean_style_state() {
