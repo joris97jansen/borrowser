@@ -121,13 +121,28 @@ fn ak2_publication_observation_purity() {
             generation,
             "https://example.test/assets/style.css".into(),
         ),
+        (
+            ResourceKind::Image,
+            generation,
+            "https://example.test/assets/responsive".into(),
+        ),
         (ResourceKind::Image, generation, IMAGE.into()),
+        (
+            ResourceKind::Image,
+            generation,
+            "https://example.test/assets/responsive-only".into(),
+        ),
+        (
+            ResourceKind::Image,
+            generation,
+            "https://example.test/assets/no-fallback".into(),
+        ),
     ];
     assert_eq!(requests(&commands), expected);
     assert_eq!(requests(&control_commands), expected);
     let owner = element_id(tab.page.dom.as_deref().unwrap(), "owner");
     let binding = selected(&tab, owner, "base.png");
-    assert_eq!(binding.as_deref(), Some(IMAGE));
+    assert!(binding.is_none(), "picture winner excludes the fallback");
     assert!(matches!(
         tab.resources.image_state_by_url(IMAGE),
         ImageState::Loading { .. }
@@ -452,12 +467,12 @@ fn ak2_publication_stream_partitions() {
             })
             .unwrap();
             from = from.next();
-            let expected = "https://example.test/caf%C3%A9/a&b.png";
+            let expected = "https://example.test/caf%C3%A9/caf%C3%A9.png";
             for command in requests(&commands) {
                 assert_eq!(command, (ResourceKind::Image, id, expected.into()));
                 assert_eq!(
                     issued, 0,
-                    "legacy binding issues at most one command across previews"
+                    "selected winner issues at most one command across previews"
                 );
                 issued += 1;
             }
@@ -538,13 +553,11 @@ fn ak2_publication_failure_isolation() {
     let (tab, commands) = addressing_tab(&format!(
         "<!doctype html><img src=normal.png srcset='{oversized_list}'>"
     ));
-    assert_eq!(
-        requests(&commands),
-        [(
-            ResourceKind::Image,
-            tab.active_document_request_id().unwrap(),
-            IMAGE.into()
-        )]
+    assert!(requests(&commands).is_empty());
+    assert!(
+        tab.image_fetch_debug_snapshot()
+            .unwrap()
+            .contains("Selection")
     );
     let state = observation_state(&tab, IMAGE);
     for _ in 0..3 {
@@ -751,7 +764,14 @@ fn ak3_publication_navigation_and_parser_lifecycle() {
         job.address().url().as_str(),
         "https://example.test/fresh/fresh"
     );
-    assert!(commands.try_recv().is_err());
+    assert_eq!(
+        requests(&commands),
+        [(
+            ResourceKind::Image,
+            replacement,
+            "https://example.test/fresh/fresh".into()
+        )]
+    );
     drop(next);
 
     let base = element_id(tab.page.dom.as_deref().unwrap(), "b");
@@ -789,7 +809,7 @@ fn ak3_publication_base_change_and_legacy_binding() {
         "<!doctype html><body id=body><img id=owner src=image.png srcset='responsive 1x'>",
         "<img src=' &#9;'><base id=b href='/old/'>",
     ));
-    let old = "https://example.test/old/image.png";
+    let old = "https://example.test/old/responsive";
     let initial = selection(&tab);
     let jobs: Vec<_> = initial.jobs().collect();
     let owner = jobs[0].owner();
@@ -833,7 +853,24 @@ fn ak3_publication_base_change_and_legacy_binding() {
         .as_str()
         .to_owned();
     drop(rebound);
-    assert_eq!(selected(&tab, owner, "image.png").as_deref(), Some(old));
+    assert!(selected(&tab, owner, "image.png").is_none());
+    let operation = tab.image_bindings.rows[0].operation.unwrap();
+    assert_eq!(
+        tab.resources
+            .load(operation)
+            .unwrap()
+            .request
+            .as_ref()
+            .unwrap()
+            .original_url()
+            .as_str(),
+        old
+    );
+    assert!(
+        tab.image_fetch_debug_snapshot()
+            .unwrap()
+            .contains("Whitespace")
+    );
     assert!(commands.try_recv().is_err());
 
     let fragmentless = document_url
@@ -920,14 +957,20 @@ fn ak3_publication_repeated_selection_and_snapshot_are_pure() {
     let (mut tab, commands) = addressing_tab(MARKUP);
     let (mut control, control_commands) = addressing_tab(MARKUP);
     let generation = tab.active_document_request_id().unwrap();
-    assert_eq!(
-        requests(&commands),
-        [(ResourceKind::Image, generation, LEGACY.into())]
-    );
-    assert_eq!(
-        requests(&control_commands),
-        [(ResourceKind::Image, generation, LEGACY.into())]
-    );
+    let issued = [
+        (
+            ResourceKind::Image,
+            generation,
+            "https://example.test/dir/responsive".to_owned(),
+        ),
+        (
+            ResourceKind::Image,
+            generation,
+            "https://example.test/dir/extra".to_owned(),
+        ),
+    ];
+    assert_eq!(requests(&commands), issued);
+    assert_eq!(requests(&control_commands), issued);
     finish_ak3_fixture(&mut tab);
     finish_ak3_fixture(&mut control);
     drain_ak3_lifecycle_commands(&commands);
@@ -962,7 +1005,7 @@ fn ak3_publication_repeated_selection_and_snapshot_are_pure() {
             before
         );
         assert_eq!(observation_state(&tab, LEGACY), state);
-        assert_eq!(selected(&tab, owner, "legacy").as_deref(), Some(LEGACY));
+        assert!(selected(&tab, owner, "legacy").is_none());
         assert!(commands.try_recv().is_err());
     }
     let next = "https://example.test/next";
@@ -979,6 +1022,22 @@ fn ak3_publication_repeated_selection_and_snapshot_are_pure() {
         "<source id=bypassed srcset='unreached%zz 1x'>",
         "<img id=late src='http://[' srcset='own%zz 1x'></picture>",
     ));
+    let id = typed.active_document_request_id().unwrap();
+    assert_eq!(
+        requests(&typed_commands),
+        [
+            (
+                ResourceKind::Image,
+                id,
+                "https://example.test/dir/early".to_owned()
+            ),
+            (
+                ResourceKind::Image,
+                id,
+                "https://example.test/dir/chosen".to_owned()
+            )
+        ]
+    );
     let batch = selection(&typed);
     let doc = typed.page.dom.as_deref().unwrap();
     let mut owners = batch.selections();
@@ -1161,7 +1220,7 @@ fn ak3_publication_failure_preserves_settlement_and_render() {
     let list = "item, ".repeat(1_025);
     let (tab, commands) =
         addressing_tab(&format!("<!doctype html><img src=legacy srcset='{list}'>"));
-    assert_eq!(requests(&commands).len(), 1);
+    assert!(requests(&commands).is_empty());
     let state = observation_state(&tab, IMAGE);
     assert!(matches!(
         tab.plan_image_fetches(),

@@ -120,3 +120,130 @@ fn ai3_real_reader_failure_retains_http_error_metadata_and_partial_bytes() {
         Some(b"12".as_slice())
     );
 }
+
+struct SingleByte(usize);
+impl Read for SingleByte {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        if self.0 == 0 {
+            return Ok(0);
+        }
+        self.0 -= 1;
+        out[0] = 91;
+        Ok(1)
+    }
+}
+
+#[test]
+fn ak4_image_short_read_queue_bound() {
+    for (route, len, expected) in [
+        (ResourceKind::Image, 32768, vec![32768]),
+        (ResourceKind::Image, 65537, vec![32768, 32768, 1]),
+        (ResourceKind::Css, 3, vec![1, 1, 1]),
+        (ResourceKind::Html, 3, vec![1, 1, 1]),
+    ] {
+        let sizes = Arc::new(Mutex::new(Vec::new()));
+        let observed = sizes.clone();
+        let cb: Arc<dyn Fn(NetEvent) + Send + Sync> = Arc::new(move |event| {
+            let NetEvent::Chunk { chunk, url, .. } = event else {
+                panic!()
+            };
+            assert_eq!(url, "https://a.test/#image");
+            assert!(chunk.iter().all(|b| *b == 91));
+            observed.lock().unwrap().push(chunk.len());
+        });
+        let result = stream_reader(
+            3,
+            "https://a.test/#image",
+            route,
+            &Arc::new(AtomicBool::new(false)),
+            &cb,
+            &mut SingleByte(len),
+        )
+        .unwrap_or_else(|failure| panic!("unexpected stream failure {:?}", failure.kind));
+        assert_eq!(result.delivered_bytes(), len);
+        assert_eq!(*sizes.lock().unwrap(), expected);
+    }
+    assert_eq!(
+        resource_byte_limit(ResourceKind::Image).div_ceil(32768),
+        640
+    );
+}
+
+#[test]
+fn ak4_image_tail_failure_and_cancellation() {
+    struct CancelShortRead(Arc<AtomicBool>);
+    impl Read for CancelShortRead {
+        fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+            assert!(
+                !self.0.swap(true, Ordering::Relaxed),
+                "read beyond cancellation"
+            );
+            out[0] = 42;
+            Ok(1)
+        }
+    }
+    let token = Arc::new(AtomicBool::new(false));
+    let bytes = Arc::new(Mutex::new(Vec::new()));
+    let output = bytes.clone();
+    let cb: Arc<dyn Fn(NetEvent) + Send + Sync> = Arc::new(move |event| {
+        let NetEvent::Chunk { chunk, .. } = event else {
+            panic!()
+        };
+        output.lock().unwrap().extend(chunk);
+    });
+    let failure = stream_reader(
+        1,
+        "x",
+        ResourceKind::Image,
+        &token,
+        &cb,
+        &mut CancelShortRead(token.clone()),
+    )
+    .unwrap_err();
+    assert_eq!(failure.kind, NetworkErrorKind::Cancelled);
+    assert_eq!(failure.body.delivered_bytes(), 1);
+    assert_eq!(*bytes.lock().unwrap(), [42]);
+    for fault in [true, false] {
+        let token = Arc::new(AtomicBool::new(false));
+        let flag = token.clone();
+        let bytes = Arc::new(Mutex::new(Vec::new()));
+        let seen = bytes.clone();
+        let cb: Arc<dyn Fn(NetEvent) + Send + Sync> = Arc::new(move |event| {
+            let NetEvent::Chunk { chunk, .. } = event else {
+                panic!()
+            };
+            seen.lock().unwrap().extend(chunk);
+            flag.store(true, Ordering::Relaxed);
+        });
+        let failure = if fault {
+            stream_reader(
+                1,
+                "x",
+                ResourceKind::Image,
+                &token,
+                &cb,
+                &mut Interrupted(false),
+            )
+        } else {
+            stream_reader(
+                1,
+                "x",
+                ResourceKind::Image,
+                &token,
+                &cb,
+                &mut &[0u8, 255, 128][..],
+            )
+        }
+        .unwrap_err();
+        assert_eq!(
+            failure.kind,
+            if fault {
+                NetworkErrorKind::Read
+            } else {
+                NetworkErrorKind::Cancelled
+            }
+        );
+        assert_eq!(failure.body.delivered_bytes(), 3);
+        assert_eq!(*bytes.lock().unwrap(), [0, 255, 128]);
+    }
+}

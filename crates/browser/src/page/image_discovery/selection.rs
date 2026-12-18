@@ -31,7 +31,6 @@ pub(crate) struct ImageSelectionDocument<'tab> {
 }
 
 impl<'tab> ImageSelectionDocument<'tab> {
-    #[cfg_attr(not(test), allow(dead_code, reason = "typed AK4 document handoff"))]
     pub(crate) fn identity(&self) -> (TabId, RequestId, DomHandle, DomVersion) {
         self.identity
     }
@@ -151,10 +150,6 @@ impl SelectedSource {
         self.kind
     }
 
-    #[cfg_attr(
-        not(test),
-        allow(dead_code, reason = "typed selected-source provenance for AK4 and AK6")
-    )]
     pub(crate) fn element(&self) -> Id {
         self.element
     }
@@ -205,12 +200,17 @@ impl<'a> From<&'a ImageAddress> for SelectedAddress<'a> {
 }
 
 pub(crate) struct SelectedImage<'batch> {
+    token: &'batch str,
     source: SelectedSource,
     density: f64,
     address: SelectedAddress<'batch>,
 }
 
 impl<'batch> SelectedImage<'batch> {
+    pub(crate) fn token(&self) -> &'batch str {
+        self.token
+    }
+
     pub(crate) fn source(&self) -> SelectedSource {
         self.source
     }
@@ -243,10 +243,6 @@ impl<'batch> ImageSelection<'batch> {
         image
     }
 
-    #[cfg_attr(
-        not(test),
-        allow(dead_code, reason = "typed image owner identity for AK4")
-    )]
     pub(crate) fn owner(&self) -> Id {
         self.image().element
     }
@@ -360,27 +356,22 @@ pub(crate) struct UnissuedImageFetchJob<'batch> {
 
 impl<'batch> UnissuedImageFetchJob<'batch> {
     // The redacted projection counts jobs. Typed issuance inputs are for AK4.
-    #[cfg_attr(not(test), allow(dead_code, reason = "typed AK4 job handoff"))]
     pub(crate) fn document(&self) -> ImageSelectionDocument<'batch> {
         self.document
     }
 
-    #[cfg_attr(not(test), allow(dead_code, reason = "typed AK4 job handoff"))]
     pub(crate) fn owner(&self) -> Id {
         self.owner
     }
 
-    #[cfg_attr(not(test), allow(dead_code, reason = "typed AK4 job handoff"))]
     pub(crate) fn source(&self) -> SelectedSource {
         self.source
     }
 
-    #[cfg_attr(not(test), allow(dead_code, reason = "typed AK4 job handoff"))]
     pub(crate) fn density(&self) -> f64 {
         self.density
     }
 
-    #[cfg_attr(not(test), allow(dead_code, reason = "typed AK4 job handoff"))]
     pub(crate) fn address(&self) -> &'batch ResourceAddress {
         self.address
     }
@@ -750,7 +741,26 @@ impl ImageSelectionBatch<'_> {
                 (kind, Some(ordinal))
             }
         };
+        let token = match entry {
+            Some(index) => {
+                let SrcsetEntry::Candidate { input, .. } = &self.discovery.srcset_entries[index]
+                else {
+                    unreachable!("validated responsive winner")
+                };
+                input.url_token
+            }
+            None => {
+                let ImageOccurrence::Img(owner) = record else {
+                    unreachable!("fallback owner")
+                };
+                match &owner.fallback {
+                    ImgSrc::AsciiWhitespace(src) | ImgSrc::Present(src) => src.input,
+                    _ => unreachable!("validated fallback winner"),
+                }
+            }
+        };
         SelectedImage {
+            token,
             source: SelectedSource {
                 kind,
                 element: record.element(),

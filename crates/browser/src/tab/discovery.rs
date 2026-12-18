@@ -225,30 +225,6 @@ impl Tab {
         self.retire_stylesheet_requests(retired);
     }
 
-    pub(super) fn discover_images(&mut self, request_id: RequestId) {
-        let sources = self.page.reconcile_image_sources();
-        let cmd_tx = self.cmd_tx.clone();
-        let tab_id = self.tab_id;
-        for address in sources {
-            // Preserve the existing complete image lookup key, independently
-            // from AH's fragmentless transport/retrieval projection.
-            let key = address.url().as_str().to_owned();
-            let command = self
-                .resource_request(request_id, address)
-                .and_then(|request| {
-                    CoreCommand::try_fetch_stream(tab_id, None, ResourceKind::Image, request)
-                });
-            self.resources.request_image(request_id, key, || {
-                let command = command.map_err(|_| "Image request rejected")?;
-                cmd_tx
-                    .as_ref()
-                    .ok_or("Image request delivery failed")?
-                    .send(command)
-                    .map_err(|_| "Image request delivery failed")
-            });
-        }
-    }
-
     fn resource_request(
         &self,
         request_id: RequestId,

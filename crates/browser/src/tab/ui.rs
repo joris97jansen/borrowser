@@ -37,6 +37,7 @@ impl Tab {
             ));
         }
 
+        self.dispatch_images();
         let pending_work = std::mem::take(&mut self.pending_render_work);
         self.last_render_trace = None;
         let visible_status = self.visible_load_status();

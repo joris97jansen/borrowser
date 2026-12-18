@@ -748,9 +748,9 @@ conformance remain open. No cache or security enforcement is claimed.
 
 The eager navigation reset and generation/history architecture are preserved.
 **204/205 active-document preservation is not implemented** (AJ3 #1134).
-HTML 304/206 preparation remains AJ3, CSS HTTP-status/range policy AJ7
-#1138, full image results/lifetimes AK4 #1145, and 304 merge/cache integration
-AT5 #1245 / AT6 #1246. CSS may still accept HTTP-error text/css and existing
+At AI3, HTML 304/206 preparation belonged to AJ3, CSS HTTP-status/range policy
+to AJ7 #1138, and 304 merge/cache integration to AT5 #1245 / AT6 #1246.
+AK4 #1145 now covers selected image acquisition and attachment lifetime. CSS may still accept HTTP-error text/css and existing
 HTML/CSS may misuse partial responses. AI3 neither labels those behaviors
 conformant nor introduces a navigation workaround. Implementation and validation
 are distinct from publication, issue closure and milestone completion.
@@ -2155,14 +2155,15 @@ selection, CSSOM and presentation support.
 The [AK1 contract](platform/ak1-image-media-resource-loading-contract.md)
 defines logical ownership, current attachment and resource lifetime, failure
 and resource limits, and the Layout/Paint handoffs. This is architecture-only
-progress. The existing production path loads, decodes, and draws a limited
+progress. At AK1 the production path loaded, decoded, and drew a limited
 HTML `<img src>` subset. AH8 observes authored CSS URLs. The effective CSS
 image-loading subset is empty at this base.
 
-Supported candidate selection, typed acquisition and decode outcomes,
-density-aware intrinsic metadata, broader replaced-image layout and paint,
+AK2–AK4 now cover discovery, supported selection and typed acquisition.
+Decoder outcomes, density-aware intrinsic metadata, broader replaced-image
+layout and paint,
 static poster/media handling, and image-specific qualification remain with
-AK2–AK10. AK10 must recheck the effective CSS subset, obtain explicit owner
+AK5–AK10. AK10 must recheck the effective CSS subset, obtain explicit owner
 acceptance of the conditional CSS criterion if it stays empty, and require
 effective discovery and loading evidence if a supported URL image property
 exists. Cache policy, media playback, and compositor/GPU integration remain
@@ -2186,12 +2187,22 @@ Browser selects density candidates at a fixed DPR of 1.0, with a bounded
 picture prefix, unconditional media support and bare PNG/JPEG type hints.
 The typed result preserves selected addressing failures. Eligible jobs are
 ordered and unissued, and the Browser debug snapshot explains the decision
-with redacted evidence. The incumbent HTML img src loader remains active.
+with redacted evidence. AK4 consumes the jobs on accepted
+publication. Passive selection remains independent of issuance.
 
-Live responsive acquisition, width/sizes and general media evaluation,
-decoder policy and decoding, intrinsic sizing, Layout/Paint handoff, static
-media and posters, and dedicated conformance remain deferred. Candidate
-qualification follows the normal local review and hosted CI gates.
+## AK4 image fetch results (#1145)
+
+The [AK4 contract](platform/ak4-image-fetch-results.md) covers acquisition
+through AI, frozen request and owner context, entered redirects, selected
+response metadata, complete bounded bytes and recoverable failure evidence.
+Eligible HTTP error bodies survive and declared MIME is advisory. Browser
+bounds concurrent work and retention, exposes redacted diagnostics and keeps
+AJ9 assembly independent. Only a winning HTML img src retains the incumbent
+decoder and presentation path. Responsive winners have acquisition evidence.
+
+AK5 decoder policy, broader intrinsic sizing and display, width/sizes and general
+media evaluation, CSS images, posters, media and dedicated qualification remain
+open. This entry makes no claim of milestone completion or CI qualification.
 
 ## AR1 forms, inputs, focus and native interaction architecture (#1217)
 

@@ -1,0 +1,396 @@
+//! An accepted publication owns attachments. The Fetch ledger owns operations.
+use super::Tab;
+use crate::page::{
+    ImageSourceBinding,
+    image_discovery::selection::{
+        FallbackInput, ImageSelectionError, ImageSelectionOutcome, ImageSourceKind,
+        SelectedAddress, SelectedImage, SelectedSource,
+    },
+};
+use crate::resources::{
+    ImageId,
+    acquisition::{CONTEXT_LIMIT, Failure, OPERATIONS, Preparation, PreparedOperations, URL_LIMIT},
+};
+use addressing::{BrowserUrl, ResourceCapability, UrlFailureKind};
+use core_types::{DomHandle, DomVersion, RequestId, TabId};
+use html::internal::Id;
+use std::{collections::HashMap, sync::Arc};
+
+type Stamp = (TabId, RequestId, DomHandle, DomVersion);
+pub(crate) const STORAGE: usize = 16 * 1024 * 1024;
+pub(crate) const WORK: usize = 64 * 1024 * 1024;
+const OWNERS: usize = 4096;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Unissued {
+    NoCandidate,
+    Address(UrlFailureKind),
+    Capability(ResourceCapability),
+    Whitespace,
+    ResponsiveFile,
+    Rejected(Failure),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum InventoryError {
+    Selection(ImageSelectionError),
+    Unavailable,
+    Storage,
+    Work,
+    Allocation,
+    Epoch,
+}
+
+pub(crate) struct Attachment {
+    pub(crate) owner: Id,
+    pub(crate) source: Option<SelectedSource>,
+    pub(crate) density: f64,
+    token: Arc<str>,
+    url: Option<Arc<BrowserUrl>>,
+    base: Arc<BrowserUrl>,
+    accepted: Stamp,
+    pub(crate) operation: Result<ImageId, Unissued>,
+}
+impl Attachment {
+    fn fresh(
+        owner: Id,
+        winner: &SelectedImage<'_>,
+        base: &Arc<BrowserUrl>,
+        accepted: Stamp,
+        operation: Result<ImageId, Unissued>,
+    ) -> Self {
+        let url = match winner.address() {
+            SelectedAddress::Resolved { address, .. }
+                if address.url().as_str().len() <= URL_LIMIT =>
+            {
+                Some(Arc::new(address.url().clone()))
+            }
+            _ => None,
+        };
+        Self {
+            owner,
+            source: Some(winner.source()),
+            density: winner.density(),
+            token: Arc::from(winner.token()),
+            url,
+            base: base.clone(),
+            accepted,
+            operation,
+        }
+    }
+
+    pub(crate) fn presents(&self) -> bool {
+        self.source
+            .is_some_and(|s| s.kind() == ImageSourceKind::ImgSrc)
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Bindings {
+    pub(crate) epoch: u64,
+    pub(crate) stamp: Option<Stamp>,
+    pub(crate) rows: Vec<Attachment>,
+    index: HashMap<Id, usize>,
+    pub(crate) failure: Option<InventoryError>,
+}
+pub(super) struct Publication {
+    pub(super) bindings: Bindings,
+    pub(super) sources: HashMap<Id, ImageSourceBinding>,
+    pub(super) operations: PreparedOperations,
+}
+
+// Keep new requests borrowed until all owners of live queued keys are known.
+// Neither pass mutates the ledger or issues commands.
+enum StagedRow<'a> {
+    Bound(Attachment),
+    New {
+        owner: Id,
+        winner: SelectedImage<'a>,
+        input: Preparation<'a>,
+    },
+}
+
+fn debit(
+    remaining: &mut usize,
+    amount: usize,
+    reason: InventoryError,
+) -> Result<(), InventoryError> {
+    *remaining = remaining.checked_sub(amount).ok_or(reason)?;
+    Ok(())
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static REFUSE_STAGING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+impl Bindings {
+    pub(super) fn failed(epoch: u64, failure: InventoryError) -> Self {
+        Self {
+            epoch,
+            failure: Some(failure),
+            ..Default::default()
+        }
+    }
+    pub(super) fn current(&self, tab: TabId, generation: RequestId) -> bool {
+        self.stamp.is_some_and(|s| s.0 == tab && s.1 == generation)
+    }
+    pub(super) fn stage(tab: &Tab, epoch: u64) -> Result<Publication, InventoryError> {
+        use InventoryError::*;
+        let batch = tab
+            .plan_image_fetches()
+            .map_err(Selection)?
+            .ok_or(Unavailable)?;
+        let stamp = batch.document().identity();
+        let addresses = batch.document().addresses();
+        let base = addresses.active_base_url();
+        let count = batch.selections().len();
+        if count > OWNERS || base.as_str().len() > CONTEXT_LIMIT {
+            return Err(Storage);
+        }
+        #[cfg(test)]
+        if REFUSE_STAGING.with(|flag| flag.get()) {
+            return Err(Allocation);
+        }
+        let mut storage = STORAGE;
+        let mut work = WORK;
+        debit(&mut storage, base.as_str().len(), Storage)?;
+        debit(&mut work, base.as_str().len(), Work)?;
+        let base = Arc::new(base.clone());
+        let mut next = Bindings {
+            epoch,
+            stamp: Some(stamp),
+            ..Default::default()
+        };
+        let mut sources = HashMap::new();
+        let mut operations = PreparedOperations::default();
+        let mut staged = Vec::new();
+        staged.try_reserve_exact(count).map_err(|_| Allocation)?;
+        let mut staged_keys = HashMap::new();
+        let mut bases = std::collections::HashSet::new();
+        bases.try_reserve(count + 1).map_err(|_| Allocation)?;
+        bases.insert(Arc::as_ptr(&base));
+        next.rows.try_reserve_exact(count).map_err(|_| Allocation)?;
+        next.index.try_reserve(count).map_err(|_| Allocation)?;
+        sources.try_reserve(count).map_err(|_| Allocation)?;
+        operations
+            .retained
+            .try_reserve(count.min(OPERATIONS))
+            .map_err(|_| Allocation)?;
+        operations
+            .additions
+            .try_reserve_exact(count.min(OPERATIONS))
+            .map_err(|_| Allocation)?;
+        staged_keys
+            .try_reserve(count.min(OPERATIONS))
+            .map_err(|_| Allocation)?;
+        let mut jobs = batch.jobs();
+        let old = &tab.image_bindings;
+        for row in batch.selections() {
+            let owner = row.owner();
+            if next.index.insert(owner, staged.len()).is_some() {
+                return Err(Unavailable);
+            }
+            let ImageSelectionOutcome::Selected(winner) = row.outcome() else {
+                staged.push(StagedRow::Bound(Attachment {
+                    owner,
+                    source: None,
+                    density: 0.,
+                    token: Arc::from(""),
+                    url: None,
+                    base: base.clone(),
+                    accepted: stamp,
+                    operation: Err(Unissued::NoCandidate),
+                }));
+                continue;
+            };
+            let source = winner.source();
+            let token = winner.token();
+            let density = winner.density();
+            let (address, disposition) = match winner.address() {
+                SelectedAddress::Failed(f) => (None, Some(Unissued::Address(f.kind))),
+                SelectedAddress::Resolved {
+                    address,
+                    retrieval: ResourceCapability::Supported,
+                    ..
+                } => {
+                    let job = jobs.next().ok_or(Unavailable)?;
+                    if job.owner() != owner
+                        || job.source() != source
+                        || job.density() != density
+                        || job.document().identity() != stamp
+                        || !std::ptr::eq(job.address(), address)
+                        || !std::ptr::eq(job.document().addresses(), addresses)
+                    {
+                        return Err(Unavailable);
+                    }
+                    (Some(job.address()), None)
+                }
+                SelectedAddress::Resolved {
+                    address, retrieval, ..
+                } => (Some(address), Some(Unissued::Capability(retrieval))),
+            };
+            debit(&mut work, token.len(), Work)?;
+            let previous = old.index.get(&owner).map(|i| &old.rows[*i]).filter(|a| {
+                a.owner == owner
+                    && old.epoch == epoch
+                    && a.source.is_some_and(|s| {
+                        s.kind() == source.kind()
+                            && s.element() == source.element()
+                            && s.candidate_ordinal() == source.candidate_ordinal()
+                    })
+                    && a.density == density
+                    && a.token.as_ref() == token
+            });
+            // A retained association keeps its original resolution, including failures.
+            let frozen_base = previous.map_or(&base, |a| &a.base);
+            let url = match previous {
+                Some(a) => a.url.as_deref(),
+                None => address.map(|a| a.url()),
+            };
+            let url_len = url.map_or(0, |u| u.as_str().len());
+            let copies = if source.kind() == ImageSourceKind::ImgSrc {
+                2
+            } else {
+                1
+            };
+            let cost = token
+                .len()
+                .checked_add(url_len.checked_mul(copies).ok_or(Storage)?)
+                .ok_or(Storage)?;
+            debit(&mut storage, cost, Storage)?;
+            if bases.insert(Arc::as_ptr(frozen_base)) {
+                // Base allocations can survive from multiple older publications.
+                debit(&mut storage, frozen_base.as_str().len(), Storage)?;
+            }
+            debit(&mut work, cost, Work)?;
+            if source.kind() == ImageSourceKind::ImgSrc {
+                // Tab compares the projected source map before replacing it.
+                debit(&mut work, token.len(), Work)?;
+                debit(&mut work, url_len, Work)?;
+            }
+            let attachment = if let Some(a) = previous {
+                Attachment {
+                    owner,
+                    source: Some(source),
+                    density,
+                    token: a.token.clone(),
+                    url: a.url.clone(),
+                    base: a.base.clone(),
+                    accepted: a.accepted,
+                    operation: a.operation,
+                }
+            } else {
+                let operation = if source.kind() == ImageSourceKind::ImgSrc
+                    && row.fallback().input == FallbackInput::AsciiWhitespace
+                {
+                    Err(Unissued::Whitespace)
+                } else if url_len > URL_LIMIT {
+                    Err(Unissued::Rejected(Failure::AddressLimit))
+                } else if let Some(address) = address {
+                    if source.kind() != ImageSourceKind::ImgSrc
+                        && address.url().scheme() == "file"
+                        && addresses.document_url().scheme() != "file"
+                    {
+                        Err(Unissued::ResponsiveFile)
+                    } else if let Some(reason) = disposition
+                        && source.kind() != ImageSourceKind::ImgSrc
+                    {
+                        Err(reason)
+                    } else {
+                        let input = Preparation {
+                            generation: stamp.1,
+                            epoch,
+                            address,
+                            initiator: addresses.document_url(),
+                            origin: addresses.document_origin(),
+                            rejection: match disposition {
+                                Some(Unissued::Capability(c)) => Some(Failure::Capability(c)),
+                                _ => None,
+                            },
+                        };
+                        let charge = tab.resources.preparation_work(&input);
+                        debit(&mut work, charge.ok_or(Work)?, Work)?;
+                        match tab.resources.existing_operation(&input) {
+                            Ok(Some(id)) => Ok(id),
+                            Err(reason) => Err(Unissued::Rejected(reason)),
+                            Ok(None) => {
+                                staged.push(StagedRow::New {
+                                    owner,
+                                    winner,
+                                    input,
+                                });
+                                continue;
+                            }
+                        }
+                    }
+                } else {
+                    Err(disposition.ok_or(Unavailable)?)
+                };
+                Attachment::fresh(owner, &winner, &base, stamp, operation)
+            };
+            if let Ok(id) = attachment.operation {
+                operations.retained.insert(id);
+            }
+            staged.push(StagedRow::Bound(attachment));
+        }
+        if jobs.next().is_some() {
+            return Err(Unavailable);
+        }
+
+        let available = tab.resources.available_operations(&operations.retained);
+        for row in staged {
+            let attachment = match row {
+                StagedRow::Bound(attachment) => attachment,
+                StagedRow::New {
+                    owner,
+                    winner,
+                    input,
+                } => {
+                    // Hashes and the request pair were charged in pass one.
+                    // Bound both lookup and insertion comparisons with earlier additions.
+                    let probes = operations
+                        .additions
+                        .len()
+                        .checked_mul(2)
+                        .and_then(|n| n.checked_mul(input.address.url().as_str().len()))
+                        .ok_or(Work)?;
+                    debit(&mut work, probes, Work)?;
+                    let operation = tab
+                        .resources
+                        .prepare(
+                            &mut operations.additions,
+                            &mut staged_keys,
+                            available,
+                            input,
+                        )
+                        .map_err(Unissued::Rejected);
+                    Attachment::fresh(owner, &winner, &base, stamp, operation)
+                }
+            };
+            if attachment.presents() {
+                let resolved_url = attachment
+                    .operation
+                    .ok()
+                    .and_then(|_| attachment.url.as_deref().cloned());
+                sources.insert(
+                    attachment.owner,
+                    ImageSourceBinding {
+                        authored_source: attachment.token.clone(),
+                        resolved_url,
+                    },
+                );
+            }
+            next.rows.push(attachment);
+        }
+        if !operations.additions.is_empty() {
+            let charge = tab.resources.installation_work(&operations.additions);
+            debit(&mut work, charge.ok_or(Work)?, Work)?;
+        }
+        Ok(Publication {
+            bindings: next,
+            sources,
+            operations,
+        })
+    }
+}
