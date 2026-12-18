@@ -15,7 +15,7 @@ use std::mem::size_of;
 mod tests;
 
 const DPR: f64 = 1.0;
-const OCCURRENCES: usize = 8_192;
+pub(crate) const OCCURRENCES: usize = 8_192;
 const OWNERS: usize = 4_096;
 const ENTRIES: usize = 16_384;
 const RANKS_PER_SET: usize = 1_025;
@@ -229,6 +229,13 @@ pub(crate) enum ImageSelectionOutcome<'batch> {
     Selected(SelectedImage<'batch>),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AltPresence {
+    Missing,
+    Empty,
+    Nonempty,
+}
+
 pub(crate) struct ImageSelection<'batch> {
     batch: &'batch ImageSelectionBatch<'batch>,
     row: &'batch OwnerDecision,
@@ -245,6 +252,14 @@ impl<'batch> ImageSelection<'batch> {
 
     pub(crate) fn owner(&self) -> Id {
         self.image().element
+    }
+
+    pub(crate) fn alt_presence(&self) -> AltPresence {
+        match self.image().alt {
+            super::Authored::Missing => AltPresence::Missing,
+            super::Authored::Empty => AltPresence::Empty,
+            super::Authored::Present(_) => AltPresence::Nonempty,
+        }
     }
 
     pub(crate) fn declaration(&self) -> DeclarationEvidence<'batch> {
@@ -502,14 +517,30 @@ pub(crate) struct DeclarationEvidence<'batch> {
     decisions: &'batch [CandidateDecision],
 }
 
+impl<'dom> super::Authored<'dom> {
+    fn value(&self) -> Option<&'dom str> {
+        match self {
+            Self::Missing => None,
+            Self::Empty => Some(""),
+            Self::Present(value) => Some(*value),
+        }
+    }
+}
+
 impl<'batch> DeclarationEvidence<'batch> {
     pub(crate) fn occurrence(&self) -> usize {
         self.occurrence
     }
 
-    #[cfg_attr(not(test), allow(dead_code, reason = "typed declaration provenance"))]
     pub(crate) fn element(&self) -> Id {
         self.element
+    }
+
+    pub(crate) fn dimensions(&self) -> (Option<&'batch str>, Option<&'batch str>) {
+        (
+            self.responsive.width.value(),
+            self.responsive.height.value(),
+        )
     }
 
     pub(crate) fn sizes(&self) -> DeferredSizes<'batch> {
@@ -679,7 +710,7 @@ impl ImageSelectionBatch<'_> {
         })
     }
 
-    pub(super) fn declarations(
+    pub(crate) fn declarations(
         &self,
     ) -> impl ExactSizeIterator<Item = DeclarationEvidence<'_>> + '_ {
         (0..self.discovery.occurrences.len())

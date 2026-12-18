@@ -2159,10 +2159,10 @@ progress. At AK1 the production path loaded, decoded, and drew a limited
 HTML `<img src>` subset. AH8 observes authored CSS URLs. The effective CSS
 image-loading subset is empty at this base.
 
-AK2–AK5 cover discovery, supported selection, typed acquisition and bounded
-static raster decoding. Density-aware intrinsic metadata, broader replaced-image
-layout and paint, static poster/media handling, and image-specific qualification
-remain with AK6–AK10. AK10 must recheck the effective CSS subset, obtain explicit owner
+AK2–AK6 cover discovery, supported selection, typed acquisition, bounded
+static raster decoding and density-aware intrinsic metadata. Broader image
+layout and paint, static poster/media handling and dedicated qualification
+remain with AK7–AK10. AK10 must recheck the effective CSS subset, obtain explicit owner
 acceptance of the conditional CSS criterion if it stays empty, and require
 effective discovery and loading evidence if a supported URL image property
 exists. Cache policy, media playback, and compositor/GPU integration remain
@@ -2208,9 +2208,19 @@ redacted outcomes. GIF, WebP, SVG, APNG and other profiles remain unsupported.
 The JPEG backend permits some entropy recovery. Full color management and
 orientation handling remain open.
 
-AK6–AK10 retain broader intrinsic sizing and display, media references and
+AK7–AK10 retain used sizing and display integration, media references and
 dedicated qualification. Width/sizes, general media evaluation and CSS image
 loading remain open. This entry makes no milestone or CI qualification claim.
+
+## AK6 image intrinsic metadata (#1147)
+
+The [AK6 contract](platform/ak6-image-intrinsic-metadata.md) covers per-owner
+density correction, exact raster ratios, bounded integer dimension attributes,
+picture source provenance and fallback evidence. A shared decode can supply
+different natural sizes. Responsive-only acquisition still cannot start a
+decode. CSS presentational hints, Layout consumption, broader image display
+and dedicated cross-engine fixtures remain open. The existing rendering
+bridge continues to use its transitional sizing behavior.
 
 ## AR1 forms, inputs, focus and native interaction architecture (#1217)
 

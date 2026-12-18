@@ -21,6 +21,7 @@ mod dom_style;
 mod events;
 mod html;
 mod image;
+pub(crate) mod image_intrinsic;
 mod load_observation;
 mod static_stylesheet_observation;
 mod stylesheet_fetch_observation;

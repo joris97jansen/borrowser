@@ -3,7 +3,7 @@ use super::Tab;
 use crate::page::{
     ImageSourceBinding,
     image_discovery::selection::{
-        FallbackInput, ImageSelectionError, ImageSelectionOutcome, ImageSourceKind,
+        FallbackInput, ImageSelectionError, ImageSelectionOutcome, ImageSourceKind, OCCURRENCES,
         SelectedAddress, SelectedImage, SelectedSource,
     },
 };
@@ -11,6 +11,7 @@ use crate::resources::{
     ImageId,
     acquisition::{CONTEXT_LIMIT, Failure, OPERATIONS, Preparation, PreparedOperations, URL_LIMIT},
 };
+use crate::tab::image_intrinsic::{AuthoredImageFacts, DimensionPair, DimensionSource};
 use addressing::{BrowserUrl, ResourceCapability, UrlFailureKind};
 use core_types::{DomHandle, DomVersion, RequestId, TabId};
 use html::internal::Id;
@@ -43,6 +44,7 @@ pub(crate) enum InventoryError {
 
 pub(crate) struct Attachment {
     pub(crate) owner: Id,
+    pub(crate) authored: AuthoredImageFacts,
     pub(crate) source: Option<SelectedSource>,
     pub(crate) density: f64,
     token: Arc<str>,
@@ -54,6 +56,7 @@ pub(crate) struct Attachment {
 impl Attachment {
     fn fresh(
         owner: Id,
+        authored: AuthoredImageFacts,
         winner: &SelectedImage<'_>,
         base: &Arc<BrowserUrl>,
         accepted: Stamp,
@@ -69,6 +72,7 @@ impl Attachment {
         };
         Self {
             owner,
+            authored,
             source: Some(winner.source()),
             density: winner.density(),
             token: Arc::from(winner.token()),
@@ -105,6 +109,7 @@ enum StagedRow<'a> {
     Bound(Attachment),
     New {
         owner: Id,
+        authored: AuthoredImageFacts,
         winner: SelectedImage<'a>,
         input: Preparation<'a>,
     },
@@ -152,6 +157,19 @@ impl Bindings {
         if REFUSE_STAGING.with(|flag| flag.get()) {
             return Err(Allocation);
         }
+        // A picture declaration may feed thousands of owners. Scan each value
+        // once, before expanding the declaration into fixed-size owner facts.
+        let declarations = batch.declarations();
+        let mut dimensions = Vec::new();
+        if declarations.len() > OCCURRENCES {
+            return Err(Storage);
+        }
+        dimensions
+            .try_reserve_exact(declarations.len())
+            .map_err(|_| Allocation)?;
+        for declaration in declarations {
+            dimensions.push(DimensionPair::parse(declaration.dimensions()));
+        }
         let mut storage = STORAGE;
         let mut work = WORK;
         debit(&mut storage, base.as_str().len(), Storage)?;
@@ -191,9 +209,21 @@ impl Bindings {
             if next.index.insert(owner, staged.len()).is_some() {
                 return Err(Unavailable);
             }
+            let img = row.declaration();
+            if img.element() != owner {
+                return Err(Unavailable);
+            }
+            let mut authored = AuthoredImageFacts {
+                source: DimensionSource::Img,
+                element: owner,
+                occurrence: img.occurrence(),
+                dimensions: *dimensions.get(img.occurrence()).ok_or(Unavailable)?,
+                alt: row.alt_presence(),
+            };
             let ImageSelectionOutcome::Selected(winner) = row.outcome() else {
                 staged.push(StagedRow::Bound(Attachment {
                     owner,
+                    authored,
                     source: None,
                     density: 0.,
                     token: Arc::from(""),
@@ -205,6 +235,24 @@ impl Bindings {
                 continue;
             };
             let source = winner.source();
+            if source.kind() == ImageSourceKind::PictureSource {
+                let occurrence = source.occurrence();
+                let declaration = batch.declaration(occurrence).ok_or(Unavailable)?;
+                if declaration.element() != source.element()
+                    || batch.source_decision(occurrence).is_none()
+                {
+                    return Err(Unavailable);
+                }
+                let pair = *dimensions.get(occurrence).ok_or(Unavailable)?;
+                if pair.has_attribute() {
+                    authored.source = DimensionSource::Picture;
+                    authored.element = source.element();
+                    authored.occurrence = occurrence;
+                    authored.dimensions = pair;
+                }
+            } else if source.element() != owner || source.occurrence() != img.occurrence() {
+                return Err(Unavailable);
+            }
             let token = winner.token();
             let density = winner.density();
             let (address, disposition) = match winner.address() {
@@ -272,6 +320,7 @@ impl Bindings {
             let attachment = if let Some(a) = previous {
                 Attachment {
                     owner,
+                    authored,
                     source: Some(source),
                     density,
                     token: a.token.clone(),
@@ -317,6 +366,7 @@ impl Bindings {
                             Ok(None) => {
                                 staged.push(StagedRow::New {
                                     owner,
+                                    authored,
                                     winner,
                                     input,
                                 });
@@ -327,7 +377,7 @@ impl Bindings {
                 } else {
                     Err(disposition.ok_or(Unavailable)?)
                 };
-                Attachment::fresh(owner, &winner, &base, stamp, operation)
+                Attachment::fresh(owner, authored, &winner, &base, stamp, operation)
             };
             if let Ok(id) = attachment.operation {
                 operations.retained.insert(id);
@@ -344,6 +394,7 @@ impl Bindings {
                 StagedRow::Bound(attachment) => attachment,
                 StagedRow::New {
                     owner,
+                    authored,
                     winner,
                     input,
                 } => {
@@ -365,7 +416,7 @@ impl Bindings {
                             input,
                         )
                         .map_err(Unissued::Rejected);
-                    Attachment::fresh(owner, &winner, &base, stamp, operation)
+                    Attachment::fresh(owner, authored, &winner, &base, stamp, operation)
                 }
             };
             if attachment.presents() {
