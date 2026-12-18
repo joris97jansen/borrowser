@@ -1,4 +1,6 @@
 //! Intercept real publication commands. Only the in-memory AI backend runs here.
+mod intrinsic;
+
 use super::support::*;
 use crate::{
     ShellApp, Tab,

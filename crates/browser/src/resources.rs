@@ -84,6 +84,45 @@ enum Presentation {
     RestartExhausted,
 }
 
+/// Passive operation facts. A checked raster can outlive display entitlement
+/// or fail GPU admission. Neither case gives the observer access to pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ImageIntrinsicEvidence {
+    pub(crate) phase: Phase,
+    pub(crate) visible: bool,
+    pub(crate) disposition: RasterDisposition,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RasterDisposition {
+    NotAcquired,
+    Dormant,
+    Waiting,
+    Decoding,
+    Discarded,
+    RestartExhausted,
+    WorkerUnavailable,
+    UnsupportedFormat,
+    UnsupportedFeature,
+    Malformed,
+    Dimensions,
+    ResourceLimit,
+    Allocation,
+    InconsistentOutput,
+    Validated {
+        pixels: [u32; 2],
+        presentation: RasterPresentation,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RasterPresentation {
+    Ready,
+    TextureLimit,
+    RetainedLimit,
+    ConversionAllocation,
+}
+
 // A Tab can have no repaint handle yet. Only Tab dispatch knows the
 // current value, including after a platform resume.
 enum Admission<'a> {
@@ -107,6 +146,61 @@ struct ImageEntry {
 }
 
 impl ImageEntry {
+    fn raster_disposition(&self) -> RasterDisposition {
+        use RasterDisposition as D;
+        if self.load.phase != Phase::Acquired {
+            return D::NotAcquired;
+        }
+        // consume() records a size only after checking the exact RGBA length.
+        // Discard and restart states must ignore any old completion.
+        let checked = self.completion.and_then(|(_, size)| size);
+        let presentation = match &self.presentation {
+            Presentation::Dormant if self.eligible() => return D::Waiting,
+            Presentation::Dormant if self.attempts > 0 => return D::Discarded,
+            Presentation::Dormant => return D::Dormant,
+            Presentation::Decoding => return D::Decoding,
+            Presentation::RestartExhausted => return D::RestartExhausted,
+            Presentation::WorkerUnavailable => return D::WorkerUnavailable,
+            Presentation::InvalidDimensions => return D::Dimensions,
+            Presentation::Ready { size_px, .. } => {
+                if Some(*size_px) != checked {
+                    return D::InconsistentOutput;
+                }
+                RasterPresentation::Ready
+            }
+            Presentation::TextureLimit => RasterPresentation::TextureLimit,
+            Presentation::RetainedLimit => RasterPresentation::RetainedLimit,
+            Presentation::DecodeFailed(DecodeError::Allocation) if checked.is_some() => {
+                RasterPresentation::ConversionAllocation
+            }
+            Presentation::DecodeFailed(error) => {
+                return match error {
+                    DecodeError::UnsupportedFormat => D::UnsupportedFormat,
+                    DecodeError::Animation | DecodeError::UnsupportedFeature(_) => {
+                        D::UnsupportedFeature
+                    }
+                    DecodeError::Empty
+                    | DecodeError::BadSignature
+                    | DecodeError::CorruptStructure
+                    | DecodeError::CorruptFrame => D::Malformed,
+                    DecodeError::InvalidDimensions
+                    | DecodeError::Limit(decoder::Stage::Dimensions) => D::Dimensions,
+                    DecodeError::Limit(_) => D::ResourceLimit,
+                    DecodeError::Allocation => D::Allocation,
+                    DecodeError::InconsistentOutput => D::InconsistentOutput,
+                };
+            }
+        };
+        let Some([w, h]) = checked.filter(|size| decoder::rgba_len(*size).is_ok()) else {
+            return D::InconsistentOutput;
+        };
+        // rgba_len bounds each axis to the decoder's 8192-pixel limit.
+        D::Validated {
+            pixels: [w as u32, h as u32],
+            presentation,
+        }
+    }
+
     fn new(key: Arc<str>, request_id: RequestId, epoch: u64, load: Acquisition) -> Self {
         Self {
             key,
@@ -210,6 +304,23 @@ impl ResourceManager {
 
     pub(crate) fn load(&self, id: ImageId) -> Option<&Acquisition> {
         self.images.get(&id).map(|e| &e.load)
+    }
+
+    pub(crate) fn intrinsic_evidence(
+        &self,
+        id: ImageId,
+        generation: RequestId,
+        epoch: u64,
+    ) -> Option<ImageIntrinsicEvidence> {
+        let entry = self.images.get(&id)?;
+        if !entry.attached || entry.request_id != generation || entry.epoch != epoch {
+            return None;
+        }
+        Some(ImageIntrinsicEvidence {
+            phase: entry.load.phase,
+            visible: entry.visible,
+            disposition: entry.raster_disposition(),
+        })
     }
 
     pub(crate) fn install(
@@ -1141,6 +1252,55 @@ mod tests {
             repaint,
         );
         id
+    }
+
+    #[test]
+    fn ak6_resource_evidence() {
+        use super::{DecodeError, Presentation, RasterDisposition as D, RasterPresentation as P};
+        let mut manager = ResourceManager::new();
+        let id = raster_input(&mut manager, "https://example.test/ak6", None);
+        let read = |m: &ResourceManager| m.intrinsic_evidence(id, 7, 0).unwrap().disposition;
+        manager.hold_completion(false, false);
+        assert_eq!(read(&manager), D::Decoding);
+        assert!(manager.pump(&egui::Context::default()));
+        assert!(manager.intrinsic_evidence(id, 6, 0).is_none());
+        assert!(manager.intrinsic_evidence(id, 7, 1).is_none());
+        let entry = manager.images.get_mut(&id).unwrap();
+        entry.visible = false;
+        let (selection, size) = entry.completion.unwrap();
+        let validated = |presentation| D::Validated {
+            pixels: [1, 1],
+            presentation,
+        };
+        assert_eq!(entry.raster_disposition(), validated(P::Ready));
+        for (state, expected) in [
+            (Presentation::Dormant, D::Discarded),
+            (Presentation::Decoding, D::Decoding),
+            (Presentation::RestartExhausted, D::RestartExhausted),
+            (Presentation::WorkerUnavailable, D::WorkerUnavailable),
+            (Presentation::InvalidDimensions, D::Dimensions),
+            (Presentation::TextureLimit, validated(P::TextureLimit)),
+            (Presentation::RetainedLimit, validated(P::RetainedLimit)),
+            (
+                Presentation::DecodeFailed(DecodeError::Allocation),
+                validated(P::ConversionAllocation),
+            ),
+        ] {
+            entry.presentation = state;
+            assert_eq!(entry.raster_disposition(), expected);
+        }
+        assert_eq!(size, Some([1, 1]));
+        entry.completion = Some((selection, None));
+        assert_eq!(entry.raster_disposition(), D::Allocation);
+        entry.presentation = Presentation::DecodeFailed(DecodeError::InconsistentOutput);
+        assert_eq!(entry.raster_disposition(), D::InconsistentOutput);
+        entry.presentation = Presentation::TextureLimit;
+        for bad in [None, Some([0, 1]), Some([8193, 1])] {
+            entry.completion = Some((selection, bad));
+            assert_eq!(entry.raster_disposition(), D::InconsistentOutput);
+        }
+        entry.attached = false;
+        assert!(manager.intrinsic_evidence(id, 7, 0).is_none());
     }
 
     #[test]
