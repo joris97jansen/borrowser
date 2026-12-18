@@ -10,6 +10,7 @@
 
 mod contracts;
 mod debug;
+pub mod environment;
 mod frame;
 mod identity;
 mod invalidation;

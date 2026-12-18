@@ -36,6 +36,8 @@ pub(crate) struct OrchestratedFrameOutcome {
 
 pub(crate) struct PreparedPageFrame<'a> {
     #[cfg(feature = "conformance-observation")]
+    environment_generation: Option<super::environment::EnvironmentGeneration>,
+    #[cfg(feature = "conformance-observation")]
     style_key: super::RetainedStyleArtifactKey,
     pub(crate) style_output: StylePhaseOutput<'a>,
     pub(crate) page_background: Option<(u8, u8, u8, u8)>,
@@ -76,6 +78,8 @@ pub(crate) fn prepare_page_frame(
     pending_work: PendingRenderWork,
 ) -> Result<Option<PreparedPageFrame<'_>>, ComputedStyleResolutionError> {
     let style_dirty_before_frame = page.style_dirty_for_rendering();
+    #[cfg(feature = "conformance-observation")]
+    let environment_generation = page.environment_generation();
     let form_controls = page.form_controls.clone();
 
     let prepared_style = match page.prepare_style_phase_for_frame(&pending_work)? {
@@ -85,6 +89,8 @@ pub(crate) fn prepare_page_frame(
     let page_background = find_page_background_color(&prepared_style.style_output);
 
     Ok(Some(PreparedPageFrame {
+        #[cfg(feature = "conformance-observation")]
+        environment_generation,
         #[cfg(feature = "conformance-observation")]
         style_key: prepared_style.style_key,
         style_output: prepared_style.style_output,
@@ -135,6 +141,8 @@ pub(crate) fn execute_prepared_page_frame<R: ImageProvider>(
     >,
 ) -> OrchestratedFrameOutcome {
     let PreparedPageFrame {
+        #[cfg(feature = "conformance-observation")]
+        environment_generation,
         #[cfg(feature = "conformance-observation")]
         style_key,
         style_output,
@@ -237,13 +245,17 @@ pub(crate) fn execute_prepared_page_frame<R: ImageProvider>(
     #[cfg(feature = "conformance-observation")]
     if let Some(observation) = observation {
         *observation = match (
+            environment_generation,
             &viewport_result.retained_layout_result,
             &retained_paint_result,
         ) {
-            (Some(layout), Some(paint)) if layout.key == layout.artifact.key() => {
+            (Some(generation), Some(layout), Some(paint))
+                if layout.key == layout.artifact.key() && paint.key.layout_key == layout.key =>
+            {
                 Some(crate::tab::observation::FrameDraft::from_frame(
                     &style_output,
                     style_key,
+                    generation,
                     layout.artifact.clone(),
                     paint.key,
                     viewport_result.layout_viewport_width,

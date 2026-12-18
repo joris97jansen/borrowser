@@ -97,13 +97,17 @@ RetainedLayoutKey {
 prevents reuse across full document replacement.
 
 `layout_input_generation` changes for DOM structure and text changes that can
-affect layout.
+affect layout. It also advances when Browser establishes or changes the
+[AQ2 rendering environment](aq2-rendering-environment.md). This covers
+height and scale changes as well as distinct widths in one quantized bucket.
 
 `layout_style_generation` changes only when CSS-owned computed-style impact
 classification says style changed in a layout-affecting or unknown way.
 
-`viewport_width` is a quantized viewport-width key. Viewport width changes
-invalidate layout without implying restyle by default.
+`viewport_width` separately keys the quantized client constraint measured
+inside the scroll area. Scrollbars can change it at a fixed outer viewport
+size. Viewport width changes invalidate layout without implying restyle by
+default.
 
 `text_measurement_generation` and `replaced_metadata_generation` reserve
 explicit layout-input boundaries for text measurement and replaced content
