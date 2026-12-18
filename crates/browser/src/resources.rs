@@ -15,7 +15,12 @@ use egui::{ColorImage, TextureHandle, TextureId, TextureOptions};
 use gfx::paint::ImageProvider;
 use tools::common::MAX_IMAGE_BYTES;
 
-const MAX_IMAGE_PIXELS: usize = 16_777_216; // 4096 * 4096
+mod decode_worker;
+mod decoder;
+use decode_worker::{Job, Worker};
+use decoder::{DecodeError, DecodeInput, DecodeOutcome, DecodedImage, MAX_RGBA, Selection};
+
+const RETAINED: usize = 128 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ImageId(u64);
@@ -44,16 +49,9 @@ pub enum ImageState {
     Error { id: ImageId, error: String },
 }
 
-struct DecodedImage {
-    size_px: [usize; 2],
-    rgba: Vec<u8>,
-}
-
 struct DecodeResult {
-    id: ImageId,
-    generation: RequestId,
-    attempt: u8,
-    decoded: Result<DecodedImage, image::ImageError>,
+    lease: Lease,
+    outcome: DecodeOutcome,
 }
 
 #[cfg(test)]
@@ -78,10 +76,19 @@ enum Presentation {
         texture: TextureHandle,
         size_px: [usize; 2],
     },
-    DecodeFailed,
+    DecodeFailed(DecodeError),
+    RetainedLimit,
+    TextureLimit,
     InvalidDimensions,
     WorkerUnavailable,
     RestartExhausted,
+}
+
+// A Tab can have no repaint handle yet. Only Tab dispatch knows the
+// current value, including after a platform resume.
+enum Admission<'a> {
+    Direct,
+    Tab(Option<&'a RepaintHandle>),
 }
 
 struct ImageEntry {
@@ -93,6 +100,8 @@ struct ImageEntry {
     load: Acquisition,
     presentation: Presentation,
     attempts: u8,
+    completion: Option<(Selection, Option<[usize; 2]>)>,
+    direct_repaint: Option<RepaintHandle>,
     #[cfg(test)]
     completion_gate: Option<DecodeGate>,
 }
@@ -108,6 +117,8 @@ impl ImageEntry {
             load,
             presentation: Presentation::Dormant,
             attempts: 0,
+            completion: None,
+            direct_repaint: None,
             #[cfg(test)]
             completion_gate: None,
         }
@@ -116,79 +127,35 @@ impl ImageEntry {
     fn retire(&mut self) {
         self.load = Acquisition::new(None, Phase::Failed(Failure::Retired), self.key.len());
         self.presentation = Presentation::Dormant;
+        self.completion = None;
+        self.direct_repaint = None;
     }
 
-    fn launch(
-        &mut self,
-        id: ImageId,
-        repaint: Option<RepaintHandle>,
-        tx: &mpsc::Sender<DecodeResult>,
-        leases: &mut HashMap<ImageId, Lease>,
-    ) -> bool {
-        if !self.visible || !matches!(self.presentation, Presentation::Dormant) {
-            return false;
+    fn eligible(&self) -> bool {
+        self.visible
+            && self.load.phase == Phase::Acquired
+            && matches!(self.presentation, Presentation::Dormant)
+    }
+
+    fn input(&self) -> Option<DecodeInput<'_>> {
+        Some(DecodeInput {
+            bytes: self.load.bytes()?,
+            declared: self.load.selected.as_ref()?.content_type().into(),
+        })
+    }
+
+    fn ready_bytes(&self) -> usize {
+        match self.presentation {
+            Presentation::Ready { size_px, .. } => decoder::rgba_len(size_px).unwrap_or(RETAINED),
+            _ => 0,
         }
-        let Some(bytes) = self.load.sealed.clone() else {
-            return false;
-        };
-        if self.attempts >= 2 {
-            self.presentation = Presentation::RestartExhausted;
-            return true;
-        }
-        let generation = self.request_id;
-        self.attempts += 1;
-        let attempt = self.attempts;
-        if leases.try_reserve(1).is_err() {
-            self.presentation = Presentation::WorkerUnavailable;
-            return true;
-        }
-        leases.insert(
-            id,
-            Lease {
-                generation,
-                attempt,
-                capacity: bytes.capacity(),
-            },
-        );
-        self.presentation = Presentation::Decoding;
-        let tx = tx.clone();
-        let wake = repaint;
-        #[cfg(test)]
-        let gate = self.completion_gate.take();
-        if std::thread::Builder::new()
-            .spawn(move || {
-                let decoded = decode_image(&bytes);
-                drop(bytes);
-                #[cfg(test)]
-                if let Some(gate) = gate {
-                    assert!(decoded.is_ok());
-                    if !gate.wait() {
-                        return;
-                    }
-                }
-                let _ = tx.send(DecodeResult {
-                    id,
-                    generation,
-                    attempt,
-                    decoded,
-                });
-                if let Some(r) = wake {
-                    r.request_now();
-                }
-            })
-            .is_err()
-        {
-            leases.remove(&id);
-            self.presentation = Presentation::WorkerUnavailable;
-            return true;
-        }
-        false
     }
 }
 
-// A completion can outlive its document. Keep input capacity charged until
-// the matching attempt has actually returned to the UI.
+// This lease can outlive its document and includes any unconsumed result.
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct Lease {
+    id: ImageId,
     generation: RequestId,
     attempt: u8,
     capacity: usize,
@@ -217,14 +184,15 @@ pub struct ResourceManager {
     images: HashMap<ImageId, ImageEntry>,
     queue: VecDeque<ImageId>,
     flights: VecDeque<Flight>,
-    leases: HashMap<ImageId, Lease>,
-    decode_done_rx: mpsc::Receiver<DecodeResult>,
-    decode_done_tx: mpsc::Sender<DecodeResult>,
+    lease: Option<Lease>,
+    worker: Option<Worker>,
+    retained_limit: usize,
+    #[cfg(test)]
+    held: Option<DecodeResult>,
 }
 
 impl ResourceManager {
     pub fn new() -> Self {
-        let (decode_done_tx, decode_done_rx) = mpsc::channel();
         Self {
             body_pool: BODY_POOL,
             next_image_id: 1,
@@ -232,9 +200,11 @@ impl ResourceManager {
             images: HashMap::new(),
             queue: VecDeque::new(),
             flights: VecDeque::new(),
-            leases: HashMap::new(),
-            decode_done_rx,
-            decode_done_tx,
+            lease: None,
+            worker: None,
+            retained_limit: RETAINED,
+            #[cfg(test)]
+            held: None,
         }
     }
 
@@ -247,7 +217,6 @@ impl ResourceManager {
         operations: PreparedOperations,
         owners: impl Iterator<Item = (ImageId, bool)>,
         epoch: u64,
-        repaint: Option<RepaintHandle>,
     ) -> Result<(), Failure> {
         let PreparedOperations {
             retained,
@@ -290,13 +259,9 @@ impl ResourceManager {
                 e.visible |= presents;
             }
         }
-        for (id, e) in &mut self.images {
-            if !e.attached {
-                if e.epoch != epoch || e.load.phase != Phase::AwaitingStart {
-                    e.retire();
-                }
-            } else if e.load.phase == Phase::Acquired {
-                e.launch(*id, repaint.clone(), &self.decode_done_tx, &mut self.leases);
+        for e in self.images.values_mut() {
+            if !e.attached && (e.epoch != epoch || e.load.phase != Phase::AwaitingStart) {
+                e.retire();
             }
         }
         Ok(())
@@ -331,10 +296,8 @@ impl ResourceManager {
             };
             total = total.saturating_add(charge);
         }
-        for (id, lease) in &self.leases {
-            if self.images.get(id).is_none_or(|e| e.load.sealed.is_none()) {
-                total = total.saturating_add(lease.capacity);
-            }
+        if let Some(lease) = self.retired_lease() {
+            total = total.saturating_add(lease.capacity);
         }
         total
     }
@@ -352,13 +315,7 @@ impl ResourceManager {
                 break;
             }
             let full = !body_available(self.charged_bytes(), self.body_pool);
-            if full
-                && (!self.flights.is_empty()
-                    || self
-                        .leases
-                        .keys()
-                        .any(|id| self.images.get(id).is_none_or(|e| e.load.sealed.is_none())))
-            {
+            if full && (!self.flights.is_empty() || self.retired_lease().is_some()) {
                 break;
             }
             self.queue.pop_front();
@@ -549,10 +506,14 @@ impl ResourceManager {
                     texture_id: texture.id(),
                     size_px: *size_px,
                 }),
-                Presentation::Decoding => ImageState::Decoding { id },
-                Presentation::Dormant => ImageState::Missing,
-                Presentation::DecodeFailed => error("image decoding failed"),
-                Presentation::InvalidDimensions => error("decoded image size is not supported"),
+                Presentation::Decoding | Presentation::Dormant => ImageState::Decoding { id },
+                Presentation::DecodeFailed(
+                    DecodeError::InvalidDimensions | DecodeError::Limit(decoder::Stage::Dimensions),
+                )
+                | Presentation::TextureLimit
+                | Presentation::InvalidDimensions => error("decoded image size is not supported"),
+                Presentation::DecodeFailed(_) => error("image decoding failed"),
+                Presentation::RetainedLimit => error("image retention limit reached"),
                 Presentation::WorkerUnavailable => error("image worker unavailable"),
                 Presentation::RestartExhausted => error("image presentation restart limit reached"),
             },
@@ -603,7 +564,8 @@ impl ResourceManager {
             && let Err(f) = e.load.start(&e.key, response)
         {
             e.load.fail(f);
-            return e.visible;
+            let visible = e.visible;
+            return self.schedule(Admission::Direct) || visible;
         }
         false
     }
@@ -625,7 +587,8 @@ impl ResourceManager {
         let e = self.images.get_mut(&id).expect("active");
         if let Err(f) = e.load.append(bytes) {
             e.load.fail(f);
-            return e.visible;
+            let visible = e.visible;
+            return self.schedule(Admission::Direct) || visible;
         }
         false
     }
@@ -649,9 +612,13 @@ impl ResourceManager {
         let e = self.images.get_mut(&id).expect("active");
         if let Err(f) = e.load.finish(response, body) {
             e.load.fail(f);
-            return e.visible;
+            let visible = e.visible;
+            return self.schedule(Admission::Direct) || visible;
         }
-        e.launch(id, repaint, &self.decode_done_tx, &mut self.leases)
+        if e.load.request.is_none() {
+            e.direct_repaint = repaint;
+        }
+        self.schedule(Admission::Direct)
     }
 
     pub fn on_network_error(
@@ -677,54 +644,260 @@ impl ResourceManager {
         };
         let e = self.images.get_mut(&id).expect("active");
         e.load.error(url, kind, response, body);
+        let visible = e.visible;
+        self.schedule(Admission::Direct) || visible
+    }
+
+    fn retired_lease(&self) -> Option<Lease> {
+        self.lease.filter(|lease| {
+            self.images
+                .get(&lease.id)
+                .is_none_or(|e| e.load.sealed.is_none())
+        })
+    }
+
+    pub(crate) fn retained_bytes(&self) -> usize {
+        self.images
+            .values()
+            .map(ImageEntry::ready_bytes)
+            .fold(0, usize::saturating_add)
+    }
+
+    // Earlier unresolved owners may still win up to MAX_RGBA each. Bypass
+    // them only when their admission cannot be affected by this result.
+    fn next_decode(&self) -> Option<ImageId> {
+        let id = self
+            .images
+            .iter()
+            .filter(|(_, e)| e.eligible())
+            .map(|(id, _)| *id)
+            .min_by_key(|id| id.0)?;
+        let earlier = self
+            .images
+            .iter()
+            .filter(|(other, e)| other.0 < id.0 && e.visible && e.load.phase.pending())
+            .count();
+        let free = self.retained_limit.saturating_sub(self.retained_bytes());
+        (earlier == 0 || earlier < free / MAX_RGBA).then_some(id)
+    }
+
+    pub(crate) fn schedule_tab(&mut self, repaint: Option<&RepaintHandle>) -> bool {
+        self.schedule(Admission::Tab(repaint))
+    }
+
+    fn schedule(&mut self, admission: Admission<'_>) -> bool {
+        let mut changed = false;
+        while self.lease.is_none() {
+            let Some(id) = self.next_decode() else {
+                break;
+            };
+            let entry = self.images.get_mut(&id).expect("eligible entry");
+            // Acquired Tab entries retain the frozen request. Direct callers
+            // issue their own requests and supply their wake on completion.
+            let repaint = if entry.load.request.is_some() {
+                let Admission::Tab(current) = admission else {
+                    break;
+                };
+                current.cloned()
+            } else {
+                entry.direct_repaint.take()
+            };
+            if entry.attempts >= 2 {
+                entry.presentation = Presentation::RestartExhausted;
+                changed = true;
+                continue;
+            }
+            let Some((bytes, declared)) = entry
+                .load
+                .sealed
+                .clone()
+                .zip(entry.input().map(|input| input.declared))
+            else {
+                entry.presentation = Presentation::DecodeFailed(DecodeError::InconsistentOutput);
+                changed = true;
+                continue;
+            };
+            entry.completion = None;
+            entry.attempts += 1;
+            let lease = Lease {
+                id,
+                generation: entry.request_id,
+                attempt: entry.attempts,
+                capacity: bytes.capacity(),
+            };
+            let job = Job {
+                lease,
+                bytes,
+                declared,
+                repaint,
+                #[cfg(test)]
+                gate: entry.completion_gate.take(),
+            };
+            if self.worker.is_none() {
+                self.worker = Worker::start().ok();
+            }
+            if self
+                .worker
+                .as_ref()
+                .is_some_and(|worker| worker.submit(job))
+            {
+                entry.presentation = Presentation::Decoding;
+                self.lease = Some(lease);
+            } else {
+                self.worker = None;
+                entry.presentation = Presentation::WorkerUnavailable;
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    fn consume(&mut self, ctx: &egui::Context, result: DecodeResult) -> bool {
+        let lease = result.lease;
+        if self.lease != Some(lease) {
+            return false;
+        }
+        self.lease = None;
+        let free = self.retained_limit.saturating_sub(self.retained_bytes());
+        let Some(e) = self.images.get_mut(&lease.id) else {
+            return false;
+        };
+        if e.request_id != lease.generation
+            || e.attempts != lease.attempt
+            || !matches!(e.presentation, Presentation::Decoding)
+        {
+            return false;
+        }
+        let size = result.outcome.decoded.as_ref().ok().and_then(|image| {
+            (decoder::rgba_len(image.size_px) == Ok(image.rgba.len())).then_some(image.size_px)
+        });
+        e.completion = Some((result.outcome.selection, size));
+        e.presentation = match result.outcome.decoded {
+            Err(error) => Presentation::DecodeFailed(error),
+            Ok(decoded) => present(ctx, decoded, e.visible, lease.attempt, free),
+        };
         e.visible
     }
 
-    /// A matching completion may release a lease even when its document is gone.
     pub fn pump(&mut self, ctx: &egui::Context) -> bool {
         let mut changed = false;
-        while let Ok(msg) = self.decode_done_rx.try_recv() {
-            if self.leases.get(&msg.id).is_none_or(|lease| {
-                lease.generation != msg.generation || lease.attempt != msg.attempt
-            }) {
-                continue;
-            }
-            self.leases.remove(&msg.id);
-            let Some(e) = self.images.get_mut(&msg.id) else {
-                continue;
-            };
-            if e.request_id != msg.generation
-                || e.attempts != msg.attempt
-                || !matches!(e.presentation, Presentation::Decoding)
-            {
-                continue;
-            }
-            e.presentation = match msg.decoded {
-                Err(_) => Presentation::DecodeFailed,
-                Ok(decoded) => {
-                    let size = decoded.size_px;
-                    let count = size[0].saturating_mul(size[1]);
-                    if count == 0 || count > MAX_IMAGE_PIXELS {
-                        Presentation::InvalidDimensions
-                    } else if !e.visible {
-                        if msg.attempt == 1 {
-                            Presentation::Dormant
-                        } else {
-                            Presentation::RestartExhausted
-                        }
-                    } else {
-                        let image = ColorImage::from_rgba_unmultiplied(size, &decoded.rgba);
-                        let texture = ctx.load_texture("image", image, TextureOptions::LINEAR);
-                        Presentation::Ready {
-                            texture,
-                            size_px: size,
-                        }
+        #[cfg(test)]
+        if let Some(result) = self.held.take() {
+            changed |= self.consume(ctx, result);
+        }
+        if let Some(worker) = &self.worker {
+            match worker.results.try_recv() {
+                Ok(result) => changed |= self.consume(ctx, result),
+                Err(mpsc::TryRecvError::Empty) => {}
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    // The worker has dropped its input and result sender.
+                    self.worker = None;
+                    if let Some(lease) = self.lease.take()
+                        && let Some(e) = self.images.get_mut(&lease.id)
+                        && e.request_id == lease.generation
+                        && e.attempts == lease.attempt
+                        && matches!(e.presentation, Presentation::Decoding)
+                    {
+                        e.presentation = Presentation::WorkerUnavailable;
+                        changed |= e.visible;
                     }
                 }
-            };
-            changed |= e.visible;
+            }
         }
-        changed
+        self.schedule(Admission::Direct) || changed
+    }
+
+    pub(crate) fn decode_debug(&self, id: ImageId) -> Option<impl std::fmt::Display + '_> {
+        self.images.get(&id).map(DecodeDebug)
+    }
+}
+
+struct DecodeDebug<'a>(&'a ImageEntry);
+
+impl std::fmt::Display for DecodeDebug<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let e = self.0;
+        write!(
+            f,
+            "acquisition={:?} entitled={} attempt={}",
+            e.load.phase, e.visible, e.attempts
+        )?;
+        if let Some((s, size)) = e.completion {
+            if let Some([w, h]) = size {
+                write!(f, " decoded={w}x{h}")?;
+            }
+            write!(
+                f,
+                " declared={:?} signature={:?} selected={:?} mismatch={:?}",
+                s.declared, s.signature, s.selected, s.mismatch
+            )?;
+        } else if let Some(input) = e.input() {
+            write!(f, " declared={:?}", input.declared)?;
+        }
+        let state = match &e.presentation {
+            Presentation::Dormant if e.eligible() => "waiting",
+            Presentation::Dormant if e.attempts > 0 => "discarded",
+            Presentation::Dormant => "unissued",
+            Presentation::Decoding => "running",
+            Presentation::Ready { size_px, .. } => {
+                return write!(f, " result=ready size={}x{}", size_px[0], size_px[1]);
+            }
+            Presentation::DecodeFailed(error) => {
+                return write!(f, " result=failed reason={error:?}");
+            }
+            Presentation::WorkerUnavailable => "worker-unavailable",
+            Presentation::RestartExhausted => "restart-exhausted",
+            Presentation::InvalidDimensions => "invalid-dimensions",
+            Presentation::TextureLimit => "texture-limit",
+            Presentation::RetainedLimit => "retained-limit",
+        };
+        write!(f, " result={state}")
+    }
+}
+
+fn present(
+    ctx: &egui::Context,
+    decoded: DecodedImage,
+    visible: bool,
+    attempt: u8,
+    free: usize,
+) -> Presentation {
+    let size = decoded.size_px;
+    let Ok(len) = decoder::rgba_len(size) else {
+        return Presentation::InvalidDimensions;
+    };
+    if len != decoded.rgba.len() {
+        return Presentation::DecodeFailed(DecodeError::InconsistentOutput);
+    }
+    if !visible {
+        return if attempt == 1 {
+            Presentation::Dormant
+        } else {
+            Presentation::RestartExhausted
+        };
+    }
+    let side = ctx.input(|i| i.max_texture_side);
+    if size[0] > side || size[1] > side {
+        return Presentation::TextureLimit;
+    }
+    if len > free {
+        return Presentation::RetainedLimit;
+    }
+    let mut pixels = Vec::new();
+    if pixels.try_reserve_exact(len / 4).is_err() || pixels.capacity() > len / 4 {
+        return Presentation::DecodeFailed(DecodeError::Allocation);
+    }
+    pixels.extend(
+        decoded
+            .rgba
+            .chunks_exact(4)
+            .map(|p| egui::Color32::from_rgba_unmultiplied(p[0], p[1], p[2], p[3])),
+    );
+    let image = ColorImage::new(size, pixels);
+    let texture = ctx.load_texture("image", image, TextureOptions::LINEAR);
+    Presentation::Ready {
+        texture,
+        size_px: size,
     }
 }
 
@@ -756,29 +929,36 @@ impl ResourceManager {
     pub(crate) fn attempts(&self, id: ImageId) -> u8 {
         self.images[&id].attempts
     }
-    pub(crate) fn hold_completion(&self, invalid_size: bool, stale_first: bool) {
+    pub(crate) fn restrict_retained(&mut self, limit: usize) {
+        assert!(limit <= RETAINED && limit >= self.retained_bytes());
+        self.retained_limit = limit;
+    }
+    pub(crate) fn hold_completion(&mut self, invalid_size: bool, stale_first: bool) {
         let mut result = self
-            .decode_done_rx
+            .worker
+            .as_ref()
+            .unwrap()
+            .results
             .recv_timeout(std::time::Duration::from_secs(5))
             .unwrap();
         if invalid_size {
-            result.decoded.as_mut().unwrap().size_px = [0, 0];
+            result.outcome.decoded.as_mut().unwrap().size_px = [0, 0];
         }
         if stale_first {
-            assert_eq!(result.attempt, 2);
-            self.decode_done_tx
-                .send(DecodeResult {
-                    id: result.id,
-                    generation: result.generation,
-                    attempt: 1,
-                    decoded: Ok(DecodedImage {
-                        size_px: [0, 0],
-                        rgba: Vec::new(),
-                    }),
-                })
-                .unwrap();
+            assert_eq!(result.lease.attempt, 2);
+            let mut lease = result.lease;
+            lease.attempt = 1;
+            let stale = DecodeResult {
+                lease,
+                outcome: DecodeOutcome {
+                    selection: result.outcome.selection,
+                    decoded: Err(DecodeError::InvalidDimensions),
+                },
+            };
+            assert!(!self.consume(&egui::Context::default(), stale));
+            assert!(self.lease == Some(result.lease));
         }
-        self.decode_done_tx.send(result).unwrap();
+        assert!(self.held.replace(result).is_none());
     }
 }
 
@@ -786,17 +966,6 @@ impl Default for ResourceManager {
     fn default() -> Self {
         Self::new()
     }
-}
-
-fn decode_image(bytes: &[u8]) -> Result<DecodedImage, image::ImageError> {
-    let img = image::load_from_memory(bytes)?;
-    let rgba = img.to_rgba8();
-    let (w, h) = rgba.dimensions();
-
-    Ok(DecodedImage {
-        size_px: [w as usize, h as usize],
-        rgba: rgba.into_raw(),
-    })
 }
 
 impl ImageProvider for ResourceManager {
@@ -872,17 +1041,20 @@ mod tests {
             BodyProgress::try_new(core_types::ResourceKind::Image, bytes.len()).unwrap(),
             None,
         );
-        let done = resources
-            .decode_done_rx
-            .recv_timeout(std::time::Duration::from_secs(5))
-            .unwrap();
-        let cause = done.decoded.as_ref().err().expect("malformed PNG");
+        // Preserve the native disclosure proof independently of our earlier rejection.
+        let cause = image::load_from_memory(&bytes).unwrap_err();
         assert!(matches!(cause, image::ImageError::Decoding(_)));
         assert!(
             cause.to_string().contains("PRIV"),
             "fixture must establish the original diagnostic leak"
         );
-        assert!(resources.decode_done_tx.send(done).is_ok());
+        resources.hold_completion(false, false);
+        assert!(matches!(
+            resources.held.as_ref().unwrap().outcome.decoded,
+            Err(super::DecodeError::UnsupportedFeature(
+                super::decoder::Feature::UnknownCriticalChunk
+            ))
+        ));
         assert!(resources.pump(&egui::Context::default()));
         assert!(
             matches!(resources.image_state(id), ImageState::Error { error, .. } if error == "image decoding failed")
@@ -908,6 +1080,188 @@ mod tests {
             net::HttpHeaders::new(),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn ak5_upload_checks_shape_length_side_and_capacity() {
+        use super::{DecodedImage, Presentation, present};
+        let ctx = egui::Context::default();
+        let image = |size_px, len| DecodedImage {
+            size_px,
+            rgba: vec![0; len],
+        };
+        let side = ctx.input(|i| i.max_texture_side);
+        assert!(side < 8192);
+        assert!(matches!(
+            present(
+                &ctx,
+                image([side + 1, 1], (side + 1) * 4),
+                true,
+                1,
+                super::RETAINED
+            ),
+            Presentation::TextureLimit
+        ));
+        for n in [3, 5] {
+            assert!(matches!(
+                present(&ctx, image([1, 1], n), true, 1, 4),
+                Presentation::DecodeFailed(super::DecodeError::InconsistentOutput)
+            ));
+        }
+        assert!(matches!(
+            present(&ctx, image([usize::MAX, 2], 0), true, 1, 4),
+            Presentation::InvalidDimensions
+        ));
+        assert!(matches!(
+            present(&ctx, image([1, 1], 4), true, 1, 3),
+            Presentation::RetainedLimit
+        ));
+        assert!(matches!(
+            present(&ctx, image([1, 1], 4), true, 1, 4),
+            Presentation::Ready { .. }
+        ));
+    }
+
+    fn raster_input(
+        manager: &mut ResourceManager,
+        url: &str,
+        repaint: Option<app_api::RepaintHandle>,
+    ) -> super::ImageId {
+        let id = manager.request_image(7, url.into(), || Ok(()));
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(1, 1)
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        manager.on_network_start(7, image_response(url));
+        manager.on_network_chunk(7, url, png.get_ref());
+        manager.on_network_done(
+            7,
+            image_response(url),
+            BodyProgress::try_new(core_types::ResourceKind::Image, png.get_ref().len()).unwrap(),
+            repaint,
+        );
+        id
+    }
+
+    #[test]
+    fn ak5_conservative_reservation_and_map_order() {
+        let ctx = egui::Context::default();
+        for capacity in [super::RETAINED - 1, super::RETAINED] {
+            for reverse in [false, true] {
+                let mut manager = ResourceManager::new();
+                manager.restrict_retained(capacity);
+                let first = "https://example.test/first";
+                let second = "https://example.test/second";
+                let a = manager.request_image(7, first.into(), || Ok(()));
+                let b = manager.request_image(7, second.into(), || Ok(()));
+                if reverse {
+                    let one = manager.images.remove(&a).unwrap();
+                    let two = manager.images.remove(&b).unwrap();
+                    manager.images.insert(b, two);
+                    manager.images.insert(a, one);
+                }
+                raster_input(&mut manager, second, None);
+                let bypass = capacity == super::RETAINED;
+                assert_eq!(manager.attempts(b), u8::from(bypass));
+                raster_input(&mut manager, first, None);
+                assert_eq!(manager.attempts(a), u8::from(!bypass));
+                for id in if bypass { [b, a] } else { [a, b] } {
+                    manager.hold_completion(false, false);
+                    assert!(manager.pump(&ctx));
+                    assert!(matches!(manager.image_state(id), ImageState::Ready(_)));
+                }
+                assert_eq!(manager.retained_bytes(), 8);
+            }
+        }
+    }
+
+    #[test]
+    fn ak5_worker_disconnect_releases_only_matching_credit_and_recovers() {
+        for retire in [false, true] {
+            disconnect_before_publication(retire);
+        }
+    }
+
+    fn disconnect_before_publication(retire: bool) {
+        use std::{
+            sync::{Arc, mpsc},
+            time::Duration,
+        };
+        const TIMEOUT: Duration = Duration::from_secs(5);
+        struct Wake(mpsc::Sender<mpsc::Sender<()>>);
+        impl app_api::Repaint for Wake {
+            fn request_now(&self) {
+                let (resume, wait) = mpsc::channel();
+                if self.0.send(resume).is_ok() {
+                    let _ = wait.recv_timeout(TIMEOUT);
+                }
+            }
+
+            fn request_after(&self, _: Duration) {
+                panic!("expected immediate wake");
+            }
+        }
+        let (events, wakes) = mpsc::channel();
+        let repaint: app_api::RepaintHandle = Arc::new(Wake(events));
+        let mut manager = ResourceManager::new();
+        let url = "https://example.test/first";
+        let id = manager.request_image(7, url.into(), || Ok(()));
+        let (ready, rx) = mpsc::channel();
+        let (release, gate) = mpsc::channel();
+        manager.gate_first_decode(id, ready, gate);
+        assert_eq!(raster_input(&mut manager, url, Some(repaint.clone())), id);
+        rx.recv_timeout(TIMEOUT).unwrap();
+        let input = Arc::downgrade(manager.images[&id].load.sealed.as_ref().unwrap());
+        let lost = manager.lease.unwrap();
+        if retire {
+            manager.retire_images();
+        }
+        let sibling = raster_input(&mut manager, "https://example.test/sibling", Some(repaint));
+        assert_eq!(manager.attempts(sibling), 0);
+        let charged = manager.charged_bytes();
+        assert!(wakes.try_recv().is_err());
+        drop(release);
+        // Drive exactly one pump per wake while the caller is still in its
+        // callback. Neither loss nor publication may need another event.
+        let resume = wakes.recv_timeout(TIMEOUT).expect("worker loss wake");
+        assert_eq!(input.strong_count(), usize::from(!retire));
+        assert!(manager.lease == Some(lost));
+        let ctx = egui::Context::default();
+        assert_eq!(manager.pump(&ctx), !retire);
+        if retire {
+            assert_eq!(manager.charged_bytes(), charged - lost.capacity);
+            assert!(matches!(manager.image_state(id), ImageState::Missing));
+        } else {
+            assert_eq!(manager.charged_bytes(), charged);
+            assert!(
+                matches!(manager.image_state(id), ImageState::Error { error, .. } if error == "image worker unavailable")
+            );
+        }
+        resume.send(()).unwrap();
+        let current = manager.lease.unwrap();
+        assert_eq!(current.id, sibling);
+        let resume = wakes.recv_timeout(TIMEOUT).expect("sibling result wake");
+        let mut stale = current;
+        stale.generation += 1;
+        let selection = manager.images[&sibling].input().unwrap().selection();
+        assert!(!manager.consume(
+            &ctx,
+            super::DecodeResult {
+                lease: stale,
+                outcome: super::DecodeOutcome {
+                    selection,
+                    decoded: Err(super::DecodeError::Empty)
+                }
+            }
+        ));
+        assert!(manager.lease == Some(current));
+        assert!(manager.pump(&ctx));
+        assert!(manager.lease.is_none());
+        assert!(matches!(manager.image_state(sibling), ImageState::Ready(_)));
+        resume.send(()).unwrap();
+        let worker = manager.worker.take().unwrap();
+        drop(manager);
+        worker.shutdown_for_test();
     }
 
     #[test]
