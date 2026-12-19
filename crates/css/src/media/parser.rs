@@ -692,8 +692,8 @@ fn parse_length(input: &CssInput, value: &CssComponentValue) -> Result<MediaLeng
             if !is_px && !is_deferred_length_unit(&unit) {
                 return Err(ParseFailure::InvalidValue);
             }
-            let number_text = resolve(input, &dimension.number.repr)
-                .ok_or(ParseFailure::InvalidValue)?;
+            let number_text =
+                resolve(input, &dimension.number.repr).ok_or(ParseFailure::InvalidValue)?;
             let number = parse_range_number(&number_text)?;
             if !is_px {
                 return Err(ParseFailure::Deferred);

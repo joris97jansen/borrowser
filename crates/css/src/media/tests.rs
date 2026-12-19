@@ -291,10 +291,7 @@ fn orientation_ratio_resolution_and_color_are_typed() {
         one("(color: 8)"),
         MediaExpr::Feature(MediaFeature::Color(Some(8)))
     ));
-    assert!(matches!(
-        one("(color: 4294967296)"),
-        MediaExpr::Deferred(_)
-    ));
+    assert!(matches!(one("(color: 4294967296)"), MediaExpr::Deferred(_)));
     assert!(matches!(one("(color: -1)"), MediaExpr::Deferred(_)));
     assert!(matches!(one("(color: 1.5)"), MediaExpr::InvalidNotAll));
 }
@@ -343,11 +340,13 @@ fn finite_negative_range_values_defer_without_losing_neighbors_or_negation() {
             if cap == 0 {
                 assert!(parse.list.diagnostics.is_empty());
             } else {
-                assert!(parse
-                    .list
-                    .diagnostics
-                    .iter()
-                    .any(|d| d.kind == MediaDiagnosticKind::Deferred));
+                assert!(
+                    parse
+                        .list
+                        .diagnostics
+                        .iter()
+                        .any(|d| d.kind == MediaDiagnosticKind::Deferred)
+                );
             }
         }
     }
@@ -401,11 +400,13 @@ fn infinite_resolution_defers_without_losing_negation_or_comma_neighbor() {
             parse.list.members[1].expr,
             MediaExpr::Type(MediaType::Print)
         );
-        assert!(parse
-            .list
-            .diagnostics
-            .iter()
-            .any(|d| d.kind == MediaDiagnosticKind::Malformed));
+        assert!(
+            parse
+                .list
+                .diagnostics
+                .iter()
+                .any(|d| d.kind == MediaDiagnosticKind::Malformed)
+        );
     }
 }
 
@@ -485,7 +486,10 @@ fn degenerate_aspect_ratio_defers_without_losing_negation_or_comma_neighbor() {
                 matches!(parse.list.members[0].expr, MediaExpr::Deferred(_)),
                 "{source}"
             );
-            assert_eq!(parse.input.slice(parse.list.members[0].span), Some(condition));
+            assert_eq!(
+                parse.input.slice(parse.list.members[0].span),
+                Some(condition)
+            );
             assert_eq!(
                 parse.list.members[1].expr,
                 MediaExpr::Type(MediaType::Print)
@@ -495,7 +499,10 @@ fn degenerate_aspect_ratio_defers_without_losing_negation_or_comma_neighbor() {
                 assert!(parse.list.diagnostics.is_empty());
             } else {
                 assert_eq!(parse.list.diagnostics.len(), 1);
-                assert_eq!(parse.list.diagnostics[0].kind, MediaDiagnosticKind::Deferred);
+                assert_eq!(
+                    parse.list.diagnostics[0].kind,
+                    MediaDiagnosticKind::Deferred
+                );
             }
         }
     }

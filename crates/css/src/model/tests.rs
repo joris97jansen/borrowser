@@ -224,15 +224,11 @@ fn media_at_rule_defers_negative_range_values_with_capped_diagnostics() {
             "{source}"
         );
         assert_eq!(parse.input.slice(media.members[0].span), Some(condition));
-        assert_eq!(
-            media.members[1].expr,
-            MediaExpr::Type(MediaType::Print)
-        );
+        assert_eq!(media.members[1].expr, MediaExpr::Type(MediaType::Print));
         assert!(media.diagnostics.is_empty());
         assert!(media.diagnostics_emitted > 0);
     }
-    let parse =
-        parse_stylesheet_with_options("@media (resolution: 0dpi), print {}", &options);
+    let parse = parse_stylesheet_with_options("@media (resolution: 0dpi), print {}", &options);
     let Rule::At(rule) = &parse.stylesheet.rules[0] else {
         panic!("media at-rule");
     };
@@ -241,10 +237,7 @@ fn media_at_rule_defers_negative_range_values_with_capped_diagnostics() {
         media.members[0].expr,
         MediaExpr::Feature(MediaFeature::Resolution(Some(_)))
     ));
-    assert_eq!(
-        media.members[1].expr,
-        MediaExpr::Type(MediaType::Print)
-    );
+    assert_eq!(media.members[1].expr, MediaExpr::Type(MediaType::Print));
 }
 
 #[test]
@@ -270,10 +263,7 @@ fn media_at_rule_defers_infinite_resolution_with_capped_diagnostics() {
             "{source}"
         );
         assert_eq!(parse.input.slice(media.members[0].span), Some(condition));
-        assert_eq!(
-            media.members[1].expr,
-            MediaExpr::Type(MediaType::Print)
-        );
+        assert_eq!(media.members[1].expr, MediaExpr::Type(MediaType::Print));
         assert!(media.diagnostics.is_empty());
         assert_eq!(media.diagnostics_emitted, 1, "{source}");
     }
@@ -286,10 +276,7 @@ fn media_at_rule_defers_infinite_resolution_with_capped_diagnostics() {
         let media = rule.media.as_ref().expect("attached media query list");
         assert_eq!(media.members.len(), 2, "{source}");
         assert_eq!(media.members[0].expr, MediaExpr::InvalidNotAll);
-        assert_eq!(
-            media.members[1].expr,
-            MediaExpr::Type(MediaType::Print)
-        );
+        assert_eq!(media.members[1].expr, MediaExpr::Type(MediaType::Print));
         assert!(media.diagnostics.is_empty());
         assert_eq!(media.diagnostics_emitted, 1, "{source}");
     }
