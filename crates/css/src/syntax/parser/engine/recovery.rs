@@ -69,6 +69,7 @@ impl<'a> StylesheetParser<'a> {
                 span,
                 kind,
                 value: Vec::new(),
+                closed: boundary.is_closed(eof),
             },
             next_index: boundary.next_index(eof),
             closed: boundary.is_closed(eof),
@@ -96,6 +97,7 @@ impl<'a> StylesheetParser<'a> {
                 span,
                 name,
                 value: Vec::new(),
+                closed: boundary.is_closed(eof),
             },
             next_index: boundary.next_index(eof),
         })

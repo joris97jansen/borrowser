@@ -3,7 +3,7 @@ use super::super::{
     SyntaxDiagnostic, append_diagnostics, push_diagnostic, tokenize_str_with_options,
 };
 use super::engine::{ParserInvariant, StylesheetParser};
-use super::model::{CssStylesheet, StructuredDeclarationListParse};
+use super::model::{CssStylesheet, StructuredDeclarationListParse, StructuredMediaPreludeParse};
 use super::support::validate_token_stream_invariants;
 
 #[cfg(test)]
@@ -80,6 +80,56 @@ pub(super) fn parse_stylesheet_structured(input: &str, options: &ParseOptions) -
     StylesheetParse {
         input,
         stylesheet,
+        diagnostics,
+        stats,
+    }
+}
+
+pub(super) fn parse_media_prelude_structured(
+    input: &str,
+    options: &ParseOptions,
+) -> StructuredMediaPreludeParse {
+    let tokenization = tokenize_str_with_options(input, options);
+    let mut diagnostics = Vec::new();
+    let mut stats = ParseStats {
+        input_bytes: tokenization.stats.input_bytes,
+        diagnostics_emitted: tokenization.stats.diagnostics_emitted,
+        hit_limit: tokenization.stats.hit_limit,
+        had_invariant_violation: tokenization.stats.had_invariant_violation,
+        ..ParseStats::default()
+    };
+    append_diagnostics(options, &mut diagnostics, tokenization.diagnostics);
+    let input = tokenization.input;
+    let tokens = tokenization.tokens;
+    if !validate_token_stream_invariants(options, &input, &tokens, 0, &mut diagnostics, &mut stats)
+    {
+        return StructuredMediaPreludeParse {
+            input,
+            values: Vec::new(),
+            diagnostics,
+            stats,
+        };
+    }
+    let parsed = StylesheetParser::new(&input, &tokens, options, 0, &mut diagnostics, &mut stats)
+        .and_then(|mut parser| parser.parse_media_prelude());
+    let values = match parsed {
+        Ok(values) => values,
+        Err(error) => {
+            record_invariant(
+                options,
+                &tokens,
+                &input,
+                0,
+                &mut diagnostics,
+                &mut stats,
+                error,
+            );
+            Vec::new()
+        }
+    };
+    StructuredMediaPreludeParse {
+        input,
+        values,
         diagnostics,
         stats,
     }

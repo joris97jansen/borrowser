@@ -114,6 +114,11 @@ fn write_rule(
                 rule.span.end
             )
             .expect("write at-rule header");
+            if let Some(media) = &rule.media {
+                for line in media.to_debug_snapshot(input).lines() {
+                    writeln!(out, "{indent_str}  media {line}").expect("write media snapshot");
+                }
+            }
             write_component_list(out, input, "prelude", &rule.prelude, indent + 2);
             match &rule.block {
                 Some(AtRuleBlock::Preserved(block)) => {

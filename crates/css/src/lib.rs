@@ -17,6 +17,7 @@ pub mod cascade;
 pub mod computed;
 mod document_selector_matching;
 mod dom_attributes;
+pub mod media;
 pub mod model;
 pub mod properties;
 pub mod resource_references;

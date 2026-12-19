@@ -2245,3 +2245,15 @@ before frame preparation. Changes to viewport, DPR, medium and optional
 target facts advance a document-local generation and invalidate retained
 Layout and Paint. Compatible style remains reusable. Media queries, viewport
 units, environment-driven image selection and print layout remain deferred.
+
+## AQ3 typed media query parsing (#1208)
+
+CSS parses the scoped [AQ3 media query syntax](css/aq3-media-query-parser.md)
+into typed lists with source-bound spans, deterministic diagnostics and stable
+internal debug output. Malformed members recover as `not all`; unrecognized
+media types, unsupported and unknown features, and valid deferred forms stay
+distinct. `@media` retains its prelude and typed parse result, but stylesheet
+media and internal `@media` remain inactive until environment evaluation and
+rule activation land. Broader Media Queries Level 4 grammar, environment
+features and print rendering remain open. Dedicated semantic media-parser fuzz
+coverage is deferred; deterministic parser regressions cover the AQ3 subset.

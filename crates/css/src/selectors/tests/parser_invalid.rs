@@ -362,6 +362,7 @@ fn functional_pseudo_span_from_another_input_is_an_invariant_violation() {
             span: foreign.span(0, 4).expect("foreign function span"),
             name: CssTokenText::Owned("is".into()),
             value: Vec::new(),
+            closed: true,
         }),
     ];
 
@@ -380,6 +381,7 @@ fn non_monotonic_functional_pseudo_span_is_an_invariant_violation() {
             span: input.span(0, 3).expect("function span"),
             name: CssTokenText::Owned("is".into()),
             value: Vec::new(),
+            closed: true,
         }),
     ];
 

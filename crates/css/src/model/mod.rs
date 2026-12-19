@@ -23,6 +23,7 @@ mod serialize;
 #[cfg(test)]
 mod tests;
 
+use crate::media::MediaQueryList;
 use crate::selectors::SelectorListParseResult;
 use crate::syntax::{
     CssBlockKind, CssComponentValue, CssHashKind, CssInput, CssNumericKind, CssParseOrigin,
@@ -377,6 +378,8 @@ pub struct AtRule {
     pub name: Option<String>,
     pub prelude: PreservedComponentList,
     pub block: Option<AtRuleBlock>,
+    /// Parsed prelude for `@media`; evaluation and activation are later work.
+    pub media: Option<MediaQueryList>,
 }
 
 impl AtRule {

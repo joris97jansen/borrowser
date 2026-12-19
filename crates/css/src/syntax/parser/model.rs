@@ -61,6 +61,8 @@ pub struct CssSimpleBlock {
     pub span: CssSpan,
     pub kind: CssBlockKind,
     pub value: Vec<CssComponentValue>,
+    /// False when the matching closing token was not consumed.
+    pub closed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,6 +70,16 @@ pub struct CssFunction {
     pub span: CssSpan,
     pub name: CssTokenText,
     pub value: Vec<CssComponentValue>,
+    /// False when the matching closing parenthesis was not consumed.
+    pub closed: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct StructuredMediaPreludeParse {
+    pub input: CssInput,
+    pub values: Vec<CssComponentValue>,
+    pub diagnostics: Vec<SyntaxDiagnostic>,
+    pub stats: ParseStats,
 }
 
 #[derive(Clone, Debug, Default)]
