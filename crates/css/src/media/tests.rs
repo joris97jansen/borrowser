@@ -136,22 +136,21 @@ fn width_height_and_numeric_boundaries_are_typed() {
         MediaExpr::Deferred(_)
     ));
     assert!(matches!(one("(2em < width)"), MediaExpr::Deferred(_)));
-    for bad in ["screen or print"] {
-        let parse = parse_media_query_list(bad);
-        assert_eq!(
-            parse.list.members[0].expr,
-            MediaExpr::InvalidNotAll,
-            "{bad}"
-        );
-        assert!(
-            parse
-                .list
-                .diagnostics
-                .iter()
-                .any(|d| d.kind == MediaDiagnosticKind::Malformed),
-            "{bad}"
-        );
-    }
+    let bad = "screen or print";
+    let parse = parse_media_query_list(bad);
+    assert_eq!(
+        parse.list.members[0].expr,
+        MediaExpr::InvalidNotAll,
+        "{bad}"
+    );
+    assert!(
+        parse
+            .list
+            .diagnostics
+            .iter()
+            .any(|d| d.kind == MediaDiagnosticKind::Malformed),
+        "{bad}"
+    );
     assert!(matches!(one("(width) or (height)"), MediaExpr::Deferred(_)));
     assert!(matches!(
         one("screen and (width: 2em)"),
