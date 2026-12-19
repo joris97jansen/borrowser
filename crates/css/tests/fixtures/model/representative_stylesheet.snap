@@ -3,6 +3,10 @@ model-stylesheet
 origin: stylesheet
 span: @0..114
 rule[0] at(name="media") @0..37
+  media version: 1
+  media media-query-list @6..14 incomplete=false
+  media member[0] @7..13 screen
+  media diagnostics-emitted: 0
   prelude @6..14
     - token(whitespace) @6..7
     - token(ident("screen")) @7..13

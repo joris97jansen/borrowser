@@ -200,7 +200,7 @@ impl Parser<'_> {
             let modifier = first == "not" || first == "only";
             let type_index = usize::from(modifier);
             if let Some(media_type) = values.get(type_index).and_then(|v| ident(self.input, v)) {
-                if matches!(media_type.as_str(), "not" | "only" | "and" | "or") {
+                if matches!(media_type.as_str(), "not" | "only" | "and" | "or" | "layer") {
                     return Err(ParseFailure::Malformed);
                 }
                 let mut terms = vec![MediaExpr::Type(match media_type.as_str() {
@@ -337,12 +337,16 @@ impl Parser<'_> {
                 .parse_condition_chain(&inner, depth + 1)
                 .or_else(defer_unrepresented_shape);
         }
-        self.parse_feature(&inner)
+        self.parse_feature(&inner, &block.value)
             .or_else(defer_unrepresented_shape)
     }
 
-    fn parse_feature(&mut self, inner: &[&CssComponentValue]) -> Result<MediaExpr, ParseFailure> {
-        if let Some(feature) = parse_width_range(self.input, inner)? {
+    fn parse_feature(
+        &mut self,
+        inner: &[&CssComponentValue],
+        values: &[CssComponentValue],
+    ) -> Result<MediaExpr, ParseFailure> {
+        if let Some(feature) = parse_width_range(self.input, inner, values)? {
             return Ok(MediaExpr::Feature(feature));
         }
         // Balanced unrepresented conditions are general-enclosed, including
@@ -424,7 +428,7 @@ impl Parser<'_> {
                     let numerator = parse_number(self.input, inner[2])?;
                     let denominator = parse_number(self.input, inner[4])?;
                     if denominator.value() == 0.0 {
-                        return Err(ParseFailure::InvalidValue);
+                        return Err(ParseFailure::Deferred);
                     }
                     MediaFeature::AspectRatio {
                         numerator,
@@ -438,18 +442,15 @@ impl Parser<'_> {
                         if inner.len() != 3 || !is_colon(inner[1]) {
                             return Err(ParseFailure::Malformed);
                         }
+                        if is_ident(self.input, inner[2], "infinite") {
+                            return Err(ParseFailure::Deferred);
+                        }
                         let CssComponentValue::PreservedToken(token) = inner[2] else {
                             return Err(ParseFailure::InvalidValue);
                         };
                         let CssTokenKind::Dimension(dimension) = &token.kind else {
                             return Err(ParseFailure::InvalidValue);
                         };
-                        let number = resolve(self.input, &dimension.number.repr)
-                            .and_then(|s| MediaNumber::parse(&s))
-                            .ok_or(ParseFailure::InvalidValue)?;
-                        if number.value() == 0.0 {
-                            return Err(ParseFailure::InvalidValue);
-                        }
                         let unit_text = resolve(self.input, &dimension.unit)
                             .ok_or(ParseFailure::InvalidValue)?
                             .to_ascii_lowercase();
@@ -459,6 +460,9 @@ impl Parser<'_> {
                             "dpcm" => MediaResolutionUnit::Dpcm,
                             _ => return Err(ParseFailure::InvalidValue),
                         };
+                        let number_text = resolve(self.input, &dimension.number.repr)
+                            .ok_or(ParseFailure::InvalidValue)?;
+                        let number = parse_range_number(&number_text)?;
                         Some(MediaResolution {
                             value: number,
                             unit,
@@ -487,8 +491,11 @@ impl Parser<'_> {
                         let numeric = repr
                             .parse::<f64>()
                             .map_err(|_| ParseFailure::InvalidValue)?;
-                        if numeric < 0.0 {
+                        if !numeric.is_finite() {
                             return Err(ParseFailure::InvalidValue);
+                        }
+                        if numeric < 0.0 {
+                            return Err(ParseFailure::Deferred);
                         }
                         // The token is an integer, but a valid bit depth can exceed
                         // the range of the typed subset. Keep it distinct from bad CSS.
@@ -520,6 +527,7 @@ fn valid_unknown_shape(inner: &[&CssComponentValue]) -> bool {
 fn parse_width_range(
     input: &CssInput,
     values: &[&CssComponentValue],
+    all_values: &[CssComponentValue],
 ) -> Result<Option<MediaFeature>, ParseFailure> {
     let Some(width_index) = values
         .iter()
@@ -534,7 +542,7 @@ fn parse_width_range(
         return Ok(None);
     }
     if width_index == 0 {
-        let (direction, inclusive) = comparison_operator(&values[1..values.len() - 1])?;
+        let (direction, inclusive) = comparison_operator(&values[1..values.len() - 1], all_values)?;
         let length = parse_length(
             input,
             values.last().copied().ok_or(ParseFailure::Malformed)?,
@@ -554,7 +562,7 @@ fn parse_width_range(
         }));
     }
     if width_index == values.len() - 1 {
-        let (direction, inclusive) = comparison_operator(&values[1..width_index])?;
+        let (direction, inclusive) = comparison_operator(&values[1..width_index], all_values)?;
         let length = parse_length(input, values[0])?;
         let comparison = match (direction, inclusive) {
             ('=', false) => MediaComparison::Equal,
@@ -573,9 +581,10 @@ fn parse_width_range(
     if width_index <= 1 || width_index >= values.len() - 2 {
         return Err(ParseFailure::Malformed);
     }
-    let (left_direction, left_inclusive) = comparison_operator(&values[1..width_index])?;
+    let (left_direction, left_inclusive) =
+        comparison_operator(&values[1..width_index], all_values)?;
     let (right_direction, right_inclusive) =
-        comparison_operator(&values[width_index + 1..values.len() - 1])?;
+        comparison_operator(&values[width_index + 1..values.len() - 1], all_values)?;
     let left = parse_length(input, values[0]);
     let right = parse_length(input, values[values.len() - 1]);
     let (left, right) = match (left, right) {
@@ -611,7 +620,10 @@ fn parse_width_range(
     Ok(Some(MediaFeature::WidthRange { lower, upper }))
 }
 
-fn comparison_operator(values: &[&CssComponentValue]) -> Result<(char, bool), ParseFailure> {
+fn comparison_operator(
+    values: &[&CssComponentValue],
+    all_values: &[CssComponentValue],
+) -> Result<(char, bool), ParseFailure> {
     if values.is_empty() || values.len() > 2 {
         return Err(ParseFailure::Malformed);
     }
@@ -626,8 +638,21 @@ fn comparison_operator(values: &[&CssComponentValue]) -> Result<(char, bool), Pa
         return Err(ParseFailure::Malformed);
     };
     let inclusive = values.len() == 2;
-    if inclusive && !is_delim(values[1], '=') {
-        return Err(ParseFailure::Malformed);
+    if inclusive {
+        if !is_delim(values[1], '=') {
+            return Err(ParseFailure::Malformed);
+        }
+        let first_end = value_span(values[0]).end;
+        let second_start = value_span(values[1]).start;
+        // CSS comments are discarded between tokens. Whitespace tokens are not.
+        if all_values.iter().any(|value| {
+            matches!(value, CssComponentValue::PreservedToken(token)
+                if matches!(token.kind, CssTokenKind::Whitespace)
+                    && token.span.start >= first_end
+                    && token.span.end <= second_start)
+        }) {
+            return Err(ParseFailure::Malformed);
+        }
     }
     Ok((direction, inclusive))
 }
@@ -644,6 +669,18 @@ fn parse_number(input: &CssInput, value: &CssComponentValue) -> Result<MediaNumb
         .ok_or(ParseFailure::InvalidValue)
 }
 
+fn parse_range_number(text: &str) -> Result<MediaNumber, ParseFailure> {
+    if let Some(number) = MediaNumber::parse(text) {
+        return Ok(number);
+    }
+    let value: f64 = text.parse().map_err(|_| ParseFailure::InvalidValue)?;
+    if value.is_finite() && value < 0.0 {
+        Err(ParseFailure::Deferred)
+    } else {
+        Err(ParseFailure::InvalidValue)
+    }
+}
+
 fn parse_length(input: &CssInput, value: &CssComponentValue) -> Result<MediaLength, ParseFailure> {
     let CssComponentValue::PreservedToken(token) = value else {
         return Err(ParseFailure::Deferred);
@@ -651,14 +688,15 @@ fn parse_length(input: &CssInput, value: &CssComponentValue) -> Result<MediaLeng
     match &token.kind {
         CssTokenKind::Dimension(dimension) => {
             let unit = resolve(input, &dimension.unit).ok_or(ParseFailure::InvalidValue)?;
-            let number = resolve(input, &dimension.number.repr)
-                .and_then(|s| MediaNumber::parse(&s))
-                .ok_or(ParseFailure::InvalidValue)?;
-            if !unit.eq_ignore_ascii_case("px") {
-                if is_deferred_length_unit(&unit) {
-                    return Err(ParseFailure::Deferred);
-                }
+            let is_px = unit.eq_ignore_ascii_case("px");
+            if !is_px && !is_deferred_length_unit(&unit) {
                 return Err(ParseFailure::InvalidValue);
+            }
+            let number_text = resolve(input, &dimension.number.repr)
+                .ok_or(ParseFailure::InvalidValue)?;
+            let number = parse_range_number(&number_text)?;
+            if !is_px {
+                return Err(ParseFailure::Deferred);
             }
             Ok(MediaLength { value: number })
         }

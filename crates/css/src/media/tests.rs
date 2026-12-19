@@ -26,6 +26,71 @@ fn simple_media_types_and_stable_debug_output() {
 }
 
 #[test]
+fn reserved_layer_type_recovers_before_valid_neighbor() {
+    for source in ["layer, print", "not layer, print"] {
+        let parse = parse_media_query_list(source);
+        assert_eq!(parse.list.members.len(), 2, "{source}");
+        assert_eq!(parse.list.members[0].expr, MediaExpr::InvalidNotAll);
+        assert_eq!(
+            parse.list.members[1].expr,
+            MediaExpr::Type(MediaType::Print)
+        );
+        assert!(
+            parse
+                .list
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.kind == MediaDiagnosticKind::Malformed)
+        );
+    }
+}
+
+#[test]
+fn width_comparison_operators_require_no_intervening_whitespace() {
+    for form in [
+        "(width < = 600px)",
+        "(width > = 600px)",
+        "(600px < = width)",
+        "(600px > = width)",
+        "(400px < = width <= 900px)",
+        "(400px < width < = 900px)",
+        "(900px > = width > 400px)",
+        "(900px > width > = 400px)",
+        "(width < /**/= 600px)",
+    ] {
+        let source = format!("{form}, print");
+        let parse = parse_media_query_list(&source);
+        assert_eq!(parse.list.members.len(), 2, "{source}");
+        assert!(
+            matches!(parse.list.members[0].expr, MediaExpr::Deferred(_)),
+            "{source}"
+        );
+        assert_eq!(
+            parse.list.members[1].expr,
+            MediaExpr::Type(MediaType::Print)
+        );
+        assert!(
+            parse
+                .list
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.kind == MediaDiagnosticKind::Deferred)
+        );
+    }
+    for form in [
+        "(width <= 600px)",
+        "(width >= 600px)",
+        "(600px <= width)",
+        "(600px >= width)",
+        "(400px <= width <= 900px)",
+        "(900px >= width >= 400px)",
+        "(width </**/= 600px)",
+    ] {
+        assert!(matches!(one(form), MediaExpr::Feature(_)), "{form}");
+    }
+}
+
+#[test]
 fn width_height_and_numeric_boundaries_are_typed() {
     assert!(matches!(
         one("(width)"),
@@ -126,7 +191,7 @@ fn width_height_and_numeric_boundaries_are_typed() {
         assert_eq!(actual, expected, "{source}");
         assert_eq!(length.value.value(), 600.0, "{source}");
     }
-    for bad in ["(width: 1)", "(width: -1px)", "(width: 1e309px)"] {
+    for bad in ["(width: 1)", "(width: 1e309px)"] {
         assert_eq!(one(bad), MediaExpr::InvalidNotAll, "{bad}");
     }
     assert!(matches!(one("(width: 2em)"), MediaExpr::Deferred(_)));
@@ -190,7 +255,6 @@ fn orientation_ratio_resolution_and_color_are_typed() {
         one("(aspect-ratio: 16/9)"),
         MediaExpr::Feature(MediaFeature::AspectRatio { .. })
     ));
-    assert_eq!(one("(aspect-ratio: 16/0)"), MediaExpr::InvalidNotAll);
     assert!(matches!(one("(aspect-ratio: 1.5)"), MediaExpr::Deferred(_)));
     for query in [
         "(resolution: 2dppx)",
@@ -205,6 +269,20 @@ fn orientation_ratio_resolution_and_color_are_typed() {
             "{query}"
         );
     }
+    for query in [
+        "(resolution: 0dppx)",
+        "(resolution: 0dpi)",
+        "(resolution: 0dpcm)",
+    ] {
+        assert!(
+            matches!(
+                one(query),
+                MediaExpr::Feature(MediaFeature::Resolution(Some(value)))
+                    if value.value.value() == 0.0
+            ),
+            "{query}"
+        );
+    }
     assert!(matches!(
         one("(color)"),
         MediaExpr::Feature(MediaFeature::Color(None))
@@ -213,9 +291,122 @@ fn orientation_ratio_resolution_and_color_are_typed() {
         one("(color: 8)"),
         MediaExpr::Feature(MediaFeature::Color(Some(8)))
     ));
-    assert!(matches!(one("(color: 4294967296)"), MediaExpr::Deferred(_)));
-    assert!(matches!(one("(color: -1)"), MediaExpr::InvalidNotAll));
+    assert!(matches!(
+        one("(color: 4294967296)"),
+        MediaExpr::Deferred(_)
+    ));
+    assert!(matches!(one("(color: -1)"), MediaExpr::Deferred(_)));
     assert!(matches!(one("(color: 1.5)"), MediaExpr::InvalidNotAll));
+}
+
+#[test]
+fn finite_negative_range_values_defer_without_losing_neighbors_or_negation() {
+    for condition in [
+        "(width: -1px)",
+        "(height: -1px)",
+        "(min-width: -1px)",
+        "(max-width: -1px)",
+        "(min-height: -1px)",
+        "(max-height: -1px)",
+        "(width: -1em)",
+        "(height: -1vh)",
+        "(width <= -1px)",
+        "(-1px < width)",
+        "(-1px < width < 900px)",
+        "(400px > width > -1px)",
+        "(-1em < width < 900px)",
+        "(resolution: -1dppx)",
+        "(resolution: -2dpi)",
+        "(resolution: -3dpcm)",
+        "(color: -1)",
+        "(color: -4294967296)",
+        "not (width: -1px)",
+        "(not (resolution: -1dppx))",
+        "not (color: -1)",
+        "not screen and (min-width: -1px)",
+    ] {
+        let source = format!("{condition}, print");
+        for cap in [0, 8] {
+            let mut options = ParseOptions::stylesheet();
+            options.limits.max_diagnostics = cap;
+            let parse = super::parser::parse_media_query_list_with_options(&source, &options);
+            assert_eq!(parse.list.members.len(), 2, "{source}");
+            assert!(
+                matches!(parse.list.members[0].expr, MediaExpr::Deferred(_)),
+                "{source}"
+            );
+            assert_eq!(
+                parse.list.members[1].expr,
+                MediaExpr::Type(MediaType::Print)
+            );
+            assert!(parse.list.diagnostics_emitted > 0);
+            if cap == 0 {
+                assert!(parse.list.diagnostics.is_empty());
+            } else {
+                assert!(parse
+                    .list
+                    .diagnostics
+                    .iter()
+                    .any(|d| d.kind == MediaDiagnosticKind::Deferred));
+            }
+        }
+    }
+}
+
+#[test]
+fn infinite_resolution_defers_without_losing_negation_or_comma_neighbor() {
+    for condition in [
+        "(resolution: infinite)",
+        "(resolution: InFiNiTe)",
+        "(resolution: \\69nfinite)",
+        "not (resolution: infinite)",
+        "(not (resolution: infinite))",
+    ] {
+        let source = format!("{condition}, print");
+        for cap in [0, 8] {
+            let mut options = ParseOptions::stylesheet();
+            options.limits.max_diagnostics = cap;
+            let parse = super::parser::parse_media_query_list_with_options(&source, &options);
+            assert_eq!(parse.list.members.len(), 2, "{source}");
+            assert!(
+                matches!(parse.list.members[0].expr, MediaExpr::Deferred(_)),
+                "{source}"
+            );
+            assert_eq!(
+                parse.input.slice(parse.list.members[0].span),
+                Some(condition)
+            );
+            assert_eq!(
+                parse.list.members[1].expr,
+                MediaExpr::Type(MediaType::Print)
+            );
+            assert_eq!(parse.list.diagnostics_emitted, 1, "{source}");
+            if cap == 0 {
+                assert!(parse.list.diagnostics.is_empty());
+            } else {
+                assert_eq!(parse.list.diagnostics.len(), 1);
+                assert_eq!(
+                    parse.list.diagnostics[0].kind,
+                    MediaDiagnosticKind::Deferred
+                );
+            }
+        }
+    }
+    for condition in ["(resolution: infinity)", "(resolution: 1e309dpi)"] {
+        let source = format!("{condition}, print");
+        let parse = parse_media_query_list(&source);
+        assert_eq!(parse.list.members.len(), 2, "{source}");
+        assert_eq!(parse.list.members[0].expr, MediaExpr::InvalidNotAll);
+        assert_eq!(
+            parse.list.members[1].expr,
+            MediaExpr::Type(MediaType::Print)
+        );
+        assert!(parse
+            .list
+            .diagnostics
+            .iter()
+            .any(|d| d.kind == MediaDiagnosticKind::Malformed));
+    }
 }
 
 #[test]
@@ -258,7 +449,7 @@ fn boolean_orientation_and_aspect_ratio_remain_valid_but_deferred() {
         assert!(parse.list.diagnostics.is_empty());
         assert!(parse.list.diagnostics_emitted > 0);
     }
-    for source in ["(orientation: sideways)", "(aspect-ratio: 16/0)"] {
+    for source in ["(orientation: sideways)", "(aspect-ratio: 16/foo)"] {
         let parse = parse_media_query_list(&format!("{source}, print"));
         assert_eq!(parse.list.members.len(), 2, "{source}");
         assert_eq!(parse.list.members[0].expr, MediaExpr::InvalidNotAll);
@@ -273,6 +464,40 @@ fn boolean_orientation_and_aspect_ratio_remain_valid_but_deferred() {
                 .iter()
                 .any(|diagnostic| diagnostic.kind == MediaDiagnosticKind::Malformed)
         );
+    }
+}
+
+#[test]
+fn degenerate_aspect_ratio_defers_without_losing_negation_or_comma_neighbor() {
+    for condition in [
+        "(aspect-ratio: 16/0)",
+        "(aspect-ratio: 0/0)",
+        "not (aspect-ratio: 16/0)",
+        "(not (aspect-ratio: 16/0))",
+    ] {
+        let source = format!("{condition}, print");
+        for cap in [0, 8] {
+            let mut options = ParseOptions::stylesheet();
+            options.limits.max_diagnostics = cap;
+            let parse = super::parser::parse_media_query_list_with_options(&source, &options);
+            assert_eq!(parse.list.members.len(), 2, "{source}");
+            assert!(
+                matches!(parse.list.members[0].expr, MediaExpr::Deferred(_)),
+                "{source}"
+            );
+            assert_eq!(parse.input.slice(parse.list.members[0].span), Some(condition));
+            assert_eq!(
+                parse.list.members[1].expr,
+                MediaExpr::Type(MediaType::Print)
+            );
+            assert_eq!(parse.list.diagnostics_emitted, 1, "{source}");
+            if cap == 0 {
+                assert!(parse.list.diagnostics.is_empty());
+            } else {
+                assert_eq!(parse.list.diagnostics.len(), 1);
+                assert_eq!(parse.list.diagnostics[0].kind, MediaDiagnosticKind::Deferred);
+            }
+        }
     }
 }
 
@@ -340,20 +565,17 @@ fn nested_comma_defers_member_only_at_top_level_comma() {
 fn malformed_media_members_recover_before_valid_neighbor() {
     for source in [
         "(vendor-feature: ]), print",
-        "(width: -1em), print",
-        "((width: -1em)), print",
-        "(not (width: -1em)), print",
-        "screen and (width: -1em), print",
         "(width: 2quux), print",
-        "(height: -1em), print",
+        "(width: -1quux), print",
         "(height: 2quux), print",
-        "(-1em < width < 900px), print",
         "(400px < width < 2quux), print",
         "(2em < width < 2quux), print",
+        "(-1em < width < 2quux), print",
         "(2quux < width < 2em), print",
-        "(-1em < width), print",
         "(2quux < width), print",
-        "(color: -1), print",
+        "(resolution: -1quux), print",
+        "(resolution: 1e309dpi), print",
+        "(color: 1e309), print",
         "(color: 1.5), print",
     ] {
         let parse = parse_media_query_list(source);

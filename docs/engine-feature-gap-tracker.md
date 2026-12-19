@@ -2254,6 +2254,11 @@ internal debug output. Malformed members recover as `not all`; unrecognized
 media types, unsupported and unknown features, and valid deferred forms stay
 distinct. `@media` retains its prelude and typed parse result, but stylesheet
 media and internal `@media` remain inactive until environment evaluation and
-rule activation land. Broader Media Queries Level 4 grammar, environment
-features and print rendering remain open. Dedicated semantic media-parser fuzz
-coverage is deferred; deterministic parser regressions cover the AQ3 subset.
+rule activation land. The typed numeric subset is nonnegative; valid finite
+negative width, height, resolution and integer color values remain deferred,
+including under negation, while zero resolution is typed. Valid zero-denominator
+aspect ratios and the `resolution: infinite` keyword remain deferred, including
+under negation. Broader Media Queries Level 4 grammar, environment features and
+print rendering remain open.
+Dedicated semantic media-parser fuzz coverage is deferred; deterministic parser
+regressions cover the AQ3 subset.
