@@ -375,7 +375,7 @@ The current deterministic policy is:
 | `revert`, `revert-layer` | recognized by AD3, rejected before candidacy |
 | animations, transitions | reserved ordering positions; emit no declarations |
 | encapsulation contexts / Shadow DOM | one implicit context; no Shadow DOM cascade |
-| author presentational hints | not emitted into the AF6 structured cascade |
+| author presentational hints | [AK7 image dimensions](../platform/ak7-image-replaced-element-sizing.md) compete with the sparse winner before AF7 defaulting. The bounded AF6 v1 diagnostic remains rules-only, without synthetic source positions or declaration charges. Other hints remain unsupported. |
 | runtime user stylesheets | user origin modeled and testable; no Browser user-sheet manager |
 
 AF6 does not parse or order layers, implement scoped matching or proximity,
@@ -447,6 +447,6 @@ stable-sort exact-tie fallback should never be restored.
 
 AF6 does not implement inheritance, default fill, computed-value construction,
 layers, rollback keywords, CSS scope, scope proximity, Shadow DOM,
-encapsulation ordering, presentational hints, runtime user stylesheet
+encapsulation ordering, general presentational hints, runtime user stylesheet
 management, custom properties, animations, transitions, CSSOM, JavaScript
 style APIs, broad properties, selectors, or media queries.

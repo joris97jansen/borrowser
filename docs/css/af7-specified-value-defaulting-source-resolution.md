@@ -44,7 +44,8 @@ They are not:
 
 For every property in the AD4 registry, `ResolvedStyle` records exactly one of:
 
-- a local AF6 winner;
+- an effective local AF6 winner
+- an [AK7](../platform/ak7-image-replaced-element-sizing.md) image dimension hint
 - ordinary inherited defaulting;
 - ordinary initial fallback;
 - a supported CSS-wide keyword plus its resolved initial/inherited behavior
@@ -59,7 +60,7 @@ source.
 The AF7 per-property classifier depends only on:
 
 1. AD4 property metadata;
-2. zero or one local AF6 winner;
+2. the effective local result of comparing the sparse AF6 winner with an eligible image dimension hint
 3. `InheritanceParentPresence`, a typed `Absent`/`Present` immediate-parent
    topology fact.
 
@@ -75,10 +76,19 @@ must retain it.
 
 ## Defaulting and CSS-wide behavior
 
-After AF6 winner selection, AF7 resolves each registered property as follows:
+For HTML images, compare each valid integer dimension with the raw sparse
+winner before defaulting. It beats absence, normal UA and normal user rules.
+All important bands and all ordinary author winners take precedence, including
+universal rules, inline style, explicit `auto` and supported CSS-wide keywords.
+Invalid declarations supply no winner. The independent positive pair gives a
+non-inherited `auto W/H` candidate even when one or both axes lose. Computed
+inheritance still reads only the parent's computed property value.
+
+AF7 resolves each registered property from the resulting local source.
 
 | local result | metadata and parent state | AF7 source |
 | --- | --- | --- |
+| effective width or height hint | any | `ImageDimensionHint(u32)` including zero |
 | ordinary winner | any | `Winner` |
 | missing | inherited, parent present | ordinary `Inherited` |
 | missing | inherited, no parent | ordinary `Initial` |
@@ -124,7 +134,9 @@ parent presence from `SelectorMatchingContext::parent_element(...)`. They do
 not retain resolved styles merely to prove that a DOM parent exists.
 
 Incremental prefix reuse continues to validate selector element identity,
-namespace, and local name. Required retained prefix entries are cloned into the
+namespace, local name and the current owner’s dimension pair. Changed inputs
+prevent prefix reuse. Closed subtrees and calls without an image provider
+remain unhinted. Required retained prefix entries are cloned into the
 new `ResolvedDocumentStyle`; this is artifact construction, not inheritance
 lookup.
 
@@ -140,7 +152,8 @@ context. Adding such recomputation requires a separate contract.
 
 Resolved-style diagnostics preserve distinct labels for:
 
-- a winning declaration;
+- a winning declaration
+- an effective image dimension hint
 - ordinary inheritance;
 - ordinary initial fallback;
 - CSS-wide initial resolution with keyword and winner provenance;
@@ -149,8 +162,8 @@ Resolved-style diagnostics preserve distinct labels for:
 The integrated document diagnostic additionally derives the immediate parent
 selector identity from selector-DOM context. It does not retain parent IDs per
 property and does not compute an effective inherited value. The integrated
-grammar is version 5 because the `inheritance-parent` line is new; lower
-resolved-style grammars are unchanged.
+grammar is version 5 because the `inheritance-parent` line is new; AK7 advances the standalone
+resolved-style and document grammars to version 4.
 
 ## Invariants
 

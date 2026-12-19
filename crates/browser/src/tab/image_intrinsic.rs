@@ -5,8 +5,12 @@ use crate::page::image_discovery::{
     debug::{ImageDiscoverySnapshot, ImageDiscoverySnapshotError},
     selection::{AltPresence, SelectedSource},
 };
+use crate::resources::{ImageId, acquisition::Phase};
 use crate::resources::{ImageIntrinsicEvidence, RasterDisposition};
+use css::cascade::{ImageDimensionProvider, ImageDimensions};
 use html::internal::Id;
+use layout::replaced::intrinsic::{ImageFallback, IntrinsicSize};
+use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum AuthoredDimension {
@@ -18,6 +22,14 @@ pub(crate) enum AuthoredDimension {
 }
 
 impl AuthoredDimension {
+    fn pixels(self) -> Option<u32> {
+        if let Self::Pixels(value) = self {
+            Some(value)
+        } else {
+            None
+        }
+    }
+
     fn parse(value: Option<&str>) -> Self {
         let Some(value) = value else {
             return Self::Missing;
@@ -205,6 +217,179 @@ impl<'a> ImageIntrinsicMetadata<'a> {
 
     pub(crate) fn natural_ratio(&self) -> Option<AspectRatio> {
         raster(self.availability).map(|[w, h]| AspectRatio(w, h))
+    }
+}
+
+/// Fixed-size facts only. Authored values are frozen at DOM acceptance.
+/// A later worker completion may replace only the intrinsic evidence.
+#[derive(Clone, Copy, PartialEq)]
+struct OwnerInput {
+    hints: ImageDimensions,
+    provenance: (DimensionSource, Id, usize),
+    selection: Option<SelectedSource>,
+    density: f64,
+    operation: Result<ImageId, Unissued>,
+    intrinsic: IntrinsicSize,
+}
+
+const _: () = assert!(size_of::<(Id, OwnerInput)>() <= 192);
+
+#[derive(Default)]
+pub(crate) struct ImageInputs(HashMap<Id, OwnerInput>);
+
+impl ImageDimensionProvider for ImageInputs {
+    fn dimensions(&self, owner: Id) -> ImageDimensions {
+        self.0.get(&owner).map(|row| row.hints).unwrap_or_default()
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct ImageChanges {
+    pub(crate) inventory_unavailable: bool,
+    pub(crate) hints: bool,
+    pub(crate) resource: bool,
+}
+
+impl ImageInputs {
+    pub(super) fn stage(rows: &[Attachment]) -> Result<Self, InventoryError> {
+        let mut inputs = HashMap::new();
+        inputs
+            .try_reserve(rows.len())
+            .map_err(|_| InventoryError::Allocation)?;
+        for row in rows {
+            let facts = row.authored;
+            inputs.insert(
+                row.owner,
+                OwnerInput {
+                    hints: ImageDimensions {
+                        width: facts.dimensions.width.pixels(),
+                        height: facts.dimensions.height.pixels(),
+                    },
+                    provenance: (facts.source, facts.element, facts.occurrence),
+                    selection: row.source,
+                    density: row.density,
+                    operation: row.operation,
+                    intrinsic: IntrinsicSize::default(),
+                },
+            );
+        }
+        Ok(Self(inputs))
+    }
+
+    pub(crate) fn intrinsic(&self, owner: Id) -> Option<IntrinsicSize> {
+        self.0.get(&owner).map(|row| row.intrinsic)
+    }
+
+    pub(crate) fn contains(&self, owner: Id) -> bool {
+        self.0.contains_key(&owner)
+    }
+
+    pub(super) fn changes(&self, previous: &Self) -> ImageChanges {
+        let mut changes = ImageChanges::default();
+        for (id, row) in &self.0 {
+            let old = previous.0.get(id);
+            changes.hints |= match old {
+                Some(old) => old.hints != row.hints || old.provenance != row.provenance,
+                None => row.hints != ImageDimensions::default(),
+            };
+            changes.resource |= old.is_none_or(|old| {
+                old.selection != row.selection
+                    || old.operation != row.operation
+                    || old.density != row.density
+                    || old.intrinsic != row.intrinsic
+            });
+        }
+        for (id, old) in &previous.0 {
+            if !self.0.contains_key(id) {
+                changes.hints |= old.hints != ImageDimensions::default();
+                changes.resource = true;
+            }
+        }
+        changes
+    }
+
+    /// One checked AK6 read per owner. Observation failure cannot preserve
+    /// a raster from an older identity or invalidate an accepted CSS hint.
+    pub(super) fn refresh(&mut self, tab: &Tab) -> bool {
+        let mut changed = false;
+        match tab.image_intrinsics() {
+            Ok(rows) if rows.len() == self.0.len() => {
+                for (id, metadata) in rows {
+                    let Some(owner) = self.0.get_mut(&id) else {
+                        return self.clear_rasters() || changed;
+                    };
+                    let next = metadata.map(|m| m.layout_size()).unwrap_or_default();
+                    changed |= owner.intrinsic != next;
+                    owner.intrinsic = next;
+                }
+            }
+            _ => return self.clear_rasters(),
+        }
+        changed
+    }
+
+    fn clear_rasters(&mut self) -> bool {
+        let mut changed = false;
+        for row in self.0.values_mut() {
+            changed |= row.intrinsic != IntrinsicSize::default();
+            row.intrinsic = IntrinsicSize::default();
+        }
+        changed
+    }
+
+    #[cfg(test)]
+    pub(crate) fn insert_fixture(&mut self, owner: Id, pixels: [u32; 2]) {
+        self.0.insert(
+            owner,
+            OwnerInput {
+                hints: ImageDimensions::default(),
+                provenance: (DimensionSource::Img, owner, 0),
+                selection: None,
+                density: 1.0,
+                operation: Err(Unissued::NoCandidate),
+                intrinsic: IntrinsicSize::raster(pixels),
+            },
+        );
+    }
+}
+
+impl ImageIntrinsicMetadata<'_> {
+    fn layout_size(&self) -> IntrinsicSize {
+        use ImageFallback as F;
+        use RasterDisposition as D;
+        if let Some(AspectRatio(w, h)) = self.natural_ratio() {
+            let ratio = [w, h];
+            return match &self.natural_css_px {
+                Ok(css_px) => IntrinsicSize::Natural {
+                    css_px: *css_px,
+                    ratio,
+                },
+                Err(fallback) => IntrinsicSize::RatioOnly {
+                    ratio,
+                    reason: if fallback.reason == FallbackReason::ZeroDensity {
+                        F::ZeroDensity
+                    } else {
+                        F::ScaleOutOfRange
+                    },
+                },
+            };
+        }
+        IntrinsicSize::Unavailable(match self.availability {
+            Err(Unissued::NoCandidate) => F::Missing,
+            Err(_) => F::Unissued,
+            Ok(evidence) => match evidence.disposition {
+                D::NotAcquired => match evidence.phase {
+                    Phase::Failed(_) => F::Failed,
+                    Phase::Cancelled => F::Cancelled,
+                    _ => F::Pending,
+                },
+                D::Dormant => F::Dormant,
+                D::Waiting | D::Decoding => F::Pending,
+                D::Discarded => F::Discarded,
+                D::UnsupportedFormat | D::UnsupportedFeature => F::Unsupported,
+                _ => F::Failed,
+            },
+        })
     }
 }
 

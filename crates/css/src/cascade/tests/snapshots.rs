@@ -12,7 +12,7 @@ fn resolved_document_style_debug_snapshot_is_stable() {
     assert_eq!(
         resolved.to_debug_snapshot(),
         concat!(
-            "version: 3\n",
+            "version: 4\n",
             "resolved-document-style\n",
             "element[0]: selector-id=1 namespace=html name=\"div\"\n",
             "  resolved-style\n",

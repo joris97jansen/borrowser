@@ -78,7 +78,7 @@ fn resolve_cascade_style_marks_inherited_properties_only_when_parent_is_present(
     assert_eq!(
         child.to_debug_snapshot(),
         concat!(
-            "version: 3\n",
+            "version: 4\n",
             "resolved-style\n",
             "  background-color: initial(transparent)\n",
             "  border-bottom-color: initial(transparent)\n",
@@ -218,7 +218,7 @@ fn resolve_initial_style_materializes_total_canonical_initial_style() {
     assert_eq!(
         initial_style.to_debug_snapshot(),
         concat!(
-            "version: 3\n",
+            "version: 4\n",
             "resolved-style\n",
             "  background-color: initial(transparent)\n",
             "  border-bottom-color: initial(transparent)\n",
@@ -494,7 +494,11 @@ fn borrowed_and_owned_resolution_paths_are_identical() {
     let parent = resolve_initial_style();
 
     let borrowed = resolve_cascade_style(&winners, Some(&parent));
-    let owned = resolve_cascade_style_owned(winners, InheritanceParentPresence::Present);
+    let owned = resolve_cascade_style_owned(
+        winners,
+        Default::default(),
+        InheritanceParentPresence::Present,
+    );
 
     assert_eq!(borrowed, owned);
 }
@@ -739,7 +743,7 @@ fn resolved_style_builder_is_deterministic_and_property_sorted() {
     assert_eq!(
         style.to_debug_snapshot(),
         concat!(
-            "version: 3\n",
+            "version: 4\n",
             "resolved-style\n",
             "  background-color: initial(transparent)\n",
             "  border-bottom-color: initial(transparent)\n",
@@ -803,4 +807,117 @@ fn resolved_style_snapshot_formats_inline_winners() {
     assert!(snapshot.contains(
         "winner(source=inline-style[compatibility=9]/declaration[2], band=author-normal, attachment=element-attached, specificity=not-applicable, source-order=not-applicable, declaration-order=2, value=\"red\")"
     ));
+}
+
+#[test]
+fn ak7_hint_competes_before_defaulting_in_every_priority_band() {
+    use crate::cascade::{ImageDimensions, RawRuleIndex, StylesheetRuleRef, StylesheetSourceId};
+    let hints = ImageDimensions {
+        width: Some(0),
+        height: Some(7),
+    };
+    for origin in [
+        CascadeOrigin::UserAgent,
+        CascadeOrigin::User,
+        CascadeOrigin::Author,
+    ] {
+        for importance in [CascadeImportance::Normal, CascadeImportance::Important] {
+            let rule = CascadeRuleInput::new(
+                CascadeRuleSource::Stylesheet(StylesheetRuleRef::new(
+                    StylesheetSourceId::compatibility_generation_index(0),
+                    RawRuleIndex::new(0),
+                )),
+                CascadeRuleContext::for_stylesheet(origin, Specificity::ZERO, 0.into()),
+                vec![CascadeDeclarationInput::supported(
+                    stylesheet_declaration_source(0, 0, 0),
+                    0,
+                    importance,
+                    CascadePropertyId::Width,
+                    parsed_value("width: auto"),
+                )],
+            )
+            .unwrap();
+            let winners = resolve_rule_inputs(vec![rule]).unwrap();
+            let presence = InheritanceParentPresence::Absent;
+            let borrowed = super::super::resolved_style::resolve_borrowed_with_hints(
+                &winners, hints, presence,
+            );
+            let resolved = resolve_cascade_style_owned(winners, hints, presence);
+            assert_eq!(borrowed, resolved);
+            let width = resolved.get(CascadePropertyId::Width).unwrap();
+            let hint_wins =
+                origin != CascadeOrigin::Author && importance == CascadeImportance::Normal;
+            assert_eq!(
+                matches!(width.source(), ResolvedValueSource::ImageDimensionHint(0)),
+                hint_wins
+            );
+            assert_eq!(width.winner().is_some(), !hint_wins);
+            assert_eq!(resolved.image_dimensions.ratio(), None);
+            assert!(
+                resolved
+                    .to_debug_snapshot()
+                    .contains("height: image-hint(7px)")
+            );
+        }
+    }
+}
+
+#[test]
+fn ak7_css_wide_winners_and_parent_computed_values_survive_hints() {
+    use crate::{
+        ComputedStyle, ComputedValue, Length, LengthPercentage, compute_style_from_resolved_style,
+    };
+    let hints = crate::cascade::ImageDimensions {
+        width: Some(4),
+        height: Some(3),
+    };
+    let parent_width = Some(LengthPercentage::Length(Length::Px(17.0)));
+    let parent = ComputedStyle::initial()
+        .with_property(
+            CascadePropertyId::Width,
+            ComputedValue::LengthPercentageOrAuto(parent_width),
+        )
+        .unwrap();
+    for keyword in ["initial", "inherit", "unset"] {
+        for presence in [
+            InheritanceParentPresence::Absent,
+            InheritanceParentPresence::Present,
+        ] {
+            let winners = winners_for_rule(
+                0,
+                Specificity::ZERO,
+                vec![CascadeDeclarationInput::supported(
+                    stylesheet_declaration_source(0, 0, 0),
+                    0,
+                    CascadeImportance::Normal,
+                    CascadePropertyId::Width,
+                    parsed_value(&format!("width: {keyword}")),
+                )],
+            );
+            let resolved = resolve_cascade_style_owned(winners, hints, presence);
+            assert!(matches!(
+                resolved.get(CascadePropertyId::Width).unwrap().source(),
+                ResolvedValueSource::CssWideKeyword(_)
+            ));
+            let has_parent = presence == InheritanceParentPresence::Present;
+            let computed =
+                compute_style_from_resolved_style(&resolved, has_parent.then_some(&parent))
+                    .unwrap();
+            assert_eq!(
+                computed.width(),
+                if keyword == "inherit" && has_parent {
+                    parent_width
+                } else {
+                    None
+                }
+            );
+            assert_eq!(computed.image_hint_axes(), [false, true]);
+            assert_eq!(computed.image_ratio(), Some([4, 3]));
+            assert!(
+                resolved
+                    .to_debug_snapshot()
+                    .contains("image-ratio: auto 4/3")
+            );
+        }
+    }
 }

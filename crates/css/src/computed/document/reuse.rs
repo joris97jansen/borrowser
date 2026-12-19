@@ -29,6 +29,9 @@ impl ComputedStyleReuseCache {
         parent_style: Option<&ComputedStyle>,
         computed: ComputedStyle,
     ) {
+        if resolved_style.image_dimensions != Default::default() {
+            return;
+        }
         let parent = parent_style.copied();
         if self
             .entries
@@ -50,6 +53,12 @@ impl ComputedStyleReuseCache {
         resolved_style: &ResolvedStyle,
         parent_style: Option<&ComputedStyle>,
     ) -> Result<ComputedStyle, ComputedStyleResolutionError> {
+        // Unique owner dimensions must not turn a linear memo table into
+        // a quadratic pass over the document's image inventory.
+        if resolved_style.image_dimensions != Default::default() {
+            self.stats.misses = self.stats.misses.saturating_add(1);
+            return compute_style_from_resolved_style(resolved_style, parent_style);
+        }
         let parent = parent_style.copied();
         if let Some(entry) = self
             .entries

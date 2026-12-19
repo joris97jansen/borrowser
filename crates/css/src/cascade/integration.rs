@@ -54,6 +54,7 @@ use super::contract::{
     StylesheetOrder, StylesheetSourceId, resolve_cascade_style_owned, resolve_cascade_winners,
 };
 use super::document::{ResolvedDocumentStyle, ResolvedElementStyle};
+use super::{ImageDimensionProvider, ImageDimensions};
 use crate::model;
 use crate::selectors::{SelectorDomIndex, SelectorMatchingContext, SelectorMatchingEnvironment};
 use html::{ElementNode, Node, internal::Id};
@@ -74,6 +75,7 @@ pub struct IncrementalResolvedDocumentStyle {
 /// can reuse this value when an incremental attempt falls back to a full pass.
 pub struct StyleResolutionExecution<'dom, 'collection, 'source> {
     root: &'dom Node,
+    image_hints: Option<&'dom dyn ImageDimensionProvider>,
     index: SelectorDomIndex<'dom>,
     matching_environment: SelectorMatchingEnvironment,
     collection: &'collection RuleCollection<'source>,
@@ -101,12 +103,18 @@ impl<'dom, 'collection, 'source> StyleResolutionExecution<'dom, 'collection, 'so
         .map_err(StyleResolutionError::CascadeResolution)?;
         Ok(Self {
             root,
+            image_hints: None,
             index,
             matching_environment,
             collection,
             limits: *limits,
             cascade_budget,
         })
+    }
+
+    pub fn with_image_hints(mut self, provider: &'dom dyn ImageDimensionProvider) -> Self {
+        self.image_hints = Some(provider);
+        self
     }
 
     pub(crate) fn root(&self) -> &'dom Node {
@@ -120,6 +128,7 @@ impl<'dom, 'collection, 'source> StyleResolutionExecution<'dom, 'collection, 'so
             self.collection,
             &self.limits,
             self.cascade_budget,
+            self.image_hints,
         )
     }
 
@@ -128,15 +137,7 @@ impl<'dom, 'collection, 'source> StyleResolutionExecution<'dom, 'collection, 'so
         previous: &ResolvedDocumentStyle,
         dirty_node_ids: &[Id],
     ) -> Result<Option<IncrementalResolvedDocumentStyle>, StyleResolutionError> {
-        resolve_document_styles_incremental_suffix_with_index(
-            &self.index,
-            self.matching_environment,
-            self.collection,
-            previous,
-            dirty_node_ids,
-            &self.limits,
-            self.cascade_budget,
-        )
+        resolve_document_styles_incremental_suffix_with_index(self, previous, dirty_node_ids)
     }
 }
 
@@ -376,6 +377,7 @@ fn resolve_document_styles_with_index(
     collection: &RuleCollection<'_>,
     limits: &StyleResolutionLimits,
     budget: CascadeResolutionBudget,
+    image_hints: Option<&dyn ImageDimensionProvider>,
 ) -> Result<ResolvedDocumentStyle, StyleResolutionError> {
     let context =
         SelectorMatchingContext::with_limits(index, matching_environment, limits.selector_matching);
@@ -384,6 +386,7 @@ fn resolve_document_styles_with_index(
         .map_err(StyleResolutionError::CascadeResolution)?;
 
     for element in index.elements() {
+        let hints = image_dimensions(index, element, image_hints);
         let parent_presence = match context.parent_element(element) {
             Some(_) => InheritanceParentPresence::Present,
             None => InheritanceParentPresence::Absent,
@@ -393,7 +396,7 @@ fn resolve_document_styles_with_index(
         )?;
         let winners = resolve_cascade_winners(&rule_inputs, budget, &mut workspace)
             .map_err(StyleResolutionError::CascadeResolution)?;
-        let style = resolve_cascade_style_owned(winners, parent_presence);
+        let style = resolve_cascade_style_owned(winners, hints, parent_presence);
         entries.push(ResolvedElementStyle::new(
             element,
             context.element_namespace(element),
@@ -462,14 +465,16 @@ pub fn try_resolve_document_styles_incremental_suffix_from_rule_collection_with_
 }
 
 fn resolve_document_styles_incremental_suffix_with_index(
-    index: &SelectorDomIndex<'_>,
-    matching_environment: SelectorMatchingEnvironment,
-    collection: &RuleCollection<'_>,
+    execution: &StyleResolutionExecution<'_, '_, '_>,
     previous: &ResolvedDocumentStyle,
     dirty_node_ids: &[Id],
-    limits: &StyleResolutionLimits,
-    budget: CascadeResolutionBudget,
 ) -> Result<Option<IncrementalResolvedDocumentStyle>, StyleResolutionError> {
+    let index = &execution.index;
+    let matching_environment = execution.matching_environment;
+    let collection = execution.collection;
+    let limits = &execution.limits;
+    let budget = execution.cascade_budget;
+    let image_hints = execution.image_hints;
     if previous.matching_environment() != matching_environment {
         return Err(StyleResolutionError::MatchingEnvironmentMismatch {
             expected: matching_environment,
@@ -494,7 +499,9 @@ fn resolve_document_styles_incremental_suffix_with_index(
             let Some(previous_entry) = previous.entries().get(element_index) else {
                 return Ok(None);
             };
-            if previous_entry.selector_element_id() != element
+            if previous_entry.style().image_dimensions
+                != image_dimensions(index, element, image_hints)
+                || previous_entry.selector_element_id() != element
                 || previous_entry.element_namespace() != context.element_namespace(element)
                 || previous_entry.element_name() != context.element_local_name(element)
             {
@@ -504,6 +511,7 @@ fn resolve_document_styles_incremental_suffix_with_index(
             continue;
         }
 
+        let hints = image_dimensions(index, element, image_hints);
         let parent_presence = match context.parent_element(element) {
             Some(_) => InheritanceParentPresence::Present,
             None => InheritanceParentPresence::Absent,
@@ -513,7 +521,7 @@ fn resolve_document_styles_incremental_suffix_with_index(
         )?;
         let winners = resolve_cascade_winners(&rule_inputs, budget, &mut workspace)
             .map_err(StyleResolutionError::CascadeResolution)?;
-        let style = resolve_cascade_style_owned(winners, parent_presence);
+        let style = resolve_cascade_style_owned(winners, hints, parent_presence);
         entries.push(ResolvedElementStyle::new(
             element,
             context.element_namespace(element),
@@ -552,7 +560,14 @@ pub(crate) fn try_resolve_element_subtree_styles_with_limits(
         limits.max_matched_rules_per_element,
     )
     .map_err(StyleResolutionError::CascadeResolution)?;
-    resolve_document_styles_with_index(&index, matching_environment, &collection, limits, budget)
+    resolve_document_styles_with_index(
+        &index,
+        matching_environment,
+        &collection,
+        limits,
+        budget,
+        None,
+    )
 }
 
 fn compatibility_author_inputs<'source>(
@@ -597,6 +612,16 @@ fn earliest_dirty_element_index(
         .filter_map(|node_id| index.element_for_node_id(*node_id))
         .map(|element| (element.get() - 1) as usize)
         .min()
+}
+
+fn image_dimensions(
+    index: &SelectorDomIndex<'_>,
+    element: crate::SelectorDomElementId,
+    provider: Option<&dyn ImageDimensionProvider>,
+) -> ImageDimensions {
+    provider
+        .and_then(|p| index.image_owner(element).map(|id| p.dimensions(id)))
+        .unwrap_or_default()
 }
 
 #[cfg(test)]

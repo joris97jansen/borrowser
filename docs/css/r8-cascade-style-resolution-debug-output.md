@@ -143,8 +143,13 @@ R8 establishes these snapshot invariants:
   the version is specific to that surface rather than a blanket value for all
   R8 output
 - the integrated document-style resolution surface is currently `version: 5`;
-  lower cascade, winner, resolved-style, and resolved-document-style surfaces
-  remain `version: 3`
+  lower cascade and winner surfaces remain `version: 3`
+- [AK7](../platform/ak7-image-replaced-element-sizing.md) advances the
+  resolved-style and resolved-document-style surfaces to `version: 4`.
+  Effective dimension sources use `image-hint(7px)`. An independent positive
+  pair adds `image-ratio: auto 7/3` for dimensions 7 and 3. The integrated
+  rules-only helper receives no Browser facts and strips embedded headers.
+  Declaration-pipeline versions and the bounded AF6 diagnostic stay unchanged
 - output order is canonical or document-order, never hash-map order
 - source identities use stable stylesheet, rule, declaration, and inline-style
   ids

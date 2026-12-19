@@ -86,6 +86,8 @@ impl ComputedStyleBuilder {
         };
 
         Ok(ComputedStyle {
+            image_ratio: None,
+            image_hint_axes: [false; 2],
             color: expect_color(&self.entries, PropertyId::Color),
             background_color: expect_color(&self.entries, PropertyId::BackgroundColor),
             font_size: expect_length(&self.entries, PropertyId::FontSize),

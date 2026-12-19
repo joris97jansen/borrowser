@@ -1,5 +1,6 @@
 //! Intercept real publication commands. Only the in-memory AI backend runs here.
 mod intrinsic;
+mod layout;
 
 use super::support::*;
 use crate::{

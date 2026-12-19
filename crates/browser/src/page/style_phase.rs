@@ -12,6 +12,7 @@ use super::PageState;
 use super::style_cache::{StyleRecalcKind, StyleRecomputeState, recompute_styles};
 
 pub(crate) struct PreparedStylePhaseForFrame<'a> {
+    pub(crate) image_inputs: &'a super::ImageInputs,
     pub(crate) image_sources:
         &'a std::collections::HashMap<html::internal::Id, super::ImageSourceBinding>,
     #[cfg(feature = "conformance-observation")]
@@ -78,6 +79,7 @@ impl PageState {
             .map(StylePhaseOutput::new)
             .map(|style_output| {
                 Some(PreparedStylePhaseForFrame {
+                    image_inputs: &self.image_inputs,
                     image_sources: &self.image_sources,
                     #[cfg(feature = "conformance-observation")]
                     style_key: cache.key,
@@ -133,6 +135,7 @@ impl PageState {
             recompute_styles(
                 super::style_cache::StyleRecomputeInput {
                     dom,
+                    image_inputs: &self.image_inputs,
                     environment,
                     sheets: &stylesheet_inputs,
                     generations: retained.generations,

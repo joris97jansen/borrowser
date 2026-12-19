@@ -419,6 +419,36 @@ impl StyleBoxMetrics {
     pub fn border(self) -> PhysicalSides<CssPx> {
         self.border
     }
+
+    // Image sizing subtracts and restores these edges. Rounding a side or
+    // the total to f32 first can consume an otherwise representable width.
+    pub(crate) fn image_inline_edges(self) -> f64 {
+        f64::from(self.border.left().get())
+            + f64::from(self.padding.left().get())
+            + f64::from(self.padding.right().get())
+            + f64::from(self.border.right().get())
+    }
+
+    pub(crate) fn image_block_edges(self) -> f64 {
+        f64::from(self.border.top().get())
+            + f64::from(self.padding.top().get())
+            + f64::from(self.padding.bottom().get())
+            + f64::from(self.border.bottom().get())
+    }
+
+    pub(crate) fn inline_edges(self) -> CssPx {
+        css_px_sum(
+            css_px_sum(self.border.left(), self.padding.left()),
+            css_px_sum(self.padding.right(), self.border.right()),
+        )
+    }
+
+    pub(crate) fn block_edges(self) -> CssPx {
+        css_px_sum(
+            css_px_sum(self.border.top(), self.padding.top()),
+            css_px_sum(self.padding.bottom(), self.border.bottom()),
+        )
+    }
 }
 
 /// Style-provided preferred size for one axis.
@@ -510,6 +540,19 @@ impl StyleSizeInputs {
     }
 
     pub fn from_computed_style(style: &ComputedStyle) -> Result<Self, StyleSizeInputError> {
+        Self::from_style_and_metrics(style, style.box_metrics())
+    }
+
+    pub(crate) fn for_image(style: &ComputedStyle) -> Self {
+        let metrics = crate::replaced::length::image_metrics(style.box_metrics());
+        Self::from_style_and_metrics(style, metrics)
+            .expect("computed image metrics and sizes are finite")
+    }
+
+    fn from_style_and_metrics(
+        style: &ComputedStyle,
+        metrics: BoxMetrics,
+    ) -> Result<Self, StyleSizeInputError> {
         let inline = AxisStyleSizeInput::new(
             preferred_size_from_length_percentage_or_auto(
                 style.width(),
@@ -536,7 +579,7 @@ impl StyleSizeInputs {
         Ok(Self::new(
             inline,
             block,
-            StyleBoxMetrics::from_box_metrics(style.box_metrics())?,
+            StyleBoxMetrics::from_box_metrics(metrics)?,
         ))
     }
 
@@ -866,6 +909,23 @@ impl ResolvedAxisSize {
         Self { content, border }
     }
 
+    pub(crate) fn for_image(content: UsedAxisSize, edges: f64) -> Self {
+        let border = f64::from(content.value().get()) + edges;
+        Self::new(
+            content,
+            CssPx::new(border as f32).expect("bounded image content and edges"),
+        )
+    }
+
+    pub(crate) fn with_natural_stretch(mut self) -> Self {
+        debug_assert_eq!(
+            self.content.preferred_reason,
+            SizeResolutionReason::FlexDistributed
+        );
+        self.content.natural_stretch = true;
+        self
+    }
+
     pub fn content(self) -> UsedAxisSize {
         self.content
     }
@@ -945,12 +1005,7 @@ pub fn resolve_flex_distributed_inline_size(
     preferred_content_size: CssPx,
 ) -> ResolvedAxisSize {
     let style = input.style();
-    let padding = style.box_metrics().padding();
-    let border_metrics = style.box_metrics().border();
-    let inline_edges = css_px_sum(
-        css_px_sum(border_metrics.left(), padding.left()),
-        css_px_sum(padding.right(), border_metrics.right()),
-    );
+    let inline_edges = style.box_metrics().inline_edges();
     let basis = input
         .constraint_space()
         .containing_size_for_axis(SizeAxis::Inline);
@@ -973,12 +1028,7 @@ pub fn resolve_flex_distributed_block_size(
     preferred_content_size: CssPx,
 ) -> ResolvedAxisSize {
     let style = input.style();
-    let padding = style.box_metrics().padding();
-    let border_metrics = style.box_metrics().border();
-    let block_edges = css_px_sum(
-        css_px_sum(border_metrics.top(), padding.top()),
-        css_px_sum(padding.bottom(), border_metrics.bottom()),
-    );
+    let block_edges = style.box_metrics().block_edges();
     let basis = input
         .constraint_space()
         .containing_size_for_axis(SizeAxis::Block);
@@ -1359,6 +1409,8 @@ pub struct UsedAxisSize {
     preferred_reason: SizeResolutionReason,
     value: CssPx,
     applied_constraint: AppliedSizeConstraint,
+    // Preserve the automatic origin of nonshrinking stretch through retained replay.
+    natural_stretch: bool,
 }
 
 impl UsedAxisSize {
@@ -1368,6 +1420,7 @@ impl UsedAxisSize {
             preferred_reason: reason,
             value,
             applied_constraint: AppliedSizeConstraint::None,
+            natural_stretch: false,
         }
     }
 
@@ -1386,7 +1439,18 @@ impl UsedAxisSize {
             preferred_reason,
             value,
             applied_constraint,
+            natural_stretch: false,
         }
+    }
+
+    pub(crate) fn is_natural_block_size(self) -> bool {
+        self.applied_constraint == AppliedSizeConstraint::None
+            && (self.natural_stretch
+                || matches!(
+                    self.preferred_reason,
+                    SizeResolutionReason::AutoContentBased
+                        | SizeResolutionReason::DeferredIndefinitePercentage
+                ))
     }
 
     pub fn preferred_value(self) -> CssPx {

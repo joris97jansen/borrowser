@@ -140,6 +140,8 @@ impl Outline {
 /// one-value-per-property contract enforced by `ComputedStyleBuilder`.
 #[derive(Clone, Debug, Copy, PartialEq)]
 pub struct ComputedStyle {
+    pub(super) image_ratio: Option<[u32; 2]>,
+    pub(super) image_hint_axes: [bool; 2],
     /// Inherited by default. Initial: black.
     pub(super) color: (u8, u8, u8, u8),
 
@@ -193,6 +195,15 @@ pub struct ComputedStyle {
 }
 
 impl ComputedStyle {
+    /// Non-inherited HTML auto-ratio candidate, independent of axis winners.
+    pub fn image_ratio(&self) -> Option<[u32; 2]> {
+        self.image_ratio
+    }
+
+    pub fn image_hint_axes(&self) -> [bool; 2] {
+        self.image_hint_axes
+    }
+
     pub fn initial() -> Self {
         Self::try_initial().unwrap_or_else(|error| {
             panic!(
@@ -319,7 +330,15 @@ impl ComputedStyle {
             };
             builder.record(entry.property(), value)?;
         }
-        builder.build()
+        let mut updated = builder.build()?;
+        updated.image_ratio = self.image_ratio;
+        updated.image_hint_axes = self.image_hint_axes;
+        match property {
+            PropertyId::Width => updated.image_hint_axes[0] = false,
+            PropertyId::Height => updated.image_hint_axes[1] = false,
+            _ => {}
+        }
+        Ok(updated)
     }
 
     /// Returns the computed entry for one supported property.

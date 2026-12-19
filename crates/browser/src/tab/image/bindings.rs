@@ -101,6 +101,7 @@ pub(super) struct Publication {
     pub(super) bindings: Bindings,
     pub(super) sources: HashMap<Id, ImageSourceBinding>,
     pub(super) operations: PreparedOperations,
+    pub(super) fresh_responsive: bool,
 }
 
 // Keep new requests borrowed until all owners of live queued keys are known.
@@ -204,6 +205,7 @@ impl Bindings {
             .map_err(|_| Allocation)?;
         let mut jobs = batch.jobs();
         let old = &tab.image_bindings;
+        let mut fresh_responsive = false;
         for row in batch.selections() {
             let owner = row.owner();
             if next.index.insert(owner, staged.len()).is_some() {
@@ -290,6 +292,9 @@ impl Bindings {
                     && a.density == density
                     && a.token.as_ref() == token
             });
+            // Responsive tokens are absent from the presentation map. A new
+            // winner can share the previous operation or rejection reason.
+            fresh_responsive |= source.kind() != ImageSourceKind::ImgSrc && previous.is_none();
             // A retained association keeps its original resolution, including failures.
             let frozen_base = previous.map_or(&base, |a| &a.base);
             let url = match previous {
@@ -442,6 +447,7 @@ impl Bindings {
             bindings: next,
             sources,
             operations,
+            fresh_responsive,
         })
     }
 }

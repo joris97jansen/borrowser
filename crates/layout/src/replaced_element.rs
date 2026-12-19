@@ -60,7 +60,8 @@ pub trait ReplacedElementInfoProvider {
     /// layout and paint never select a new base or repair the association.
     fn resolve_image_source(&self, _node_id: html::internal::Id, source: &str) -> Option<String>;
 
-    fn intrinsic_for_img(&self, image: &ImagePresentation) -> Option<IntrinsicSize>;
+    /// Query by document-local owner even when the image has no drawable URL.
+    fn intrinsic_for_img(&self, owner: html::internal::Id) -> Option<IntrinsicSize>;
 }
 
 /// Resolve the supported HTML attribute semantics needed by generated layout

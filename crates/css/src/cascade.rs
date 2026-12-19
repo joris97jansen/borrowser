@@ -100,3 +100,24 @@ pub(crate) use integration::{CollectedRule, InactiveStyleRuleReason};
 
 // Legacy compatibility bridge
 pub use legacy_bridge::{LegacyStyleAttachmentError, attach_styles, try_attach_styles};
+
+/// Already parsed HTML dimensions, selected as a pair for one image owner.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct ImageDimensions {
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+}
+
+impl ImageDimensions {
+    pub(crate) fn ratio(self) -> Option<[u32; 2]> {
+        Some([
+            self.width.filter(|w| *w > 0)?,
+            self.height.filter(|h| *h > 0)?,
+        ])
+    }
+}
+
+/// A pass-scoped view of the current document's accepted image owners.
+pub trait ImageDimensionProvider {
+    fn dimensions(&self, owner: html::internal::Id) -> ImageDimensions;
+}

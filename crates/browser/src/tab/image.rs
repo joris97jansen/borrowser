@@ -1,7 +1,7 @@
 pub(crate) mod bindings;
 use super::Tab;
+use super::image_intrinsic::{ImageChanges, ImageInputs};
 use crate::page::image_discovery::debug::{ImageDiscoverySnapshot, ImageDiscoverySnapshotError};
-use crate::rendering::{IntrinsicRenderInvalidationSource, render_intrinsic_invalidation_request};
 use crate::resources::acquisition::Failure;
 pub(super) use bindings::Bindings;
 use bindings::InventoryError;
@@ -14,13 +14,15 @@ impl Tab {
         self.resources.retire_images();
         self.image_bindings = Bindings::default();
         self.page.image_sources.clear();
+        self.page.image_inputs = ImageInputs::default();
     }
 
-    pub(super) fn discover_images(&mut self, replaced: bool) {
+    pub(super) fn reconcile_image_publication(&mut self, replaced: bool) -> ImageChanges {
         let prior = self.image_bindings.epoch;
         let epoch = prior.checked_add(u64::from(replaced));
         let result = epoch.ok_or(InventoryError::Epoch).and_then(|epoch| {
             let publication = Bindings::stage(self, epoch)?;
+            let mut next = ImageInputs::stage(&publication.bindings.rows)?;
             let owners = publication
                 .bindings
                 .rows
@@ -29,29 +31,34 @@ impl Tab {
             self.resources
                 .install(publication.operations, owners, epoch)
                 .map_err(|_| InventoryError::Allocation)?;
-            let changed = self.page.image_sources != publication.sources;
+            let sources_changed =
+                publication.fresh_responsive || self.page.image_sources != publication.sources;
             self.page.image_sources = publication.sources;
             self.image_bindings = publication.bindings;
-            Ok(changed)
+            next.refresh(self);
+            Ok((next, sources_changed))
         });
-        let changed = result.unwrap_or_else(|failure| {
+        let (next, sources_changed) = result.unwrap_or_else(|failure| {
             let removed = !self.page.image_sources.is_empty();
             self.page.image_sources.clear();
             self.resources.discard_associations();
             self.image_bindings = Bindings::failed(epoch.unwrap_or(prior), failure);
-            removed
+            (ImageInputs::default(), removed)
         });
-        if changed {
-            self.image_resource_state_changed();
-        }
-        self.dispatch_images();
+        let mut delta = next.changes(&self.page.image_inputs);
+        delta.inventory_unavailable = self.image_bindings.failure.is_some();
+        delta.resource |= sources_changed;
+        self.page.image_inputs = next;
+        delta
     }
 
     pub(super) fn dispatch_images(&mut self) {
+        self.dispatch_images_after_pump(false);
+    }
+
+    pub(super) fn dispatch_images_after_pump(&mut self, consumed: bool) {
         let changed = self.dispatch_image_requests();
-        // Also runs after pumping a completion, even when a failed document
-        // can only present already acquired preview images.
-        self.reconcile_image_decodes(changed);
+        self.reconcile_image_decodes(changed || consumed);
     }
 
     fn dispatch_image_requests(&mut self) -> bool {
@@ -225,10 +232,13 @@ impl Tab {
     }
 
     fn reconcile_image_decodes(&mut self, changed: bool) {
-        if self.resources.schedule_tab(self.repaint.as_ref()) || changed {
-            self.request_render_work(render_intrinsic_invalidation_request(
-                IntrinsicRenderInvalidationSource::ResourceStateChanged,
-            ));
+        let scheduled = self.resources.schedule_tab(self.repaint.as_ref());
+        let mut inputs = std::mem::take(&mut self.page.image_inputs);
+        let metadata_changed = inputs.refresh(self);
+        self.page.image_inputs = inputs;
+        if scheduled || changed || metadata_changed {
+            let request = self.page.invalidate_image_resource();
+            self.request_render_work(request);
         }
     }
 }
