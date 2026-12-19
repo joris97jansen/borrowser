@@ -285,7 +285,7 @@ impl Parser<'_> {
             }
             operator = Some(is_or);
         }
-        if values.len() % 2 == 0 {
+        if values.len().is_multiple_of(2) {
             return Err(ParseFailure::Malformed);
         }
         if deferred || operator == Some(true) {
@@ -337,7 +337,8 @@ impl Parser<'_> {
                 .parse_condition_chain(&inner, depth + 1)
                 .or_else(defer_unrepresented_shape);
         }
-        self.parse_feature(&inner).or_else(defer_unrepresented_shape)
+        self.parse_feature(&inner)
+            .or_else(defer_unrepresented_shape)
     }
 
     fn parse_feature(&mut self, inner: &[&CssComponentValue]) -> Result<MediaExpr, ParseFailure> {
@@ -481,9 +482,11 @@ impl Parser<'_> {
                         if number.kind != CssNumericKind::Integer {
                             return Err(ParseFailure::InvalidValue);
                         }
-                        let repr = resolve(self.input, &number.repr)
-                            .ok_or(ParseFailure::InvalidValue)?;
-                        let numeric = repr.parse::<f64>().map_err(|_| ParseFailure::InvalidValue)?;
+                        let repr =
+                            resolve(self.input, &number.repr).ok_or(ParseFailure::InvalidValue)?;
+                        let numeric = repr
+                            .parse::<f64>()
+                            .map_err(|_| ParseFailure::InvalidValue)?;
                         if numeric < 0.0 {
                             return Err(ParseFailure::InvalidValue);
                         }

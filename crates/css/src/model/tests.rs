@@ -101,10 +101,8 @@ fn media_at_rule_model_snapshot_keeps_typed_and_preserved_prelude() {
 fn media_at_rule_rejects_bad_lexical_member_and_keeps_comma_neighbor() {
     let mut options = ParseOptions::stylesheet();
     options.limits.max_diagnostics = 0;
-    let parse = parse_stylesheet_with_options(
-        "@media (vendor-feature: \"bad\n), print {}",
-        &options,
-    );
+    let parse =
+        parse_stylesheet_with_options("@media (vendor-feature: \"bad\n), print {}", &options);
     let Rule::At(rule) = &parse.stylesheet.rules[0] else {
         panic!("media at-rule")
     };
@@ -278,7 +276,10 @@ fn media_at_rule_attaches_reversed_width_comparison_and_keeps_neighbor() {
     };
     assert_eq!(length.value.value(), 600.0);
     assert_eq!(media.members[1].expr, MediaExpr::Type(MediaType::Print));
-    assert_eq!(parse.input.slice(media.members[0].span), Some("(600px < width)"));
+    assert_eq!(
+        parse.input.slice(media.members[0].span),
+        Some("(600px < width)")
+    );
 }
 
 #[test]

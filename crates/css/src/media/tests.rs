@@ -126,16 +126,15 @@ fn width_height_and_numeric_boundaries_are_typed() {
         assert_eq!(actual, expected, "{source}");
         assert_eq!(length.value.value(), 600.0, "{source}");
     }
-    for bad in [
-        "(width: 1)",
-        "(width: -1px)",
-        "(width: 1e309px)",
-    ] {
+    for bad in ["(width: 1)", "(width: -1px)", "(width: 1e309px)"] {
         assert_eq!(one(bad), MediaExpr::InvalidNotAll, "{bad}");
     }
     assert!(matches!(one("(width: 2em)"), MediaExpr::Deferred(_)));
     assert!(matches!(one("(height: 2vh)"), MediaExpr::Deferred(_)));
-    assert!(matches!(one("(2em < width < 900px)"), MediaExpr::Deferred(_)));
+    assert!(matches!(
+        one("(2em < width < 900px)"),
+        MediaExpr::Deferred(_)
+    ));
     assert!(matches!(one("(2em < width)"), MediaExpr::Deferred(_)));
     for bad in ["screen or print"] {
         let parse = parse_media_query_list(bad);
@@ -235,11 +234,13 @@ fn boolean_orientation_and_aspect_ratio_remain_valid_but_deferred() {
             matches!(&parse.list.members[0].expr, MediaExpr::Deferred(_)),
             "{source}"
         );
-        assert!(parse
-            .list
-            .diagnostics
-            .iter()
-            .any(|diagnostic| diagnostic.kind == MediaDiagnosticKind::Deferred));
+        assert!(
+            parse
+                .list
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.kind == MediaDiagnosticKind::Deferred)
+        );
     }
     for source in ["(orientation)", "(aspect-ratio)", "(not (orientation))"] {
         let list_source = format!("{source}, print");
@@ -247,24 +248,32 @@ fn boolean_orientation_and_aspect_ratio_remain_valid_but_deferred() {
         options.limits.max_diagnostics = 0;
         let parse = super::parser::parse_media_query_list_with_options(&list_source, &options);
         assert_eq!(parse.list.members.len(), 2, "{source}");
-        assert!(matches!(&parse.list.members[0].expr, MediaExpr::Deferred(_)));
-        assert_eq!(parse.list.members[1].expr, MediaExpr::Type(MediaType::Print));
+        assert!(matches!(
+            &parse.list.members[0].expr,
+            MediaExpr::Deferred(_)
+        ));
+        assert_eq!(
+            parse.list.members[1].expr,
+            MediaExpr::Type(MediaType::Print)
+        );
         assert!(parse.list.diagnostics.is_empty());
         assert!(parse.list.diagnostics_emitted > 0);
     }
-    for source in [
-        "(orientation: sideways)",
-        "(aspect-ratio: 16/0)",
-    ] {
+    for source in ["(orientation: sideways)", "(aspect-ratio: 16/0)"] {
         let parse = parse_media_query_list(&format!("{source}, print"));
         assert_eq!(parse.list.members.len(), 2, "{source}");
         assert_eq!(parse.list.members[0].expr, MediaExpr::InvalidNotAll);
-        assert_eq!(parse.list.members[1].expr, MediaExpr::Type(MediaType::Print));
-        assert!(parse
-            .list
-            .diagnostics
-            .iter()
-            .any(|diagnostic| diagnostic.kind == MediaDiagnosticKind::Malformed));
+        assert_eq!(
+            parse.list.members[1].expr,
+            MediaExpr::Type(MediaType::Print)
+        );
+        assert!(
+            parse
+                .list
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.kind == MediaDiagnosticKind::Malformed)
+        );
     }
 }
 
@@ -360,8 +369,10 @@ fn malformed_media_members_recover_before_valid_neighbor() {
                 .list
                 .diagnostics
                 .iter()
-                .any(|diagnostic| diagnostic.kind == MediaDiagnosticKind::Malformed
-                    && diagnostic.span == parse.list.members[0].span),
+                .any(
+                    |diagnostic| diagnostic.kind == MediaDiagnosticKind::Malformed
+                        && diagnostic.span == parse.list.members[0].span
+                ),
             "{source}"
         );
 
@@ -387,11 +398,13 @@ fn malformed_media_members_recover_before_valid_neighbor() {
         large_color.list.members[1].expr,
         MediaExpr::Type(MediaType::Print)
     );
-    assert!(large_color
-        .list
-        .diagnostics
-        .iter()
-        .any(|diagnostic| diagnostic.kind == MediaDiagnosticKind::Deferred));
+    assert!(
+        large_color
+            .list
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.kind == MediaDiagnosticKind::Deferred)
+    );
     assert!(matches!(
         one("(vendor-feature)"),
         MediaExpr::Feature(MediaFeature::Unknown { .. })
@@ -431,16 +444,28 @@ fn general_enclosed_parentheses_defer_and_preserve_comma_neighbors() {
         assert_eq!(parse.list.members.len(), 2, "{source}");
         assert!(matches!(parse.list.members[0].expr, MediaExpr::Deferred(_)));
         assert_eq!(parse.input.slice(parse.list.members[0].span), Some(form));
-        assert_eq!(parse.list.members[1].expr, MediaExpr::Type(MediaType::Print));
+        assert_eq!(
+            parse.list.members[1].expr,
+            MediaExpr::Type(MediaType::Print)
+        );
         assert_eq!(parse.list.diagnostics_emitted, 1);
         assert_eq!(parse.list.diagnostics.len(), 1);
-        assert_eq!(parse.list.diagnostics[0].kind, MediaDiagnosticKind::Deferred);
+        assert_eq!(
+            parse.list.diagnostics[0].kind,
+            MediaDiagnosticKind::Deferred
+        );
 
         let mut options = ParseOptions::stylesheet();
         options.limits.max_diagnostics = 0;
         let capped = super::parser::parse_media_query_list_with_options(&source, &options);
-        assert!(matches!(capped.list.members[0].expr, MediaExpr::Deferred(_)));
-        assert_eq!(capped.list.members[1].expr, MediaExpr::Type(MediaType::Print));
+        assert!(matches!(
+            capped.list.members[0].expr,
+            MediaExpr::Deferred(_)
+        ));
+        assert_eq!(
+            capped.list.members[1].expr,
+            MediaExpr::Type(MediaType::Print)
+        );
         assert!(capped.list.diagnostics.is_empty());
         assert_eq!(capped.list.diagnostics_emitted, 1);
     }
@@ -452,7 +477,10 @@ fn bad_lexical_token_recovers_member_with_capped_diagnostics() {
     let parse = parse_media_query_list(source);
     assert_eq!(parse.list.members.len(), 2);
     assert_eq!(parse.list.members[0].expr, MediaExpr::InvalidNotAll);
-    assert_eq!(parse.list.members[1].expr, MediaExpr::Type(MediaType::Print));
+    assert_eq!(
+        parse.list.members[1].expr,
+        MediaExpr::Type(MediaType::Print)
+    );
     assert!(
         parse
             .list
@@ -466,7 +494,10 @@ fn bad_lexical_token_recovers_member_with_capped_diagnostics() {
     let capped = super::parser::parse_media_query_list_with_options(source, &options);
     assert_eq!(capped.list.members.len(), 2);
     assert_eq!(capped.list.members[0].expr, MediaExpr::InvalidNotAll);
-    assert_eq!(capped.list.members[1].expr, MediaExpr::Type(MediaType::Print));
+    assert_eq!(
+        capped.list.members[1].expr,
+        MediaExpr::Type(MediaType::Print)
+    );
     assert!(capped.list.diagnostics.is_empty());
     assert!(capped.list.diagnostics_emitted >= 2);
 }
@@ -504,10 +535,16 @@ fn empty_unknown_feature_value_remains_unknown_under_negation_and_preserves_neig
         let parse = parse_media_query_list(&source);
         assert_eq!(parse.list.members.len(), 2);
         assert_eq!(parse.input.slice(parse.list.members[0].span), Some(query));
-        assert_eq!(parse.list.members[1].expr, MediaExpr::Type(MediaType::Print));
+        assert_eq!(
+            parse.list.members[1].expr,
+            MediaExpr::Type(MediaType::Print)
+        );
         assert_eq!(parse.list.diagnostics_emitted, 1);
         assert_eq!(parse.list.diagnostics.len(), 1);
-        assert_eq!(parse.list.diagnostics[0].kind, MediaDiagnosticKind::UnknownFeature);
+        assert_eq!(
+            parse.list.diagnostics[0].kind,
+            MediaDiagnosticKind::UnknownFeature
+        );
         if query.starts_with("(not") {
             assert!(matches!(
                 &parse.list.members[0].expr,
@@ -529,7 +566,10 @@ fn empty_unknown_feature_value_remains_unknown_under_negation_and_preserves_neig
         &options,
     );
     assert!(matches!(&parse.list.members[0].expr, MediaExpr::Not(_)));
-    assert_eq!(parse.list.members[1].expr, MediaExpr::Type(MediaType::Print));
+    assert_eq!(
+        parse.list.members[1].expr,
+        MediaExpr::Type(MediaType::Print)
+    );
     assert!(parse.list.diagnostics.is_empty());
     assert_eq!(parse.list.diagnostics_emitted, 1);
 }
