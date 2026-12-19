@@ -2,12 +2,9 @@ use css::{ComputedStyle, Length, LengthPercentage};
 
 use crate::{BoxKind, CssPx, LayoutBox, ReplacedKind, SignedCssPx, TextMeasurer};
 
-use crate::replaced::size::compute_replaced_size;
+use crate::replaced::size::{image_space, resolve_image};
 
-use super::{
-    button::button_label_from_layout,
-    dom_attrs::{get_attr, img_intrinsic_from_dom},
-};
+use super::{button::button_label_from_layout, dom_attrs::get_attr};
 
 pub(crate) fn resolve_replaced_width_px(
     style: &ComputedStyle,
@@ -67,17 +64,16 @@ pub(crate) fn size_replaced_inline_children<'style_tree, 'dom>(
 
                 match kind {
                     ReplacedKind::Img => {
-                        // Intrinsic from decoded cache (if available), else HTML attributes.
-                        let intrinsic = child
-                            .replaced_intrinsic
-                            .unwrap_or_else(|| img_intrinsic_from_dom(child.node.node));
-
-                        // We're sizing the box itself here; the inline formatter will still position/wrap it.
-                        let (w, h) =
-                            compute_replaced_size(child.style, intrinsic, Some(available_width));
-
-                        child.rect.width = w;
-                        child.rect.height = h;
+                        resolve_image(
+                            child.style,
+                            child.replaced_intrinsic.unwrap_or_default(),
+                            // The resolver deducts both margins and edges
+                            // together, keeping the percentage basis intact.
+                            image_space(Some(content_width), Some(content_width)),
+                            true,
+                            [None; 2],
+                        )
+                        .apply(child);
                     }
 
                     ReplacedKind::InputText => {

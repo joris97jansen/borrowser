@@ -7,13 +7,94 @@ use super::super::options::InlineLayoutOptions;
 use super::super::tokens::InlineToken;
 use super::super::types::{LineBox, LineFragment};
 
-#[derive(Clone, Copy, Debug)]
-pub(super) struct LineGeometry {
-    pub(super) start_x: f32,
-    pub(super) end_x: f32,
-    pub(super) y: f32,
-    pub(super) ascent: f32,
-    pub(super) descent: f32,
+// Every finite f32 is an integer multiple of 2^-149 px. Keep that integer
+// in signed base-2^32 digits, least significant first. A single input uses
+// at most 277 bits. Eleven digits also cover a 64-bit token count, ascent
+// and descent per line, insets and translations without growing storage.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Progress([i32; 11]);
+
+impl Progress {
+    pub(super) fn plus(mut self, value: f32) -> Self {
+        let bits = value.to_bits();
+        let exponent = (bits >> 23) & 0xff;
+        let fraction = bits & 0x7f_ffff;
+        // Subnormals have no implicit leading bit and share the scale of
+        // the smallest normal. The largest shifted significand uses 55 bits.
+        let significand = fraction | (u32::from(exponent != 0) << 23);
+        let shift = exponent.saturating_sub(1) as usize;
+        let mut carry = i64::from(significand) << (shift % 32);
+        if value.is_sign_negative() {
+            carry = -carry;
+        }
+        for digit in &mut self.0[shift / 32..] {
+            carry += i64::from(*digit);
+            *digit = carry as i32;
+            // Subtract the signed low digit before carrying the exact rest.
+            carry = (carry - i64::from(*digit)) >> 32;
+            if carry == 0 {
+                break;
+            }
+        }
+        debug_assert_eq!(carry, 0);
+        self
+    }
+
+    // Lower digits together have magnitude less than one unit of the
+    // highest nonzero digit, so that digit determines the sign.
+    fn sign(digits: &[i32]) -> i32 {
+        digits
+            .iter()
+            .rev()
+            .copied()
+            .find(|&digit| digit != 0)
+            .unwrap_or(0)
+            .signum()
+    }
+
+    pub(super) fn px(self) -> f32 {
+        let Some(high) = self.0.iter().rposition(|&digit| digit != 0) else {
+            return 0.0;
+        };
+        let low = high.saturating_sub(1);
+        let mut head = i128::from(self.0[high]);
+        if high != 0 {
+            head = (head << 32) + i128::from(self.0[low]);
+        }
+
+        // When a tail exists the head spans at least 32 bits. Every f32
+        // midpoint is then an integer in head units. The tail can only
+        // break a tie, so encode its sign as an extra bit. An exact tie
+        // retains round-to-nearest-even.
+        let sticky = Self::sign(&self.0[..low]);
+        let rounded = (2 * head + i128::from(sticky)) as f32;
+        // Each low digit skipped scales by 2^32. The extra bit halves
+        // the 2^-149 unit. Use an exact normal binary64 power of two so
+        // even the smallest subnormal pixel survives rescaling.
+        let scale = f64::from_bits((1023 - 150 + 32 * low as u64) << 52);
+        (f64::from(rounded) * scale) as f32
+    }
+
+    pub(super) fn exceeds(self, limit: f32) -> bool {
+        Self::sign(&self.plus(-limit).0) > 0
+    }
+
+    // Token widths are f32. Return the largest admissible width, rounding
+    // down if nearest would let a token cross the edge.
+    fn capacity(self) -> f32 {
+        let width = self.px();
+        if Self::sign(&self.plus(-width).0) < 0 {
+            width.next_down()
+        } else {
+            width
+        }
+    }
+}
+
+pub(super) struct ImageFlow {
+    pub(super) rect: Rectangle,
+    pub(super) top: Progress,
+    remaining: Progress,
 }
 
 pub(super) struct InlineLayoutEngine<'m, 'style_tree, 'dom> {
@@ -21,7 +102,9 @@ pub(super) struct InlineLayoutEngine<'m, 'style_tree, 'dom> {
     pub(super) options: InlineLayoutOptions,
     pub(super) line_start_x: f32,
     pub(super) max_x: f32,
-    pub(super) bottom_limit: f32,
+    pub(super) bottom_limit: Option<f32>,
+    pub(super) image_flow: Option<ImageFlow>,
+    pub(super) measured_height: f32,
     pub(super) base_line_height: f32,
     pub(super) base_ascent: f32,
     pub(super) base_descent: f32,
@@ -58,9 +141,10 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
         rect: Rectangle,
         block_style: &'style_tree ComputedStyle,
         options: InlineLayoutOptions,
+        height: Option<f32>,
     ) -> Self {
         let padding = options.padding;
-        let available_height = rect.height - 2.0 * padding;
+        let available_height = height.map(|h| h - 2.0 * padding);
         let (base_line_height, base_strut) =
             compute_strut_metrics(measurer, block_style, available_height);
         let line_start_x = rect.x + padding;
@@ -70,7 +154,9 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             options,
             line_start_x,
             max_x: rect.x + rect.width - padding,
-            bottom_limit: rect.y + padding + available_height,
+            bottom_limit: available_height.map(|h| rect.y + padding + h),
+            image_flow: None,
+            measured_height: 0.0,
             base_line_height,
             base_ascent: base_strut.ascent,
             base_descent: base_strut.descent,
@@ -88,10 +174,40 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
         }
     }
 
-    pub(super) fn layout(
-        mut self,
-        tokens: Vec<InlineToken<'style_tree, 'dom>>,
-    ) -> Vec<LineBox<'style_tree, 'dom>> {
+    pub(super) fn for_image_flow(
+        measurer: &'m dyn TextMeasurer,
+        rect: Rectangle,
+        block_style: &'style_tree ComputedStyle,
+        height: Option<f32>,
+    ) -> Self {
+        let options = InlineLayoutOptions::html_defaults();
+        let mut engine = Self::new(measurer, rect, block_style, options, height);
+        engine.image_flow = Some(ImageFlow {
+            rect,
+            top: Progress::default().plus(options.padding),
+            remaining: Progress::default(),
+        });
+        // Image flow compares both insets and line progress to the full
+        // content height. The absolute origin participates only in output.
+        engine.bottom_limit = height;
+        engine.cursor_y = 0.0;
+        engine.reset_inline_cursor();
+        engine
+    }
+
+    pub(super) fn reset_inline_cursor(&mut self) {
+        if let Some(flow) = &mut self.image_flow {
+            flow.remaining = Progress::default()
+                .plus(flow.rect.width)
+                .plus(-2.0 * self.options.padding);
+            self.max_x = flow.remaining.capacity();
+            self.cursor_x = 0.0;
+        } else {
+            self.cursor_x = self.line_start_x;
+        }
+    }
+
+    pub(super) fn layout(mut self, tokens: Vec<InlineToken<'style_tree, 'dom>>) -> Self {
         for token in tokens {
             if self.stopped {
                 break;
@@ -125,9 +241,18 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
                 } => self.layout_replaced_token(width, height, style, ctx, kind, layout),
                 InlineToken::HardBreak { source_range } => self.layout_hard_break(source_range),
             }
+
+            // HTML emits at most one fragment per token. Give text and
+            // atomic tokens the same local origin and remaining capacity.
+            // Line flush projects their positions from the actual advances.
+            if let Some(flow) = &mut self.image_flow {
+                flow.remaining = flow.remaining.plus(-self.cursor_x);
+                self.max_x = flow.remaining.capacity();
+                self.cursor_x = 0.0;
+            }
         }
 
         self.flush_final_line();
-        self.lines
+        self
     }
 }

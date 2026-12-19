@@ -1,5 +1,4 @@
 use super::Tab;
-use crate::rendering::{IntrinsicRenderInvalidationSource, render_intrinsic_invalidation_request};
 use crate::view::content;
 use egui::Context;
 
@@ -32,13 +31,8 @@ impl Tab {
     ) -> Result<PageFrameStatus, css::ComputedStyleResolutionError> {
         self.last_render_trace = None;
         // Drain completed decode jobs and upload textures before painting.
-        if self.resources.pump(ctx) {
-            self.request_render_work(render_intrinsic_invalidation_request(
-                IntrinsicRenderInvalidationSource::ResourceStateChanged,
-            ));
-        }
-
-        self.dispatch_images();
+        let consumed = self.resources.pump(ctx);
+        self.dispatch_images_after_pump(consumed);
         let visible_status = self.visible_load_status();
         let presentation_loading = self.loading || self.navigation_pending();
         let outcome = content(

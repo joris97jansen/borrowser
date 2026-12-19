@@ -239,7 +239,7 @@ fn layout_resolves_typed_replaced_presentation_before_gfx() {
 
         fn intrinsic_for_img(
             &self,
-            _image: &crate::ImagePresentation,
+            _owner: html::internal::Id,
         ) -> Option<crate::replaced::intrinsic::IntrinsicSize> {
             None
         }

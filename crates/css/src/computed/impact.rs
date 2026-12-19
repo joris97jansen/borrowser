@@ -23,6 +23,11 @@ pub enum ComputedDocumentStyleInvalidationImpact {
 
 impl ComputedStyle {
     pub fn invalidation_impact_against(&self, previous: &Self) -> ComputedStyleInvalidationImpact {
+        if self.image_ratio() != previous.image_ratio()
+            || self.image_hint_axes() != previous.image_hint_axes()
+        {
+            return ComputedStyleInvalidationImpact::LayoutAffecting;
+        }
         let mut impact = ComputedStyleInvalidationImpact::NoVisualImpact;
 
         for property in PropertyId::ALL {

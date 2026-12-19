@@ -706,6 +706,7 @@ fn resolved_source_label(
                 _ => "other-stylesheet",
             },
         },
+        css::ResolvedValueSource::ImageDimensionHint(_) => "image-hint",
         css::ResolvedValueSource::Inherited => "inherited",
         css::ResolvedValueSource::Initial(_) => "initial",
         css::ResolvedValueSource::CssWideKeyword(css::CssWideResolvedSource::Initial {

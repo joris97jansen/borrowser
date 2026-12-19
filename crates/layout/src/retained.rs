@@ -196,6 +196,8 @@ struct RetainedLayoutBox {
     replaced_presentation: Option<ReplacedElementPresentation>,
     replaced_intrinsic: Option<IntrinsicSize>,
     used_content_size: Option<UsedContentSize>,
+    image_sizing: Option<crate::replaced::size::ImageSizing>,
+    contains_image: bool,
     block_flow_placement: Option<BlockFlowBlockPlacement>,
     overflow_policy: OverflowPolicy,
 }
@@ -241,6 +243,8 @@ impl RetainedLayoutBox {
             replaced_presentation: layout.replaced_presentation.clone(),
             replaced_intrinsic: layout.replaced_intrinsic,
             used_content_size: layout.used_content_size,
+            image_sizing: layout.image_sizing,
+            contains_image: layout.contains_image,
             block_flow_placement: layout.block_flow_placement,
             overflow_policy: layout.overflow_policy,
         }
@@ -301,6 +305,8 @@ impl RetainedLayoutBox {
             replaced_presentation: self.replaced_presentation.clone(),
             replaced_intrinsic: self.replaced_intrinsic,
             used_content_size: self.used_content_size,
+            image_sizing: self.image_sizing,
+            contains_image: self.contains_image,
             block_flow_placement: self.block_flow_placement,
             overflow_policy: self.overflow_policy,
         })
@@ -448,8 +454,8 @@ mod tests {
 
     use super::*;
     use crate::{
-        ImagePresentation, LayoutPhaseInput, ReplacedElementInfoProvider,
-        ReplacedElementPresentation, TextMeasurer, layout_document,
+        LayoutPhaseInput, ReplacedElementInfoProvider, ReplacedElementPresentation, TextMeasurer,
+        layout_document,
     };
 
     struct TestMeasurer;
@@ -478,8 +484,8 @@ mod tests {
             Some("https://example.test/assets/hero.png".to_string())
         }
 
-        fn intrinsic_for_img(&self, _image: &ImagePresentation) -> Option<IntrinsicSize> {
-            Some(IntrinsicSize::from_w_h(Some(80.0), Some(40.0)))
+        fn intrinsic_for_img(&self, _owner: html::internal::Id) -> Option<IntrinsicSize> {
+            Some(IntrinsicSize::raster([80, 40]))
         }
     }
 

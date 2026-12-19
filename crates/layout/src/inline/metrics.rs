@@ -59,7 +59,7 @@ pub(super) fn compute_text_metrics(
 pub(super) fn compute_strut_metrics(
     measurer: &dyn TextMeasurer,
     block_style: &ComputedStyle,
-    available_height: f32,
+    available_height: Option<f32>,
 ) -> (f32, FragmentMetrics) {
     // Each line box has a minimum height derived from the block's font metrics,
     // even if the line contains only replaced content. This matches how browser
@@ -68,7 +68,7 @@ pub(super) fn compute_strut_metrics(
     let mut base_line_height = measurer.line_height(block_style);
 
     // Clamp for extreme cases: keep at least one line visible.
-    if base_line_height > available_height && available_height > 0.0 {
+    if let Some(available_height) = available_height.filter(|h| *h > 0.0 && *h < base_line_height) {
         strut_font_px = (available_height / 1.2).max(8.0);
         let fake_style = (*block_style)
             .with_property(

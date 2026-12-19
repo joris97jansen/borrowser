@@ -36,7 +36,16 @@ pub fn compute_style_from_resolved_style(
             .map_err(ComputedStyleResolutionError::Build)?;
     }
 
-    builder.build().map_err(ComputedStyleResolutionError::Build)
+    let mut style = builder
+        .build()
+        .map_err(ComputedStyleResolutionError::Build)?;
+    style.image_ratio = resolved_style.image_dimensions.ratio();
+    style.image_hint_axes = [PropertyId::Width, PropertyId::Height].map(|property| {
+        resolved_style.get(property).is_some_and(|entry| {
+            matches!(entry.source(), ResolvedValueSource::ImageDimensionHint(_))
+        })
+    });
+    Ok(style)
 }
 
 fn computed_value_from_resolved_source(
@@ -45,6 +54,11 @@ fn computed_value_from_resolved_source(
     parent_style: Option<&ComputedStyle>,
 ) -> Result<ComputedValue, ComputedStyleResolutionError> {
     match source {
+        ResolvedValueSource::ImageDimensionHint(px) => {
+            Ok(ComputedValue::LengthPercentageOrAuto(Some(
+                crate::LengthPercentage::Length(crate::Length::Px(*px as f32)),
+            )))
+        }
         ResolvedValueSource::Winner(winner) => {
             let specified = winner
                 .value

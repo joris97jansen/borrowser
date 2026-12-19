@@ -1,3 +1,5 @@
+use crate::replaced::length::Range as ImageRange;
+use crate::replaced::size::intrinsic_image;
 use css::{ComputedStyle, Length};
 use html::Node;
 
@@ -6,10 +8,7 @@ use crate::{
     IntrinsicSizes, LayoutBox, ReplacedKind, TextMeasurer,
 };
 
-use super::{
-    button::button_label_from_layout,
-    dom_attrs::{get_attr, img_intrinsic_from_dom},
-};
+use super::{button::button_label_from_layout, dom_attrs::get_attr};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct InlineContributions {
@@ -46,18 +45,35 @@ impl InlineContributions {
 pub(crate) fn intrinsic_sizes_for_layout_box(
     measurer: &dyn TextMeasurer,
     node: &LayoutBox<'_, '_>,
-) -> IntrinsicSizes {
-    match intrinsic_contributions_for_layout_box(measurer, node) {
+) -> (IntrinsicSizes, ImageRange) {
+    if node.is_image() && node.flow_participation().contributes_to_parent_flow() {
+        let size = intrinsic_image(node);
+        let width = size.inline.content().value();
+        let ratio = size
+            .ratio
+            .and_then(|(_, [w, h])| AspectRatio::new(w as f32 / h as f32));
+        let sizes = IntrinsicSizes::new(
+            width,
+            width,
+            Some(width),
+            Some(size.block.content().value()),
+            ratio,
+        )
+        .expect("atomic image min and max contributions are equal");
+        return (sizes, size.range);
+    }
+    let sizes = match intrinsic_contributions_for_layout_box(measurer, node) {
         InlineContributions::ZERO => IntrinsicSizes::zero(),
         contributions => IntrinsicSizes::new(
             contributions.min_content,
             contributions.max_content,
             Some(contributions.max_content),
             intrinsic_preferred_block_size(measurer, node),
-            intrinsic_aspect_ratio(node),
+            None,
         )
         .expect("intrinsic contribution builder preserves min <= max"),
-    }
+    };
+    (sizes, ImageRange::default())
 }
 
 fn intrinsic_contributions_for_layout_box(
@@ -74,6 +90,11 @@ fn intrinsic_contributions_for_layout_box(
             InlineContributions::ZERO
         }
         Node::Document { .. } | Node::Element { .. } => {
+            if node.is_image() {
+                return InlineContributions::from_unbreakable(
+                    intrinsic_image(node).inline.content().value(),
+                );
+            }
             if matches!(node.kind, BoxKind::ReplacedInline) {
                 return replaced_intrinsic_contributions(measurer, node);
             }
@@ -244,9 +265,19 @@ fn outer_intrinsic_contribution(
     measurer: &dyn TextMeasurer,
     node: &LayoutBox<'_, '_>,
 ) -> InlineContributions {
-    let content = intrinsic_contributions_for_layout_box(measurer, node);
-    let metrics = node.style.box_metrics();
     let margins = node.flow_margins();
+    if node.is_image() {
+        let border = intrinsic_image(node).inline.border();
+        let outer = crate::replaced::length::image_outer_size(
+            border.get(),
+            margins.inline_start().get().max(0.0),
+            margins.inline_end().get().max(0.0),
+        );
+        return InlineContributions::from_unbreakable(css_px(outer));
+    }
+
+    let content = intrinsic_contributions_for_layout_box(measurer, node);
+    let metrics = node.box_metrics();
     let horizontal_edges =
         metrics.padding_left + metrics.padding_right + margins.positive_inline_sum().get();
     let edges = css_px(horizontal_edges);
@@ -265,12 +296,7 @@ fn replaced_intrinsic_contributions(
         .replaced
         .expect("ReplacedInline layout box must carry replaced kind");
     let width = match kind {
-        ReplacedKind::Img => {
-            let intrinsic = node
-                .replaced_intrinsic
-                .unwrap_or_else(|| img_intrinsic_from_dom(node.node.node));
-            intrinsic.width.unwrap_or(300.0)
-        }
+        ReplacedKind::Img => intrinsic_image(node).inline.content().value().get(),
         ReplacedKind::InputText => {
             let size_chars = get_attr(node.node.node, "size")
                 .and_then(|s| s.trim().parse::<u32>().ok())
@@ -326,16 +352,7 @@ fn replaced_preferred_block_size(
         .replaced
         .expect("ReplacedInline layout box must carry replaced kind");
     let height = match kind {
-        ReplacedKind::Img => {
-            let intrinsic = node
-                .replaced_intrinsic
-                .unwrap_or_else(|| img_intrinsic_from_dom(node.node.node));
-            intrinsic.height.or_else(|| {
-                let width = intrinsic.width?;
-                let ratio = intrinsic.ratio?;
-                Some(width / ratio)
-            })
-        }
+        ReplacedKind::Img => Some(intrinsic_image(node).block.content().value().get()),
         ReplacedKind::InputText => Some(non_negative_line_height(measurer, node.style).max(18.0)),
         ReplacedKind::TextArea => {
             let rows = get_attr(node.node.node, "rows")
@@ -355,15 +372,6 @@ fn replaced_preferred_block_size(
     };
 
     height.map(css_px)
-}
-
-fn intrinsic_aspect_ratio(node: &LayoutBox<'_, '_>) -> Option<AspectRatio> {
-    if !matches!(node.kind, BoxKind::ReplacedInline) {
-        return None;
-    }
-
-    let intrinsic = node.replaced_intrinsic?;
-    intrinsic.ratio.and_then(AspectRatio::new)
 }
 
 fn participates_in_parent_inline_flow(node: &LayoutBox<'_, '_>) -> bool {

@@ -219,8 +219,19 @@ views, a compatible artifact, and the matching environment. CSS returns an
 opaque `StyleInvalidationDecision`, whose plan remains `None`, document suffix,
 or full document.
 
+[AK7](../platform/ak7-image-replaced-element-sizing.md) adds an optional
+change fact for accepted per-owner image hints, including picture provenance
+and removals. Browser reconciles those facts after installation and before
+the one CSS decision. CSS widens a missing or suffix plan to full document,
+retaining selector hits, inline-style evidence and existing full-plan reasons.
+One accepted publication can advance `style_inputs` at most once through this
+decision. A rejected publication never installs speculative facts. Independent
+resource transitions and exact alt presentation changes trigger Layout and
+Paint work without an additional CSS authorization.
+
 | committed transition | current CSS result |
 | --- | --- |
+| changed image dimension input | full document, with `image-dimensions-changed` when widened |
 | document replacement or stylesheet-set change | full document |
 | insertion, removal, reparent, or reorder | full document |
 | unclassified patch | full document |

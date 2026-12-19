@@ -196,8 +196,8 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
         let replaced_presentation = replaced_kind
             .and_then(|kind| replaced_element_presentation(styled.node, kind, replaced_info));
         let replaced_intrinsic = match replaced_presentation.as_ref() {
-            Some(ReplacedElementPresentation::Image(image)) => {
-                replaced_info.and_then(|provider| provider.intrinsic_for_img(image))
+            Some(ReplacedElementPresentation::Image(_)) => {
+                replaced_info.and_then(|provider| provider.intrinsic_for_img(styled.node.id()))
             }
             _ => None,
         };

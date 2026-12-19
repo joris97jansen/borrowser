@@ -964,3 +964,197 @@ fn cascade_budget_failure_propagates_through_full_and_incremental_resolution() {
         expected
     );
 }
+
+struct ImageHints(crate::cascade::ImageDimensions);
+
+impl crate::cascade::ImageDimensionProvider for ImageHints {
+    fn dimensions(&self, owner: html::internal::Id) -> crate::cascade::ImageDimensions {
+        if owner == html::internal::Id(51) {
+            self.0
+        } else {
+            Default::default()
+        }
+    }
+}
+
+fn hinted_document(style: &str) -> html::Node {
+    document_element(
+        "div",
+        vec![],
+        vec![
+            html::internal::node_element_from_parts(
+                html::internal::Id(51),
+                html::internal::html_name("img"),
+                vec![html::internal::unqualified_attribute("style", style)],
+                vec![],
+                vec![],
+            ),
+            html::internal::node_element_from_parts(
+                html::internal::Id(73),
+                html::internal::html_name("span"),
+                vec![],
+                vec![],
+                vec![],
+            ),
+            html::internal::node_element_from_parts(
+                html::internal::Id(74),
+                html::internal::html_name("span"),
+                vec![],
+                vec![],
+                vec![],
+            ),
+        ],
+    )
+}
+
+#[test]
+fn ak7_hints_follow_materialized_owners_and_reject_stale_prefixes() {
+    use crate::{RuleCollection, StyleResolutionExecution, cascade::ImageDimensions};
+    let dom = hinted_document("width: invalid; height: auto");
+    let limits = StyleResolutionLimits::default();
+    let collection = RuleCollection::try_new(&[], &limits).unwrap();
+    let hints = ImageHints(ImageDimensions {
+        width: Some(21),
+        height: Some(7),
+    });
+    let pass =
+        StyleResolutionExecution::try_new(&dom, matching_environment(), &collection, &limits)
+            .unwrap()
+            .with_image_hints(&hints);
+    let initial = pass.resolve_document_styles().unwrap();
+    let snapshot = initial.to_debug_snapshot();
+    assert!(snapshot.starts_with("version: 4\nresolved-document-style"));
+    let assert_image = |resolved: &crate::ResolvedDocumentStyle, width, ratio| {
+        let image = resolved.entries()[1].style();
+        assert_eq!(
+            image.get(CascadePropertyId::Width).unwrap().source(),
+            &ResolvedValueSource::ImageDimensionHint(width)
+        );
+        let height = image.get(CascadePropertyId::Height).unwrap();
+        assert!(matches!(
+            height.winner().unwrap().source,
+            crate::CascadeDeclarationSource::InlineStyle(_)
+        ));
+        let computed = crate::compute_document_styles_from_resolved_styles(&dom, resolved).unwrap();
+        let style = computed.entries()[1].style();
+        assert_eq!(
+            style.width(),
+            Some(crate::LengthPercentage::Length(crate::Length::Px(
+                width as f32
+            )))
+        );
+        assert_eq!(style.height(), None);
+        assert_eq!(style.image_hint_axes(), [true, false]);
+        assert_eq!(style.image_ratio(), ratio);
+    };
+    assert_image(&initial, 21, Some([21, 7]));
+    for (id, prefix) in [(51, 1), (73, 2)] {
+        let suffix = pass
+            .resolve_document_styles_incremental_suffix(&initial, &[html::internal::Id(id)])
+            .unwrap()
+            .unwrap();
+        assert_eq!(suffix.stats.reused_prefix_len, prefix);
+        assert_eq!(
+            suffix.stats.recomputed_len,
+            initial.entries().len() - prefix
+        );
+        // Reparsed inline declarations have fresh source-buffer identities.
+        assert_eq!(suffix.resolved.to_debug_snapshot(), snapshot);
+        assert_image(&suffix.resolved, 21, Some([21, 7]));
+    }
+    let changed = ImageHints(ImageDimensions {
+        width: Some(10),
+        height: None,
+    });
+    let pass = pass.with_image_hints(&changed);
+    assert!(
+        pass.resolve_document_styles_incremental_suffix(&initial, &[html::internal::Id(73)])
+            .unwrap()
+            .is_none()
+    );
+    let full = pass.resolve_document_styles().unwrap();
+    assert_ne!(snapshot, full.to_debug_snapshot());
+    assert_image(&full, 10, None);
+    assert_eq!(full.entries()[1].style().image_dimensions, changed.0);
+    assert_eq!(
+        full.entries()[2].style().image_dimensions,
+        ImageDimensions::default()
+    );
+}
+
+#[test]
+fn ak7_ratio_only_change_invalidates_layout_and_preserves_ordinary_reuse() {
+    use crate::{
+        ComputedStyleInvalidationImpact, RuleCollection, StyleResolutionExecution,
+        cascade::ImageDimensions,
+    };
+    let dom = hinted_document("width:auto; height:auto");
+    let limits = StyleResolutionLimits::default();
+    let collection = RuleCollection::try_new(&[], &limits).unwrap();
+    let compute = |w| {
+        let hints = ImageHints(ImageDimensions {
+            width: Some(w),
+            height: Some(10),
+        });
+        let resolved =
+            StyleResolutionExecution::try_new(&dom, matching_environment(), &collection, &limits)
+                .unwrap()
+                .with_image_hints(&hints)
+                .resolve_document_styles()
+                .unwrap();
+        let computed =
+            crate::compute_document_styles_from_resolved_styles_with_reuse_stats(&dom, &resolved)
+                .unwrap();
+        assert!(computed.reuse_stats.hits > 0);
+        let image = *computed.computed.entries()[1].style();
+        assert_eq!(image.width(), None);
+        assert_eq!(image.height(), None);
+        assert_eq!(image.image_hint_axes(), [false, false]);
+        assert_eq!(image.image_ratio(), Some([w, 10]));
+        assert_eq!(computed.computed.entries()[2].style().image_ratio(), None);
+        assert_eq!(
+            image
+                .with_property(
+                    CascadePropertyId::Width,
+                    crate::ComputedValue::LengthPercentageOrAuto(None)
+                )
+                .unwrap()
+                .image_ratio(),
+            image.image_ratio()
+        );
+        image
+    };
+    assert_eq!(
+        compute(30).invalidation_impact_against(&compute(20)),
+        ComputedStyleInvalidationImpact::LayoutAffecting
+    );
+}
+
+#[test]
+fn ak7_hints_do_not_bypass_the_inline_declaration_budget() {
+    use crate::{RuleCollection, StyleResolutionExecution, cascade::ImageDimensions};
+    let dom = hinted_document("width: auto; height: auto");
+    let hints = ImageHints(ImageDimensions {
+        width: Some(12),
+        height: Some(6),
+    });
+    let previous = resolve_document_styles(&dom, matching_environment(), &[]).unwrap();
+    let limits = StyleResolutionLimits {
+        max_inline_declarations_per_element: 1,
+        ..Default::default()
+    };
+    let collection = RuleCollection::try_new(&[], &limits).unwrap();
+    let execution =
+        StyleResolutionExecution::try_new(&dom, matching_environment(), &collection, &limits)
+            .unwrap()
+            .with_image_hints(&hints);
+    let failure = execution
+        .resolve_document_styles()
+        .expect_err("two authored declarations exceed the limit");
+    assert_eq!(
+        execution
+            .resolve_document_styles_incremental_suffix(&previous, &[html::internal::Id(51)])
+            .unwrap_err(),
+        failure
+    );
+}

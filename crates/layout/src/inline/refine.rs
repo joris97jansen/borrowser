@@ -1,6 +1,8 @@
 use css::Display;
 use html::Node;
 
+use crate::replaced::length::Range as ImageRange;
+use crate::replaced::size::image_flex_content;
 use crate::{
     AvailableSize, AvailableSpace, BlockFlowMarginCollapseCursor, BlockFormattingParticipation,
     BoxKind, ConstraintSpace, ContainingSize, CssPx, DisplayBoxBehavior,
@@ -13,7 +15,7 @@ use crate::{
     resolve_normal_flow_block_size, resolve_normal_flow_inline_size,
 };
 
-use super::engine::layout_tokens;
+use super::engine::{layout_tokens, measure_image_flow};
 use super::intrinsic::intrinsic_sizes_for_layout_box;
 use super::options::INLINE_PADDING;
 use super::replaced::size_replaced_inline_children;
@@ -37,25 +39,12 @@ struct NormalFlowChildInlineInput {
 struct ForcedAxisSizes {
     inline: Option<ResolvedAxisSize>,
     block: Option<ResolvedAxisSize>,
+    image_range: ImageRange,
 }
 
 impl ForcedAxisSizes {
     fn none() -> Self {
         Self::default()
-    }
-
-    fn inline(inline: ResolvedAxisSize) -> Self {
-        Self {
-            inline: Some(inline),
-            block: None,
-        }
-    }
-
-    fn inline_and_block(inline: ResolvedAxisSize, block: ResolvedAxisSize) -> Self {
-        Self {
-            inline: Some(inline),
-            block: Some(block),
-        }
     }
 }
 
@@ -105,18 +94,30 @@ fn recompute_block_heights<'style_tree, 'dom>(
         return 0.0;
     }
 
+    if node.is_image() {
+        let mut image = crate::replaced::size::resolve_image(
+            node.style,
+            node.replaced_intrinsic.unwrap_or_default(),
+            crate::replaced::size::image_space(Some(containing_width), Some(containing_width)),
+            node.kind == BoxKind::ReplacedInline,
+            [forced_sizes.inline, forced_sizes.block],
+        );
+        image.range.include(forced_sizes.image_range);
+        image.apply(node);
+        return node.rect.height;
+    }
+
     let mode = normal_flow_sizing_mode(node);
-    let sizing_input =
+    let (sizing_input, _) =
         size_resolution_input_for_layout_box(measurer, node, containing_width, available_width);
     let inline_size = forced_sizes
         .inline
         .unwrap_or_else(|| resolve_normal_flow_inline_size(sizing_input, mode));
-    let used_width = inline_size.border().get();
-    node.rect.width = used_width;
+    node.rect.width = inline_size.border().get();
+    let content_box = flow_content_box(node, inline_size.content());
 
     match node.node.node {
         Node::Document { .. } => {
-            let content_box = flow_content_box_for_box(node, x, y, used_width);
             let mut block_cursor = BlockFlowMarginCollapseCursor::new(content_box.block_start);
 
             for child in &mut node.children {
@@ -173,16 +174,12 @@ fn recompute_block_heights<'style_tree, 'dom>(
             {
                 // Inline elements: height is 0 at block level.
                 if matches!(node.style.display(), Display::Inline) {
-                    let (content_x, content_width) =
-                        content_x_and_width_for_box(node, x, used_width);
-                    let content_top = content_y_for_box(node, y);
-
                     size_replaced_inline_children(
                         measurer,
                         node,
-                        content_x,
-                        content_top,
-                        content_width,
+                        content_box.inline_start.get(),
+                        content_box.block_start.get(),
+                        content_box.inline_size.get(),
                     );
 
                     let block_size = forced_sizes.block.unwrap_or_else(zero_block_axis_size);
@@ -192,7 +189,6 @@ fn recompute_block_heights<'style_tree, 'dom>(
 
             // --- Block-level element: inline content + block children + padding ---
 
-            let content_box = flow_content_box_for_box(node, x, y, used_width);
             let content_x = content_box.inline_start.get();
             let content_width = content_box.inline_size.get();
 
@@ -213,28 +209,7 @@ fn recompute_block_heights<'style_tree, 'dom>(
             // 1) Layout inline-block children so we know their sizes.
             size_replaced_inline_children(measurer, node, content_x, content_top, content_width);
 
-            {
-                for child in &mut node.children {
-                    if matches!(child.kind, BoxKind::InlineBlock) {
-                        let margins = child.flow_margins();
-                        let child_inline = normal_flow_child_inline_input(content_box, child);
-
-                        // Vertically, for now we place them starting at content_top;
-                        // the inline engine will decide their final visual y position.
-                        let child_y = margins.apply_block_start(content_box.block_start).get();
-
-                        let _ = recompute_block_heights(
-                            measurer,
-                            child,
-                            child_inline.border_x,
-                            child_y,
-                            child_inline.containing_width,
-                            child_inline.available_width,
-                            ForcedAxisSizes::none(),
-                        );
-                    }
-                }
-            }
+            prelayout_inline_blocks(measurer, node, content_box, false);
 
             // 2) Inline content (text + inline-block boxes) via the inline engine,
             //    using layout-based inline token enumeration in DOM order.
@@ -245,24 +220,29 @@ fn recompute_block_heights<'style_tree, 'dom>(
                 let tokens = collect_inline_tokens_for_block_layout(node);
 
                 if !tokens.is_empty() {
-                    // Give the inline layout a "tall enough" rectangle; it will
-                    // early-out if we run out of vertical space.
-                    let huge_height = 1_000_000.0;
-
-                    // Inline content lives entirely inside the content box.
+                    // Preserve the existing text-only measurement window.
+                    // Natural image flow has no synthetic bottom clip.
                     let block_rect = Rectangle {
                         x: content_x,
                         y: content_top,
                         width: content_width,
-                        height: huge_height,
+                        height: if node.contains_image {
+                            0.0
+                        } else {
+                            1_000_000.0
+                        },
                     };
-
-                    let lines = layout_tokens(measurer, block_rect, node.style, tokens);
-
-                    if let Some(last) = lines.last() {
-                        let last_bottom = last.rect.y + last.rect.height;
-                        // height of all lines, measured from the top of our content box.
-                        inline_height = (last_bottom - content_top) + INLINE_PADDING;
+                    if node.contains_image {
+                        // Projected line rectangles can lose small advances at
+                        // large offsets. Use the accumulated relative extent.
+                        inline_height =
+                            measure_image_flow(measurer, block_rect, node.style, tokens);
+                    } else {
+                        let lines = layout_tokens(measurer, block_rect, node.style, tokens);
+                        if let Some(last) = lines.last() {
+                            let last_bottom = last.rect.y + last.rect.height;
+                            inline_height = (last_bottom - content_top) + INLINE_PADDING;
+                        }
                     }
                 }
             }
@@ -330,6 +310,44 @@ fn recompute_block_heights<'style_tree, 'dom>(
     }
 }
 
+fn prelayout_inline_blocks(
+    measurer: &dyn TextMeasurer,
+    parent: &mut LayoutBox<'_, '_>,
+    content_box: FlowContentBox,
+    through_wrapper: bool,
+) {
+    use crate::InlineFormattingParticipation::{AtomicInline, InlineContainer};
+
+    // An inline flex item can start this pass as an InlineContainer.
+    // Only recursive traversal through wrappers is limited to in-flow images.
+    for child in &mut parent.children {
+        let image_in_flow = child.contains_image && participates_in_parent_normal_flow(child);
+        match (child.kind, child.inline_formatting_participation()) {
+            (BoxKind::Inline, InlineContainer) if image_in_flow => {
+                prelayout_inline_blocks(measurer, child, content_box, true);
+            }
+            (BoxKind::InlineBlock, AtomicInline) if !through_wrapper || image_in_flow => {
+                // This atomic box owns its descendants. Its parent line will
+                // place the measured box at the final baseline.
+                let inline = normal_flow_child_inline_input(content_box, child);
+                let y = child
+                    .flow_margins()
+                    .apply_block_start(content_box.block_start);
+                recompute_block_heights(
+                    measurer,
+                    child,
+                    inline.border_x,
+                    y.get(),
+                    inline.containing_width,
+                    inline.available_width,
+                    ForcedAxisSizes::none(),
+                );
+            }
+            _ => {}
+        }
+    }
+}
+
 fn layout_flex_container<'style_tree, 'dom>(
     measurer: &dyn TextMeasurer,
     node: &mut LayoutBox<'style_tree, 'dom>,
@@ -354,9 +372,31 @@ fn layout_flex_container<'style_tree, 'dom>(
         .zip(raw_layout.items().iter().copied())
     {
         let child = &mut node.children[entry.child_index];
-        let target_content_size = content_size_for_border_width(child, raw_item.target_main_size());
-        let distributed_inline =
-            resolve_flex_distributed_inline_size(entry.sizing_input, target_content_size);
+        let target = raw_item.target_main_size();
+        let mut image_range = entry.image_range;
+        let distributed_inline = if child.is_image() {
+            let metrics = entry.sizing_input.style().box_metrics();
+            let edges = metrics.image_inline_edges();
+            let content = image_flex_content(entry.basis, target, edges, &mut image_range);
+            let size = resolve_flex_distributed_inline_size(entry.sizing_input, content);
+            ResolvedAxisSize::for_image(size.content(), edges)
+        } else {
+            // A rounded border cannot reconstruct an unchanged percentage basis.
+            let content = if child.contains_image && target == entry.basis.border() {
+                entry.basis.content().value()
+            } else if child.contains_image {
+                let metrics = entry.sizing_input.style().box_metrics();
+                flex_wrapper_content(target, metrics.image_inline_edges())
+            } else {
+                content_size_for_border_width(child, target)
+            };
+            resolve_flex_distributed_inline_size(entry.sizing_input, content)
+        };
+        let forced = ForcedAxisSizes {
+            inline: Some(distributed_inline),
+            block: None,
+            image_range,
+        };
 
         cursor += entry.flex_input.margin_start().get();
         let offset = signed_px_from_finite(cursor, "flex item final main offset");
@@ -378,7 +418,7 @@ fn layout_flex_container<'style_tree, 'dom>(
             child_y,
             content_box.inline_size.get(),
             distributed_inline.border().get(),
-            ForcedAxisSizes::inline(distributed_inline),
+            forced,
         );
 
         let margins = child.flow_margins();
@@ -391,7 +431,7 @@ fn layout_flex_container<'style_tree, 'dom>(
         item_layouts.push(FlexItemLayoutEntry {
             child_index: entry.child_index,
             sizing_input: entry.sizing_input,
-            distributed_inline,
+            forced,
             main_layout: final_item,
             cross_input,
         });
@@ -421,12 +461,18 @@ fn layout_flex_container<'style_tree, 'dom>(
     {
         let child = &mut node.children[entry.child_index];
         child.flex_item_main_axis = Some(entry.main_layout);
-        child.flex_item_cross_axis = Some(cross_item);
-
-        let forced_child_block_size =
-            flex_item_forced_cross_size(child, entry.sizing_input, cross_item);
+        let forced = flex_item_forced_sizes(child, &entry, cross_item, block_size.content());
+        let offset = cross_item.cross_offset();
+        child.flex_item_cross_axis = Some(match forced.block {
+            // Stretch keeps the start margin as its offset. Record the actual
+            // border target after resolving image content or its wrapper.
+            Some(block) if child.contains_image => {
+                FlexItemCrossAxisLayout::new(entry.cross_input, block.border(), offset)
+            }
+            _ => cross_item,
+        });
         let child_x = content_box.inline_start.get() + entry.main_layout.main_offset().get();
-        let child_y = content_box.block_start.get() + cross_item.cross_offset().get();
+        let child_y = content_box.block_start.get() + offset.get();
 
         let _ = recompute_block_heights(
             measurer,
@@ -434,10 +480,8 @@ fn layout_flex_container<'style_tree, 'dom>(
             child_x,
             child_y,
             content_box.inline_size.get(),
-            entry.distributed_inline.border().get(),
-            forced_child_block_size
-                .map(|block| ForcedAxisSizes::inline_and_block(entry.distributed_inline, block))
-                .unwrap_or_else(|| ForcedAxisSizes::inline(entry.distributed_inline)),
+            entry.main_layout.target_main_size().get(),
+            forced,
         );
     }
 
@@ -448,7 +492,7 @@ fn layout_flex_container<'style_tree, 'dom>(
 struct FlexItemLayoutEntry {
     child_index: usize,
     sizing_input: SizeResolutionInput,
-    distributed_inline: ResolvedAxisSize,
+    forced: ForcedAxisSizes,
     main_layout: FlexItemMainAxisLayout,
     cross_input: FlexItemCrossAxisInput,
 }
@@ -482,26 +526,74 @@ fn flex_item_can_stretch_cross_axis(sizing_input: SizeResolutionInput) -> bool {
     )
 }
 
-fn flex_item_forced_cross_size(
+fn flex_item_forced_sizes(
     child: &LayoutBox<'_, '_>,
-    sizing_input: SizeResolutionInput,
+    entry: &FlexItemLayoutEntry,
     cross_item: FlexItemCrossAxisLayout,
-) -> Option<ResolvedAxisSize> {
+    container_block: UsedAxisSize,
+) -> ForcedAxisSizes {
+    let mut forced = entry.forced;
     if !cross_item.stretches() {
-        return None;
+        return forced;
     }
 
-    let target_content_size = content_size_for_border_height(child, cross_item.target_cross_size());
-    Some(resolve_flex_distributed_block_size(
-        sizing_input,
-        target_content_size,
-    ))
+    let mut target = cross_item.target_cross_size();
+    let natural_row = child.contains_image && container_block.is_natural_block_size();
+    if natural_row {
+        // Compare in the same order as the flex line measurement. Subtracting
+        // margins from that rounded sum can move the border in either direction.
+        let measured = cross_item.hypothetical_cross_size();
+        let outer =
+            cross_item.margin_before().get() + measured.get() + cross_item.margin_after().get();
+        if outer == container_block.value().get() || target < measured {
+            target = measured;
+        }
+    }
+    let block = if let Some(image) = child.image_sizing {
+        // Stretch forces the second pass, so it cannot rediscover range loss
+        // from the ratio transfer that determined the hypothetical height.
+        forced.image_range.include(image.range);
+        let metrics = entry.sizing_input.style().box_metrics();
+        let edges = metrics.image_block_edges();
+        let content = image_flex_content(image.block, target, edges, &mut forced.image_range);
+        let size = resolve_flex_distributed_block_size(entry.sizing_input, content);
+        ResolvedAxisSize::for_image(size.content(), edges)
+    } else if child.contains_image {
+        let measured = child.used_content_size.map(|size| size.block().value());
+        let metrics = entry.sizing_input.style().box_metrics();
+        let distributed = flex_wrapper_content(target, metrics.image_block_edges());
+        // A taller peer cannot shrink the measured line. The wrapper's
+        // rounded border and the exact sum of its edges can disagree.
+        let content = if natural_row
+            && let Some(height) = measured
+            && (target == cross_item.hypothetical_cross_size() || distributed < height)
+        {
+            height
+        } else {
+            distributed
+        };
+        let size = resolve_flex_distributed_block_size(entry.sizing_input, content);
+        // Growth from an automatic row is still natural. A nested row
+        // must preserve its children's measured lines on the second pass.
+        if natural_row && measured.is_some_and(|height| size.content().value() >= height) {
+            size.with_natural_stretch()
+        } else {
+            size
+        }
+    } else {
+        let content = content_size_for_border_height(child, target);
+        resolve_flex_distributed_block_size(entry.sizing_input, content)
+    };
+    forced.block = Some(block);
+    forced
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct FlexItemMainAxisEntry {
     child_index: usize,
     sizing_input: SizeResolutionInput,
+    basis: ResolvedAxisSize,
+    image_range: ImageRange,
     flex_input: FlexItemMainAxisInput,
 }
 
@@ -516,7 +608,7 @@ fn flex_item_main_axis_entries(
         .filter(|(_, child)| participates_in_parent_flex_layout(child))
         .map(|(child_index, child)| {
             let child_inline = normal_flow_child_inline_input(content_box, child);
-            let sizing_input = size_resolution_input_for_layout_box(
+            let (sizing_input, image_range) = size_resolution_input_for_layout_box(
                 measurer,
                 child,
                 child_inline.containing_width,
@@ -526,6 +618,12 @@ fn flex_item_main_axis_entries(
                 sizing_input,
                 NormalFlowSizingMode::FlexItemMainAxis,
             );
+            let basis = if child.is_image() {
+                let edges = sizing_input.style().box_metrics().image_inline_edges();
+                ResolvedAxisSize::for_image(basis.content(), edges)
+            } else {
+                basis
+            };
             let margins = child.flow_margins();
             let flex_input = FlexItemMainAxisInput::default_row_auto_basis(
                 basis.border(),
@@ -536,6 +634,8 @@ fn flex_item_main_axis_entries(
             FlexItemMainAxisEntry {
                 child_index,
                 sizing_input,
+                basis,
+                image_range,
                 flex_input,
             }
         })
@@ -569,20 +669,12 @@ fn participates_in_sibling_margin_collapse(node: &LayoutBox<'_, '_>) -> bool {
         )
 }
 
-fn flow_content_box_for_box(
-    node: &LayoutBox<'_, '_>,
-    border_x: f32,
-    border_y: f32,
-    border_width: f32,
-) -> FlowContentBox {
-    let (inline_start, inline_size) = content_x_and_width_for_box(node, border_x, border_width);
+fn flow_content_box(node: &LayoutBox<'_, '_>, inline: UsedAxisSize) -> FlowContentBox {
+    let (inline_start, inline_size) = node.content_inline_box(Some(inline));
     FlowContentBox {
         inline_start: signed_px_from_finite(inline_start, "content inline start"),
         inline_size: css_px_from_nonnegative(inline_size, "content inline size"),
-        block_start: signed_px_from_finite(
-            content_y_for_box(node, border_y),
-            "content block start",
-        ),
+        block_start: signed_px_from_finite(node.content_y(), "content block start"),
     }
 }
 
@@ -621,7 +713,7 @@ fn size_resolution_input_for_layout_box(
     node: &LayoutBox<'_, '_>,
     containing_width: f32,
     available_width: f32,
-) -> SizeResolutionInput {
+) -> (SizeResolutionInput, ImageRange) {
     let containing_inline_size =
         AvailableSize::Definite(CssPx::new(containing_width.max(0.0)).expect("finite width"));
     let available_inline_size =
@@ -636,18 +728,28 @@ fn size_resolution_input_for_layout_box(
         .with_available_space(available_space);
     let style = if node.is_anonymous() {
         StyleSizeInputs::auto_zero()
+    } else if node.is_image() {
+        crate::replaced::size::flex_image_inputs(node.style, containing_inline_size)
     } else {
         StyleSizeInputs::from_computed_style(node.style)
             .expect("computed style must materialize deterministic sizing inputs")
     };
 
-    let intrinsic = if node.is_anonymous() {
-        IntrinsicSizes::zero()
+    let (intrinsic, range) = if node.is_anonymous() {
+        (IntrinsicSizes::zero(), ImageRange::default())
     } else {
         intrinsic_sizes_for_layout_box(measurer, node)
     };
 
-    SizeResolutionInput::new(constraint_space, style, intrinsic)
+    // Only an automatic flex basis consumes the intrinsic image width.
+    // A definite width gets its range evidence from the actual layout pass.
+    let image_range = if style.inline().preferred() == StylePreferredSize::Auto {
+        range
+    } else {
+        ImageRange::default()
+    };
+    let input = SizeResolutionInput::new(constraint_space, style, intrinsic);
+    (input, image_range)
 }
 
 fn resolve_block_axis_size(
@@ -681,22 +783,13 @@ fn finish_resolved_size(
     height
 }
 
-fn content_x_and_width_for_box(
-    node: &LayoutBox<'_, '_>,
-    border_x: f32,
-    border_width: f32,
-) -> (f32, f32) {
-    let bm = node.box_metrics();
-    let content_x = border_x + bm.border_left + bm.padding_left;
-    let content_width =
-        (border_width - bm.border_left - bm.padding_left - bm.padding_right - bm.border_right)
-            .max(0.0);
-    (content_x, content_width)
-}
-
-fn content_y_for_box(node: &LayoutBox<'_, '_>, border_y: f32) -> f32 {
-    let bm = node.box_metrics();
-    border_y + bm.border_top + bm.padding_top
+// Deduct all edges before rounding. A residual width can become a large
+// image height when a percentage is transferred through an aspect ratio.
+fn flex_wrapper_content(target: CssPx, edges: f64) -> CssPx {
+    css_px_from_nonnegative(
+        (f64::from(target.get()) - edges) as f32,
+        "flex wrapper content",
+    )
 }
 
 fn content_size_for_border_width(node: &LayoutBox<'_, '_>, border_width: CssPx) -> CssPx {

@@ -85,13 +85,10 @@ It has no decoded width, height or natural ratio.
 CSS owns mapping supported hints into declarations, the cascade and
 computed sizing. A winning `auto w / h` uses an available natural ratio.
 Fallback cannot restore a hint overridden by an author declaration, even
-`width: auto`. The [current cascade](../css/af6-cascade-ordering-winner-selection-contract.md)
-does not emit these hints. Layout owns used sizes, constraints, default
-object sizing and alternative-text presentation. The [existing inline bridge](../../crates/layout/src/inline/replaced.rs)
-and [default-size helper](../../crates/layout/src/replaced/size.rs) retain
-their transitional behavior. Their 300 × 150 default never becomes raster
-evidence. AK7 owns integration with computed values and Layout. AK8 owns
-drawing, AK9 media and AK10 dedicated conformance fixtures.
+`width: auto`. [AK7](ak7-image-replaced-element-sizing.md) supplies per-owner candidates
+to CSS and checked attachment evidence to Layout. Layout applies constraints
+and default sizing. The 300 × 150 default never becomes raster evidence.
+AK8 owns drawing, AK9 media and AK10 dedicated conformance fixtures.
 
 ## Decode and presentation
 

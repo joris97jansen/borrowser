@@ -1,3 +1,4 @@
+use crate::cascade::{CascadeOriginBand, ImageDimensions};
 use std::collections::BTreeMap;
 
 use crate::property_registry;
@@ -21,6 +22,7 @@ use super::winners::{CascadeWinner, CascadeWinnerSet};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ResolvedValueSource {
     Winner(CascadeWinner),
+    ImageDimensionHint(u32),
     /// Inherit the value from the immediate parent's computed style.
     ///
     /// This source is emitted only when the property inherits and a parent
@@ -88,7 +90,8 @@ impl ResolvedStyleEntry {
     pub fn winner(&self) -> Option<&CascadeWinner> {
         match &self.source {
             ResolvedValueSource::Winner(winner) => Some(winner),
-            ResolvedValueSource::Inherited
+            ResolvedValueSource::ImageDimensionHint(_)
+            | ResolvedValueSource::Inherited
             | ResolvedValueSource::Initial(_)
             | ResolvedValueSource::CssWideKeyword(_) => None,
         }
@@ -104,6 +107,7 @@ impl ResolvedStyleEntry {
 /// property subset, not a sparse winner set or a computed style.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ResolvedStyle {
+    pub(crate) image_dimensions: ImageDimensions,
     entries: Vec<ResolvedStyleEntry>,
 }
 
@@ -203,8 +207,17 @@ pub(crate) fn resolve_cascade_style_with_parent_presence(
     winners: &CascadeWinnerSet,
     parent_presence: InheritanceParentPresence,
 ) -> ResolvedStyle {
+    resolve_borrowed_with_hints(winners, ImageDimensions::default(), parent_presence)
+}
+
+pub(super) fn resolve_borrowed_with_hints(
+    winners: &CascadeWinnerSet,
+    hints: ImageDimensions,
+    parent_presence: InheritanceParentPresence,
+) -> ResolvedStyle {
     resolve_cascade_style_with_winners(
         |property| winners.get(property).map(WinnerInput::Borrowed),
+        hints,
         parent_presence,
     )
 }
@@ -213,6 +226,7 @@ pub(crate) fn resolve_cascade_style_with_parent_presence(
 /// winning specified value is not cloned again after AF6 materialization.
 pub(crate) fn resolve_cascade_style_owned(
     winners: CascadeWinnerSet,
+    hints: ImageDimensions,
     parent_presence: InheritanceParentPresence,
 ) -> ResolvedStyle {
     let mut winners = winners.into_entries().peekable();
@@ -232,6 +246,7 @@ pub(crate) fn resolve_cascade_style_owned(
             debug_assert_eq!(winner_property, property);
             Some(WinnerInput::Owned(winner))
         },
+        hints,
         parent_presence,
     );
     debug_assert!(winners.next().is_none());
@@ -240,19 +255,41 @@ pub(crate) fn resolve_cascade_style_owned(
 
 fn resolve_cascade_style_with_winners<'a>(
     mut winner_for_property: impl FnMut(CascadePropertyId) -> Option<WinnerInput<'a>>,
+    hints: ImageDimensions,
     parent_presence: InheritanceParentPresence,
 ) -> ResolvedStyle {
     let mut builder = ResolvedStyleBuilder::new();
 
     for property in property_registry().ids() {
-        let source =
-            resolve_property_source(property, winner_for_property(property), parent_presence);
+        let winner = winner_for_property(property);
+        let hint = match property {
+            CascadePropertyId::Width => hints.width,
+            CascadePropertyId::Height => hints.height,
+            _ => None,
+        };
+        // Presentational hints precede all author rules, including a
+        // universal selector. Compare before interpreting CSS-wide winners.
+        let source = match hint {
+            Some(px)
+                if winner.as_ref().is_none_or(|input| {
+                    matches!(
+                        input.winner().priority.band(),
+                        CascadeOriginBand::UserAgentNormal | CascadeOriginBand::UserNormal
+                    )
+                }) =>
+            {
+                ResolvedValueSource::ImageDimensionHint(px)
+            }
+            _ => resolve_property_source(property, winner, parent_presence),
+        };
         builder.record_source(property, source);
     }
 
-    builder
+    let mut style = builder
         .build()
-        .expect("cascade style resolution must produce a total supported-property output")
+        .expect("cascade style resolution must produce a total supported-property output");
+    style.image_dimensions = hints;
+    style
 }
 
 fn resolve_property_source(
@@ -339,7 +376,7 @@ pub fn resolve_cascade_style_from_rule_inputs(
         Some(_) => InheritanceParentPresence::Present,
         None => InheritanceParentPresence::Absent,
     };
-    resolve_cascade_style_owned(winners, parent_presence)
+    resolve_cascade_style_owned(winners, ImageDimensions::default(), parent_presence)
 }
 
 /// Error returned when a final `ResolvedStyle` is missing supported
@@ -439,6 +476,7 @@ impl ResolvedStyleBuilder {
         }
 
         Ok(ResolvedStyle {
+            image_dimensions: ImageDimensions::default(),
             entries: self
                 .entries
                 .into_iter()

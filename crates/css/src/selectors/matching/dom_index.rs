@@ -305,6 +305,13 @@ impl<'dom> SelectorDomIndex<'dom> {
         out
     }
 
+    pub(crate) fn image_owner(&self, element: SelectorDomElementId) -> Option<Id> {
+        let source = self.record(element).source;
+        (source.namespace() == html::ElementNamespace::Html
+            && source.name().eq_ignore_ascii_case("img"))
+        .then(|| source.id())
+    }
+
     fn record(&self, element: SelectorDomElementId) -> &IndexedElement<'dom> {
         // `SelectorDomElementId` is privately constructed and every public ID
         // originates from this validated projection.

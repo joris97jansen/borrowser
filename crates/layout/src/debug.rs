@@ -76,6 +76,33 @@ impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
         out
     }
 
+    /// Internal evidence in layout order. Only typed geometry and decision
+    /// labels cross this boundary, never image addresses or DOM strings.
+    pub fn to_image_sizing_debug_snapshot(&self) -> String {
+        let mut snapshot = ImageSnapshot {
+            output: String::from("version: 1\nimage-sizing\n"),
+            seen: 0,
+            written: 0,
+            limited: false,
+        };
+        snapshot.visit(self.root());
+        writeln!(
+            snapshot.output,
+            "images={} omitted={} limit={}",
+            snapshot.seen,
+            snapshot.seen - snapshot.written,
+            if snapshot.limited {
+                "bytes"
+            } else if snapshot.seen > 64 {
+                "rows"
+            } else {
+                "none"
+            }
+        )
+        .expect("string write");
+        snapshot.output
+    }
+
     /// Stable sizing-focused debug snapshot for normal-flow layout output.
     ///
     /// This surface complements `to_debug_snapshot()` by exposing content-box
@@ -638,26 +665,17 @@ pub(crate) fn replaced_kind_debug_label(replaced: Option<ReplacedKind>) -> Strin
 pub(crate) fn intrinsic_size_debug_label(size: Option<IntrinsicSize>) -> String {
     match size {
         None => "none".to_string(),
-        Some(size) => format!(
-            "w={} h={} ratio={}",
-            optional_px_debug_label(size.width),
-            optional_px_debug_label(size.height),
-            optional_ratio_debug_label(size.ratio),
-        ),
-    }
-}
-
-fn optional_px_debug_label(value: Option<f32>) -> String {
-    match value {
-        Some(value) => format!("{value:.2}px"),
-        None => "none".to_string(),
-    }
-}
-
-fn optional_ratio_debug_label(value: Option<f32>) -> String {
-    match value {
-        Some(value) => format!("{value:.4}"),
-        None => "none".to_string(),
+        Some(size) => {
+            let px = |index: usize| {
+                size.dimensions()
+                    .map_or_else(|| "none".into(), |v| format!("{:.2}px", v[index]))
+            };
+            let ratio = size.ratio().map_or_else(
+                || "none".into(),
+                |[w, h]| format!("{:.4}", f64::from(w) / f64::from(h)),
+            );
+            format!("w={} h={} ratio={ratio}", px(0), px(1))
+        }
     }
 }
 
@@ -703,4 +721,68 @@ fn box_metrics_border_debug_label(metrics: css::BoxMetrics) -> String {
         "(top={:.2}px right={:.2}px bottom={:.2}px left={:.2}px)",
         metrics.border_top, metrics.border_right, metrics.border_bottom, metrics.border_left
     )
+}
+
+struct ImageSnapshot {
+    output: String,
+    seen: usize,
+    written: usize,
+    limited: bool,
+}
+
+impl ImageSnapshot {
+    fn visit(&mut self, node: &LayoutBox<'_, '_>) {
+        if let Some(size) = node.image_sizing {
+            let index = self.seen;
+            self.seen += 1;
+            if index < 64 && !self.limited {
+                let mut row = ImageRow(String::with_capacity(1024));
+                let w = size.inline.content();
+                let h = size.block.content();
+                let result = writeln!(
+                    row,
+                    "image[{index}] mode={:?} input={:?} fallback={:?} hints={:?} ratio={:?} transfer={:?} basis={:?} preferred={:?}x{:?} reasons={}/{} constraint={} bounded={} unavailable={} content={:?}x{:?} border={:?}x{:?}",
+                    node.kind,
+                    node.replaced_intrinsic,
+                    size.fallback,
+                    node.style.image_hint_axes(),
+                    size.ratio,
+                    size.transferred,
+                    size.basis,
+                    w.preferred_value().get(),
+                    h.preferred_value().get(),
+                    w.preferred_reason().as_debug_label(),
+                    h.preferred_reason().as_debug_label(),
+                    w.applied_constraint().as_debug_label(),
+                    size.range.bounded,
+                    size.range.unavailable,
+                    w.value().get(),
+                    h.value().get(),
+                    size.inline.border().get(),
+                    size.block.border().get(),
+                );
+                if result.is_ok() && self.output.len() + row.0.len() <= 15 * 1024 {
+                    self.output.push_str(&row.0);
+                    self.written += 1;
+                } else {
+                    self.limited = true;
+                }
+            }
+        }
+        for child in &node.children {
+            self.visit(child);
+        }
+    }
+}
+
+struct ImageRow(String);
+
+impl Write for ImageRow {
+    fn write_str(&mut self, text: &str) -> std::fmt::Result {
+        if text.len() > 1024 - self.0.len() {
+            return Err(std::fmt::Error);
+        }
+        self.0.push_str(text);
+        Ok(())
+    }
 }

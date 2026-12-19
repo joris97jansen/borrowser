@@ -486,8 +486,8 @@ impl ReplacedElementInfoProvider for FixedReplacedInfo {
         Some(format!("https://example.test/{source}"))
     }
 
-    fn intrinsic_for_img(&self, _image: &layout::ImagePresentation) -> Option<IntrinsicSize> {
-        Some(IntrinsicSize::from_w_h(Some(64.0), Some(32.0)))
+    fn intrinsic_for_img(&self, _owner: html::internal::Id) -> Option<IntrinsicSize> {
+        Some(IntrinsicSize::raster([64, 32]))
     }
 }
 

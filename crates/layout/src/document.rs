@@ -61,7 +61,7 @@ fn layout_box_from_generated_tree<'style_tree, 'dom>(
     let box_node = box_tree.node(box_id);
     let source = box_node.source();
     let styled = source.anchor_styled_node();
-    let children_boxes = box_node
+    let children_boxes: Vec<_> = box_node
         .children()
         .iter()
         .map(|child| layout_box_from_generated_tree(box_tree, *child, x, y, width))
@@ -77,6 +77,12 @@ fn layout_box_from_generated_tree<'style_tree, 'dom>(
         height: 0.0,
     };
 
+    // A positioned subtree keeps its own image evidence. Only in-flow
+    // children can change how the parent measures and replays its lines.
+    let has_image_child = children_boxes.iter().any(|child| {
+        child.contains_image && child.flow_participation().contributes_to_parent_flow()
+    });
+
     LayoutBox {
         box_id: box_node.id(),
         kind: box_node.kind(),
@@ -85,6 +91,11 @@ fn layout_box_from_generated_tree<'style_tree, 'dom>(
         source,
         node: styled,
         rect,
+        image_sizing: None,
+        contains_image: matches!(
+            box_node.replaced_presentation(),
+            Some(crate::ReplacedElementPresentation::Image(_))
+        ) || has_image_child,
         children: children_boxes,
         containing_block: box_node.containing_block(),
         establishes_containing_block: box_node.establishes_containing_block(),

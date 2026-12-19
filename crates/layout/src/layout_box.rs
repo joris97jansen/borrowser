@@ -7,7 +7,7 @@ use crate::{
     FlowParticipation, FormattingContextId, FormattingContextKind, InlineFormattingContextId,
     InlineFormattingParticipation, ListMarker, OverflowClip, OverflowKeyword, OverflowPolicy,
     PositionedContainingBlockId, PositioningScheme, Rectangle, ReplacedElementPresentation,
-    ReplacedKind, UsedContentSize,
+    ReplacedKind, UsedAxisSize, UsedContentSize,
     flex::{
         FlexContainerCrossAxisLayout, FlexContainerMainAxisLayout, FlexItemCrossAxisLayout,
         FlexItemMainAxisLayout,
@@ -52,6 +52,8 @@ pub struct LayoutBox<'style_tree, 'dom> {
     pub replaced_presentation: Option<ReplacedElementPresentation>,
     pub replaced_intrinsic: Option<IntrinsicSize>,
     pub used_content_size: Option<UsedContentSize>,
+    pub(crate) image_sizing: Option<crate::replaced::size::ImageSizing>,
+    pub(crate) contains_image: bool,
     pub block_flow_placement: Option<BlockFlowBlockPlacement>,
     pub overflow_policy: OverflowPolicy,
 }
@@ -143,9 +145,18 @@ impl<'style_tree, 'dom> LayoutBox<'style_tree, 'dom> {
         self.source.direct_styled_node()
     }
 
+    pub(crate) fn is_image(&self) -> bool {
+        matches!(
+            self.replaced_presentation(),
+            Some(ReplacedElementPresentation::Image(_))
+        )
+    }
+
     pub fn box_metrics(&self) -> BoxMetrics {
         if self.is_anonymous() {
             BoxMetrics::zero()
+        } else if self.is_image() {
+            crate::replaced::length::image_metrics(self.style.box_metrics())
         } else {
             self.style.box_metrics()
         }
@@ -186,8 +197,19 @@ impl<'style_tree, 'dom> LayoutBox<'style_tree, 'dom> {
     }
 
     pub fn content_x_and_width(&self) -> (f32, f32) {
+        self.content_inline_box(self.used_content_size.map(UsedContentSize::inline))
+    }
+
+    pub(crate) fn content_inline_box(&self, inline: Option<UsedAxisSize>) -> (f32, f32) {
         let bm = self.box_metrics();
         let content_x = self.rect.x + bm.border_left + bm.padding_left;
+        // The rounded border cannot recover an image's size or the
+        // containing width used to resolve its percentages.
+        if self.contains_image
+            && let Some(axis) = inline
+        {
+            return (content_x, axis.value().get());
+        }
         let content_width = (self.rect.width
             - bm.border_left
             - bm.padding_left
@@ -203,6 +225,13 @@ impl<'style_tree, 'dom> LayoutBox<'style_tree, 'dom> {
     }
 
     pub fn content_height(&self) -> f32 {
+        // Reconstructing the height from a rounded border box can clip an
+        // exactly fitting line when paint or hit testing replays the box.
+        if self.contains_image
+            && let Some(size) = self.used_content_size
+        {
+            return size.block().value().get();
+        }
         let bm = self.box_metrics();
         (self.rect.height - bm.border_top - bm.padding_top - bm.padding_bottom - bm.border_bottom)
             .max(0.0)

@@ -442,9 +442,13 @@ impl Tab {
         self.dom_store = staged_store;
         self.dom_handle = Some(handle);
         self.dom_version = staged_version;
-        let (render_work, styles) =
-            self.page
-                .commit_dom_publication(dom, document_mode, mutation_facts, prepared_styles);
+        self.page
+            .install_dom_publication(dom, document_mode, &mutation_facts);
+        // No rejectable DOM work remains. Freeze the final picture/owner
+        // facts before CSS classifies this entire publication exactly once.
+        let images = self.reconcile_image_publication(image_replacement);
+        let render_work = self.page.finalize_dom_publication(mutation_facts, images);
+        let styles = self.page.commit_document_stylesheets(prepared_styles);
         self.retire_stylesheet_requests(styles.retired);
         self.page.update_head_metadata();
         self.page
@@ -452,7 +456,7 @@ impl Tab {
         self.page.update_visible_text_cache();
         self.dispatch_stylesheets(request_id, styles.fetches);
         self.request_optional_render_work(styles.render_invalidation);
-        self.discover_images(image_replacement);
+        self.dispatch_images();
         let settlement = self.update_loading();
         self.update_document_progress(settlement);
         self.request_dom_publication_render_work(render_work);

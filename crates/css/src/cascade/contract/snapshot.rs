@@ -212,8 +212,11 @@ impl CascadeWinnerSet {
 impl ResolvedStyle {
     pub fn to_debug_snapshot(&self) -> String {
         let mut out = String::new();
-        writeln!(&mut out, "version: 3").expect("write snapshot");
+        writeln!(&mut out, "version: 4").expect("write snapshot");
         writeln!(&mut out, "resolved-style").expect("write snapshot");
+        if let Some([w, h]) = self.image_dimensions.ratio() {
+            writeln!(&mut out, "  image-ratio: auto {w}/{h}").expect("write snapshot");
+        }
         for entry in self.entries() {
             writeln!(
                 &mut out,
@@ -230,6 +233,7 @@ impl ResolvedStyle {
 fn source_snapshot_label(source: &ResolvedValueSource) -> String {
     match source {
         ResolvedValueSource::Winner(winner) => winner_snapshot_label(winner),
+        ResolvedValueSource::ImageDimensionHint(px) => format!("image-hint({px}px)"),
         ResolvedValueSource::Inherited => "inherited".to_string(),
         ResolvedValueSource::Initial(initial) => {
             format!("initial({})", initial.as_debug_label())

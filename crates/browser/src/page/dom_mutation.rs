@@ -251,6 +251,33 @@ impl DomMutationFacts {
         StyleChangeFacts::dom_publication(builder.build())
     }
 
+    pub(super) fn image_alt_changed(&self, images: Option<&super::ImageInputs>) -> bool {
+        // Even a refused inventory can have rendered alt presentation. If
+        // membership is unknown we cannot exclude an HTML attribute target.
+        let possible_image = |id| images.is_none_or(|owners| owners.contains(id));
+        fn alt(attrs: &[html::ParserCreatedAttribute]) -> Option<&str> {
+            attrs
+                .iter()
+                .find(|a| {
+                    a.namespace() == html::AttributeNamespace::None
+                        && a.local_name().eq_ignore_ascii_case("alt")
+                })
+                .map(html::ParserCreatedAttribute::value)
+        }
+        let ExactDomMutationDetails::Complete(mutations) = &self.exact_attributes else {
+            return self
+                .attributes
+                .live_node_ids
+                .iter()
+                .any(|id| possible_image(*id));
+        };
+        mutations.iter().any(|m| {
+            possible_image(m.node_id)
+                && m.element_namespace == html::ElementNamespace::Html
+                && m.before.as_deref().and_then(alt) != alt(&m.after)
+        })
+    }
+
     pub(crate) fn css_attribute_mutation_views(
         &self,
     ) -> Option<Vec<css::DomStyleAttributeMutation<'_>>> {

@@ -48,6 +48,7 @@ pub(crate) struct PreparedPageFrame<'a> {
     retained_paint_artifact: Option<PaintArtifact>,
     pending_work: PendingRenderWork,
     style_dirty_before_frame: bool,
+    image_inputs: &'a crate::tab::image_intrinsic::ImageInputs,
     image_sources:
         &'a std::collections::HashMap<html::internal::Id, crate::page::ImageSourceBinding>,
     form_controls: FormControlIndex,
@@ -102,32 +103,48 @@ pub(crate) fn prepare_page_frame(
         retained_paint_artifact: prepared_style.retained_paint_artifact,
         pending_work,
         style_dirty_before_frame,
+        image_inputs: prepared_style.image_inputs,
         image_sources: prepared_style.image_sources,
         form_controls,
     }))
 }
 
-struct BrowserReplacedElementInfo<'a, R> {
-    image_sources:
-        &'a std::collections::HashMap<html::internal::Id, crate::page::ImageSourceBinding>,
-    resources: &'a R,
+#[cfg(test)]
+impl<'a> PreparedPageFrame<'a> {
+    pub(crate) fn fresh_image_layout(
+        &self,
+        width: f32,
+        measurer: &dyn layout::TextMeasurer,
+    ) -> layout::LayoutPhaseOutput<'_, 'a> {
+        let provider = BrowserReplacedElementInfo {
+            image_sources: self.image_sources,
+            image_inputs: self.image_inputs,
+        };
+        layout::layout_document(layout::LayoutPhaseInput::from_style_output(
+            &self.style_output,
+            width,
+            measurer,
+            Some(&provider),
+        ))
+    }
 }
 
-impl<R: ImageProvider> layout::ReplacedElementInfoProvider for BrowserReplacedElementInfo<'_, R> {
+struct BrowserReplacedElementInfo<'a> {
+    image_inputs: &'a crate::tab::image_intrinsic::ImageInputs,
+    image_sources:
+        &'a std::collections::HashMap<html::internal::Id, crate::page::ImageSourceBinding>,
+}
+
+impl layout::ReplacedElementInfoProvider for BrowserReplacedElementInfo<'_> {
     fn resolve_image_source(&self, node_id: html::internal::Id, source: &str) -> Option<String> {
         crate::page::selected_image_source(self.image_sources, node_id, source)
     }
 
     fn intrinsic_for_img(
         &self,
-        image: &layout::ImagePresentation,
+        owner: html::internal::Id,
     ) -> Option<layout::replaced::intrinsic::IntrinsicSize> {
-        let url = image.resolved_source()?;
-        let (width, height) = self.resources.image_intrinsic_size_px(url)?;
-        Some(layout::replaced::intrinsic::IntrinsicSize::from_w_h(
-            Some(width as f32),
-            Some(height as f32),
-        ))
+        self.image_inputs.intrinsic(owner)
     }
 }
 
@@ -154,12 +171,13 @@ pub(crate) fn execute_prepared_page_frame<R: ImageProvider>(
         retained_paint_artifact,
         pending_work,
         style_dirty_before_frame,
+        image_inputs,
         image_sources,
         form_controls,
     } = prepared;
     let replaced_info = BrowserReplacedElementInfo {
         image_sources,
-        resources,
+        image_inputs,
     };
     let repaint_policy = viewport_repaint_policy(&pending_work);
     let viewport_result = execute_viewport_frame(
@@ -411,7 +429,6 @@ fn repaint_execution_scope_from_viewport(scope: ViewportRepaintScope) -> Repaint
 mod image_association_tests {
     use super::*;
     use layout::ReplacedElementInfoProvider;
-    use std::cell::RefCell;
 
     struct Measure;
     impl layout::TextMeasurer for Measure {
@@ -422,17 +439,6 @@ mod image_association_tests {
             16.0
         }
     }
-    struct Sizes(RefCell<Vec<String>>);
-    impl ImageProvider for Sizes {
-        fn image_state_by_url(&self, _url: &str) -> gfx::paint::ImageState {
-            gfx::paint::ImageState::Missing
-        }
-        fn image_intrinsic_size_px(&self, url: &str) -> Option<(u32, u32)> {
-            self.0.borrow_mut().push(url.into());
-            Some((if url.contains("/old/") { 11 } else { 22 }, 10))
-        }
-    }
-
     #[test]
     fn resource_associations_layout_and_intrinsic_lookup_use_selected_owner_urls() {
         let mut page = PageState::new();
@@ -465,7 +471,16 @@ mod image_association_tests {
         let next = parse("<!doctype html><img src=same.png><img src=same.png><img src='http://['>");
         page.dom = Some(Box::new(next.document));
         page.reconcile_image_sources();
-        let resources = Sizes(RefCell::new(Vec::new()));
+        for (&owner, source) in &page.image_sources {
+            if let Some(url) = &source.resolved_url {
+                let width = if url.as_str().contains("/old/") {
+                    11
+                } else {
+                    22
+                };
+                page.image_inputs.insert_fixture(owner, [width, 10]);
+            }
+        }
         let first_id;
         {
             let prepared = prepare_page_frame(&mut page, PendingRenderWork::default())
@@ -473,7 +488,7 @@ mod image_association_tests {
                 .unwrap();
             let provider = BrowserReplacedElementInfo {
                 image_sources: prepared.image_sources,
-                resources: &resources,
+                image_inputs: prepared.image_inputs,
             };
             let output = layout::layout_document(layout::LayoutPhaseInput::from_style_output(
                 &prepared.style_output,
@@ -483,7 +498,7 @@ mod image_association_tests {
             ));
             fn images(
                 node: &layout::LayoutBox<'_, '_>,
-                out: &mut Vec<(html::internal::Id, Option<String>, Option<f32>)>,
+                out: &mut Vec<(html::internal::Id, Option<String>, Option<f64>)>,
             ) {
                 if let Some(layout::ReplacedElementPresentation::Image(image)) =
                     node.replaced_presentation()
@@ -491,7 +506,9 @@ mod image_association_tests {
                     out.push((
                         node.node_id(),
                         image.resolved_source().map(str::to_owned),
-                        node.replaced_intrinsic.and_then(|size| size.width),
+                        node.replaced_intrinsic
+                            .and_then(|size| size.dimensions())
+                            .map(|pair| pair[0]),
                     ));
                 }
                 for child in &node.children {
@@ -513,13 +530,7 @@ mod image_association_tests {
             );
             assert_eq!(actual[1].2, Some(22.0));
             assert_eq!(actual[2].1, None);
-            assert_eq!(
-                &*resources.0.borrow(),
-                &[
-                    "https://example.test/old/same.png",
-                    "https://example.test/new/same.png"
-                ]
-            );
+            assert_eq!(actual[2].2, None);
             assert_eq!(
                 provider.resolve_image_source(first_id, "mismatch.png"),
                 None
@@ -528,7 +539,7 @@ mod image_association_tests {
         page.image_sources.remove(&first_id);
         let provider = BrowserReplacedElementInfo {
             image_sources: &page.image_sources,
-            resources: &resources,
+            image_inputs: &page.image_inputs,
         };
         assert_eq!(
             provider.resolve_image_source(first_id, "same.png"),

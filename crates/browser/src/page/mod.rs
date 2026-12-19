@@ -33,6 +33,7 @@ use crate::rendering::{
     RetainedPaintFrameResult, render_css_style_invalidation_request,
     render_intrinsic_invalidation_request,
 };
+use crate::tab::image_intrinsic::{ImageChanges, ImageInputs};
 use gfx::input::InputValueStore;
 use gfx::paint::PaintArtifact;
 use html::{
@@ -92,6 +93,7 @@ pub struct PageState {
     pub form_controls: FormControlIndex,
 
     pub(crate) image_sources: std::collections::HashMap<html::internal::Id, ImageSourceBinding>,
+    pub(crate) image_inputs: ImageInputs,
     rendering: RetainedRenderState,
 }
 
@@ -105,6 +107,7 @@ impl PageState {
             visible_text_cache: String::new(),
             form_controls: FormControlIndex::default(),
             image_sources: std::collections::HashMap::new(),
+            image_inputs: ImageInputs::default(),
             rendering: RetainedRenderState::new(),
         }
     }
@@ -113,6 +116,7 @@ impl PageState {
     pub(crate) fn reset_for_navigation(&mut self) {
         self.addresses = None;
         self.image_sources.clear();
+        self.image_inputs = ImageInputs::default();
         self.dom = None;
         self.document_mode = None;
         self.head = HeadMetadata::default();
@@ -181,6 +185,7 @@ impl PageState {
         self.dom = Some(dom);
         if facts.document_replaced() {
             self.image_sources.clear();
+            self.image_inputs = ImageInputs::default();
             self.rendering.document_styles.clear();
             self.rendering
                 .reset_retained_identities_for_document_replacement();
@@ -188,32 +193,43 @@ impl PageState {
         self.mark_dom_changed(facts)
     }
 
-    pub(crate) fn commit_dom_publication(
+    pub(crate) fn install_dom_publication(
         &mut self,
         dom: Box<Node>,
         document_mode: html::DocumentMode,
-        facts: DomMutationFacts,
-        prepared_styles: crate::document_style::PreparedStylesheetReconcile,
-    ) -> (
-        DomPublicationRenderInvalidation,
-        stylesheets::PageStylesheetReconcile,
+        facts: &DomMutationFacts,
     ) {
         self.document_mode = Some(document_mode);
         self.dom = Some(dom);
         if facts.document_replaced() {
             self.image_sources.clear();
+            self.image_inputs = ImageInputs::default();
             self.rendering.document_styles.clear();
             self.rendering
                 .reset_retained_identities_for_document_replacement();
         }
-        let dom_work = self.mark_dom_changed(facts);
-        let styles = self.commit_document_stylesheets(prepared_styles);
-        (dom_work, styles)
     }
 
+    pub(crate) fn invalidate_image_resource(&mut self) -> RenderInvalidationRequest {
+        let request = render_intrinsic_invalidation_request(
+            IntrinsicRenderInvalidationSource::ResourceStateChanged,
+        );
+        self.rendering.mark_dirty_for_request(request);
+        request
+    }
+
+    #[cfg(test)]
     pub(crate) fn mark_dom_changed(
         &mut self,
         facts: DomMutationFacts,
+    ) -> DomPublicationRenderInvalidation {
+        self.finalize_dom_publication(facts, ImageChanges::default())
+    }
+
+    pub(crate) fn finalize_dom_publication(
+        &mut self,
+        facts: DomMutationFacts,
+        images: ImageChanges,
     ) -> DomPublicationRenderInvalidation {
         self.rendering.mark_dom_generation_changed();
 
@@ -221,7 +237,15 @@ impl PageState {
             self.rendering.reconcile_retained_identities_from_dom(dom);
         }
 
-        let intrinsic_requests = intrinsic_dom_mutation_requests(&facts);
+        let mut intrinsic_requests = intrinsic_dom_mutation_requests(&facts);
+        if images.resource
+            || facts
+                .image_alt_changed((!images.inventory_unavailable).then_some(&self.image_inputs))
+        {
+            intrinsic_requests.push(render_intrinsic_invalidation_request(
+                IntrinsicRenderInvalidationSource::ResourceStateChanged,
+            ));
+        }
         let css_facts = facts.to_css_style_change_facts();
         let attribute_views = facts.css_attribute_mutation_views();
         let text_views = facts.css_text_mutation_views();
@@ -236,6 +260,7 @@ impl PageState {
                     .style_dependency_artifact_for_current_context(matching_environment),
                 matching_environment,
             )
+            .with_image_hints_changed(images.hints)
             .with_attribute_mutations(attribute_views.as_deref())
             .with_text_mutations(text_views.as_deref()),
         );

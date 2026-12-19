@@ -234,6 +234,7 @@ pub struct StyleInvalidationInput<'a> {
     matching_environment: crate::SelectorMatchingEnvironment,
     attribute_mutations: Option<&'a [DomStyleAttributeMutation<'a>]>,
     text_mutations: Option<&'a [DomStyleTextMutation<'a>]>,
+    image_hints_changed: bool,
 }
 
 impl<'a> StyleInvalidationInput<'a> {
@@ -248,7 +249,13 @@ impl<'a> StyleInvalidationInput<'a> {
             matching_environment,
             attribute_mutations: None,
             text_mutations: None,
+            image_hints_changed: false,
         }
+    }
+
+    pub fn with_image_hints_changed(mut self, changed: bool) -> Self {
+        self.image_hints_changed = changed;
+        self
     }
 
     pub fn with_attribute_mutations(
@@ -278,6 +285,7 @@ pub struct StyleInvalidationDecision {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum StyleInvalidationReason {
+    ImageDimensionsChanged,
     NoStyleEffect,
     StylesheetSetChanged,
     DocumentReplaced,
@@ -469,6 +477,21 @@ pub fn classify_style_invalidation(change: &StyleChangeFacts) -> Option<StyleInv
 pub fn classify_style_invalidation_with_dependencies(
     input: StyleInvalidationInput<'_>,
 ) -> StyleInvalidationDecision {
+    let mut result = classify_dom_dependencies(input);
+    // A picture source can affect an owner outside the selector suffix.
+    if input.image_hints_changed
+        && !result
+            .plan
+            .as_ref()
+            .is_some_and(StyleInvalidationPlan::invalidates_all_cached_style_artifacts)
+    {
+        result.plan = Some(StyleInvalidationPlan::full_document());
+        result.reason = StyleInvalidationReason::ImageDimensionsChanged;
+    }
+    result
+}
+
+fn classify_dom_dependencies(input: StyleInvalidationInput<'_>) -> StyleInvalidationDecision {
     match input.change {
         StyleChangeFacts::StylesheetSetChanged => decision(
             Some(StyleInvalidationPlan::full_document()),
@@ -768,6 +791,7 @@ fn effective_unqualified_attribute_value<'a>(
 
 fn invalidation_reason_label(reason: StyleInvalidationReason) -> &'static str {
     match reason {
+        StyleInvalidationReason::ImageDimensionsChanged => "image-dimensions-changed",
         StyleInvalidationReason::NoStyleEffect => "no-style-effect",
         StyleInvalidationReason::StylesheetSetChanged => "stylesheet-set-changed",
         StyleInvalidationReason::DocumentReplaced => "document-replaced",
