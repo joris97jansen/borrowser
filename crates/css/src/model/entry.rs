@@ -4,6 +4,7 @@ use super::{
     Rule, StyleRule, Stylesheet, StylesheetParse, ValueBlock, ValueComponent, ValueFunction,
     ValueSymbol, ValueText, ValueToken,
 };
+use crate::media;
 use crate::selectors::{
     SelectorDiagnosticClass, SelectorDiagnosticLevel, parse_selector_list_with_limits,
 };
@@ -118,21 +119,35 @@ fn build_rule(
                 declarations: build_declaration_block(input, &rule.block),
             })
         }
-        CssRule::At(rule) => Rule::At(AtRule {
-            span: rule.span,
-            name: canonical_name(input, &rule.name, stats),
-            prelude: PreservedComponentList {
-                span: component_list_span(&rule.prelude),
-                values: rule.prelude.clone(),
-            },
-            block: rule.block.as_ref().map(|block| {
-                AtRuleBlock::Preserved(PreservedBlock {
-                    span: block.span,
-                    kind: block.kind,
-                    values: block.value.clone(),
-                })
-            }),
-        }),
+        CssRule::At(rule) => {
+            let name = canonical_name(input, &rule.name, stats);
+            let prelude_span = component_list_span(&rule.prelude);
+            let media = (name.as_deref() == Some("media")).then(|| {
+                media::parser::parse_attached(
+                    input,
+                    &rule.prelude,
+                    options,
+                    stats.hit_limit || stats.had_invariant_violation,
+                    prelude_span.unwrap_or(rule.span),
+                )
+            });
+            Rule::At(AtRule {
+                span: rule.span,
+                name,
+                prelude: PreservedComponentList {
+                    span: prelude_span,
+                    values: rule.prelude.clone(),
+                },
+                block: rule.block.as_ref().map(|block| {
+                    AtRuleBlock::Preserved(PreservedBlock {
+                        span: block.span,
+                        kind: block.kind,
+                        values: block.value.clone(),
+                    })
+                }),
+                media,
+            })
+        }
     }
 }
 

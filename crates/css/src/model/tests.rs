@@ -3,6 +3,7 @@ use super::{
     parse_stylesheet_with_options, serialize_declaration_for_snapshot, serialize_rule_for_snapshot,
     serialize_value_for_snapshot,
 };
+use crate::media::{MediaAxis, MediaComparison, MediaExpr, MediaFeature, MediaType};
 use crate::selectors::SelectorListParseResult;
 use crate::syntax::{
     CssBlockKind, CssNumericKind, DiagnosticKind, DiagnosticSeverity, ParseOptions,
@@ -21,6 +22,10 @@ fn model_stylesheet_preserves_rule_order_and_supported_rule_kinds() {
     };
     assert_eq!(first.name.as_deref(), Some("media"));
     assert!(matches!(first.block, Some(AtRuleBlock::Preserved(_))));
+    assert!(
+        matches!(first.media.as_ref().and_then(|list| list.members.first()),
+        Some(member) if member.expr == MediaExpr::Type(MediaType::Screen))
+    );
 
     let Rule::Style(second) = &stylesheet.rules[1] else {
         panic!("expected second rule to be a style rule");
@@ -37,6 +42,355 @@ fn model_stylesheet_preserves_rule_order_and_supported_rule_kinds() {
     };
     assert_eq!(third.name.as_deref(), Some("unknown"));
     assert!(third.block.is_none());
+    assert!(third.media.is_none());
+}
+
+#[test]
+fn media_at_rules_attach_typed_results_without_owning_another_input() {
+    let parse = parse_stylesheet_with_options(
+        "@media screen and (min-width: 600px) {} @media print {}",
+        &ParseOptions::stylesheet(),
+    );
+    for (index, expected) in [(0, "screen and (min-width: 600px)"), (1, "print")] {
+        let Rule::At(rule) = &parse.stylesheet.rules[index] else {
+            panic!("at-rule")
+        };
+        let media = rule.media.as_ref().expect("typed @media result");
+        assert_eq!(media.members.len(), 1);
+        assert_eq!(parse.input.slice(media.span).map(str::trim), Some(expected));
+        assert_eq!(media.span.input_id, parse.input.id());
+        assert_eq!(rule.prelude.span, Some(media.span));
+        assert_eq!(
+            parse
+                .input
+                .slice(rule.prelude.span.expect("prelude span"))
+                .map(str::trim),
+            Some(expected)
+        );
+    }
+}
+
+#[test]
+fn media_at_rule_model_snapshot_keeps_typed_and_preserved_prelude() {
+    let parse = parse_stylesheet_with_options("@media screen {}", &ParseOptions::stylesheet());
+    let Rule::At(rule) = &parse.stylesheet.rules[0] else {
+        panic!("media at-rule")
+    };
+    assert_eq!(
+        parse.input.slice(rule.prelude.span.expect("prelude")),
+        Some(" screen ")
+    );
+    assert_eq!(
+        serialize_rule_for_snapshot(&parse.input, &Rule::At(rule.clone())),
+        concat!(
+            "rule at(name=\"media\") @0..16\n",
+            "  media version: 1\n",
+            "  media media-query-list @6..14 incomplete=false\n",
+            "  media member[0] @7..13 screen\n",
+            "  media diagnostics-emitted: 0\n",
+            "  prelude @6..14\n",
+            "    - token(whitespace) @6..7\n",
+            "    - token(ident(\"screen\")) @7..13\n",
+            "    - token(whitespace) @13..14\n",
+            "  block(kind=preserved:curly) @14..16\n",
+        )
+    );
+}
+
+#[test]
+fn media_at_rule_rejects_bad_lexical_member_and_keeps_comma_neighbor() {
+    let mut options = ParseOptions::stylesheet();
+    options.limits.max_diagnostics = 0;
+    let parse =
+        parse_stylesheet_with_options("@media (vendor-feature: \"bad\n), print {}", &options);
+    let Rule::At(rule) = &parse.stylesheet.rules[0] else {
+        panic!("media at-rule")
+    };
+    let media = rule.media.as_ref().expect("attached media query list");
+    assert_eq!(media.members.len(), 2);
+    assert_eq!(media.members[0].expr, MediaExpr::InvalidNotAll);
+    assert_eq!(media.members[1].expr, MediaExpr::Type(MediaType::Print));
+    assert!(media.diagnostics.is_empty());
+    assert!(media.diagnostics_emitted > 0);
+}
+
+#[test]
+fn media_at_rule_rejects_malformed_members_with_capped_diagnostics() {
+    let mut options = ParseOptions::stylesheet();
+    options.limits.max_diagnostics = 0;
+    for source in [
+        "@media (vendor-feature: ]), print {}",
+        "@media (height: 2quux), print {}",
+        "@media (width: -1quux), print {}",
+        "@media (2em < width < 2quux), print {}",
+        "@media (resolution: -1quux), print {}",
+        "@media (color: 1.5), print {}",
+        "@media (orientation: sideways), print {}",
+        "@media (aspect-ratio: 16/foo), print {}",
+    ] {
+        let parse = parse_stylesheet_with_options(source, &options);
+        let Rule::At(rule) = &parse.stylesheet.rules[0] else {
+            panic!("media at-rule: {source}")
+        };
+        let media = rule.media.as_ref().expect("attached media query list");
+        assert_eq!(media.members.len(), 2, "{source}");
+        assert_eq!(media.members[0].expr, MediaExpr::InvalidNotAll);
+        assert_eq!(media.members[1].expr, MediaExpr::Type(MediaType::Print));
+        assert!(media.diagnostics.is_empty());
+        assert!(media.diagnostics_emitted > 0);
+    }
+}
+
+#[test]
+fn media_at_rule_defers_general_enclosed_parentheses_with_capped_diagnostics() {
+    let mut options = ParseOptions::stylesheet();
+    options.limits.max_diagnostics = 0;
+    for condition in [
+        "(10px)",
+        "(vendor-feature value)",
+        "()",
+        "(not (10px))",
+        "(not (vendor-feature value))",
+        "(not ())",
+        "not (10px)",
+        "screen and (vendor-feature value)",
+        "(not foo)",
+        "((width) junk)",
+        "(width:)",
+        "(orientation:)",
+        "(aspect-ratio:)",
+        "(width >)",
+        "(width foo 10px)",
+        "(width == 10px)",
+        "(600px == width)",
+        "(not (width:))",
+        "screen and (width:)",
+    ] {
+        let source = format!("@media {condition}, print {{}}");
+        let parse = parse_stylesheet_with_options(&source, &options);
+        let Rule::At(rule) = &parse.stylesheet.rules[0] else {
+            panic!("media at-rule: {source}")
+        };
+        let media = rule.media.as_ref().expect("attached media query list");
+        assert_eq!(media.members.len(), 2, "{source}");
+        assert!(matches!(media.members[0].expr, MediaExpr::Deferred(_)));
+        assert_eq!(parse.input.slice(media.members[0].span), Some(condition));
+        assert_eq!(media.members[1].expr, MediaExpr::Type(MediaType::Print));
+        assert!(media.diagnostics.is_empty());
+        assert_eq!(media.diagnostics_emitted, 1);
+    }
+}
+
+#[test]
+fn media_at_rule_defers_valid_unrepresented_numeric_values() {
+    let parse = parse_stylesheet_with_options(
+        "@media (width: 2em), (color: 4294967296), print {}",
+        &ParseOptions::stylesheet(),
+    );
+    let Rule::At(rule) = &parse.stylesheet.rules[0] else {
+        panic!("media at-rule")
+    };
+    let media = rule.media.as_ref().expect("attached media query list");
+    assert_eq!(media.members.len(), 3);
+    assert!(matches!(&media.members[0].expr, MediaExpr::Deferred(_)));
+    assert!(matches!(&media.members[1].expr, MediaExpr::Deferred(_)));
+    assert_eq!(media.members[2].expr, MediaExpr::Type(MediaType::Print));
+}
+
+#[test]
+fn media_at_rule_defers_negative_range_values_with_capped_diagnostics() {
+    let mut options = ParseOptions::stylesheet();
+    options.limits.max_diagnostics = 0;
+    for condition in [
+        "(width: -1px)",
+        "(min-width: -1em)",
+        "(max-height: -1px)",
+        "(width <= -1px)",
+        "(-1em < width < 900px)",
+        "(resolution: -1dpi)",
+        "(color: -1)",
+        "not (width: -1px)",
+        "(not (resolution: -1dppx))",
+    ] {
+        let source = format!("@media {condition}, print {{}}");
+        let parse = parse_stylesheet_with_options(&source, &options);
+        let Rule::At(rule) = &parse.stylesheet.rules[0] else {
+            panic!("media at-rule: {source}");
+        };
+        let media = rule.media.as_ref().expect("attached media query list");
+        assert_eq!(media.members.len(), 2, "{source}");
+        assert!(
+            matches!(media.members[0].expr, MediaExpr::Deferred(_)),
+            "{source}"
+        );
+        assert_eq!(parse.input.slice(media.members[0].span), Some(condition));
+        assert_eq!(media.members[1].expr, MediaExpr::Type(MediaType::Print));
+        assert!(media.diagnostics.is_empty());
+        assert!(media.diagnostics_emitted > 0);
+    }
+    let parse = parse_stylesheet_with_options("@media (resolution: 0dpi), print {}", &options);
+    let Rule::At(rule) = &parse.stylesheet.rules[0] else {
+        panic!("media at-rule");
+    };
+    let media = rule.media.as_ref().expect("attached media query list");
+    assert!(matches!(
+        media.members[0].expr,
+        MediaExpr::Feature(MediaFeature::Resolution(Some(_)))
+    ));
+    assert_eq!(media.members[1].expr, MediaExpr::Type(MediaType::Print));
+}
+
+#[test]
+fn media_at_rule_defers_infinite_resolution_with_capped_diagnostics() {
+    let mut options = ParseOptions::stylesheet();
+    options.limits.max_diagnostics = 0;
+    for condition in [
+        "(resolution: infinite)",
+        "(resolution: InFiNiTe)",
+        "(resolution: \\69nfinite)",
+        "not (resolution: infinite)",
+        "(not (resolution: infinite))",
+    ] {
+        let source = format!("@media {condition}, print {{}}");
+        let parse = parse_stylesheet_with_options(&source, &options);
+        let Rule::At(rule) = &parse.stylesheet.rules[0] else {
+            panic!("media at-rule: {source}")
+        };
+        let media = rule.media.as_ref().expect("attached media query list");
+        assert_eq!(media.members.len(), 2, "{source}");
+        assert!(
+            matches!(media.members[0].expr, MediaExpr::Deferred(_)),
+            "{source}"
+        );
+        assert_eq!(parse.input.slice(media.members[0].span), Some(condition));
+        assert_eq!(media.members[1].expr, MediaExpr::Type(MediaType::Print));
+        assert!(media.diagnostics.is_empty());
+        assert_eq!(media.diagnostics_emitted, 1, "{source}");
+    }
+    for condition in ["(resolution: infinity)", "(resolution: 1e309dpi)"] {
+        let source = format!("@media {condition}, print {{}}");
+        let parse = parse_stylesheet_with_options(&source, &options);
+        let Rule::At(rule) = &parse.stylesheet.rules[0] else {
+            panic!("media at-rule: {source}")
+        };
+        let media = rule.media.as_ref().expect("attached media query list");
+        assert_eq!(media.members.len(), 2, "{source}");
+        assert_eq!(media.members[0].expr, MediaExpr::InvalidNotAll);
+        assert_eq!(media.members[1].expr, MediaExpr::Type(MediaType::Print));
+        assert!(media.diagnostics.is_empty());
+        assert_eq!(media.diagnostics_emitted, 1, "{source}");
+    }
+}
+
+#[test]
+fn media_at_rule_keeps_empty_unknown_value_under_negation_with_capped_diagnostics() {
+    let mut options = ParseOptions::stylesheet();
+    options.limits.max_diagnostics = 0;
+    for condition in ["(vendor-feature:)", "(not (vendor-feature:))"] {
+        let source = format!("@media {condition}, print {{}}");
+        let parse = parse_stylesheet_with_options(&source, &options);
+        let Rule::At(rule) = &parse.stylesheet.rules[0] else {
+            panic!("media at-rule")
+        };
+        let media = rule.media.as_ref().expect("attached media query list");
+        assert_eq!(media.members.len(), 2);
+        if condition.starts_with("(not") {
+            assert!(matches!(
+                &media.members[0].expr,
+                MediaExpr::Not(inner)
+                    if matches!(inner.as_ref(), MediaExpr::Feature(MediaFeature::Unknown { .. }))
+            ));
+        } else {
+            assert!(matches!(
+                &media.members[0].expr,
+                MediaExpr::Feature(MediaFeature::Unknown { .. })
+            ));
+        }
+        assert_eq!(parse.input.slice(media.members[0].span), Some(condition));
+        assert_eq!(media.members[1].expr, MediaExpr::Type(MediaType::Print));
+        assert!(media.diagnostics.is_empty());
+        assert_eq!(media.diagnostics_emitted, 1);
+    }
+}
+
+#[test]
+fn media_at_rule_defers_boolean_orientation_and_ratio_even_with_capped_diagnostics() {
+    let mut options = ParseOptions::stylesheet();
+    options.limits.max_diagnostics = 0;
+    for condition in [
+        "(orientation)",
+        "(aspect-ratio)",
+        "(not (orientation))",
+        "(not (aspect-ratio))",
+    ] {
+        let source = format!("@media {condition}, print {{}}");
+        let parse = parse_stylesheet_with_options(&source, &options);
+        let Rule::At(rule) = &parse.stylesheet.rules[0] else {
+            panic!("media at-rule: {source}")
+        };
+        let media = rule.media.as_ref().expect("attached media query list");
+        assert_eq!(media.members.len(), 2, "{source}");
+        assert!(matches!(&media.members[0].expr, MediaExpr::Deferred(_)));
+        assert_eq!(media.members[1].expr, MediaExpr::Type(MediaType::Print));
+        assert_eq!(parse.input.slice(media.members[0].span), Some(condition));
+        assert!(media.diagnostics.is_empty());
+        assert!(media.diagnostics_emitted > 0);
+    }
+}
+
+#[test]
+fn media_at_rule_defers_degenerate_ratio_under_negation_with_capped_diagnostics() {
+    let mut options = ParseOptions::stylesheet();
+    options.limits.max_diagnostics = 0;
+    for condition in [
+        "(aspect-ratio: 16/0)",
+        "(aspect-ratio: 0/0)",
+        "not (aspect-ratio: 16/0)",
+        "(not (aspect-ratio: 16/0))",
+    ] {
+        let source = format!("@media {condition}, print {{}}");
+        let parse = parse_stylesheet_with_options(&source, &options);
+        let Rule::At(rule) = &parse.stylesheet.rules[0] else {
+            panic!("media at-rule: {source}")
+        };
+        let media = rule.media.as_ref().expect("attached media query list");
+        assert_eq!(media.members.len(), 2, "{source}");
+        assert!(
+            matches!(media.members[0].expr, MediaExpr::Deferred(_)),
+            "{source}"
+        );
+        assert_eq!(parse.input.slice(media.members[0].span), Some(condition));
+        assert_eq!(media.members[1].expr, MediaExpr::Type(MediaType::Print));
+        assert!(media.diagnostics.is_empty());
+        assert_eq!(media.diagnostics_emitted, 1, "{source}");
+    }
+}
+
+#[test]
+fn media_at_rule_attaches_reversed_width_comparison_and_keeps_neighbor() {
+    let parse = parse_stylesheet_with_options(
+        "@media (600px < width), print {}",
+        &ParseOptions::stylesheet(),
+    );
+    let Rule::At(rule) = &parse.stylesheet.rules[0] else {
+        panic!("media at-rule")
+    };
+    let media = rule.media.as_ref().expect("attached media query list");
+    assert_eq!(media.members.len(), 2);
+    let MediaExpr::Feature(MediaFeature::Dimension {
+        axis: MediaAxis::Width,
+        comparison: Some(MediaComparison::Greater),
+        value: Some(length),
+    }) = &media.members[0].expr
+    else {
+        panic!("typed reversed width comparison")
+    };
+    assert_eq!(length.value.value(), 600.0);
+    assert_eq!(media.members[1].expr, MediaExpr::Type(MediaType::Print));
+    assert_eq!(
+        parse.input.slice(media.members[0].span),
+        Some("(600px < width)")
+    );
 }
 
 #[test]

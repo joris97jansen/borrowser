@@ -14,6 +14,34 @@ pub(super) fn component_span(value: &CssComponentValue) -> CssSpan {
 }
 
 impl<'a> StylesheetParser<'a> {
+    pub(in super::super) fn parse_media_prelude(&mut self) -> ParseStep<Vec<CssComponentValue>> {
+        let eof = self.boundaries.eof_index();
+        let parent = self.checked_span(0, self.input.len_bytes())?;
+        let mut cursor = 0;
+        let mut values = Vec::new();
+        while cursor < eof {
+            let token = self
+                .tokens
+                .get(cursor)
+                .ok_or(ParserInvariant::InvalidLookup {
+                    token_index: cursor,
+                })?;
+            if self.component_container_limit_reached(
+                values.len(),
+                token.span.start,
+                "media prelude",
+            ) {
+                break;
+            }
+            let (value, next) = self.consume_component_value(cursor, eof, 0)?;
+            self.checked_transition(cursor, next, eof)?;
+            self.checked_child(component_span(&value), parent)?;
+            values.push(value);
+            cursor = next;
+        }
+        Ok(values)
+    }
+
     pub(super) fn consume_component_value(
         &mut self,
         start: usize,
@@ -113,7 +141,12 @@ impl<'a> StylesheetParser<'a> {
             });
         }
         Ok(ConsumedSimpleBlock {
-            block: CssSimpleBlock { span, kind, value },
+            block: CssSimpleBlock {
+                span,
+                kind,
+                value,
+                closed: boundary.is_closed(eof),
+            },
             next_index: boundary.next_index(eof),
             closed: boundary.is_closed(eof),
         })
@@ -188,7 +221,12 @@ impl<'a> StylesheetParser<'a> {
             );
         }
         Ok(ConsumedFunction {
-            function: CssFunction { span, name, value },
+            function: CssFunction {
+                span,
+                name,
+                value,
+                closed: boundary.is_closed(eof),
+            },
             next_index: boundary.next_index(eof),
         })
     }
@@ -211,7 +249,12 @@ impl<'a> StylesheetParser<'a> {
             boundary.source_end(self.tokens, eof)?,
         )?;
         Ok(ConsumedSimpleBlock {
-            block: CssSimpleBlock { span, kind, value },
+            block: CssSimpleBlock {
+                span,
+                kind,
+                value,
+                closed: boundary.is_closed(eof),
+            },
             next_index: boundary.next_index(eof),
             closed: boundary.is_closed(eof),
         })
@@ -235,7 +278,12 @@ impl<'a> StylesheetParser<'a> {
             boundary.source_end(self.tokens, eof)?,
         )?;
         Ok(ConsumedFunction {
-            function: CssFunction { span, name, value },
+            function: CssFunction {
+                span,
+                name,
+                value,
+                closed: boundary.is_closed(eof),
+            },
             next_index: boundary.next_index(eof),
         })
     }
