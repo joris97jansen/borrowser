@@ -15,6 +15,7 @@ pub use self::cascade_diagnostic::{
     CascadeEvaluationDiagnosticFailure, CascadeEvaluationDiagnosticLimit,
     CascadeEvaluationDiagnosticLimits, CascadeEvaluationDiagnosticSnapshot,
     CascadeEvaluationWinnerRecord, cascade_evaluation_diagnostic,
+    cascade_evaluation_diagnostic_with_media,
 };
 #[cfg(test)]
 pub(crate) use self::collection::ActiveCollectedStyleRule;
@@ -28,6 +29,7 @@ pub use self::collection_diagnostic::{
     RULE_COLLECTION_DIAGNOSTIC_VERSION, RuleCollectionDiagnostic, RuleCollectionDiagnosticFailure,
     RuleCollectionDiagnosticLimit, RuleCollectionDiagnosticLimits, RuleCollectionDiagnosticRecord,
     RuleCollectionDiagnosticSnapshot, RuleCollectionDiagnosticStorage, rule_collection_diagnostic,
+    rule_collection_diagnostic_with_media,
 };
 #[cfg(test)]
 pub(crate) use self::debug_snapshot::resolve_document_styles_debug_snapshot;
@@ -405,7 +407,11 @@ fn resolve_document_styles_with_index(
         ));
     }
 
-    Ok(ResolvedDocumentStyle::new(matching_environment, entries))
+    Ok(ResolvedDocumentStyle::new(
+        matching_environment,
+        collection.media_compatibility,
+        entries,
+    ))
 }
 
 pub fn try_resolve_document_styles_incremental_suffix_with_limits(
@@ -481,7 +487,10 @@ fn resolve_document_styles_incremental_suffix_with_index(
             actual: previous.matching_environment(),
         });
     }
-    if dirty_node_ids.is_empty() || previous.entries().len() != index.len() {
+    if previous.media != collection.media_compatibility
+        || dirty_node_ids.is_empty()
+        || previous.entries().len() != index.len()
+    {
         return Ok(None);
     }
     let Some(reused_prefix_len) = earliest_dirty_element_index(index, dirty_node_ids) else {
@@ -531,7 +540,11 @@ fn resolve_document_styles_incremental_suffix_with_index(
     }
 
     Ok(Some(IncrementalResolvedDocumentStyle {
-        resolved: ResolvedDocumentStyle::new(matching_environment, entries),
+        resolved: ResolvedDocumentStyle::new(
+            matching_environment,
+            collection.media_compatibility,
+            entries,
+        ),
         stats: IncrementalStyleResolutionStats {
             reused_prefix_len,
             recomputed_len: index.len() - reused_prefix_len,

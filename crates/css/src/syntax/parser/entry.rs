@@ -21,6 +21,28 @@ fn inject_boundary_fault_if_armed(parser: &mut StylesheetParser<'_>) {
 }
 
 pub(super) fn parse_stylesheet_structured(input: &str, options: &ParseOptions) -> StylesheetParse {
+    parse_sheet(input, options, None, &mut Vec::new())
+}
+
+pub(crate) fn parse_model_stylesheet(
+    input: &str,
+    options: &ParseOptions,
+    group: super::engine::GroupPredicate,
+) -> (StylesheetParse, Vec<super::NestedSyntax>) {
+    let mut children = Vec::new();
+    let result = parse_sheet(input, options, Some(group), &mut children);
+    if result.stats.had_invariant_violation || result.stats.hit_limit {
+        children.clear();
+    }
+    (result, children)
+}
+
+fn parse_sheet(
+    input: &str,
+    options: &ParseOptions,
+    group: Option<super::engine::GroupPredicate>,
+    children: &mut Vec<super::NestedSyntax>,
+) -> StylesheetParse {
     let tokenization = tokenize_str_with_options(input, options);
     let mut diagnostics = Vec::new();
     let mut stats = ParseStats {
@@ -54,7 +76,13 @@ pub(super) fn parse_stylesheet_structured(input: &str, options: &ParseOptions) -
         .and_then(|mut parser| {
             #[cfg(test)]
             inject_boundary_fault_if_armed(&mut parser);
-            parser.parse_stylesheet()
+            let sheet = parser.parse_stylesheet()?;
+            if let Some(predicate) = group
+                && !parser.limited()
+            {
+                parser.parse_groups(&sheet, predicate, children)?;
+            }
+            Ok(sheet)
         });
     let stylesheet = match parsed {
         Ok(stylesheet) => {

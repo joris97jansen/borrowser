@@ -208,10 +208,8 @@ Milestone AF foundation status:
   stable error labels. Media is metadata rather than slot identity, so a
   media-only change preserves the current loaded source while invalidating
   style. Missing, empty and ASCII-whitespace-only stylesheet `media` attributes
-  are active in the current subset; other values and internal conditional
-  at-rules remain deferred/inactive. Real media queries remain AQ work; complete HTML stylesheet-set
-  processing remains AJ work. AF10 closes the documented AF foundation without
-  turning those deferred features into supported cascade inputs.
+  are active. Other attribute values remain deferred. AQ4 activates the supported
+  internal `@media` subset. Complete HTML stylesheet-set processing remains AJ work.
 
 - AF1 defines the CSS-owned selector, cascade, computed-style, and style-input
   invalidation architecture contract; see
@@ -2243,8 +2241,7 @@ state-dependent styling, submission and interaction conformance remain open.
 Browser tracks [typed rendering environment facts](rendering/aq2-rendering-environment.md)
 before frame preparation. Changes to viewport, DPR, medium and optional
 target facts advance a document-local generation and invalidate retained
-Layout and Paint. Compatible style remains reusable. Media queries, viewport
-units, environment-driven image selection and print layout remain deferred.
+Layout and Paint. Compatible style remains reusable. Viewport units, environment-driven image selection and print layout remain deferred.
 
 ## AQ3 typed media query parsing (#1208)
 
@@ -2252,9 +2249,8 @@ CSS parses the scoped [AQ3 media query syntax](css/aq3-media-query-parser.md)
 into typed lists with source-bound spans, deterministic diagnostics and stable
 internal debug output. Malformed members recover as `not all`; unrecognized
 media types, unsupported and unknown features, and valid deferred forms stay
-distinct. `@media` retains its prelude and typed parse result, but stylesheet
-media and internal `@media` remain inactive until environment evaluation and
-rule activation land. The typed numeric subset is nonnegative; valid finite
+distinct. `@media` retains its prelude and typed parse result for AQ4.
+The typed numeric subset is nonnegative. Valid finite
 negative width, height, resolution and integer color values remain deferred,
 including under negation, while zero resolution is typed. Valid zero-denominator
 aspect ratios and the `resolution: infinite` keyword remain deferred, including
@@ -2262,3 +2258,15 @@ under negation. Broader Media Queries Level 4 grammar, environment features and
 print rendering remain open.
 Dedicated semantic media-parser fuzz coverage is deferred; deterministic parser
 regressions cover the AQ3 subset.
+
+## AQ4 conditional rule activation (#1209)
+
+CSS [evaluates media groups](css/aq4-media-query-evaluation.md) against supplied
+screen or print facts. Supported dimensions, width ranges, orientation, ratios,
+resolution and component depth affect active rules, cascade and computed style.
+Unestablished environments keep groups inactive. Unknown or unavailable facts
+remain indeterminate through negation. Incomplete queries fail collection.
+Browser rejects incompatible Style and selector dependencies on the next pass.
+HTML stylesheet media attributes keep AJ8 eligibility. Broader query syntax,
+viewport units, responsive image reselection, optimized scheduling, print
+layout and dedicated semantic media fuzzing remain deferred.

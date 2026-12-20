@@ -19,6 +19,7 @@ const STYLE_DEPENDENCY_DEBUG_RESERVED_METADATA_BYTES: usize = 2 * 1024;
 /// semantic index.
 #[derive(Clone, PartialEq, Eq)]
 pub struct StyleDependencyArtifact {
+    media: crate::media::MediaCompatibility,
     matching_environment: SelectorMatchingEnvironment,
     state: StyleDependencyArtifactState,
     summary: StyleDependencySummary,
@@ -265,6 +266,7 @@ impl StyleDependencyArtifact {
             Err(error) => StyleDependencyArtifactState::ConservativeUnavailable(error),
         };
         Self {
+            media: collection.media_compatibility,
             matching_environment,
             state,
             summary,
@@ -277,6 +279,10 @@ impl StyleDependencyArtifact {
     /// artifact lifecycle validation.
     pub fn matches_environment(&self, environment: SelectorMatchingEnvironment) -> bool {
         self.matching_environment == environment
+    }
+
+    pub fn matches_media(&self, facts: Option<crate::MediaEnvironment>) -> bool {
+        self.media.accepts(facts)
     }
 
     pub(super) fn complete_index(&self) -> Option<&SelectorDependencyIndex> {
@@ -859,7 +865,8 @@ impl<'a> DependencyBuilder<'a> {
                             "inactive-unsupported-rule-count",
                         )?;
                     }
-                    crate::cascade::InactiveStyleRuleReason::StylesheetConditionDeferred {
+                    crate::cascade::InactiveStyleRuleReason::InactiveMedia
+                    | crate::cascade::InactiveStyleRuleReason::StylesheetConditionDeferred {
                         ..
                     } => {
                         self.summary.inactive_deferred_rules = checked_increment(
@@ -1710,6 +1717,50 @@ mod tests {
         ParseOptions, StylesheetCollectionInput, StylesheetConditionInput, StylesheetOrder,
         StylesheetSourceId, parse_stylesheet_with_options,
     };
+
+    #[test]
+    fn aq4_dependencies_exclude_inactive_selectors_and_bind_unavailable_artifacts() {
+        let sheet = parse_stylesheet_with_options(
+            "@media screen { .screen.only{color:red} } @media print { .paper{color:blue} }",
+            &ParseOptions::stylesheet(),
+        );
+        let input = StylesheetCollectionInput::author(
+            StylesheetSourceId::in_memory_generation_index(1),
+            StylesheetOrder::new(0),
+            &sheet,
+            StylesheetConditionInput::None,
+        );
+        let mode = SelectorMatchingEnvironment::new(html::DocumentMode::NoQuirks);
+        let facts = crate::MediaEnvironment::new(
+            crate::MediaTarget::Screen,
+            Some((640.0, 480.0)),
+            Some(1.0),
+            None,
+        );
+        let limits = StyleResolutionLimits::default();
+        let collection = RuleCollection::try_new_with_media(&[input], &limits, facts).unwrap();
+        let active = StyleDependencyArtifact::from_rule_collection(&collection, mode, &limits);
+        assert_eq!(active.summary.participating_rules, 1);
+        assert_eq!(active.summary.inactive_deferred_rules, 1);
+        assert!(active.to_debug_snapshot().contains("screen"));
+        assert!(!active.to_debug_snapshot().contains("paper"));
+        let unavailable = StyleDependencyArtifact::from_rule_collection(
+            &collection,
+            mode,
+            &StyleResolutionLimits {
+                max_selector_dependency_records_per_document: 1,
+                ..limits
+            },
+        );
+        assert_eq!(
+            unavailable.availability(),
+            StyleDependencyAvailability::ConservativeUnavailable
+        );
+        for artifact in [active, unavailable] {
+            assert!(artifact.matches_media(facts));
+            assert!(!artifact.matches_media(None));
+        }
+    }
 
     fn artifact(source: &str, limits: &StyleResolutionLimits) -> StyleDependencyArtifact {
         artifact_with_environment(

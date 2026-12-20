@@ -55,6 +55,7 @@ impl ResolvedElementStyle {
 /// cannot cross document-mode semantics.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResolvedDocumentStyle {
+    pub(crate) media: crate::media::MediaCompatibility,
     matching_environment: SelectorMatchingEnvironment,
     entries: Vec<ResolvedElementStyle>,
 }
@@ -62,12 +63,18 @@ pub struct ResolvedDocumentStyle {
 impl ResolvedDocumentStyle {
     pub(super) fn new(
         matching_environment: SelectorMatchingEnvironment,
+        media: crate::media::MediaCompatibility,
         entries: Vec<ResolvedElementStyle>,
     ) -> Self {
         Self {
             matching_environment,
+            media,
             entries,
         }
+    }
+
+    pub fn matches_media(&self, facts: Option<crate::MediaEnvironment>) -> bool {
+        self.media.accepts(facts)
     }
 
     pub fn matching_environment(&self) -> SelectorMatchingEnvironment {

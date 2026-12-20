@@ -92,12 +92,13 @@ impl PageState {
                     css::StyleResolutionError::StylesheetInputBuild(error),
                 )
             })?;
-        Ok(Some(css::cascade_evaluation_diagnostic(
+        Ok(Some(css::cascade_evaluation_diagnostic_with_media(
             dom,
             css::SelectorMatchingEnvironment::new(document_mode),
             &inputs,
             style_limits,
             diagnostic_limits,
+            self.rendering.media_environment(),
         )))
     }
 
@@ -123,12 +124,13 @@ impl PageState {
                     css::StyleResolutionError::StylesheetInputBuild(error),
                 )
             })?;
-        Ok(Some(css::rule_collection_diagnostic(
+        Ok(Some(css::rule_collection_diagnostic_with_media(
             dom,
             css::SelectorMatchingEnvironment::new(document_mode),
             &inputs,
             style_limits,
             diagnostic_limits,
+            self.rendering.media_environment(),
         )))
     }
 
@@ -175,9 +177,10 @@ impl PageState {
     /// Browser exposes the text without interpreting dependency categories.
     pub fn style_dependency_debug_snapshot(&self) -> Option<String> {
         self.rendering
-            .style_dependency_cache
-            .as_ref()
-            .map(|entry| entry.artifact.to_debug_snapshot())
+            .style_dependency_artifact_for_current_context(css::SelectorMatchingEnvironment::new(
+                self.document_mode?,
+            ))
+            .map(|artifact| artifact.to_debug_snapshot())
     }
 
     /// Returns CSS's last selector/cascade invalidation decision and selected

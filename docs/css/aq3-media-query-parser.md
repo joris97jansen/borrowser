@@ -3,8 +3,8 @@
 AQ3 adds a CSS-owned typed media query list. It parses standalone input and
 attaches one typed result to each engine-model `@media` rule while retaining the
 original prelude. Attached spans refer to the enclosing stylesheet input;
-standalone results own their separate input. Evaluation and rule activation are
-inactive until later AQ work. This follows the [AQ1 responsive contract](../rendering/aq1-responsive-rendering-contract.md).
+standalone results own their separate input. [AQ4](aq4-media-query-evaluation.md)
+evaluates these nodes during conditional rule collection. This follows the [AQ1 responsive contract](../rendering/aq1-responsive-rendering-contract.md).
 
 ## Supported syntax
 
@@ -33,13 +33,13 @@ Bare Boolean `(orientation)` and `(aspect-ratio)` are valid but deferred by
 this parser subset. Their negated forms stay deferred; they are never treated
 as malformed or reduced to a Boolean false that could activate a rule.
 
-The representation is parse-only. It does not expose a matching result or
-activate stylesheet rules. No viewport units, browser UI media APIs, print
-layout or environment-driven invalidation are claimed here.
+The parser keeps query syntax independent of the current environment.
+Evaluation consumes that representation without reparsing the prelude.
+Viewport units, browser UI media APIs and print layout remain deferred.
 
 ## Failure and fallback
 
-An empty list has no members in the AST and matches when later evaluated, per
+An empty list has no members in the AST and matches in an established environment, per
 AQ1. A malformed member is diagnosed and recovered as `not all`, preserving valid
 comma neighbors. Commas nested inside a component do not split the list. An
 unclosed parenthesis, unmatched closing token, bad string or URL token, resource
@@ -71,14 +71,14 @@ Diagnostics have stable kinds and source spans. The internal debug snapshot
 prints only source-relative offsets and typed nodes; it omits process-generated
 input IDs. Debug snapshots are regression contracts, not public CSS APIs.
 The [feature-gap tracker](../engine-feature-gap-tracker.md) records the current
-parser-only boundary.
+parsing and evaluation limits.
 
 ## Specification references and verification limit
 
 The AQ1 contract cites Media Queries Level 4 §§2–6 for media types, conditions,
 features and error recovery, and CSS Conditional Rules Level 3 §§2–3 for
-`@media`. This issue implements the stated subset. Full external CSSWG text
-was unavailable during intake and planning, so complete standards conformance
+`@media`. AQ3 implements the stated parser subset. Full external CSSWG text
+was unavailable during AQ3 intake and planning, so complete standards conformance
 is not claimed. For the degenerate-ratio fallback, selected text in
 [Media Queries 4 §4.3](https://www.w3.org/TR/2026/CRD-mediaqueries-4-20260219/#aspect-ratio)
 and [CSS Values 4 §5.7](https://www.w3.org/TR/2024/WD-css-values-4-20240312/#ratios)

@@ -2211,3 +2211,367 @@ fn aq2_document_boundaries_and_bounded_environment_evidence() {
     let mut other = page_with_dom("<!doctype html><p>old</p>");
     assert_eq!(first, run(&mut other, &mut facts));
 }
+
+#[test]
+fn aq4_same_document_switches_media_and_restores_winners() {
+    use environment::{CssViewportSize, DevicePixelRatio, RenderingEnvironment, RenderingTarget};
+    let mut page = page_with_dom(
+        "<!doctype html><style>p{color:black} @media screen{p{color:red}} @media (min-width:640px){p{color:blue}} @media print and (orientation:landscape){p{color:white}}</style><p>same document</p>",
+    );
+    let color =
+        |page: &mut PageState| styled_element_color(style_output_for_test(page).root(), "p");
+    assert_eq!(color(&mut page), (0, 0, 0, 255));
+    let screen = RenderingEnvironment {
+        viewport: CssViewportSize::new(639.875, 480.0).unwrap(),
+        dpr: DevicePixelRatio::new(1.0).unwrap(),
+        target: RenderingTarget::Screen,
+        color_bits: None,
+    };
+    let wide = CssViewportSize::new(640.125, 480.0).unwrap();
+    let original = page
+        .retained_render_state_debug_snapshot()
+        .style_artifacts
+        .key;
+    for (facts, expected) in [
+        (screen, (255, 0, 0, 255)),
+        (
+            RenderingEnvironment {
+                viewport: wide,
+                ..screen
+            },
+            (0, 0, 255, 255),
+        ),
+        (
+            RenderingEnvironment {
+                target: RenderingTarget::Print { page_box: None },
+                ..screen
+            },
+            (0, 0, 0, 255),
+        ),
+        (
+            RenderingEnvironment {
+                target: RenderingTarget::Print {
+                    page_box: Some(wide),
+                },
+                ..screen
+            },
+            (255, 255, 255, 255),
+        ),
+        (screen, (255, 0, 0, 255)),
+    ] {
+        page.update_environment(facts).unwrap().unwrap();
+        assert_eq!(color(&mut page), expected);
+        let after = page.retained_render_state_debug_snapshot().style_artifacts;
+        assert_eq!(after.key, original);
+        assert_eq!(color(&mut page), expected);
+        assert_eq!(
+            page.retained_render_state_debug_snapshot()
+                .style_artifacts
+                .last_action,
+            RetainedStyleArtifactAction::Reused
+        );
+    }
+}
+
+fn aq4_facts(width: f32) -> environment::RenderingEnvironment {
+    environment::RenderingEnvironment {
+        viewport: environment::CssViewportSize::new(width, 480.0).unwrap(),
+        dpr: environment::DevicePixelRatio::new(1.0).unwrap(),
+        target: environment::RenderingTarget::Screen,
+        color_bits: None,
+    }
+}
+
+#[test]
+fn aq4_phase_boundary_trace_uses_actual_style_action_on_clean_crossings() {
+    for (css, dependent) in [
+        ("p{color:red}@media (min-width:640px){p{color:blue}}", true),
+        ("p{color:red}", false),
+    ] {
+        let mut page = page_with_dom(&format!("<!doctype html><style>{css}</style><p>text</p>"));
+        page.update_environment(aq4_facts(639.875))
+            .unwrap()
+            .unwrap();
+        let boundary = |page: &mut PageState, pending| {
+            render_phase_boundary_debug_snapshot(
+                page,
+                pending,
+                640.0,
+                &FixedTextMeasurer,
+                None,
+                false,
+            )
+            .unwrap()
+            .unwrap()
+        };
+        let initial = boundary(&mut page, pending_for_simple_text_flow());
+        assert!(
+            initial
+                .orchestration
+                .contains("style: phase=style kind=requested")
+        );
+        assert!(initial.style_output.contains("color=rgba(255,0,0,255)"));
+        let before = page.render_pipeline_debug_snapshot();
+        let request = page
+            .update_environment(aq4_facts(640.125))
+            .unwrap()
+            .unwrap();
+        assert!(!request.requests_style_work());
+        let stale = page.render_pipeline_debug_snapshot();
+        assert!(!stale.style_dirty);
+        assert!(
+            stale
+                .dirty_state
+                .entries
+                .iter()
+                .all(|e| e.phase != DirtyPhase::Style)
+        );
+        assert_eq!(
+            stale.computed_styles == RenderArtifactState::RetainedStale,
+            dependent
+        );
+        let crossing = boundary(&mut page, PendingRenderWork::default());
+        let expected = if dependent {
+            "required-for-current-frame"
+        } else {
+            "materialized-from-retained-artifacts"
+        };
+        assert!(
+            crossing
+                .orchestration
+                .contains(&format!("style: phase=style kind={expected}"))
+        );
+        let color = if dependent {
+            "color=rgba(0,0,255,255)"
+        } else {
+            "color=rgba(255,0,0,255)"
+        };
+        assert!(
+            crossing
+                .style_output
+                .lines()
+                .any(|line| line.contains("name=\"p\"") && line.contains(color))
+        );
+        let after = page.render_pipeline_debug_snapshot();
+        assert_eq!(
+            after.style_artifacts.stats.recompute_count,
+            before.style_artifacts.stats.recompute_count + u64::from(dependent)
+        );
+        let repeat = boundary(&mut page, PendingRenderWork::default());
+        assert_eq!(repeat.style_output, crossing.style_output);
+        assert!(
+            repeat
+                .orchestration
+                .contains("style: phase=style kind=materialized-from-retained-artifacts")
+        );
+        let reused = page.render_pipeline_debug_snapshot().style_artifacts;
+        assert_eq!(reused.last_action, RetainedStyleArtifactAction::Reused);
+        assert_eq!(
+            reused.stats.recompute_count,
+            after.style_artifacts.stats.recompute_count
+        );
+    }
+}
+
+#[test]
+fn aq4_stale_dependencies_cannot_hide_a_newly_relevant_dom_mutation() {
+    let mut page = page_with_dom(
+        "<!doctype html><style>p{color:black}@media (min-width:640px){.hot{color:red}}</style><p>text</p>",
+    );
+    page.update_environment(aq4_facts(630.0)).unwrap().unwrap();
+    assert_eq!(
+        styled_element_color(style_output_for_test(&mut page).root(), "p"),
+        (0, 0, 0, 255)
+    );
+    assert!(
+        !page
+            .style_dependency_debug_snapshot()
+            .unwrap()
+            .contains("hot")
+    );
+    page.update_environment(aq4_facts(650.0)).unwrap().unwrap();
+    assert!(page.style_dependency_debug_snapshot().is_none());
+    #[cfg(feature = "conformance-observation")]
+    assert!(matches!(
+        page.style_dependency_evidence(),
+        crate::page::StyleDependencyEvidence::IncompatibleEnvironment
+    ));
+    let id = set_first_element_attr(
+        page.dom.as_deref_mut().unwrap(),
+        "p",
+        "class",
+        Some("hot".to_owned()),
+    );
+    page.mark_dom_changed_for_tests(DomMutationFacts::attribute_transition_for_tests(
+        id,
+        html::ElementNamespace::Html,
+        vec![],
+        vec![html::internal::unqualified_attribute("class", "hot")],
+    ));
+    assert_eq!(
+        styled_element_color(style_output_for_test(&mut page).root(), "p"),
+        (255, 0, 0, 255)
+    );
+    assert!(
+        page.style_dependency_debug_snapshot()
+            .unwrap()
+            .contains("hot")
+    );
+    #[cfg(feature = "conformance-observation")]
+    assert!(matches!(
+        page.style_dependency_evidence(),
+        crate::page::StyleDependencyEvidence::Current(_)
+    ));
+    let snapshot = page.render_pipeline_debug_snapshot();
+    assert!(snapshot.layout_dirty && snapshot.paint_dirty);
+    page.update_environment(aq4_facts(630.0)).unwrap().unwrap();
+    assert_eq!(
+        styled_element_color(style_output_for_test(&mut page).root(), "p"),
+        (0, 0, 0, 255)
+    );
+    assert!(
+        !page
+            .style_dependency_debug_snapshot()
+            .unwrap()
+            .contains("hot")
+    );
+    page.start_nav("https://example.com/next");
+    assert!(page.style_dependency_debug_snapshot().is_none());
+    assert!(
+        page.retained_render_state_debug_snapshot()
+            .environment
+            .is_none()
+    );
+}
+
+#[test]
+fn aq4_failed_recompute_preserves_earlier_mutations_for_suffix_retry() {
+    fn change_class(page: &mut PageState, tag: &str, before: Option<&str>, after: &str) -> Id {
+        let id = set_first_element_attr(
+            page.dom.as_deref_mut().unwrap(),
+            tag,
+            "class",
+            Some(after.to_owned()),
+        );
+        page.mark_dom_changed_for_tests(DomMutationFacts::attribute_transition_for_tests(
+            id,
+            html::ElementNamespace::Html,
+            before
+                .map(|value| html::internal::unqualified_attribute("class", value))
+                .into_iter()
+                .collect(),
+            vec![html::internal::unqualified_attribute("class", after)],
+        ));
+        id
+    }
+
+    for cross_environment in [false, true] {
+        let mut page = page_with_dom(
+            "<!doctype html><style>p{color:black}@media (min-width:640px){.hot{color:red}.bad{width:1e39px}}</style><p>first</p><div>later</div>",
+        );
+        let wide = aq4_facts(650.0);
+        page.update_environment(wide).unwrap().unwrap();
+        assert_eq!(
+            styled_element_color(style_output_for_test(&mut page).root(), "p"),
+            (0, 0, 0, 255)
+        );
+        let p = change_class(&mut page, "p", None, "hot");
+        let div = change_class(&mut page, "div", None, "bad");
+        if cross_environment {
+            page.update_environment(aq4_facts(800.0)).unwrap().unwrap();
+        }
+        let before = page.retained_render_state_debug_snapshot();
+        assert_eq!(
+            before.style_invalidation,
+            suffix_style_plan_debug(vec![p, div])
+        );
+        let result = page.build_style_phase_output();
+        let Err(css::ComputedStyleResolutionError::Normalization(error)) = result else {
+            panic!("expected normalization failure for the later div")
+        };
+        assert_eq!(error.property(), css::PropertyId::Width);
+        assert_eq!(
+            error.kind(),
+            css::ComputedValueNormalizationErrorKind::LengthOutOfRange
+        );
+        let failed = page.retained_render_state_debug_snapshot();
+        assert_eq!(failed.render_epoch, before.render_epoch.next());
+        assert_eq!(failed.style_artifacts, before.style_artifacts);
+        assert_eq!(failed.resolved_styles, RenderArtifactState::RetainedStale);
+        assert_eq!(failed.computed_styles, RenderArtifactState::RetainedStale);
+        assert!(failed.style_dirty);
+        assert_eq!(failed.style_invalidation, before.style_invalidation);
+
+        if cross_environment {
+            assert!(page.style_dependency_debug_snapshot().is_none());
+            page.update_environment(wide).unwrap().unwrap();
+        }
+        // Only the later element changes again. The old prefix still predates .hot.
+        assert_eq!(change_class(&mut page, "div", Some("bad"), ""), div);
+        let retry = style_output_for_test(&mut page);
+        assert_eq!(styled_element_color(retry.root(), "p"), (255, 0, 0, 255));
+        let expected = retry.to_debug_snapshot();
+        let after = page.retained_render_state_debug_snapshot();
+        assert_eq!(after.style_invalidation, None);
+        assert_eq!(
+            after.style_artifacts.last_action,
+            RetainedStyleArtifactAction::IncrementalSuffixRecompute
+        );
+        let repeat = style_output_for_test(&mut page).to_debug_snapshot();
+        assert_eq!(repeat, expected);
+        let reused = page.retained_render_state_debug_snapshot().style_artifacts;
+        assert_eq!(reused.last_action, RetainedStyleArtifactAction::Reused);
+        assert_eq!(
+            reused.stats.recompute_count,
+            after.style_artifacts.stats.recompute_count
+        );
+
+        page.clear_style_cache_for_tests();
+        let full = style_output_for_test(&mut page).to_debug_snapshot();
+        assert_eq!(full, expected);
+        assert_eq!(
+            page.retained_render_state_debug_snapshot()
+                .style_artifacts
+                .last_action,
+            RetainedStyleArtifactAction::FullRecompute
+        );
+    }
+}
+
+#[test]
+fn aq4_failed_switch_retries_without_publishing_a_stale_pair() {
+    let mut page = page_with_dom(
+        "<!doctype html><style>p{color:red}@media (min-width:640px){p{width:1e39px}}</style><p>text</p>",
+    );
+    page.update_environment(aq4_facts(600.0)).unwrap().unwrap();
+    drop(style_output_for_test(&mut page));
+    let initial = page.render_pipeline_debug_snapshot().style_artifacts;
+    page.update_environment(aq4_facts(650.0)).unwrap().unwrap();
+    page.update_environment(aq4_facts(600.0)).unwrap().unwrap();
+    drop(style_output_for_test(&mut page));
+    assert_eq!(
+        page.render_pipeline_debug_snapshot()
+            .style_artifacts
+            .last_action,
+        RetainedStyleArtifactAction::Reused
+    );
+    page.update_environment(aq4_facts(650.0)).unwrap().unwrap();
+    for _ in 0..2 {
+        let Err(error) = page.build_style_phase_output() else {
+            panic!("expected out-of-range length")
+        };
+        assert!(error.to_string().contains("length-out-of-range"));
+        let after = page.render_pipeline_debug_snapshot();
+        assert_eq!(after.computed_styles, RenderArtifactState::RetainedStale);
+        assert_eq!(
+            after.style_artifacts.stats.recompute_count,
+            initial.stats.recompute_count
+        );
+        assert!(page.style_dependency_debug_snapshot().is_none());
+    }
+    page.update_environment(aq4_facts(600.0)).unwrap().unwrap();
+    assert_eq!(
+        styled_element_color(style_output_for_test(&mut page).root(), "p"),
+        (255, 0, 0, 255)
+    );
+}

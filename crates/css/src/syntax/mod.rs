@@ -79,3 +79,5 @@ pub use tokenizer::{
 };
 
 pub(crate) use util::{append_diagnostics, push_diagnostic, truncate_to_limit};
+
+pub(crate) use parser::parse_model_stylesheet;

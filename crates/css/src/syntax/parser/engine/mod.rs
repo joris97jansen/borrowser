@@ -99,3 +99,5 @@ struct ConsumedFunction {
     function: CssFunction,
     next_index: usize,
 }
+
+pub(crate) type GroupPredicate = fn(&crate::syntax::CssInput, &crate::syntax::CssTokenText) -> bool;

@@ -25,7 +25,11 @@ pub fn parse_stylesheet(input: &str) -> Stylesheet {
 /// point does not use compatibility adapters or raw-string reparsing.
 pub fn parse_stylesheet_with_options(input: &str, options: &ParseOptions) -> StylesheetParse {
     #[allow(unused_mut)]
-    let mut parse = syntax::parse_stylesheet_with_options(input, options);
+    let (mut parse, children) = syntax::parse_model_stylesheet(input, options, |input, name| {
+        name.resolve(input)
+            .and_then(|raw| syntax::escape::decode(&raw, false))
+            .is_some_and(|decoded| decoded.eq_ignore_ascii_case("media"))
+    });
     #[cfg(test)]
     if crate::syntax::integrity_tests::take(crate::syntax::integrity_tests::Fault::ModelSelector)
         && let Some(CssRule::Qualified(rule)) = parse.stylesheet.rules.first_mut()
@@ -42,14 +46,47 @@ pub fn parse_stylesheet_with_options(input: &str, options: &ParseOptions) -> Sty
     }
     let mut diagnostics = parse.diagnostics;
     let mut stats = parse.stats;
-    let stylesheet = build_stylesheet(
+    let mut options = options.clone();
+    let mut stylesheet = build_stylesheet(
         &parse.input,
         &parse.stylesheet,
         options.origin,
-        options,
+        &mut options,
         &mut diagnostics,
         &mut stats,
     );
+
+    for (index, child) in children.into_iter().enumerate() {
+        let Some(Rule::At(root)) = stylesheet.rules.get_mut(child.root) else {
+            stats.had_invariant_violation = true;
+            break;
+        };
+        let distance = match child.parent {
+            None => root.children.len().checked_add(1),
+            Some(parent) => index
+                .checked_sub(parent)
+                .filter(|&n| n > 0 && n <= root.children.len()),
+        };
+        let Some(parent_distance) = distance else {
+            stats.had_invariant_violation = true;
+            break;
+        };
+        if root.children.try_reserve(1).is_err() {
+            stats.hit_limit = true;
+            break;
+        }
+        let rule = build_rule(
+            &parse.input,
+            &child.rule,
+            &mut options,
+            &mut diagnostics,
+            &mut stats,
+        );
+        root.children.push(super::ConditionalChild {
+            parent_distance,
+            rule,
+        });
+    }
 
     StylesheetParse {
         input: parse.input,
@@ -86,7 +123,7 @@ fn build_stylesheet(
     input: &CssInput,
     stylesheet: &syntax::CssStylesheet,
     origin: CssParseOrigin,
-    options: &ParseOptions,
+    options: &mut ParseOptions,
     diagnostics: &mut Vec<SyntaxDiagnostic>,
     stats: &mut ParseStats,
 ) -> Stylesheet {
@@ -104,7 +141,7 @@ fn build_stylesheet(
 fn build_rule(
     input: &CssInput,
     rule: &CssRule,
-    options: &ParseOptions,
+    options: &mut ParseOptions,
     diagnostics: &mut Vec<SyntaxDiagnostic>,
     stats: &mut ParseStats,
 ) -> Rule {
@@ -123,14 +160,36 @@ fn build_rule(
             let name = canonical_name(input, &rule.name, stats);
             let prelude_span = component_list_span(&rule.prelude);
             let media = (name.as_deref() == Some("media")).then(|| {
-                media::parser::parse_attached(
+                let mut query_options = options.clone();
+                query_options.limits.max_diagnostics = options
+                    .limits
+                    .max_diagnostics
+                    .saturating_sub(diagnostics.len());
+                let list = media::parser::parse_attached(
                     input,
                     &rule.prelude,
-                    options,
+                    &query_options,
                     stats.hit_limit || stats.had_invariant_violation,
-                    prelude_span.unwrap_or(rule.span),
-                )
+                    prelude_span.unwrap_or_else(|| {
+                        // An empty prelude has a location but no query text. In
+                        // particular, its span must not include the group body.
+                        let at = rule.block.as_ref().map_or(rule.span.end, |b| b.span.start);
+                        syntax::CssSpan {
+                            start: at,
+                            end: at,
+                            ..rule.span
+                        }
+                    }),
+                );
+                options.limits.max_diagnostics = options
+                    .limits
+                    .max_diagnostics
+                    .saturating_sub(list.diagnostics.len());
+                list
             });
+            if media.as_ref().is_some_and(|list| list.incomplete) {
+                stats.hit_limit = true;
+            }
             Rule::At(AtRule {
                 span: rule.span,
                 name,
@@ -146,6 +205,7 @@ fn build_rule(
                     })
                 }),
                 media,
+                children: Vec::new(),
             })
         }
     }

@@ -40,11 +40,12 @@ pub(crate) fn dependency_artifact_build_count() -> usize {
 
 fn build_rule_collection<'source>(
     sheets: &[StylesheetCollectionInput<'source>],
+    media: Option<css::MediaEnvironment>,
     limits: &StyleResolutionLimits,
 ) -> Result<RuleCollection<'source>, ComputedStyleResolutionError> {
     #[cfg(test)]
     RULE_COLLECTION_BUILDS.with(|count| count.set(count.get() + 1));
-    RuleCollection::try_new(sheets, limits).map_err(|error| {
+    RuleCollection::try_new_with_media(sheets, limits, media).map_err(|error| {
         ComputedStyleResolutionError::StyleResolution(StyleResolutionError::RuleCollectionBuild(
             error,
         ))
@@ -123,6 +124,7 @@ pub(super) struct StyleRecomputeInput<'a, 'source> {
     pub(super) dom: &'a Node,
     pub(super) image_inputs: &'a super::ImageInputs,
     pub(super) environment: SelectorMatchingEnvironment,
+    pub(super) media: Option<css::MediaEnvironment>,
     pub(super) sheets: &'a [StylesheetCollectionInput<'source>],
     pub(super) generations: PageStyleGenerations,
     pub(super) key: RetainedStyleArtifactKey,
@@ -135,9 +137,11 @@ pub(super) fn recompute_styles(
     state: StyleRecomputeState<'_>,
 ) -> Result<(), ComputedStyleResolutionError> {
     let limits = StyleResolutionLimits::default();
-    let collection = build_rule_collection(input.sheets, &limits)?;
+    let collection = build_rule_collection(input.sheets, input.media, &limits)?;
     let replacement_dependency = (!state.dependency_cache.as_ref().is_some_and(|entry| {
-        entry.key == input.dependency_key && entry.artifact.matches_environment(input.environment)
+        entry.key == input.dependency_key
+            && entry.artifact.matches_environment(input.environment)
+            && entry.artifact.matches_media(input.media)
     }))
     .then(|| {
         #[cfg(test)]

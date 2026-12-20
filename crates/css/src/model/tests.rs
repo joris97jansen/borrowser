@@ -863,7 +863,7 @@ fn aj8_shared_semantic_classifier_and_partial_authored_resource_evidence() {
         (
             r"@\6d edia screen {}",
             "media",
-            crate::AtRuleSkipReason::MediaDeferred,
+            crate::AtRuleSkipReason::MediaConditional,
         ),
         (
             r"@\5c 69mport 'a.css';",
@@ -887,4 +887,75 @@ fn aj8_shared_semantic_classifier_and_partial_authored_resource_evidence() {
     );
     assert!(parse.input.as_str().contains("kept.css"));
     println!("parameter_rows=4");
+}
+
+#[test]
+fn aq4_group_recovery_discards_complete_custom_declaration_values() {
+    let mut options = ParseOptions::stylesheet();
+    options.limits.max_diagnostics = 0;
+    for source in [
+        "@media screen { --x: {} p { color:red }; p { width:1px } }",
+        r#"@\6d edia screen { \2d \2d x /**/ : f(";",[;]) {x:; } p{color:red}; p { width:1px } }"#,
+        "@media screen { --x: () [;] {a:b} p {color:red}; p { width:1px } }",
+    ] {
+        let parse = parse_stylesheet_with_options(source, &options);
+        assert_eq!(
+            parse.completion(),
+            super::StylesheetParseCompletion::Complete
+        );
+        let Rule::At(group) = &parse.stylesheet.rules[0] else {
+            panic!()
+        };
+        assert_eq!(group.children.len(), 1, "{source}");
+        let child = &group.children[0];
+        assert_eq!(child.parent_distance, 1);
+        assert_eq!(
+            parse.input.slice(child.rule.span()),
+            Some("p { width:1px }")
+        );
+        assert_eq!(child.rule.span().input_id, parse.input.id());
+        assert_eq!(
+            (parse.stats.rules_emitted, parse.stats.declarations_emitted),
+            (1, 0)
+        );
+    }
+    let sheet = parse_stylesheet("@media screen { --x: {} p{color:red} } b{color:blue}");
+    let Rule::At(group) = &sheet.rules[0] else {
+        panic!()
+    };
+    assert!(group.children.is_empty());
+    assert!(matches!(sheet.rules[1], Rule::Style(_)));
+    let eof = parse_stylesheet("@media screen { --x: f({} p{color:red}");
+    let Rule::At(group) = &eof.rules[0] else {
+        panic!()
+    };
+    assert!(group.children.is_empty());
+}
+
+#[test]
+fn aq4_nested_groups_share_rule_budget_and_authored_url_observation() {
+    let source =
+        "@media screen { @media (width) { p { background-image:url(a.png) } } } b{color:red}";
+    let mut options = ParseOptions::stylesheet();
+    options.limits.max_rules = 4;
+    let parsed = parse_stylesheet_with_options(source, &options);
+    let Rule::At(root) = &parsed.stylesheet.rules[0] else {
+        panic!()
+    };
+    assert_eq!(root.children.len(), 2);
+    assert_eq!(root.children[1].parent_distance, 1);
+    let report =
+        crate::resource_references::discover_stylesheet_resource_references(&parsed, &options);
+    assert_eq!(report.references.len(), 1);
+    assert_eq!(report.references[0].span.input_id, parsed.input.id());
+    options.limits.max_rules = 3;
+    let limited = parse_stylesheet_with_options(source, &options);
+    assert_eq!(
+        limited.completion(),
+        super::StylesheetParseCompletion::ResourceLimited
+    );
+    let Rule::At(root) = &limited.stylesheet.rules[0] else {
+        panic!()
+    };
+    assert!(root.children.is_empty());
 }

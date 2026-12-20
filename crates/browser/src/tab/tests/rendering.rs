@@ -99,13 +99,13 @@ fn frame_result_exposes_absent_document_and_style_failure() {
 }
 
 fn aq2_tab() -> Tab {
+    tab_with_render_document("<!doctype html><div style='height:1000px'>content</div>")
+}
+
+fn tab_with_render_document(source: &str) -> Tab {
     let mut tab = Tab::new(1);
     let request_id = super::support::admit_document(&mut tab, "https://example.com/");
-    let output = parse_document(
-        "<!doctype html><div style='height:1000px'>content</div>",
-        HtmlParseOptions::default(),
-    )
-    .unwrap();
+    let output = parse_document(source, HtmlParseOptions::default()).unwrap();
     tab.on_core_event(CoreEvent::DomPatchUpdate {
         tab_id: tab.tab_id,
         request_id,
@@ -351,4 +351,136 @@ fn aq2_failed_preparation_retains_all_work_until_successful_retry() {
         trace.repaint_execution.scope,
         RepaintExecutionScope::Document
     );
+}
+
+#[test]
+fn aq4_real_frames_trace_media_recompute_then_reuse() {
+    use crate::rendering::RetainedStyleArtifactAction;
+    use RenderPhaseExecutionKind::{
+        MaterializedFromRetainedArtifacts, Requested, RequiredForCurrentFrame,
+    };
+    for (rules, dependent) in [
+        (
+            "@media (min-width:640px){p{color:blue}} @media (min-height:700px){p{color:white}} @media (resolution:1.5dppx){p{color:black}}",
+            true,
+        ),
+        ("", false),
+    ] {
+        let mut tab = tab_with_render_document(&format!(
+            "<!doctype html><style>p{{color:red}}{rules}</style><p>same DOM</p>"
+        ));
+        let ctx = Context::default();
+        let first = aq2_frame(&mut tab, &ctx, aq2_input(639.875, 480.0, 1.0));
+        assert_eq!(
+            tab.last_render_trace.as_ref().unwrap().style.kind,
+            Requested
+        );
+        let red = (255, 0, 0, 255);
+        assert_eq!(super::support::current_element_color(&mut tab, "p"), red);
+        let mut recomputes = first.style_artifacts.stats.recompute_count;
+        for (height, dpr, color) in [
+            (480.0, 1.0, (0, 0, 255, 255)),
+            (800.0, 1.0, (255, 255, 255, 255)),
+            (800.0, 1.5, (0, 0, 0, 255)),
+        ] {
+            for changed in [true, false] {
+                let frame = aq2_frame(&mut tab, &ctx, aq2_input(640.125, height, dpr));
+                let trace = tab.last_render_trace.as_ref().unwrap();
+                assert_eq!(
+                    trace
+                        .triggered_entry_points
+                        .iter()
+                        .filter(|&&e| e == RenderInvalidationEntryPoint::ViewportChanged)
+                        .count(),
+                    usize::from(changed)
+                );
+                assert!(
+                    trace.style.direct_triggers.is_empty() && trace.style.cascaded_from.is_empty()
+                );
+                if changed {
+                    assert_eq!(trace.layout.kind, Requested);
+                    assert_eq!(trace.paint.kind, Requested);
+                }
+                if changed && dependent {
+                    recomputes += 1;
+                    assert_eq!(trace.style.kind, RequiredForCurrentFrame);
+                    assert_eq!(
+                        frame.style_artifacts.last_action,
+                        RetainedStyleArtifactAction::FullRecompute
+                    );
+                } else {
+                    assert_eq!(trace.style.kind, MaterializedFromRetainedArtifacts);
+                    assert_eq!(
+                        frame.style_artifacts.last_action,
+                        RetainedStyleArtifactAction::Reused
+                    );
+                }
+                assert_eq!(frame.style_artifacts.stats.recompute_count, recomputes);
+                assert_eq!(frame.style_artifacts.key, first.style_artifacts.key);
+                assert_eq!(
+                    super::support::current_element_color(&mut tab, "p"),
+                    if dependent { color } else { red }
+                );
+            }
+        }
+    }
+}
+
+#[cfg(feature = "conformance-observation")]
+#[test]
+fn aq4_observation_rejects_each_stale_media_artifact_with_current_frame_keys() {
+    let mut tab = tab_with_render_document(
+        "<!doctype html><style>p{color:red}@media (min-width:640px){p{color:blue}}</style><p>same DOM</p>",
+    );
+    let ctx = Context::default();
+    let capture = |tab: &mut Tab, width, expected_color: (u8, u8, u8, u8)| {
+        let mut draft = None;
+        ctx.begin_pass(aq2_input(width, 480.0, 1.0));
+        let status = tab.ui_content_inner(&ctx, Some(&mut draft)).unwrap();
+        let _ = ctx.end_pass();
+        assert_eq!(status, crate::tab::PageFrameStatus::Rendered);
+        let draft = draft.expect("observed frame");
+        assert!(tab.page.accepts_observed_artifacts(&draft));
+        let (resolved, computed) = tab.page.accepted_style_artifacts(&draft).unwrap();
+        let paragraph = computed
+            .entries()
+            .iter()
+            .find(|entry| entry.element_name() == "p")
+            .unwrap();
+        assert_eq!(paragraph.style().color(), expected_color);
+        (draft, resolved.clone(), computed.clone())
+    };
+    let (a, resolved_a, computed_a) = capture(&mut tab, 639.875, (255, 0, 0, 255));
+    let (b, resolved_b, computed_b) = capture(&mut tab, 640.125, (0, 0, 255, 255));
+    assert_eq!(a.style_key, b.style_key);
+    assert_ne!(a.environment_generation, b.environment_generation);
+
+    // Keep B's draft and all lifecycle keys. Only the CSS artifacts change.
+    for (case, resolved, computed) in [
+        ("stale resolved", &resolved_a, &computed_b),
+        ("stale computed", &resolved_b, &computed_a),
+        ("both stale", &resolved_a, &computed_a),
+    ] {
+        let mode = tab.page.document_mode.unwrap();
+        assert_eq!(resolved.matching_environment().document_mode(), mode);
+        assert_eq!(computed.matching_environment().document_mode(), mode);
+        tab.page
+            .replace_style_artifacts_for_tests(resolved.clone(), computed.clone());
+        let retained = tab.page.retained_render_state_debug_snapshot();
+        assert_eq!(
+            tab.page.environment_generation(),
+            Some(b.environment_generation)
+        );
+        assert_eq!(retained.style_artifacts.key, Some(b.style_key));
+        assert_eq!(retained.layout_artifacts.key, Some(b.layout.key()));
+        assert_eq!(retained.paint_artifacts.key, Some(b.paint_key));
+        assert!(retained.dirty_state.entries.is_empty());
+        assert!(tab.page.accepted_style_artifacts(&b).is_none(), "{case}");
+        assert!(!tab.page.accepts_observed_artifacts(&b), "{case}");
+    }
+
+    tab.page
+        .replace_style_artifacts_for_tests(resolved_b, computed_b);
+    assert!(tab.page.accepted_style_artifacts(&b).is_some());
+    assert!(tab.page.accepts_observed_artifacts(&b));
 }

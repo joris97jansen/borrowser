@@ -47,7 +47,7 @@ pub(crate) struct PreparedPageFrame<'a> {
     retained_paint_key_seed: RetainedPaintArtifactKeySeed,
     retained_paint_artifact: Option<PaintArtifact>,
     pending_work: PendingRenderWork,
-    style_dirty_before_frame: bool,
+    style_action: super::RetainedStyleArtifactAction,
     image_inputs: &'a crate::tab::image_intrinsic::ImageInputs,
     image_sources:
         &'a std::collections::HashMap<html::internal::Id, crate::page::ImageSourceBinding>,
@@ -78,7 +78,6 @@ pub(crate) fn prepare_page_frame(
     page: &mut PageState,
     pending_work: PendingRenderWork,
 ) -> Result<Option<PreparedPageFrame<'_>>, ComputedStyleResolutionError> {
-    let style_dirty_before_frame = page.style_dirty_for_rendering();
     #[cfg(feature = "conformance-observation")]
     let environment_generation = page.environment_generation();
     let form_controls = page.form_controls.clone();
@@ -102,7 +101,7 @@ pub(crate) fn prepare_page_frame(
         retained_paint_key_seed: prepared_style.retained_paint_key_seed,
         retained_paint_artifact: prepared_style.retained_paint_artifact,
         pending_work,
-        style_dirty_before_frame,
+        style_action: prepared_style.action,
         image_inputs: prepared_style.image_inputs,
         image_sources: prepared_style.image_sources,
         form_controls,
@@ -170,7 +169,7 @@ pub(crate) fn execute_prepared_page_frame<R: ImageProvider>(
         retained_paint_key_seed,
         retained_paint_artifact,
         pending_work,
-        style_dirty_before_frame,
+        style_action,
         image_inputs,
         image_sources,
         form_controls,
@@ -240,7 +239,7 @@ pub(crate) fn execute_prepared_page_frame<R: ImageProvider>(
 
     let trace = build_render_frame_execution_trace(
         &pending_work,
-        style_dirty_before_frame,
+        style_action != super::RetainedStyleArtifactAction::Reused,
         viewport_result.viewport_changed,
         viewport_result
             .retained_layout_result
@@ -307,7 +306,7 @@ fn retained_paint_action_for_recompute(work_plan: &RenderWorkPlan) -> RetainedPa
 
 pub(crate) fn build_render_frame_execution_trace(
     pending_work: &PendingRenderWork,
-    style_dirty_before_frame: bool,
+    style_recomputed: bool,
     viewport_changed: bool,
     layout_reused_from_retained_artifacts: bool,
     paint_reused_from_retained_artifacts: bool,
@@ -342,7 +341,7 @@ pub(crate) fn build_render_frame_execution_trace(
         frame_orchestration.record(requested_work.frame_orchestration());
     }
 
-    let style_fallback = if style_dirty_before_frame {
+    let style_fallback = if style_recomputed {
         RenderPhaseExecutionKind::RequiredForCurrentFrame
     } else {
         RenderPhaseExecutionKind::MaterializedFromRetainedArtifacts
