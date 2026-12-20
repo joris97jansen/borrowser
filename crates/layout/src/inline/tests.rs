@@ -303,6 +303,13 @@ fn textarea_breaks_long_unbroken_runs_with_source_ranges() {
         })
         .collect();
     assert_eq!(texts, vec!["aa", "aa", "a"]);
+    assert!(lines.iter().all(|l| matches!(
+        l.fragments[0].kind,
+        InlineFragment::Text {
+            container: None,
+            ..
+        }
+    )));
 
     assert_eq!(lines[0].source_range, Some((0, 2)));
     assert_eq!(lines[1].source_range, Some((2, 4)));
@@ -491,6 +498,28 @@ fn collapse_space_after_empty_inline_run() {
         _ => panic!("expected word token"),
     }
     assert!(matches!(tokens[1], InlineToken::Space { .. }));
+    let lines = crate::layout_inline_for_paint(
+        &TestMeasurer,
+        Rectangle {
+            height: 100.,
+            ..div.rect
+        },
+        div,
+    );
+    let owners: Vec<_> = lines
+        .iter()
+        .flat_map(|line| &line.fragments)
+        .map(|f| {
+            let InlineFragment::Text { container, .. } = &f.kind else {
+                panic!("text expected")
+            };
+            container.unwrap()
+        })
+        .collect();
+    assert_eq!(
+        owners,
+        [div.box_id(), div.children[1].box_id(), div.box_id()]
+    );
     match &tokens[2] {
         InlineToken::Word { text, .. } => assert_eq!(text, "word"),
         _ => panic!("expected word token"),
@@ -659,4 +688,46 @@ fn inline_block_negative_margins_do_not_expand_paint_rect_from_clamped_advance()
     assert_approx_eq(fragment.paint_rect.rect().x, cursor_x - 30.0);
     assert_approx_eq(fragment.paint_rect.rect().width, 20.0);
     assert_approx_eq(fragment.paint_rect.rect().height, 20.0);
+}
+
+#[test]
+fn ak8_run_owner_survives_split_prefixes_and_continuations() {
+    let owner = crate::BoxId::from_index(7);
+    let style = ComputedStyle::initial();
+    let lines = super::engine::layout_tokens_with_options(
+        &TestMeasurer,
+        Rectangle {
+            x: 0.,
+            y: 0.,
+            width: 25.,
+            height: 200.,
+        },
+        &style,
+        vec![InlineToken::Word {
+            text: "abcde".to_owned(),
+            style: &style,
+            ctx: InlineContext {
+                container: Some(owner),
+                ..Default::default()
+            },
+            source_range: None,
+        }],
+        super::options::InlineLayoutOptions {
+            padding: 0.,
+            break_long_words: true,
+            ..super::options::InlineLayoutOptions::html_defaults()
+        },
+    );
+    assert_eq!(lines.len(), 3);
+    for (line, expected) in lines.iter().zip(["ab", "cd", "e"]) {
+        assert_eq!(line.fragments.len(), 1);
+        let InlineFragment::Text {
+            container, text, ..
+        } = &line.fragments[0].kind
+        else {
+            panic!("expected split text")
+        };
+        assert_eq!(*container, Some(owner));
+        assert_eq!(text, expected);
+    }
 }

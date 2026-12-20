@@ -1,13 +1,13 @@
 use std::fmt::Write;
 
-use layout::{LayoutBox, Rectangle};
+use layout::Rectangle;
 
 use super::contracts::PaintOrderPhase;
+use super::image_placement::{Offset, PlacedClip, PlacedRect};
 use super::{
-    PaintBorder, PaintBorderSide, PaintClip, PaintClipScope, PaintColor, PaintInlineBox,
-    PaintInput, PaintListMarker, PaintListMarkerKind, PaintNode, PaintOutline, PaintPrimitive,
-    PaintReplaced, PaintReplacedKind, PaintSource, PaintText, PaintTextDecoration,
-    PaintTextDecorationLine, StackingContextId, StackingContextNode, StackingOrderSlot,
+    PaintBorder, PaintBorderSide, PaintClipScope, PaintColor, PaintInlineBox, PaintInput,
+    PaintListMarker, PaintListMarkerKind, PaintOutline, PaintPrimitive, PaintReplaced,
+    PaintReplacedKind, PaintSource, PaintText, PaintTextDecoration, PaintTextDecorationLine,
 };
 
 /// Stable paint-owned operation snapshot for visual regression tests.
@@ -58,124 +58,63 @@ impl<'a, 'layout, 'style_tree, 'dom> PaintOperationDebugWriter<'a, 'layout, 'sty
             rectangle_debug_label(self.input.layout().document_rect())
         )
         .expect("write paint operation snapshot");
-        self.write_stacking_context(self.input.stacking_contexts().root());
+        use super::sequence::{Event, walk};
+        let input = self.input;
+        if walk(
+            input.layout().root(),
+            input.artifact(),
+            [0., 0.],
+            true,
+            |_, event| match event {
+                Event::Begin(clip, _) => self.write_clip_operation("begin-clip", &clip),
+                Event::End(clip) => self.write_clip_operation("end-clip", &clip),
+                Event::Draw {
+                    primitive,
+                    offset,
+                    layout,
+                    ..
+                } => self.write_primitive(primitive, layout, offset),
+                _ => {}
+            },
+        )
+        .is_none()
+        {
+            self.out.push_str("paint-operations unavailable\n");
+        }
     }
 
     fn finish(self) -> String {
         self.out
     }
 
-    fn write_stacking_context(&mut self, context: &StackingContextNode) {
-        if context.id() != self.input.stacking_contexts().root_id() {
-            let clips = ancestor_overflow_clips(
-                self.input.layout().root(),
-                context.source().paint_source(),
-            );
-            self.write_stacking_context_with_ancestor_clips(&clips, context);
-            return;
-        }
-
-        self.write_stacking_context_body(context);
-    }
-
-    fn write_stacking_context_with_ancestor_clips(
+    fn write_primitive(
         &mut self,
-        clips: &[PaintClip],
-        context: &StackingContextNode,
+        primitive: &PaintPrimitive,
+        layout: &layout::LayoutBox<'_, '_>,
+        offset: Offset,
     ) {
-        let Some((clip, rest)) = clips.split_first() else {
-            self.write_stacking_context_body(context);
-            return;
-        };
-
-        self.write_clip_operation("begin-clip", clip);
-        self.write_stacking_context_with_ancestor_clips(rest, context);
-        self.write_clip_operation("end-clip", clip);
-    }
-
-    fn write_stacking_context_body(&mut self, context: &StackingContextNode) {
-        for slot in self.input.stacking_contexts().ordered_slots(context.id()) {
-            match slot {
-                StackingOrderSlot::ChildContext(child_context_id) => {
-                    if let Some(child) = self.input.stacking_contexts().context(child_context_id) {
-                        self.write_stacking_context(child);
-                    }
-                }
-                StackingOrderSlot::ContextSource(source) => {
-                    if let Some(node) = self.input.tree().node_for_source(source) {
-                        self.write_node(node, context.id());
-                    }
-                }
-            }
-        }
-    }
-
-    fn write_node(&mut self, node: &PaintNode, owner_context: StackingContextId) {
-        let clip_index = node
-            .primitives()
-            .iter()
-            .position(|primitive| matches!(primitive, PaintPrimitive::Clip(_)));
-
-        let Some(clip_index) = clip_index else {
-            self.write_primitives(node.primitives());
-            self.write_children(node, owner_context);
-            self.write_primitives(node.post_primitives());
-            return;
-        };
-
-        self.write_primitives(&node.primitives()[..clip_index]);
-
-        let PaintPrimitive::Clip(clip) = &node.primitives()[clip_index] else {
-            unreachable!("clip index points at a clip primitive");
-        };
-        self.write_clip_operation("begin-clip", clip);
-        self.write_primitives(&node.primitives()[clip_index + 1..]);
-        self.write_children(node, owner_context);
-        self.write_clip_operation("end-clip", clip);
-        self.write_primitives(node.post_primitives());
-    }
-
-    fn write_children(&mut self, node: &PaintNode, owner_context: StackingContextId) {
-        for child in node.children() {
-            if self
-                .input
-                .stacking_contexts()
-                .source_starts_external_context(owner_context, child.source())
-            {
-                continue;
-            }
-
-            self.write_node(child, owner_context);
-        }
-    }
-
-    fn write_primitives(&mut self, primitives: &[PaintPrimitive]) {
-        for primitive in primitives {
-            self.write_primitive(primitive);
-        }
-    }
-
-    fn write_primitive(&mut self, primitive: &PaintPrimitive) {
         match primitive {
             PaintPrimitive::Background(background) => self.write_fill_rect(
                 PaintOrderPhase::BoxBackground,
                 "background",
                 background.source,
-                background.rect,
+                PlacedRect::border(layout, background.rect, offset),
                 background.color,
             ),
-            PaintPrimitive::Border(border) => self.write_border(border),
-            PaintPrimitive::Outline(outline) => self.write_outline(outline),
-            PaintPrimitive::ListMarker(marker) => self.write_list_marker(marker),
+            PaintPrimitive::Border(border) => self.write_border(border, layout, offset),
+            PaintPrimitive::Outline(outline) => self.write_outline(outline, layout, offset),
+            PaintPrimitive::ListMarker(marker) => self.write_list_marker(marker, offset),
             PaintPrimitive::Clip(_) => {
                 unreachable!(
                     "clip primitives are serialized at paint-node scope as begin/end operation pairs"
                 )
             }
-            PaintPrimitive::Text(text) => self.write_text(text),
-            PaintPrimitive::TextDecoration(decoration) => self.write_text_decoration(decoration),
-            PaintPrimitive::InlineBox(inline_box) => self.write_inline_box(inline_box),
-            PaintPrimitive::Replaced(replaced) => self.write_replaced(replaced),
+            PaintPrimitive::Text(text) => self.write_text(text, offset),
+            PaintPrimitive::TextDecoration(decoration) => {
+                self.write_text_decoration(decoration, offset)
+            }
+            PaintPrimitive::InlineBox(inline_box) => self.write_inline_box(inline_box, offset),
+            PaintPrimitive::Replaced(replaced) => self.write_replaced(replaced, layout, offset),
         }
     }
 
@@ -184,7 +123,7 @@ impl<'a, 'layout, 'style_tree, 'dom> PaintOperationDebugWriter<'a, 'layout, 'sty
         phase: PaintOrderPhase,
         detail: &'static str,
         source: PaintSource,
-        rect: Rectangle,
+        rect: PlacedRect,
         color: PaintColor,
     ) {
         self.write_operation_prefix(phase, "fill-rect");
@@ -193,117 +132,51 @@ impl<'a, 'layout, 'style_tree, 'dom> PaintOperationDebugWriter<'a, 'layout, 'sty
             " detail={} source={} rect={} color={}",
             detail,
             source_debug_label(source),
-            rectangle_debug_label(rect),
+            placed_rect_debug_label(rect),
             color_debug_label(color)
         )
         .expect("write paint operation snapshot");
     }
 
-    fn write_border(&mut self, border: &PaintBorder) {
-        let rect = border.rect;
-        self.write_border_side(
-            PaintOrderPhase::BoxBorder,
-            "border-top",
-            border.source,
-            Rectangle {
-                x: rect.x,
-                y: rect.y,
-                width: rect.width,
-                height: border.edges.top.width,
-            },
-            border.edges.top,
-        );
-        self.write_border_side(
-            PaintOrderPhase::BoxBorder,
-            "border-right",
-            border.source,
-            Rectangle {
-                x: rect.x + (rect.width - border.edges.right.width).max(0.0),
-                y: rect.y,
-                width: border.edges.right.width,
-                height: rect.height,
-            },
-            border.edges.right,
-        );
-        self.write_border_side(
-            PaintOrderPhase::BoxBorder,
-            "border-bottom",
-            border.source,
-            Rectangle {
-                x: rect.x,
-                y: rect.y + (rect.height - border.edges.bottom.width).max(0.0),
-                width: rect.width,
-                height: border.edges.bottom.width,
-            },
-            border.edges.bottom,
-        );
-        self.write_border_side(
-            PaintOrderPhase::BoxBorder,
-            "border-left",
-            border.source,
-            Rectangle {
-                x: rect.x,
-                y: rect.y,
-                width: border.edges.left.width,
-                height: rect.height,
-            },
-            border.edges.left,
-        );
+    fn write_border(
+        &mut self,
+        border: &PaintBorder,
+        layout: &layout::LayoutBox<'_, '_>,
+        offset: Offset,
+    ) {
+        let names = ["border-top", "border-right", "border-bottom", "border-left"];
+        for (detail, (rect, side)) in names.into_iter().zip(border.sides(layout, offset)) {
+            self.write_border_side(
+                PaintOrderPhase::BoxBorder,
+                detail,
+                border.source,
+                rect,
+                side,
+            );
+        }
     }
 
-    fn write_outline(&mut self, outline: &PaintOutline) {
-        let side = PaintBorderSide {
-            width: outline.width,
-            color: outline.color,
-        };
-        self.write_border_side(
-            PaintOrderPhase::BoxOutline,
+    fn write_outline(
+        &mut self,
+        outline: &PaintOutline,
+        layout: &layout::LayoutBox<'_, '_>,
+        offset: Offset,
+    ) {
+        let names = [
             "outline-top",
-            outline.source,
-            Rectangle {
-                x: outline.outer_rect.x,
-                y: outline.outer_rect.y,
-                width: outline.outer_rect.width,
-                height: outline.width,
-            },
-            side,
-        );
-        self.write_border_side(
-            PaintOrderPhase::BoxOutline,
             "outline-right",
-            outline.source,
-            Rectangle {
-                x: outline.border_rect.x + outline.border_rect.width,
-                y: outline.border_rect.y,
-                width: outline.width,
-                height: outline.border_rect.height,
-            },
-            side,
-        );
-        self.write_border_side(
-            PaintOrderPhase::BoxOutline,
             "outline-bottom",
-            outline.source,
-            Rectangle {
-                x: outline.outer_rect.x,
-                y: outline.border_rect.y + outline.border_rect.height,
-                width: outline.outer_rect.width,
-                height: outline.width,
-            },
-            side,
-        );
-        self.write_border_side(
-            PaintOrderPhase::BoxOutline,
             "outline-left",
-            outline.source,
-            Rectangle {
-                x: outline.outer_rect.x,
-                y: outline.border_rect.y,
-                width: outline.width,
-                height: outline.border_rect.height,
-            },
-            side,
-        );
+        ];
+        for (detail, (rect, side)) in names.into_iter().zip(outline.sides(layout, offset)) {
+            self.write_border_side(
+                PaintOrderPhase::BoxOutline,
+                detail,
+                outline.source,
+                rect,
+                side,
+            );
+        }
     }
 
     fn write_border_side(
@@ -311,7 +184,7 @@ impl<'a, 'layout, 'style_tree, 'dom> PaintOperationDebugWriter<'a, 'layout, 'sty
         phase: PaintOrderPhase,
         detail: &'static str,
         source: PaintSource,
-        rect: Rectangle,
+        rect: PlacedRect,
         side: PaintBorderSide,
     ) {
         if !side.is_visible() {
@@ -321,13 +194,13 @@ impl<'a, 'layout, 'style_tree, 'dom> PaintOperationDebugWriter<'a, 'layout, 'sty
         self.write_fill_rect(phase, detail, source, rect, side.color);
     }
 
-    fn write_list_marker(&mut self, marker: &PaintListMarker) {
+    fn write_list_marker(&mut self, marker: &PaintListMarker, offset: Offset) {
         self.write_operation_prefix(PaintOrderPhase::ListMarker, "draw-list-marker");
         writeln!(
             &mut self.out,
             " source={} rect={} marker-kind={} color={} font-size={:.2}",
             source_debug_label(marker.source),
-            rectangle_debug_label(marker.rect),
+            rectangle_debug_label(marker.placed_rect(offset)),
             list_marker_kind_debug_label(marker.kind),
             color_debug_label(marker.color),
             marker.font_size_px
@@ -335,25 +208,25 @@ impl<'a, 'layout, 'style_tree, 'dom> PaintOperationDebugWriter<'a, 'layout, 'sty
         .expect("write paint operation snapshot");
     }
 
-    fn write_clip_operation(&mut self, kind: &'static str, clip: &PaintClip) {
+    fn write_clip_operation(&mut self, kind: &'static str, placed: &PlacedClip) {
         self.write_operation_prefix(PaintOrderPhase::OverflowClipForContentsAndDescendants, kind);
         writeln!(
             &mut self.out,
             " source={} rect={} scope={}",
-            source_debug_label(clip.source),
-            rectangle_debug_label(clip.rect),
-            clip_scope_debug_label(clip.scope)
+            source_debug_label(placed.clip.source),
+            placed_rect_debug_label(placed.rect),
+            clip_scope_debug_label(placed.clip.scope)
         )
         .expect("write paint operation snapshot");
     }
 
-    fn write_text(&mut self, text: &PaintText) {
+    fn write_text(&mut self, text: &PaintText, offset: Offset) {
         self.write_operation_prefix(PaintOrderPhase::InlineFormattingContent, "draw-text");
         writeln!(
             &mut self.out,
             " source={} rect={} color={} font-size={:.2} text={:?}",
             source_debug_label(text.source),
-            rectangle_debug_label(text.rect),
+            rectangle_debug_label(offset.place(text.rect)),
             color_debug_label(text.color),
             text.font_size_px,
             text.text
@@ -361,13 +234,13 @@ impl<'a, 'layout, 'style_tree, 'dom> PaintOperationDebugWriter<'a, 'layout, 'sty
         .expect("write paint operation snapshot");
     }
 
-    fn write_text_decoration(&mut self, decoration: &PaintTextDecoration) {
+    fn write_text_decoration(&mut self, decoration: &PaintTextDecoration, offset: Offset) {
         self.write_operation_prefix(PaintOrderPhase::InlineFormattingContent, "fill-rect");
         writeln!(
             &mut self.out,
             " detail=text-decoration source={} rect={} line={} color={} thickness={:.2}",
             source_debug_label(decoration.source),
-            rectangle_debug_label(decoration.rect),
+            rectangle_debug_label(decoration.placed_rect(offset)),
             text_decoration_line_debug_label(decoration.line),
             color_debug_label(decoration.color),
             decoration.thickness
@@ -375,25 +248,30 @@ impl<'a, 'layout, 'style_tree, 'dom> PaintOperationDebugWriter<'a, 'layout, 'sty
         .expect("write paint operation snapshot");
     }
 
-    fn write_inline_box(&mut self, inline_box: &PaintInlineBox) {
+    fn write_inline_box(&mut self, inline_box: &PaintInlineBox, offset: Offset) {
         self.write_operation_prefix(PaintOrderPhase::InlineFormattingContent, "inline-box");
         writeln!(
             &mut self.out,
             " source={} rect={} fallback-background={}",
             optional_source_debug_label(inline_box.source),
-            rectangle_debug_label(inline_box.rect),
+            rectangle_debug_label(offset.place(inline_box.rect)),
             optional_color_debug_label(inline_box.fallback_background)
         )
         .expect("write paint operation snapshot");
     }
 
-    fn write_replaced(&mut self, replaced: &PaintReplaced) {
+    fn write_replaced(
+        &mut self,
+        replaced: &PaintReplaced,
+        layout: &layout::LayoutBox<'_, '_>,
+        offset: Offset,
+    ) {
         self.write_operation_prefix(PaintOrderPhase::InlineFormattingContent, "replaced");
         writeln!(
             &mut self.out,
             " source={} rect={} replaced-kind={}",
             optional_source_debug_label(replaced.source),
-            rectangle_debug_label(replaced.rect),
+            placed_rect_debug_label(PlacedRect::border(layout, replaced.rect, offset)),
             replaced_kind_debug_label(replaced.kind)
         )
         .expect("write paint operation snapshot");
@@ -410,6 +288,16 @@ impl<'a, 'layout, 'style_tree, 'dom> PaintOperationDebugWriter<'a, 'layout, 'sty
         .expect("write paint operation snapshot");
         self.next_index += 1;
     }
+}
+
+fn placed_rect_debug_label(placed: PlacedRect) -> String {
+    let rect = placed.rect;
+    let mut label = rectangle_debug_label(rect);
+    if [rect.x + rect.width, rect.y + rect.height] != placed.end {
+        let [right, bottom] = placed.end;
+        write!(label, " right={right:.2} bottom={bottom:.2}").expect("write placed endpoints");
+    }
+    label
 }
 
 fn rectangle_debug_label(rect: Rectangle) -> String {
@@ -470,39 +358,6 @@ fn replaced_kind_debug_label(kind: PaintReplacedKind) -> &'static str {
         PaintReplacedKind::InputRadio => "input-radio",
         PaintReplacedKind::Button => "button",
     }
-}
-
-fn ancestor_overflow_clips(root: &LayoutBox<'_, '_>, source: PaintSource) -> Vec<PaintClip> {
-    let mut clips = Vec::new();
-    if collect_ancestor_overflow_clips(root, source, &mut clips) {
-        clips.reverse();
-    }
-    clips
-}
-
-fn collect_ancestor_overflow_clips(
-    layout: &LayoutBox<'_, '_>,
-    source: PaintSource,
-    clips: &mut Vec<PaintClip>,
-) -> bool {
-    if PaintSource::from_layout(layout) == source {
-        return true;
-    }
-
-    for child in &layout.children {
-        if collect_ancestor_overflow_clips(child, source, clips) {
-            if let Some(clip) = layout.overflow_clip() {
-                clips.push(PaintClip {
-                    source: PaintSource::from_layout(layout),
-                    rect: clip.rect(),
-                    scope: PaintClipScope::ContentsAndDescendants,
-                });
-            }
-            return true;
-        }
-    }
-
-    false
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 # AA8: Paint Debug Visual Regression Surface
 
-Last updated: 2026-06-12
+Last updated: 2026-12-20
 Status: implemented deterministic paint-operation debug surface for Milestone AA issue 8
 
 This document defines Borrowser's AA8 visual regression surface for the current
@@ -136,6 +136,21 @@ resource-independent paint input, and input state:
 - phase labels come from `PaintOrderPhase`;
 - image/replaced behavior is represented structurally, without serializing
   resource URLs, texture ids, or backend image state.
+
+## AK8 image evidence
+
+The order and operation writers share the resolved fragment traversal with
+immediate painting. Replaced image markers carry placed border geometry,
+including box-owned images. When adding a nominal width or height to
+the anchor cannot reproduce the projected image corner, the operation
+appends `right` and `bottom` in document coordinates to its rectangle.
+These endpoints also describe image fills, side strips and paired
+overflow clips. Text and decoration retain the formatting
+host as their source when emitted in a positioned inline context.
+The separate [AK8 accepted image trace](../platform/ak8-image-painting.md)
+reports actual drawing, fallback and clipping on an accepted pass.
+For fixed layout and style, texture availability cannot change these
+structural operations.
 
 ## Regression Coverage
 

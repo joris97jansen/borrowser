@@ -5,81 +5,141 @@ use layout::{LayoutBox, TextMeasurer};
 
 use super::context::PaintCtx;
 
-#[derive(Clone, Debug)]
+use super::image_placement::{Offset, fragment_owned};
+use super::image_trace::{Alt, Outcome, Row};
+
+#[cfg(test)]
+mod tests;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImageFailure {
+    Acquisition,
+    Unsupported,
+    Malformed,
+    DecodeLimit,
+    InvalidOutput,
+    Worker,
+    Retired,
+    ManagerMismatch,
+    TextureLimit,
+    RetainedLimit,
+    Conversion,
+}
+
+#[derive(Clone, Copy, Debug)]
 pub enum ImageState {
     Missing,
+    Suppressed,
     Loading,
     Decoding,
     Ready {
         texture_id: egui::TextureId,
-        size_px: [usize; 2],
+        size_px: [u32; 2],
     },
-    Error {
-        error: String,
-    },
+    Error(ImageFailure),
 }
 
+#[derive(Clone, Copy)]
+pub struct PaintImage {
+    pub ordinal: Option<u16>,
+    pub state: ImageState,
+}
+
+impl PaintImage {
+    pub fn missing() -> Self {
+        Self {
+            ordinal: None,
+            state: ImageState::Missing,
+        }
+    }
+}
+
+/// A query against the Browser's immutable frame borrow. Returned texture
+/// identifiers are valid only during this paint call.
 pub trait ImageProvider {
-    fn image_state_by_url(&self, url: &str) -> ImageState;
-    fn image_intrinsic_size_px(&self, url: &str) -> Option<(u32, u32)>;
+    fn image(
+        &self,
+        owner: html::internal::Id,
+        presentation: &layout::ImagePresentation,
+    ) -> PaintImage;
 }
 
-pub(super) fn paint_img_fragment(
-    rect: Rect,
-    style: &ComputedStyle,
-    layout: Option<&LayoutBox<'_, '_>>,
+pub(super) fn paint_image(
+    border: layout::Rectangle,
+    layout: &LayoutBox<'_, '_>,
+    viewport: Offset,
     ctx: PaintCtx<'_>,
 ) {
-    let painter = ctx.painter;
-    let resources = ctx.resources;
-    let measurer = ctx.measurer;
-
-    let presentation = layout.and_then(|layout| match layout.replaced_presentation() {
+    let presentation = match layout.replaced_presentation() {
         Some(layout::ReplacedElementPresentation::Image(image)) => Some(image),
         _ => None,
-    });
+    };
     let alt = presentation.and_then(layout::ImagePresentation::alternative_text);
-    let img_url = presentation.and_then(layout::ImagePresentation::resolved_source);
-
-    let state = img_url
-        .map(|url| resources.image_state_by_url(url))
-        .unwrap_or(ImageState::Missing);
-
-    match state {
-        ImageState::Ready { texture_id, .. } => {
-            let uv = Rect::from_min_max(Pos2 { x: 0.0, y: 0.0 }, Pos2 { x: 1.0, y: 1.0 });
-            painter.image(texture_id, rect, uv, Color32::WHITE);
+    let image = match (layout.direct_node_id(), presentation) {
+        (Some(id), Some(p)) => ctx.resources.image(id, p),
+        _ => PaintImage::missing(),
+    };
+    let destination = layout
+        .image_box_edges_at(border, viewport.origin)
+        .map(|edges| edges.translated(viewport.parts))
+        .map(|edges| Rect::from_min_max(edges.content_start().into(), edges.content_end().into()))
+        .filter(Rect::is_finite);
+    let clip = destination
+        .map(|r| r.intersect(ctx.painter.clip_rect()))
+        .filter(Rect::is_positive);
+    let outcome = match (destination, clip) {
+        (None, _) => Outcome::Invalid,
+        (Some(dest), _) if !dest.is_positive() => Outcome::Empty,
+        (_, None) => Outcome::Clipped,
+        _ if !ctx.painter.is_visible() || ctx.painter.opacity() <= 0. => Outcome::Invisible,
+        (Some(dest), Some(clip)) => {
+            let painter = ctx.painter.with_clip_rect(clip);
+            let fallback = |state, outcome| {
+                paint_img_fallback_placeholder(
+                    &painter,
+                    dest,
+                    layout.style,
+                    ctx.measurer,
+                    state,
+                    alt,
+                );
+                outcome
+            };
+            match image.state {
+                ImageState::Ready { texture_id, .. } => {
+                    let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1., 1.));
+                    painter.image(texture_id, dest, uv, Color32::WHITE);
+                    Outcome::Drawn
+                }
+                ImageState::Loading => fallback(ImgFallbackState::Loading, Outcome::Loading),
+                ImageState::Decoding => fallback(ImgFallbackState::Loading, Outcome::Decoding),
+                ImageState::Error(reason) => {
+                    fallback(ImgFallbackState::Error, Outcome::Failed(reason))
+                }
+                ImageState::Suppressed => fallback(ImgFallbackState::Missing, Outcome::Suppressed),
+                ImageState::Missing => fallback(ImgFallbackState::Missing, Outcome::Missing),
+            }
         }
-        ImageState::Loading | ImageState::Decoding => {
-            paint_img_fallback_placeholder(
-                painter,
-                rect,
-                style,
-                measurer,
-                ImgFallbackState::Loading,
-                alt,
-            );
-        }
-        ImageState::Error { .. } => {
-            paint_img_fallback_placeholder(
-                painter,
-                rect,
-                style,
-                measurer,
-                ImgFallbackState::Error,
-                alt,
-            );
-        }
-        ImageState::Missing => {
-            paint_img_fallback_placeholder(
-                painter,
-                rect,
-                style,
-                measurer,
-                ImgFallbackState::Missing,
-                alt,
-            );
-        }
+    };
+    if let Some(trace) = ctx.image_trace
+        && let Ok(mut trace) = trace.try_borrow_mut()
+    {
+        trace.record(Row {
+            owner: image.ordinal,
+            inline: fragment_owned(layout),
+            alt: match alt {
+                None => Alt::Absent,
+                Some("") => Alt::Empty,
+                Some(_) => Alt::Present,
+            },
+            raster: match image.state {
+                ImageState::Ready { size_px, .. } => Some(size_px),
+                _ => None,
+            },
+            destination,
+            clip,
+            outcome,
+        });
     }
 }
 
@@ -110,7 +170,7 @@ fn paint_img_fallback_placeholder(
         rect,
         2.0,
         Stroke::new(1.0, Color32::from_rgb(120, 120, 120)),
-        StrokeKind::Outside,
+        StrokeKind::Inside,
     );
 
     // Error decoration (subtle "broken" cross)
@@ -160,13 +220,21 @@ fn paint_img_fallback_placeholder(
 
     if let Some(status) = status {
         let Length::Px(font_px) = style.font_size();
-        let status_style = (*style)
-            .with_property(
-                PropertyId::FontSize,
-                ComputedValue::Length(Length::Px((font_px * 0.85).clamp(10.0, 12.0))),
-            )
-            .unwrap_or_else(|error| panic!("failed to build image status text style: {error}"));
+        let status_px = (font_px * 0.85).clamp(10.0, 12.0);
+        if !safe_placeholder_font(painter, status_px) {
+            return;
+        }
+        let Ok(status_style) = (*style).with_property(
+            PropertyId::FontSize,
+            ComputedValue::Length(Length::Px(status_px)),
+        ) else {
+            return;
+        };
 
+        let status_h = measurer.line_height(&status_style);
+        if !status_h.is_finite() || status_h <= 0. {
+            return;
+        }
         let status_color = base_text_color.gamma_multiply(0.65);
         let font_id = match status_style.font_size() {
             Length::Px(px) => FontId::proportional(px),
@@ -179,7 +247,6 @@ fn paint_img_fallback_placeholder(
             status_color,
         );
 
-        let status_h = measurer.line_height(&status_style);
         y += status_h;
         remaining_h = (remaining_h - status_h).max(0.0);
     }
@@ -201,6 +268,21 @@ fn paint_img_fallback_placeholder(
     }
 }
 
+// Measuring can already rasterize a glyph. Budget four physical ems
+// for the bundled proportional and fallback faces plus pixel rounding,
+// using the live atlas width rather than a logical font-size limit alone.
+fn safe_placeholder_font(painter: &Painter, points: f32) -> bool {
+    if !points.is_finite() || points <= 0. || points > 1024. {
+        return false;
+    }
+    painter.fonts(|fonts| {
+        let physical = points * fonts.pixels_per_point();
+        physical.is_finite()
+            && physical > 0.
+            && physical.ceil() * 4. + 2. <= fonts.font_image_size()[0] as f32
+    })
+}
+
 fn paint_wrapped_text(
     painter: &Painter,
     rect: Rect,
@@ -211,22 +293,30 @@ fn paint_wrapped_text(
 ) {
     let max_w = rect.width().max(0.0);
     let max_h = rect.height().max(0.0);
-    if max_w <= 1.0 || max_h <= 1.0 {
+    if !max_w.is_finite() || !max_h.is_finite() || max_w <= 1.0 || max_h <= 1.0 {
         return;
     }
 
-    let line_h = measurer.line_height(style).max(1.0);
-    let max_lines = (max_h / line_h).floor().max(0.0) as usize;
+    let Length::Px(px) = style.font_size();
+    if !safe_placeholder_font(painter, px) {
+        return;
+    }
+    let line_h = measurer.line_height(style);
+    if !line_h.is_finite() || line_h <= 0. {
+        return;
+    }
+    let max_lines = (max_h / line_h.max(1.)).floor().min(32.) as usize;
     if max_lines == 0 {
         return;
     }
 
-    let mut lines = wrap_text_to_width(measurer, style, text, max_w);
+    let end = text.floor_char_boundary(1024);
+    let mut lines = wrap_text_to_width(measurer, style, &text[..end], max_w);
     if lines.is_empty() {
         return;
     }
 
-    if lines.len() > max_lines {
+    if end < text.len() || lines.len() > max_lines {
         lines.truncate(max_lines);
         if let Some(last) = lines.last_mut() {
             if !last.ends_with('…') {
@@ -242,8 +332,11 @@ fn paint_wrapped_text(
 
     for (i, line) in lines.iter().enumerate() {
         let y = rect.min.y + (i as f32) * line_h;
-        if y > rect.max.y {
+        if !y.is_finite() || y > rect.max.y {
             break;
+        }
+        if line.is_empty() || !measurer.measure(line, style).is_finite() {
+            continue;
         }
         painter.text(
             Pos2 { x: rect.min.x, y },

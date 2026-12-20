@@ -4,7 +4,7 @@ use crate::input::{
     route_frame_input,
 };
 use crate::paint::{
-    ImageProvider, PaintArgs, PaintArtifact, PaintPhaseInput, paint_page_with_artifact,
+    ImageProvider, ImageTrace, PaintArgs, PaintArtifact, PaintPhaseInput, paint_recorded,
 };
 use crate::text_control::{find_layout_box_by_id, sync_input_scroll_for_caret};
 use crate::textarea::sync_textarea_scroll_for_caret;
@@ -57,16 +57,23 @@ pub struct ViewportCtx<'ui, 'style, R, F> {
 #[derive(Clone, Copy)]
 pub struct ViewportResourceInputs<'a, R> {
     image_resources: &'a R,
+    image_trace: Option<&'a RefCell<ImageTrace>>,
     replaced_elements: &'a dyn ReplacedElementInfoProvider,
 }
 
 impl<'a, R> ViewportResourceInputs<'a, R> {
+    pub fn with_image_trace(mut self, trace: Option<&'a RefCell<ImageTrace>>) -> Self {
+        self.image_trace = trace;
+        self
+    }
+
     pub fn new(
         image_resources: &'a R,
         replaced_elements: &'a dyn ReplacedElementInfoProvider,
     ) -> Self {
         Self {
             image_resources,
+            image_trace: None,
             replaced_elements,
         }
     }
@@ -304,7 +311,6 @@ pub fn execute_viewport_frame<R: ImageProvider, F: FormControlHandler<CoreInputV
                 .last_viewport_width
                 .map(|w| (w - available_width).abs() > 0.5)
                 .unwrap_or(true);
-            interaction.last_viewport_width = Some(available_width);
 
             let layout_root_size_changed = interaction
                 .last_layout_root_size
@@ -313,8 +319,6 @@ pub fn execute_viewport_frame<R: ImageProvider, F: FormControlHandler<CoreInputV
                         || (h - layout_root.rect.height).abs() > 0.5
                 })
                 .unwrap_or(true);
-            interaction.last_layout_root_size =
-                Some((layout_root.rect.width, layout_root.rect.height));
 
             let layout_changed = viewport_width_changed || layout_root_size_changed;
             let repaint_scope = repaint_policy.scope_for_frame(viewport_width_changed);
@@ -411,26 +415,47 @@ pub fn execute_viewport_frame<R: ImageProvider, F: FormControlHandler<CoreInputV
                     .then_some(retained.retained)
                     .flatten()
                 });
-                match retained_reuse {
-                    Some(artifact) => {
-                        paint_page_with_artifact(paint_phase_input, artifact, paint_args);
-                        retained_paint.map(|_| ViewportPaintArtifactResult {
-                            action: ViewportPaintArtifactAction::Reused,
-                            artifact: artifact.clone(),
-                        })
-                    }
-                    None => {
-                        let artifact =
-                            PaintArtifact::from_phase_input(paint_phase_input, &measurer);
-                        paint_page_with_artifact(paint_phase_input, &artifact, paint_args);
-                        retained_paint.map(|_| ViewportPaintArtifactResult {
-                            action: ViewportPaintArtifactAction::Recomputed,
-                            artifact,
-                        })
-                    }
+                let (artifact, action) = match retained_reuse {
+                    Some(artifact) => (
+                        std::borrow::Cow::Borrowed(artifact),
+                        ViewportPaintArtifactAction::Reused,
+                    ),
+                    None => (
+                        std::borrow::Cow::Owned(PaintArtifact::from_phase_input(
+                            paint_phase_input,
+                            &measurer,
+                        )),
+                        ViewportPaintArtifactAction::Recomputed,
+                    ),
+                };
+                if !paint_recorded(
+                    paint_phase_input,
+                    &artifact,
+                    paint_args,
+                    resource_inputs.image_trace,
+                ) {
+                    // Without a completed walk there is no frame to accept or
+                    // fragment map to route against. Browser keeps pending work.
+                    return ViewportFrameOutput {
+                        layout_viewport_width: available_width,
+                        action: None,
+                        viewport_changed: viewport_width_changed,
+                        requested_followup_render: false,
+                        repaint_scope,
+                        retained_layout_result: None,
+                        retained_paint_result: None,
+                    };
                 }
+                retained_paint.map(|_| ViewportPaintArtifactResult {
+                    action,
+                    artifact: artifact.into_owned(),
+                })
             };
 
+            // Consume resize evidence only after a completed traversal.
+            interaction.last_viewport_width = Some(available_width);
+            interaction.last_layout_root_size =
+                Some((layout_root.rect.width, layout_root.rect.height));
             let input_result = route_frame_input(FrameInputCtx {
                 ui,
                 resp,

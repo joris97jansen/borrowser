@@ -7,6 +7,7 @@ use layout::{LayoutBox, LayoutPhaseOutput, ListMarker, Rectangle, ReplacedKind, 
 
 use super::PaintPhaseInput;
 use super::contracts::PaintOrderPhase;
+use super::image_placement::{Offset, PlacedRect};
 use super::stacking::{
     StackingContextId, StackingContextSource, StackingContextTree, StackingOrderSlot,
 };
@@ -77,8 +78,8 @@ impl<'layout, 'style_tree, 'dom> PaintInput<'layout, 'style_tree, 'dom> {
 
     /// Stable semantic paint-order snapshot for the supported AA subset.
     ///
-    /// This walks the paint tree in construction order. It is a debug and
-    /// regression surface, not a sorted display list or retained paint scene.
+    /// Resolve inline ownership and AB4 slots as in immediate execution.
+    /// The raw tree snapshot preserves construction order separately.
     pub fn to_order_debug_snapshot(&self) -> String {
         let mut out = String::new();
         writeln!(&mut out, "version: 1").expect("write paint order snapshot");
@@ -145,46 +146,74 @@ impl<'layout, 'style_tree, 'dom> PaintInput<'layout, 'style_tree, 'dom> {
 
     fn append_stacking_order_debug_snapshot(&self, out: &mut String) -> std::fmt::Result {
         writeln!(out, "paint-tree-order")?;
-        self.append_context_order_debug_snapshot(self.stacking_contexts().root_id(), out, 0)
-    }
-
-    fn append_context_order_debug_snapshot(
-        &self,
-        context_id: StackingContextId,
-        out: &mut String,
-        depth: usize,
-    ) -> std::fmt::Result {
-        for slot in self.stacking_contexts().ordered_slots(context_id) {
-            match slot {
-                StackingOrderSlot::ChildContext(child_context_id) => {
-                    let Some(child) = self.stacking_contexts().context(child_context_id) else {
-                        continue;
-                    };
-                    let indent = "  ".repeat(depth);
-                    writeln!(
-                        out,
-                        "{}phase=stacking-context child-context id={} layer={} z-index={} tree-order={}",
-                        indent,
-                        child.id().index(),
-                        child.order_key().layer().debug_label(),
-                        optional_i32_debug_label(child.order_key().z_index()),
-                        child.order_key().tree_order(),
-                    )?;
-                    self.append_context_order_debug_snapshot(child.id(), out, depth + 1)?;
-                }
-                StackingOrderSlot::ContextSource(source) => {
-                    if let Some(node) = self.tree().node_for_source(source) {
-                        node.append_order_debug_snapshot_with_stacking_contexts(
+        use super::sequence::{Event, walk};
+        let resolved = walk(
+            self.layout.root(),
+            self.artifact(),
+            [0., 0.],
+            false,
+            |depth, event| {
+                let indent = "  ".repeat(depth);
+                match event {
+                    Event::Context(child) => {
+                        writeln!(
                             out,
-                            depth,
-                            context_id,
-                            self.stacking_contexts(),
-                        )?;
+                            "{indent}phase=stacking-context child-context id={} layer={} z-index={} tree-order={}",
+                            child.id().index(),
+                            child.order_key().layer().debug_label(),
+                            optional_i32_debug_label(child.order_key().z_index()),
+                            child.order_key().tree_order()
+                        ).expect("write stacking context");
                     }
+                    Event::Node(source, child) => {
+                        if child {
+                            writeln!(
+                                out,
+                                "{}phase={} child-subtree box={} node={}",
+                                indent,
+                                PaintOrderPhase::ChildSubtree.debug_label(),
+                                source.box_id,
+                                source.node_id.0
+                            )
+                            .unwrap();
+                        }
+                        writeln!(
+                            out,
+                            "{}box={} node={} anonymous={}",
+                            indent, source.box_id, source.node_id.0, source.anonymous
+                        )
+                        .unwrap();
+                    }
+                    Event::Draw {
+                        primitive, offset, ..
+                    } => {
+                        writeln!(
+                            out,
+                            "{}  phase={} primitive {}",
+                            indent,
+                            primitive.order_phase().debug_label(),
+                            offset.for_debug(primitive).to_debug_label()
+                        )
+                        .unwrap();
+                    }
+                    Event::Begin(clip, true) => {
+                        let p = PaintPrimitive::Clip(clip.clip);
+                        writeln!(
+                            out,
+                            "{}  phase={} primitive {}",
+                            indent,
+                            p.order_phase().debug_label(),
+                            p.to_debug_label()
+                        )
+                        .unwrap();
+                    }
+                    _ => {}
                 }
-            }
+            },
+        );
+        if resolved.is_none() {
+            writeln!(out, "paint-order unavailable")?;
         }
-
         Ok(())
     }
 
@@ -415,60 +444,6 @@ impl PaintNode {
         }
         Ok(())
     }
-
-    fn append_order_debug_snapshot_with_stacking_contexts(
-        &self,
-        out: &mut String,
-        depth: usize,
-        owner_context: StackingContextId,
-        stacking_contexts: &StackingContextTree,
-    ) -> std::fmt::Result {
-        let indent = "  ".repeat(depth);
-        writeln!(
-            out,
-            "{}box={} node={} anonymous={}",
-            indent, self.source.box_id, self.source.node_id.0, self.source.anonymous
-        )?;
-        for primitive in &self.primitives {
-            writeln!(
-                out,
-                "{}  phase={} primitive {}",
-                indent,
-                primitive.order_phase().debug_label(),
-                primitive.to_debug_label()
-            )?;
-        }
-        for child in &self.children {
-            if stacking_contexts.source_starts_external_context(owner_context, child.source) {
-                continue;
-            }
-
-            writeln!(
-                out,
-                "{}  phase={} child-subtree box={} node={}",
-                indent,
-                PaintOrderPhase::ChildSubtree.debug_label(),
-                child.source.box_id,
-                child.source.node_id.0
-            )?;
-            child.append_order_debug_snapshot_with_stacking_contexts(
-                out,
-                depth + 1,
-                owner_context,
-                stacking_contexts,
-            )?;
-        }
-        for primitive in &self.post_primitives {
-            writeln!(
-                out,
-                "{}  phase={} primitive {}",
-                indent,
-                primitive.order_phase().debug_label(),
-                primitive.to_debug_label()
-            )?;
-        }
-        Ok(())
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -646,11 +621,30 @@ pub struct PaintOutline {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PaintListMarker {
+    border_y: f32,
+    padding_top: f32,
     pub source: PaintSource,
     pub rect: Rectangle,
     pub kind: PaintListMarkerKind,
     pub color: PaintColor,
     pub font_size_px: f32,
+}
+
+impl PaintListMarker {
+    // The marker occupies the left padding. Its right edge anchors the
+    // measured glyph and gap. Keep both insets separate until placement.
+    pub(super) fn placed_rect(self, offset: Offset) -> Rectangle {
+        let anchor = Rectangle {
+            y: self.border_y,
+            ..self.rect
+        };
+        offset.plus([0., self.padding_top]).place(anchor)
+    }
+
+    pub(super) fn content_start(self, offset: Offset) -> [f32; 2] {
+        let placed = self.placed_rect(offset.plus([self.rect.width, 0.]));
+        [placed.x, placed.y]
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -690,6 +684,8 @@ impl PaintClipScope {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PaintText {
+    // The formatting host remains the public structural source.
+    pub(super) container: Option<usize>,
     pub source: PaintSource,
     pub rect: Rectangle,
     pub text: String,
@@ -699,11 +695,25 @@ pub struct PaintText {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PaintTextDecoration {
+    // Keep the nominal document rectangle for the raw tree. Translation
+    // can bring the baseline into a range where the offset is visible.
+    baseline: f32,
+    underline_offset: f32,
     pub source: PaintSource,
     pub rect: Rectangle,
     pub line: PaintTextDecorationLine,
     pub color: PaintColor,
     pub thickness: f32,
+}
+
+impl PaintTextDecoration {
+    pub(super) fn placed_rect(self, offset: Offset) -> Rectangle {
+        let anchor = Rectangle {
+            y: self.baseline,
+            ..self.rect
+        };
+        offset.plus([0., self.underline_offset]).place(anchor)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -788,7 +798,20 @@ fn append_box_primitives(
     append_border_primitive(layout, source, primitives);
     append_list_marker_primitive(layout, source, primitives);
     append_clip_primitive(layout, source, primitives);
-    append_inline_primitives(layout, measurer, primitives);
+    if matches!(
+        layout.replaced_presentation(),
+        Some(layout::ReplacedElementPresentation::Image(_))
+    ) {
+        if super::image_placement::box_placed(layout) {
+            primitives.push(PaintPrimitive::Replaced(PaintReplaced {
+                source: Some(source),
+                rect: layout.rect,
+                kind: PaintReplacedKind::Img,
+            }));
+        }
+    } else {
+        append_inline_primitives(layout, measurer, primitives);
+    }
 }
 
 fn append_post_child_primitives(
@@ -868,14 +891,15 @@ pub(super) fn border_primitive_from_layout(
     }
 
     let edges = layout.style.border_edges();
+    let used = layout.box_metrics();
     let border = PaintBorder {
         source,
         rect: layout.rect,
         edges: PaintBorderEdges {
-            top: paint_border_side(edges.top),
-            right: paint_border_side(edges.right),
-            bottom: paint_border_side(edges.bottom),
-            left: paint_border_side(edges.left),
+            top: paint_border_side(edges.top, used.border_top),
+            right: paint_border_side(edges.right, used.border_right),
+            bottom: paint_border_side(edges.bottom, used.border_bottom),
+            left: paint_border_side(edges.left, used.border_left),
         },
     };
 
@@ -883,6 +907,88 @@ pub(super) fn border_primitive_from_layout(
 }
 
 impl PaintBorder {
+    /// Resolve all four edges before narrowing. A translated start plus a
+    /// rounded extent can disagree with the background and overflow clip.
+    pub(super) fn sides(
+        &self,
+        layout: &LayoutBox<'_, '_>,
+        offset: Offset,
+    ) -> [(PlacedRect, PaintBorderSide); 4] {
+        use layout::InlineFormattingParticipation::{InlineContainer, TextRun};
+
+        let PaintBorderEdges {
+            mut top,
+            mut right,
+            mut bottom,
+            mut left,
+        } = self.edges;
+        let rect = self.rect;
+        let image = layout.image_box_edges_at(rect, offset.origin);
+        let mut trailing_end = None;
+        let (start, inner_start, inner_end, end) = if let Some(edges) = image {
+            let edges = edges.translated(offset.parts);
+            (
+                edges.border_start(0.),
+                edges.padding_start(),
+                edges.padding_end(),
+                edges.border_end(0.),
+            )
+        } else {
+            let inset_x = right.width.min(rect.width);
+            let inset_y = bottom.width.min(rect.height);
+            let participation = layout.inline_formatting_participation();
+            let flattened = matches!(participation, InlineContainer | TextRun)
+                && !super::image_placement::box_placed(layout);
+            if flattened {
+                // The host places the run. Its provisional box can have zero
+                // height, but generated strips keep their full thickness.
+                // A trailing strip starts at max(extent - thickness, 0),
+                // so its far edge is at max(extent, thickness).
+                trailing_end = Some(offset.end(Rectangle {
+                    width: rect.width.max(right.width),
+                    height: rect.height.max(bottom.width),
+                    ..rect
+                }));
+            } else {
+                // Bound all four strips to the final box, including controls
+                // and inline containers placed as flex items.
+                left.width = left.width.min(rect.width);
+                top.width = top.width.min(rect.height);
+                right.width = inset_x;
+                bottom.width = inset_y;
+            }
+            (
+                offset.start(rect),
+                offset.plus([left.width, top.width]).start(rect),
+                offset.plus([-inset_x, -inset_y]).end(rect),
+                offset.end(rect),
+            )
+        };
+        let [x, y] = start;
+        let [inner_left, inner_top] = inner_start;
+        let [inner_right, inner_bottom] = inner_end;
+        let [far_x, far_y] = end;
+        let [right_end, bottom_end] = trailing_end.unwrap_or(end);
+        let top_strip = PlacedRect::new(start, [rect.width, top.width], [far_x, inner_top]);
+        let right_strip = PlacedRect::new(
+            [inner_right, y],
+            [right.width, rect.height],
+            [right_end, far_y],
+        );
+        let bottom_strip = PlacedRect::new(
+            [x, inner_bottom],
+            [rect.width, bottom.width],
+            [far_x, bottom_end],
+        );
+        let left_strip = PlacedRect::new(start, [left.width, rect.height], [inner_left, far_y]);
+        [
+            (top_strip, top),
+            (right_strip, right),
+            (bottom_strip, bottom),
+            (left_strip, left),
+        ]
+    }
+
     pub fn has_visible_side(&self) -> bool {
         [
             self.edges.top,
@@ -895,16 +1001,63 @@ impl PaintBorder {
     }
 }
 
+impl PaintOutline {
+    pub(super) fn sides(
+        &self,
+        layout: &LayoutBox<'_, '_>,
+        offset: Offset,
+    ) -> [(PlacedRect, PaintBorderSide); 4] {
+        let border = self.border_rect;
+        let width = self.width;
+        // Project both outsets from the original border. The nominal outer
+        // rectangle may already have rounded away one or both outsets.
+        let image = layout.image_box_edges_at(border, offset.origin);
+        let (start, end, outer_start, outer_end) = if let Some(edges) = image {
+            let edges = edges.translated(offset.parts);
+            (
+                edges.border_start(0.),
+                edges.border_end(0.),
+                edges.border_start(-width),
+                edges.border_end(width),
+            )
+        } else {
+            (
+                offset.start(border),
+                offset.end(border),
+                offset.plus([-width; 2]).start(border),
+                offset.plus([width; 2]).end(border),
+            )
+        };
+        let [left, top] = start;
+        let [right, bottom] = end;
+        let [x, _] = outer_start;
+        let [outer_right, _] = outer_end;
+        let horizontal = [self.outer_rect.width, width];
+        let vertical = [width, border.height];
+        let side = PaintBorderSide {
+            width,
+            color: self.color,
+        };
+        [
+            PlacedRect::new(outer_start, horizontal, [outer_right, top]),
+            PlacedRect::new([right, top], vertical, [outer_right, bottom]),
+            PlacedRect::new([x, bottom], horizontal, outer_end),
+            PlacedRect::new([x, top], vertical, [left, bottom]),
+        ]
+        .map(|rect| (rect, side))
+    }
+}
+
 impl PaintBorderSide {
     pub fn is_visible(self) -> bool {
         self.width > 0.0 && self.color.is_visible()
     }
 }
 
-fn paint_border_side(side: css::BorderSide) -> PaintBorderSide {
+fn paint_border_side(side: css::BorderSide, used_width: f32) -> PaintBorderSide {
     PaintBorderSide {
         width: if side.is_paint_visible() {
-            side.computed_width_contribution()
+            used_width
         } else {
             0.0
         },
@@ -935,6 +1088,8 @@ fn append_list_marker_primitive(
     };
 
     primitives.push(PaintPrimitive::ListMarker(PaintListMarker {
+        border_y: layout.rect.y,
+        padding_top: metrics.padding_top,
         source,
         rect: marker_rect,
         kind: match marker {
@@ -994,12 +1149,14 @@ fn append_inline_primitives(
             let fragment_baseline_shift = fragment.baseline_shift;
             match fragment.kind {
                 InlineFragment::Text {
+                    container,
                     text,
                     style,
                     decoration,
                     ..
                 } => {
                     primitives.push(PaintPrimitive::Text(PaintText {
+                        container: container.map(layout::BoxId::index),
                         source: PaintSource::from_layout(layout),
                         rect: fragment.paint_rect.rect(),
                         text,
@@ -1019,6 +1176,13 @@ fn append_inline_primitives(
                     }
                 }
                 InlineFragment::Box { style, layout, .. } => {
+                    // A direct flex item is already placed by the flex algorithm.
+                    if layout.is_some_and(|b| {
+                        b.flex_formatting_participation()
+                            == layout::FlexFormattingParticipation::FlexItem
+                    }) {
+                        continue;
+                    }
                     let fallback = PaintColor::from_rgba(style.background_color());
                     primitives.push(PaintPrimitive::InlineBox(PaintInlineBox {
                         source: layout.map(PaintSource::from_layout),
@@ -1027,6 +1191,12 @@ fn append_inline_primitives(
                     }));
                 }
                 InlineFragment::Replaced { kind, layout, .. } => {
+                    // A box-owned image already has a primitive on its own node.
+                    if kind == layout::ReplacedKind::Img
+                        && layout.is_some_and(|b| !super::image_placement::fragment_owned(b))
+                    {
+                        continue;
+                    }
                     primitives.push(PaintPrimitive::Replaced(PaintReplaced {
                         source: layout.map(PaintSource::from_layout),
                         rect: fragment.paint_rect.rect(),
@@ -1062,6 +1232,8 @@ fn text_decoration_primitive_from_fragment(
     };
 
     Some(PaintTextDecoration {
+        baseline,
+        underline_offset: decoration.underline_offset,
         source: PaintSource::from_layout(layout),
         rect,
         line: PaintTextDecorationLine::Underline,

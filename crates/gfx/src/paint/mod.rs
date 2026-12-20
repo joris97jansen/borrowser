@@ -2,15 +2,19 @@ pub mod contracts;
 
 mod context;
 mod debug;
+mod image_placement;
+mod image_trace;
 mod images;
 mod inline;
 mod primitives;
 mod replaced;
+mod sequence;
 mod stacking;
 mod text_control;
 
 pub(crate) use context::PaintCtx;
-pub use images::{ImageProvider, ImageState};
+pub use image_trace::ImageTrace;
+pub use images::{ImageFailure, ImageProvider, ImageState, PaintImage};
 pub use primitives::{
     PaintArtifact, PaintBackground, PaintBorder, PaintBorderEdges, PaintBorderSide, PaintClip,
     PaintClipScope, PaintColor, PaintInlineBox, PaintInput, PaintListMarker, PaintListMarkerKind,
@@ -25,10 +29,9 @@ pub use stacking::{
 use crate::EguiTextMeasurer;
 use crate::input::{ActiveTarget, InputValueStore};
 use crate::textarea::TextareaCachedLine;
-use css::{Display, Length};
 use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, Vec2};
 use html::internal::Id;
-use layout::{BoxKind, LayoutBox, LayoutPhaseOutput, ListMarker, Rectangle, TextMeasurer};
+use layout::{LayoutBox, LayoutPhaseOutput, Rectangle, TextMeasurer};
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -104,68 +107,6 @@ pub struct PaintArgs<'a> {
     pub fragment_rects: Option<&'a RefCell<HashMap<Id, Rectangle>>>,
 }
 
-fn paint_layout_box(
-    layout: &LayoutBox<'_, '_>,
-    ctx: PaintCtx<'_>,
-    skip_inline_block_children: bool,
-) {
-    let painter = ctx.painter;
-    let origin = ctx.origin;
-    let measurer = ctx.measurer;
-
-    let rect = Rect::from_min_size(
-        Pos2 {
-            x: origin.x + layout.rect.x,
-            y: origin.y + layout.rect.y,
-        },
-        Vec2 {
-            x: layout.rect.width,
-            y: layout.rect.height,
-        },
-    );
-
-    // background
-    let (r, g, b, a) = layout.style.background_color();
-    if !layout.is_anonymous() && a > 0 {
-        painter.rect_filled(rect, 0.0, Color32::from_rgba_unmultiplied(r, g, b, a));
-    }
-
-    if let Some(border) =
-        primitives::border_primitive_from_layout(layout, PaintSource::from_layout(layout))
-    {
-        paint_border_primitive(border, painter, origin);
-    }
-
-    // 1) List marker (for display:list-item), if any.
-    //    This does not affect layout; it's purely visual.
-    if !layout.is_anonymous() && matches!(layout.style.display(), Display::ListItem) {
-        paint_list_marker(layout, painter, origin, measurer);
-    }
-
-    paint_layout_box_contents_with_own_overflow_clip(layout, ctx, skip_inline_block_children);
-    paint_outline_for_layout(layout, painter, origin);
-}
-
-fn paint_layout_box_contents_with_own_overflow_clip(
-    layout: &LayoutBox<'_, '_>,
-    ctx: PaintCtx<'_>,
-    skip_inline_block_children: bool,
-) {
-    let Some(clip) = layout.overflow_clip() else {
-        paint_layout_box_contents(layout, ctx, skip_inline_block_children);
-        return;
-    };
-
-    let clip_painter = ctx
-        .painter
-        .with_clip_rect(backend_rect_from_layout_rect(clip.rect(), ctx.origin));
-    let clipped_ctx = PaintCtx {
-        painter: &clip_painter,
-        ..ctx
-    };
-    paint_layout_box_contents(layout, clipped_ctx, skip_inline_block_children);
-}
-
 fn backend_rect_from_layout_rect(rect: Rectangle, origin: Pos2) -> Rect {
     Rect::from_min_size(
         Pos2 {
@@ -179,211 +120,40 @@ fn backend_rect_from_layout_rect(rect: Rectangle, origin: Pos2) -> Rect {
     )
 }
 
-fn paint_outline_for_layout(layout: &LayoutBox<'_, '_>, painter: &Painter, origin: Pos2) {
-    if let Some(outline) =
-        primitives::outline_primitive_from_layout(layout, PaintSource::from_layout(layout))
-    {
-        paint_outline_primitive(outline, painter, origin);
-    }
-}
-
-fn paint_border_primitive(border: PaintBorder, painter: &Painter, origin: Pos2) {
-    paint_border_side_rect(
-        painter,
-        origin,
-        Rectangle {
-            x: border.rect.x,
-            y: border.rect.y,
-            width: border.rect.width,
-            height: border.edges.top.width,
-        },
-        border.edges.top,
-    );
-    paint_border_side_rect(
-        painter,
-        origin,
-        Rectangle {
-            x: border.rect.x + (border.rect.width - border.edges.right.width).max(0.0),
-            y: border.rect.y,
-            width: border.edges.right.width,
-            height: border.rect.height,
-        },
-        border.edges.right,
-    );
-    paint_border_side_rect(
-        painter,
-        origin,
-        Rectangle {
-            x: border.rect.x,
-            y: border.rect.y + (border.rect.height - border.edges.bottom.width).max(0.0),
-            width: border.rect.width,
-            height: border.edges.bottom.width,
-        },
-        border.edges.bottom,
-    );
-    paint_border_side_rect(
-        painter,
-        origin,
-        Rectangle {
-            x: border.rect.x,
-            y: border.rect.y,
-            width: border.edges.left.width,
-            height: border.rect.height,
-        },
-        border.edges.left,
-    );
-}
-
-fn paint_outline_primitive(outline: PaintOutline, painter: &Painter, origin: Pos2) {
-    let side = PaintBorderSide {
-        width: outline.width,
-        color: outline.color,
-    };
-    paint_border_side_rect(
-        painter,
-        origin,
-        Rectangle {
-            x: outline.outer_rect.x,
-            y: outline.outer_rect.y,
-            width: outline.outer_rect.width,
-            height: outline.width,
-        },
-        side,
-    );
-    paint_border_side_rect(
-        painter,
-        origin,
-        Rectangle {
-            x: outline.border_rect.x + outline.border_rect.width,
-            y: outline.border_rect.y,
-            width: outline.width,
-            height: outline.border_rect.height,
-        },
-        side,
-    );
-    paint_border_side_rect(
-        painter,
-        origin,
-        Rectangle {
-            x: outline.outer_rect.x,
-            y: outline.border_rect.y + outline.border_rect.height,
-            width: outline.outer_rect.width,
-            height: outline.width,
-        },
-        side,
-    );
-    paint_border_side_rect(
-        painter,
-        origin,
-        Rectangle {
-            x: outline.outer_rect.x,
-            y: outline.border_rect.y,
-            width: outline.width,
-            height: outline.border_rect.height,
-        },
-        side,
-    );
-}
-
-fn paint_border_side_rect(painter: &Painter, origin: Pos2, rect: Rectangle, side: PaintBorderSide) {
-    if !side.is_visible() {
-        return;
-    }
-
-    let rect = Rect::from_min_size(
-        Pos2 {
-            x: origin.x + rect.x,
-            y: origin.y + rect.y,
-        },
-        Vec2 {
-            x: rect.width.max(0.0),
-            y: rect.height.max(0.0),
-        },
-    );
-    painter.rect_filled(
-        rect,
-        0.0,
-        Color32::from_rgba_unmultiplied(side.color.r, side.color.g, side.color.b, side.color.a),
-    );
-}
-
-fn paint_layout_box_contents(
-    layout: &LayoutBox<'_, '_>,
-    ctx: PaintCtx<'_>,
-    skip_inline_block_children: bool,
-) {
-    // 2) Inline content
-    inline::paint_inline_content(layout, ctx);
-
-    // 3) Recurse into children
-    for child in &layout.children {
-        if let Some((tree, owner_context)) = ctx.stacking_contexts
-            && tree.source_starts_external_context(owner_context, PaintSource::from_layout(child))
-        {
-            continue;
+fn paint_sides(painter: &Painter, sides: [(image_placement::PlacedRect, PaintBorderSide); 4]) {
+    for (rect, side) in sides {
+        if side.is_visible() {
+            painter.rect_filled(rect.bounds(), 0., side.color.egui());
         }
-
-        // ✅ Inline engine already painted inline-blocks AND replaced elements via fragments.
-        if skip_inline_block_children
-            && (matches!(child.kind, BoxKind::InlineBlock) || child.replaced.is_some())
-        {
-            continue;
-        }
-
-        paint_layout_box(child, ctx, skip_inline_block_children);
     }
 }
 
 fn paint_list_marker(
+    marker: &PaintListMarker,
     layout: &LayoutBox<'_, '_>,
+    viewport: image_placement::Offset,
     painter: &Painter,
-    origin: Pos2,
     measurer: &dyn TextMeasurer,
 ) {
-    let marker = match layout.list_marker {
-        Some(m) => m,
-        None => return, // nothing to paint
+    let marker_text = match marker.kind {
+        PaintListMarkerKind::Unordered => "•".to_string(),
+        PaintListMarkerKind::Ordered(index) => format!("{index}."),
     };
-
-    // Choose marker text: bullet or number.
-    let marker_text = match marker {
-        ListMarker::Unordered => "•".to_string(),
-        ListMarker::Ordered(index) => format!("{index}."),
-    };
-
-    // Use the list item's text style for the marker.
-    let style = layout.style;
-    let (cr, cg, cb, ca) = style.color();
-    let text_color = Color32::from_rgba_unmultiplied(cr, cg, cb, ca);
-
-    let Length::Px(font_px) = style.font_size();
-    let font_id = FontId::proportional(font_px);
-
-    // Position: slightly to the left of the content box (padding-left),
-    // aligned with the top of the content. This doesn't change layout height.
-    let bm = layout.box_metrics();
-
-    // Content box x/y in layout coordinates (same as inline content start).
-    let content_x = layout.rect.x + bm.padding_left;
-    let content_y = layout.rect.y + bm.padding_top;
-
-    // Measure marker width so we can place it just to the left of the content.
-    let marker_width = measurer.measure(&marker_text, style);
-
-    // How much gap between marker and content.
+    let [content_x, content_y] = marker.content_start(viewport);
+    let marker_width = measurer.measure(&marker_text, layout.style);
     let gap = 4.0;
 
     let marker_pos = Pos2 {
-        x: origin.x + content_x - marker_width - gap,
-        y: origin.y + content_y,
+        x: content_x - marker_width - gap,
+        y: content_y,
     };
 
     painter.text(
         marker_pos,
         Align2::LEFT_TOP,
         marker_text,
-        font_id,
-        text_color,
+        FontId::proportional(marker.font_size_px),
+        marker.color.egui(),
     );
 }
 
@@ -397,6 +167,15 @@ pub fn paint_page_with_artifact(
     artifact: &PaintArtifact,
     args: PaintArgs<'_>,
 ) {
+    paint_recorded(input, artifact, args, None);
+}
+
+pub(crate) fn paint_recorded(
+    input: PaintPhaseInput<'_, '_, '_>,
+    artifact: &PaintArtifact,
+    args: PaintArgs<'_>,
+    image_trace: Option<&RefCell<ImageTrace>>,
+) -> bool {
     let ctx = PaintCtx {
         painter: args.painter,
         origin: args.origin,
@@ -409,154 +188,50 @@ pub fn paint_page_with_artifact(
         selection_bg_fill: args.selection_bg_fill,
         selection_stroke: args.selection_stroke,
         fragment_rects: args.fragment_rects,
-        stacking_contexts: None,
+        image_trace,
     };
 
-    paint_stacking_context(
-        artifact.stacking_contexts().root_id(),
-        input.layout(),
-        artifact,
-        ctx,
-        true,
-    );
-}
-
-fn paint_stacking_context(
-    context_id: StackingContextId,
-    layout: &LayoutPhaseOutput<'_, '_>,
-    artifact: &PaintArtifact,
-    ctx: PaintCtx<'_>,
-    skip_inline_block_children: bool,
-) {
-    let ancestor_clips = if context_id == artifact.stacking_contexts().root_id() {
-        Vec::new()
-    } else {
-        artifact
-            .stacking_contexts()
-            .context(context_id)
-            .map(|context| {
-                ancestor_overflow_clip_rects(layout.root(), context.source().paint_source())
-            })
-            .unwrap_or_default()
-    };
-    paint_stacking_context_with_clip_chain(
-        &ancestor_clips,
-        context_id,
-        layout,
-        artifact,
-        ctx,
-        skip_inline_block_children,
-    );
-}
-
-fn paint_stacking_context_with_clip_chain(
-    clips: &[Rectangle],
-    context_id: StackingContextId,
-    layout: &LayoutPhaseOutput<'_, '_>,
-    artifact: &PaintArtifact,
-    ctx: PaintCtx<'_>,
-    skip_inline_block_children: bool,
-) {
-    let Some((clip, rest)) = clips.split_first() else {
-        paint_stacking_context_body(
-            context_id,
+    let origin = [ctx.origin.x, ctx.origin.y];
+    let resolved = sequence::walk(input.layout_root(), artifact, origin, false, |_, event| {
+        let sequence::Event::Draw {
+            primitive,
             layout,
-            artifact,
-            ctx,
-            skip_inline_block_children,
-        );
-        return;
-    };
-
-    let clip_painter = ctx
-        .painter
-        .with_clip_rect(backend_rect_from_layout_rect(*clip, ctx.origin));
-    let clipped_ctx = PaintCtx {
-        painter: &clip_painter,
-        ..ctx
-    };
-    paint_stacking_context_with_clip_chain(
-        rest,
-        context_id,
-        layout,
-        artifact,
-        clipped_ctx,
-        skip_inline_block_children,
-    );
-}
-
-fn paint_stacking_context_body(
-    context_id: StackingContextId,
-    layout: &LayoutPhaseOutput<'_, '_>,
-    artifact: &PaintArtifact,
-    ctx: PaintCtx<'_>,
-    skip_inline_block_children: bool,
-) {
-    for slot in artifact.stacking_contexts().ordered_slots(context_id) {
-        match slot {
-            StackingOrderSlot::ChildContext(child_context_id) => {
-                paint_stacking_context(
-                    child_context_id,
-                    layout,
-                    artifact,
-                    ctx,
-                    skip_inline_block_children,
-                );
+            offset,
+            clip,
+        } = event
+        else {
+            return;
+        };
+        let clipped = clip.map(|rect| ctx.painter.with_clip_rect(rect));
+        let painter = clipped.as_ref().unwrap_or(ctx.painter);
+        let viewport = offset.with_origin(origin);
+        match primitive {
+            PaintPrimitive::Background(bg) => {
+                let fill = image_placement::PlacedRect::border(layout, bg.rect, viewport);
+                painter.rect_filled(fill.bounds(), 0., bg.color.egui());
             }
-            StackingOrderSlot::ContextSource(source) => {
-                if let Some(layout_box) = find_layout_by_paint_source(layout.root(), source) {
-                    let context_ctx = PaintCtx {
-                        stacking_contexts: Some((artifact.stacking_contexts(), context_id)),
-                        ..ctx
-                    };
-                    paint_layout_box(layout_box, context_ctx, skip_inline_block_children);
-                }
+            PaintPrimitive::Border(border) => paint_sides(painter, border.sides(layout, viewport)),
+            PaintPrimitive::ListMarker(marker) => {
+                paint_list_marker(marker, layout, viewport, painter, ctx.measurer)
             }
+            PaintPrimitive::Outline(outline) => {
+                paint_sides(painter, outline.sides(layout, viewport))
+            }
+            _ => inline::paint_fragment(primitive, layout, offset, PaintCtx { painter, ..ctx }),
         }
+    });
+    if let Some(trace) = image_trace
+        && let Ok(mut trace) = trace.try_borrow_mut()
+    {
+        trace.finish(resolved);
     }
+    resolved.is_some()
 }
 
-fn find_layout_by_paint_source<'layout, 'style_tree, 'dom>(
-    layout: &'layout LayoutBox<'style_tree, 'dom>,
-    source: PaintSource,
-) -> Option<&'layout LayoutBox<'style_tree, 'dom>> {
-    if PaintSource::from_layout(layout) == source {
-        return Some(layout);
+impl PaintColor {
+    fn egui(self) -> Color32 {
+        Color32::from_rgba_unmultiplied(self.r, self.g, self.b, self.a)
     }
-
-    layout
-        .children
-        .iter()
-        .find_map(|child| find_layout_by_paint_source(child, source))
-}
-
-fn ancestor_overflow_clip_rects(root: &LayoutBox<'_, '_>, source: PaintSource) -> Vec<Rectangle> {
-    let mut clips = Vec::new();
-    if collect_ancestor_overflow_clip_rects(root, source, &mut clips) {
-        clips.reverse();
-    }
-    clips
-}
-
-fn collect_ancestor_overflow_clip_rects(
-    layout: &LayoutBox<'_, '_>,
-    source: PaintSource,
-    clips: &mut Vec<Rectangle>,
-) -> bool {
-    if PaintSource::from_layout(layout) == source {
-        return true;
-    }
-
-    for child in &layout.children {
-        if collect_ancestor_overflow_clip_rects(child, source, clips) {
-            if let Some(clip) = layout.overflow_clip() {
-                clips.push(clip.rect());
-            }
-            return true;
-        }
-    }
-
-    false
 }
 
 #[cfg(test)]
@@ -583,12 +258,8 @@ mod tests {
     struct NoopImageProvider;
 
     impl ImageProvider for NoopImageProvider {
-        fn image_state_by_url(&self, _url: &str) -> ImageState {
-            ImageState::Missing
-        }
-
-        fn image_intrinsic_size_px(&self, _url: &str) -> Option<(u32, u32)> {
-            None
+        fn image(&self, _: Id, _: &layout::ImagePresentation) -> PaintImage {
+            PaintImage::missing()
         }
     }
 

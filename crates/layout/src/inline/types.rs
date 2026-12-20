@@ -64,6 +64,8 @@ pub struct InlineTextDecoration {
 /// - `Box` is inline-level replaced/box content (e.g., inline-block)
 pub enum InlineFragment<'style_tree, 'dom> {
     Text {
+        /// Enclosing generated container for painting a flattened DOM run.
+        container: Option<crate::BoxId>,
         text: String,
         style: &'style_tree ComputedStyle,
         decoration: Option<InlineTextDecoration>,
