@@ -1,4 +1,4 @@
-use egui::{Align2, FontId};
+use egui::Align2;
 use layout::{LayoutBox, ReplacedKind};
 
 use super::image_placement::{Offset, PlacedRect};
@@ -15,11 +15,18 @@ pub(super) fn paint_fragment(
     let viewport = offset.with_origin([ctx.origin.x, ctx.origin.y]);
     match primitive {
         PaintPrimitive::Text(text) => {
+            let Some(font) = ctx
+                .measurer
+                .select(text.font_size_px, text.viewport_font)
+                .font_id()
+            else {
+                return;
+            };
             ctx.painter.text(
                 viewport.start(text.rect).into(),
                 Align2::LEFT_TOP,
                 &text.text,
-                FontId::proportional(text.font_size_px),
+                font,
                 text.color.egui(),
             );
         }

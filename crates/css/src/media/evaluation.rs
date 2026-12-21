@@ -42,17 +42,46 @@ impl MediaEnvironment {
     }
 }
 
+impl From<Option<MediaEnvironment>> for crate::values::ViewportBasis {
+    fn from(facts: Option<MediaEnvironment>) -> Self {
+        match facts {
+            None => Self::Unestablished,
+            Some(MediaEnvironment {
+                target: MediaTarget::Print,
+                size,
+                ..
+            }) => Self::Print {
+                query_box: size.is_some(),
+            },
+            Some(MediaEnvironment {
+                size: Some((w, h)), ..
+            }) => Self::Screen {
+                width_bits: w.to_bits(),
+                height_bits: h.to_bits(),
+            },
+            Some(_) => Self::MissingScreenSize,
+        }
+    }
+}
+
 /// Inactive branches can become active even when the dependency index is empty.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum MediaCompatibility {
     #[default]
     Independent,
+    ViewportEligibility(Option<crate::values::ViewportUnavailable>),
     Dependent(Option<MediaEnvironment>),
 }
 
 impl MediaCompatibility {
     pub(crate) fn accepts(self, facts: Option<MediaEnvironment>) -> bool {
-        self == Self::Independent || self == Self::Dependent(facts)
+        match self {
+            Self::Independent => true,
+            Self::ViewportEligibility(reason) => {
+                crate::values::ViewportBasis::from(facts).unavailable() == reason
+            }
+            Self::Dependent(previous) => previous == facts,
+        }
     }
 }
 

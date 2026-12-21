@@ -100,7 +100,7 @@ fn parse_specified_value_component(
         PropertySpecifiedValueKind::ZIndex => {
             SpecifiedValue::ZIndex(parse_z_index(property, component)?)
         }
-        PropertySpecifiedValueKind::AbsoluteLength => {
+        PropertySpecifiedValueKind::Length => {
             SpecifiedValue::Length(parse_length(property, component)?)
         }
         PropertySpecifiedValueKind::LengthPercentageOrAuto => {

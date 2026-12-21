@@ -108,7 +108,9 @@ execution trace, work-plan and assembly formats retain their own versions.
 ## Deferred consumers
 
 CSS owns query parsing, internal rule activation and dependency classification.
-Viewport units and nonblank HTML stylesheet media attributes remain deferred. Image
+[Classic viewport lengths](../css/aq5-viewport-units.md) use the outer screen
+size. Font atlas capacity affects measurement identity separately from CSS
+environment identity. Nonblank HTML stylesheet media attributes remain deferred. Image
 selection still uses its existing fixed DPR and AK4 acquisition and
 presentation rules. Responsive reselection, page constraints beyond the
 page box, fragmentation, print rendering, device emulation and independent

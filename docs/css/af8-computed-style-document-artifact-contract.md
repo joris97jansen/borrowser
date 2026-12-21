@@ -153,7 +153,7 @@ work.
 
 The following remain unsupported rather than approximated by AF8:
 
-- `em`, `rem`, viewport units, and physical units;
+- `em`, `rem`, additional viewport units, and physical units;
 - `calc()`, custom properties, `var()`, and environment substitution;
 - font-relative computation, font shaping, and a complete line-height model;
 - broad CSS property, selector, media-query, animation, and transition support;
@@ -179,3 +179,11 @@ AF8 does not add property families or value units, redesign Layout or Paint,
 change retained-style keys, implement style sharing, remove broad legacy APIs,
 or expose computed values through CSSOM or JavaScript. Those require separately
 scoped work.
+
+## Viewport-dependent entries
+
+[AQ5](aq5-viewport-units.md) binds both resolved and computed prefixes to
+compatible eligibility and effective viewport inputs. One basis is immutable
+within a pass. Parent identity includes effective property dependencies,
+including inherited values whose pixels equal a fixed alternative. The
+bounded observation uses each element's own winner even on a memo hit.

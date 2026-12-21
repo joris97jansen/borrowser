@@ -78,6 +78,13 @@ impl ComputedValue {
     pub fn from_specified(
         specified: &SpecifiedPropertyValue,
     ) -> Result<Self, ComputedValueNormalizationError> {
+        Self::from_specified_with_basis(specified, Default::default())
+    }
+
+    pub(super) fn from_specified_with_basis(
+        specified: &SpecifiedPropertyValue,
+        basis: crate::values::ViewportBasis,
+    ) -> Result<Self, ComputedValueNormalizationError> {
         let property = specified.property();
         let value = match specified.value() {
             SpecifiedValue::BorderStyle(border_style) => {
@@ -98,13 +105,15 @@ impl ComputedValue {
                 Self::Position(normalize_position(position.keyword()))
             }
             SpecifiedValue::ZIndex(z_index) => Self::ZIndex(normalize_z_index(z_index.value())),
-            SpecifiedValue::Length(length) => Self::Length(normalize_length(property, length)?),
-            SpecifiedValue::LengthPercentageOrAuto(value) => {
-                Self::LengthPercentageOrAuto(normalize_length_percentage_or_auto(property, value)?)
+            SpecifiedValue::Length(length) => {
+                Self::Length(normalize_length(property, length, basis)?)
             }
-            SpecifiedValue::LengthPercentageOrNone(value) => {
-                Self::LengthPercentageOrNone(normalize_length_percentage_or_none(property, value)?)
-            }
+            SpecifiedValue::LengthPercentageOrAuto(value) => Self::LengthPercentageOrAuto(
+                normalize_length_percentage_or_auto(property, value, basis)?,
+            ),
+            SpecifiedValue::LengthPercentageOrNone(value) => Self::LengthPercentageOrNone(
+                normalize_length_percentage_or_none(property, value, basis)?,
+            ),
         };
 
         let expected = property.metadata().computed_value;
@@ -179,6 +188,7 @@ impl std::error::Error for ComputedValueNormalizationError {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ComputedValueNormalizationErrorKind {
+    ViewportBasisUnavailable,
     LengthOutOfRange,
     ValueKindMismatch {
         expected: PropertyComputedValueKind,
@@ -189,6 +199,7 @@ pub enum ComputedValueNormalizationErrorKind {
 impl ComputedValueNormalizationErrorKind {
     pub fn as_debug_label(self) -> &'static str {
         match self {
+            Self::ViewportBasisUnavailable => "viewport-basis-unavailable",
             Self::LengthOutOfRange => "length-out-of-range",
             Self::ValueKindMismatch { .. } => "value-kind-mismatch",
         }

@@ -53,129 +53,138 @@ pub(super) fn handle_focused_keyboard_input<
         }
     });
 
-    ui.input(|i| {
-        for evt in &i.events {
-            match focused_kind {
-                Some(HitKind::Input) => match evt {
-                    Event::Text(t) => {
-                        if is_textarea {
-                            interaction.textarea.clear_preferred_x();
-                            saw_text_newline |= t.contains('\n') || t.contains('\r');
-                            input_values.insert_text_multiline(to_input_id(focus_id), t.as_str());
-                        } else {
-                            input_values.insert_text(to_input_id(focus_id), t.as_str());
-                        }
-                        value_changed = true;
+    // Vertical caret movement can shape text. Never re-enter egui's Context
+    // while holding its input lock, even on a nominal cache hit.
+    let mut cursor = 0;
+    while let Some(event) = ui.input(|input| {
+        while let Some(event) = input.events.get(cursor) {
+            cursor += 1;
+            if matches!(event, Event::Text(_) | Event::Key { pressed: true, .. }) {
+                return Some(event.clone());
+            }
+        }
+        None
+    }) {
+        let evt = &event;
+        match focused_kind {
+            Some(HitKind::Input) => match evt {
+                Event::Text(t) => {
+                    if is_textarea {
+                        interaction.textarea.clear_preferred_x();
+                        saw_text_newline |= t.contains('\n') || t.contains('\r');
+                        input_values.insert_text_multiline(to_input_id(focus_id), t.as_str());
+                    } else {
+                        input_values.insert_text(to_input_id(focus_id), t.as_str());
                     }
-                    Event::Key {
-                        key,
-                        pressed: true,
-                        modifiers,
-                        ..
-                    } => {
-                        if is_textarea {
-                            let (value, caret, enter) = super::textarea::handle_linear_key_event(
-                                input_values,
-                                interaction,
-                                focus_id,
-                                *key,
-                                *modifiers,
-                            );
-                            value_changed |= value;
-                            caret_or_selection_changed |= caret;
-                            enter_pressed |= enter;
-                            if !caret && matches!(key, Key::ArrowUp | Key::ArrowDown) {
-                                let delta = if *key == Key::ArrowUp { -1 } else { 1 };
-                                caret_or_selection_changed |=
-                                    super::textarea::move_caret_vertically(
-                                        input_values,
-                                        interaction,
-                                        layout_root,
-                                        focus_id,
-                                        delta,
-                                        measurer,
-                                        *modifiers,
-                                    );
-                            }
-                        } else {
-                            let (value, caret) = super::text_input::handle_key_event(
-                                input_values,
-                                focus_id,
-                                *key,
-                                *modifiers,
-                            );
-                            value_changed |= value;
-                            caret_or_selection_changed |= caret;
-                        }
-                    }
-                    _ => {}
-                },
-                Some(HitKind::Checkbox) => {
-                    if handled_activation {
-                        continue;
-                    }
-                    match evt {
-                        Event::Text(t) if t == " " => {
-                            handled_activation = true;
-                            non_text_state_changed |= super::actions::activate_checkbox(
-                                input_values,
-                                focus_id,
-                                interaction,
-                                activation_rect,
-                            );
-                        }
-                        Event::Key {
-                            key: Key::Space,
-                            pressed: true,
-                            ..
-                        } => {
-                            handled_activation = true;
-                            non_text_state_changed |= super::actions::activate_checkbox(
-                                input_values,
-                                focus_id,
-                                interaction,
-                                activation_rect,
-                            );
-                        }
-                        _ => {}
-                    }
+                    value_changed = true;
                 }
-                Some(HitKind::Radio) => {
-                    if handled_activation {
-                        continue;
-                    }
-                    match evt {
-                        Event::Text(t) if t == " " => {
-                            handled_activation = true;
-                            non_text_state_changed |= super::actions::activate_radio(
-                                form_controls,
+                Event::Key {
+                    key,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } => {
+                    if is_textarea {
+                        let (value, caret, enter) = super::textarea::handle_linear_key_event(
+                            input_values,
+                            interaction,
+                            focus_id,
+                            *key,
+                            *modifiers,
+                        );
+                        value_changed |= value;
+                        caret_or_selection_changed |= caret;
+                        enter_pressed |= enter;
+                        if !caret && matches!(key, Key::ArrowUp | Key::ArrowDown) {
+                            let delta = if *key == Key::ArrowUp { -1 } else { 1 };
+                            caret_or_selection_changed |= super::textarea::move_caret_vertically(
                                 input_values,
-                                focus_id,
                                 interaction,
-                                activation_rect,
+                                layout_root,
+                                focus_id,
+                                delta,
+                                measurer,
+                                *modifiers,
                             );
                         }
-                        Event::Key {
-                            key: Key::Space,
-                            pressed: true,
-                            ..
-                        } => {
-                            handled_activation = true;
-                            non_text_state_changed |= super::actions::activate_radio(
-                                form_controls,
-                                input_values,
-                                focus_id,
-                                interaction,
-                                activation_rect,
-                            );
-                        }
-                        _ => {}
+                    } else {
+                        let (value, caret) = super::text_input::handle_key_event(
+                            input_values,
+                            focus_id,
+                            *key,
+                            *modifiers,
+                        );
+                        value_changed |= value;
+                        caret_or_selection_changed |= caret;
                     }
                 }
                 _ => {}
+            },
+            Some(HitKind::Checkbox) => {
+                if handled_activation {
+                    continue;
+                }
+                match evt {
+                    Event::Text(t) if t == " " => {
+                        handled_activation = true;
+                        non_text_state_changed |= super::actions::activate_checkbox(
+                            input_values,
+                            focus_id,
+                            interaction,
+                            activation_rect,
+                        );
+                    }
+                    Event::Key {
+                        key: Key::Space,
+                        pressed: true,
+                        ..
+                    } => {
+                        handled_activation = true;
+                        non_text_state_changed |= super::actions::activate_checkbox(
+                            input_values,
+                            focus_id,
+                            interaction,
+                            activation_rect,
+                        );
+                    }
+                    _ => {}
+                }
             }
+            Some(HitKind::Radio) => {
+                if handled_activation {
+                    continue;
+                }
+                match evt {
+                    Event::Text(t) if t == " " => {
+                        handled_activation = true;
+                        non_text_state_changed |= super::actions::activate_radio(
+                            form_controls,
+                            input_values,
+                            focus_id,
+                            interaction,
+                            activation_rect,
+                        );
+                    }
+                    Event::Key {
+                        key: Key::Space,
+                        pressed: true,
+                        ..
+                    } => {
+                        handled_activation = true;
+                        non_text_state_changed |= super::actions::activate_radio(
+                            form_controls,
+                            input_values,
+                            focus_id,
+                            interaction,
+                            activation_rect,
+                        );
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
         }
-    });
+    }
 
     if is_textarea && enter_pressed && !saw_text_newline {
         interaction.textarea.clear_preferred_x();
@@ -197,7 +206,7 @@ pub(super) fn handle_focused_keyboard_input<
                 )
             })
     {
-        let viewport = interaction.focused_input_rect.unwrap_or(lb.rect);
+        let viewport = lb.rect;
         match lb.replaced {
             Some(ReplacedKind::InputText) => super::text_input::sync_after_edit(
                 input_values,

@@ -30,10 +30,10 @@ property[2]: border-bottom-style
   computed: solid
 property[3]: border-bottom-width
   property: border-bottom-width
-  specified-contract: absolute-length
+  specified-contract: length
   computed-contract: absolute-length
-  conversion: absolute-length-to-css-px
-  specified-kind: absolute-length
+  conversion: length-to-css-px
+  specified-kind: length
   specified: 2px
   computed-kind: length
   computed: 2px
@@ -57,10 +57,10 @@ property[5]: border-left-style
   computed: solid
 property[6]: border-left-width
   property: border-left-width
-  specified-contract: absolute-length
+  specified-contract: length
   computed-contract: absolute-length
-  conversion: absolute-length-to-css-px
-  specified-kind: absolute-length
+  conversion: length-to-css-px
+  specified-kind: length
   specified: 3px
   computed-kind: length
   computed: 3px
@@ -84,10 +84,10 @@ property[8]: border-right-style
   computed: solid
 property[9]: border-right-width
   property: border-right-width
-  specified-contract: absolute-length
+  specified-contract: length
   computed-contract: absolute-length
-  conversion: absolute-length-to-css-px
-  specified-kind: absolute-length
+  conversion: length-to-css-px
+  specified-kind: length
   specified: 4px
   computed-kind: length
   computed: 4px
@@ -111,10 +111,10 @@ property[11]: border-top-style
   computed: solid
 property[12]: border-top-width
   property: border-top-width
-  specified-contract: absolute-length
+  specified-contract: length
   computed-contract: absolute-length
-  conversion: absolute-length-to-css-px
-  specified-kind: absolute-length
+  conversion: length-to-css-px
+  specified-kind: length
   specified: 5px
   computed-kind: length
   computed: 5px
@@ -138,10 +138,10 @@ property[14]: display
   computed: block
 property[15]: font-size
   property: font-size
-  specified-contract: absolute-length
+  specified-contract: length
   computed-contract: absolute-length
-  conversion: absolute-length-to-css-px
-  specified-kind: absolute-length
+  conversion: length-to-css-px
+  specified-kind: length
   specified: 20px
   computed-kind: length
   computed: 20px
@@ -156,37 +156,37 @@ property[16]: height
   computed: 40px
 property[17]: margin-bottom
   property: margin-bottom
-  specified-contract: absolute-length
+  specified-contract: length
   computed-contract: absolute-length
-  conversion: absolute-length-to-css-px
-  specified-kind: absolute-length
+  conversion: length-to-css-px
+  specified-kind: length
   specified: -2px
   computed-kind: length
   computed: -2px
 property[18]: margin-left
   property: margin-left
-  specified-contract: absolute-length
+  specified-contract: length
   computed-contract: absolute-length
-  conversion: absolute-length-to-css-px
-  specified-kind: absolute-length
+  conversion: length-to-css-px
+  specified-kind: length
   specified: 6px
   computed-kind: length
   computed: 6px
 property[19]: margin-right
   property: margin-right
-  specified-contract: absolute-length
+  specified-contract: length
   computed-contract: absolute-length
-  conversion: absolute-length-to-css-px
-  specified-kind: absolute-length
+  conversion: length-to-css-px
+  specified-kind: length
   specified: 7px
   computed-kind: length
   computed: 7px
 property[20]: margin-top
   property: margin-top
-  specified-contract: absolute-length
+  specified-contract: length
   computed-contract: absolute-length
-  conversion: absolute-length-to-css-px
-  specified-kind: absolute-length
+  conversion: length-to-css-px
+  specified-kind: length
   specified: 8px
   computed-kind: length
   computed: 8px
@@ -237,46 +237,46 @@ property[25]: outline-style
   computed: solid
 property[26]: outline-width
   property: outline-width
-  specified-contract: absolute-length
+  specified-contract: length
   computed-contract: absolute-length
-  conversion: absolute-length-to-css-px
-  specified-kind: absolute-length
+  conversion: length-to-css-px
+  specified-kind: length
   specified: 1px
   computed-kind: length
   computed: 1px
 property[27]: padding-bottom
   property: padding-bottom
-  specified-contract: absolute-length
+  specified-contract: length
   computed-contract: absolute-length
-  conversion: absolute-length-to-css-px
-  specified-kind: absolute-length
+  conversion: length-to-css-px
+  specified-kind: length
   specified: 2px
   computed-kind: length
   computed: 2px
 property[28]: padding-left
   property: padding-left
-  specified-contract: absolute-length
+  specified-contract: length
   computed-contract: absolute-length
-  conversion: absolute-length-to-css-px
-  specified-kind: absolute-length
+  conversion: length-to-css-px
+  specified-kind: length
   specified: 3px
   computed-kind: length
   computed: 3px
 property[29]: padding-right
   property: padding-right
-  specified-contract: absolute-length
+  specified-contract: length
   computed-contract: absolute-length
-  conversion: absolute-length-to-css-px
-  specified-kind: absolute-length
+  conversion: length-to-css-px
+  specified-kind: length
   specified: 4px
   computed-kind: length
   computed: 4px
 property[30]: padding-top
   property: padding-top
-  specified-contract: absolute-length
+  specified-contract: length
   computed-contract: absolute-length
-  conversion: absolute-length-to-css-px
-  specified-kind: absolute-length
+  conversion: length-to-css-px
+  specified-kind: length
   specified: 5px
   computed-kind: length
   computed: 5px

@@ -283,11 +283,20 @@ impl PageState {
         }
     }
 
+    pub(crate) fn update_frame_environment(
+        &mut self,
+        facts: RenderingEnvironment,
+        atlas_width: usize,
+    ) -> Result<Option<RenderInvalidationRequest>, EnvironmentUpdateError> {
+        self.rendering.update_environment(facts, Some(atlas_width))
+    }
+
+    #[cfg(test)]
     pub(crate) fn update_environment(
         &mut self,
         facts: RenderingEnvironment,
     ) -> Result<Option<RenderInvalidationRequest>, EnvironmentUpdateError> {
-        self.rendering.update_environment(facts)
+        self.rendering.update_environment(facts, None)
     }
 
     #[cfg(feature = "conformance-observation")]

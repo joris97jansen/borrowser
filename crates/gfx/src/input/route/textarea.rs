@@ -125,18 +125,21 @@ pub(super) fn move_caret_vertically<S: InputStore + ?Sized>(
         return false;
     };
 
-    let viewport = interaction.focused_input_rect.unwrap_or(lb.rect);
+    let viewport = lb.rect;
     let (pad_l, pad_r, _pad_t, _pad_b) = input_text_padding(lb.style);
     let available_text_w = (viewport.width - pad_l - pad_r).max(0.0);
+    interaction.textarea.ensure_layout_cache(
+        &*input_values,
+        focus_id,
+        available_text_w,
+        measurer,
+        lb.style,
+    );
     let preferred_x = interaction.textarea.preferred_x();
     let new_preferred_x = {
-        let lines = interaction.textarea.ensure_layout_cache(
-            &*input_values,
-            focus_id,
-            available_text_w,
-            measurer,
-            lb.style,
-        );
+        let Some(lines) = interaction.textarea.focused_lines(focus_id) else {
+            return false;
+        };
         let ctx = TextareaVerticalMoveCtx {
             lines,
             measurer,

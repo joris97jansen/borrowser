@@ -149,7 +149,7 @@ fn synthesized_value_for_property(
                     .to_string()
             }
         }
-        PropertySpecifiedValueKind::AbsoluteLength => absolute_length_value(
+        PropertySpecifiedValueKind::Length => absolute_length_value(
             cursor,
             property.metadata().length_sign == PropertyLengthSignPolicy::AllowNegative,
         ),

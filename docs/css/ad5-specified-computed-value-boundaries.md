@@ -106,7 +106,7 @@ Its conversion rule is a narrow classification for documentation and tests:
 
 - `color-to-rgba`
 - `keyword-to-computed-enum`
-- `absolute-length-to-css-px`
+- `length-to-css-px`
 - `length-percentage-or-auto-preserving-percentages`
 - `length-percentage-or-none-preserving-percentages`
 - `z-index-auto-or-integer`
@@ -131,34 +131,34 @@ items are not implemented or approximated by AD5.
 | `BackgroundColor` | `background-color` | `Color` | `AbsoluteColor` | no | `transparent` to RGBA transparent | color to RGBA | background images, multiple backgrounds, actual backend color constraints |
 | `BorderBottomColor` | `border-bottom-color` | `Color` | `AbsoluteColor` | no | `transparent` to RGBA transparent | color to RGBA | broad border syntax, border images, actual paint/backend values |
 | `BorderBottomStyle` | `border-bottom-style` | `BorderStyleKeyword` | `BorderStyleKeyword` | no | `none` | keyword to computed enum | border styles beyond current `none`/`solid` subset |
-| `BorderBottomWidth` | `border-bottom-width` | `AbsoluteLength` | `AbsoluteLength` | no | `0px` | px/unitless-zero to CSS px | layout used border geometry beyond current supported subset |
+| `BorderBottomWidth` | `border-bottom-width` | `Length` | `AbsoluteLength` | no | `0px` | classic viewport/px/unitless-zero to CSS px | layout used border geometry beyond current supported subset |
 | `BorderLeftColor` | `border-left-color` | `Color` | `AbsoluteColor` | no | `transparent` to RGBA transparent | color to RGBA | broad border syntax, border images, actual paint/backend values |
 | `BorderLeftStyle` | `border-left-style` | `BorderStyleKeyword` | `BorderStyleKeyword` | no | `none` | keyword to computed enum | border styles beyond current `none`/`solid` subset |
-| `BorderLeftWidth` | `border-left-width` | `AbsoluteLength` | `AbsoluteLength` | no | `0px` | px/unitless-zero to CSS px | layout used border geometry beyond current supported subset |
+| `BorderLeftWidth` | `border-left-width` | `Length` | `AbsoluteLength` | no | `0px` | classic viewport/px/unitless-zero to CSS px | layout used border geometry beyond current supported subset |
 | `BorderRightColor` | `border-right-color` | `Color` | `AbsoluteColor` | no | `transparent` to RGBA transparent | color to RGBA | broad border syntax, border images, actual paint/backend values |
 | `BorderRightStyle` | `border-right-style` | `BorderStyleKeyword` | `BorderStyleKeyword` | no | `none` | keyword to computed enum | border styles beyond current `none`/`solid` subset |
-| `BorderRightWidth` | `border-right-width` | `AbsoluteLength` | `AbsoluteLength` | no | `0px` | px/unitless-zero to CSS px | layout used border geometry beyond current supported subset |
+| `BorderRightWidth` | `border-right-width` | `Length` | `AbsoluteLength` | no | `0px` | classic viewport/px/unitless-zero to CSS px | layout used border geometry beyond current supported subset |
 | `BorderTopColor` | `border-top-color` | `Color` | `AbsoluteColor` | no | `transparent` to RGBA transparent | color to RGBA | broad border syntax, border images, actual paint/backend values |
 | `BorderTopStyle` | `border-top-style` | `BorderStyleKeyword` | `BorderStyleKeyword` | no | `none` | keyword to computed enum | border styles beyond current `none`/`solid` subset |
-| `BorderTopWidth` | `border-top-width` | `AbsoluteLength` | `AbsoluteLength` | no | `0px` | px/unitless-zero to CSS px | layout used border geometry beyond current supported subset |
+| `BorderTopWidth` | `border-top-width` | `Length` | `AbsoluteLength` | no | `0px` | classic viewport/px/unitless-zero to CSS px | layout used border geometry beyond current supported subset |
 | `Color` | `color` | `Color` | `AbsoluteColor` | yes | root/no-parent uses `black`; descendants inherit when unspecified | color to RGBA | full named color set, color functions, actual text paint constraints |
 | `Display` | `display` | `DisplayKeyword` | `DisplayKeyword` | no | `inline` | keyword to computed enum | broad display modes and complete formatting behavior |
-| `FontSize` | `font-size` | `AbsoluteLength` | `AbsoluteLength` | yes | root/no-parent uses `16px`; descendants inherit when unspecified | px/unitless-zero to CSS px | relative units, font metrics, font shaping, line-height model |
+| `FontSize` | `font-size` | `Length` | `AbsoluteLength` | yes | root/no-parent uses `16px`; descendants inherit when unspecified | classic viewport/px/unitless-zero to CSS px | other relative units, font metrics, font shaping, line-height model |
 | `Height` | `height` | `LengthPercentageOrAuto` | `LengthPercentageOrAuto` | no | `auto` | preserve `auto`; convert lengths to CSS px; preserve percentages for Layout | used height resolution and layout-dependent percentage resolution |
-| `MarginBottom` | `margin-bottom` | `AbsoluteLength` | `AbsoluteLength` | no | `0px` | px/unitless-zero to CSS px; negative values allowed by metadata | margin collapsing and used geometry rules beyond current subset |
-| `MarginLeft` | `margin-left` | `AbsoluteLength` | `AbsoluteLength` | no | `0px` | px/unitless-zero to CSS px; negative values allowed by metadata | used geometry rules beyond current subset |
-| `MarginRight` | `margin-right` | `AbsoluteLength` | `AbsoluteLength` | no | `0px` | px/unitless-zero to CSS px; negative values allowed by metadata | used geometry rules beyond current subset |
-| `MarginTop` | `margin-top` | `AbsoluteLength` | `AbsoluteLength` | no | `0px` | px/unitless-zero to CSS px; negative values allowed by metadata | margin collapsing and used geometry rules beyond current subset |
+| `MarginBottom` | `margin-bottom` | `Length` | `AbsoluteLength` | no | `0px` | classic viewport/px/unitless-zero to CSS px; negative values allowed by metadata | margin collapsing and used geometry rules beyond current subset |
+| `MarginLeft` | `margin-left` | `Length` | `AbsoluteLength` | no | `0px` | classic viewport/px/unitless-zero to CSS px; negative values allowed by metadata | used geometry rules beyond current subset |
+| `MarginRight` | `margin-right` | `Length` | `AbsoluteLength` | no | `0px` | classic viewport/px/unitless-zero to CSS px; negative values allowed by metadata | used geometry rules beyond current subset |
+| `MarginTop` | `margin-top` | `Length` | `AbsoluteLength` | no | `0px` | classic viewport/px/unitless-zero to CSS px; negative values allowed by metadata | margin collapsing and used geometry rules beyond current subset |
 | `MaxWidth` | `max-width` | `LengthPercentageOrNone` | `LengthPercentageOrNone` | no | `none` | preserve `none`; convert lengths to CSS px; preserve percentages for Layout | used max-size resolution and layout-dependent percentage resolution |
 | `MinWidth` | `min-width` | `LengthPercentageOrAuto` | `LengthPercentageOrAuto` | no | `auto` | preserve `auto`; convert lengths to CSS px; preserve percentages for Layout | used min-size resolution and layout-dependent percentage resolution |
 | `Overflow` | `overflow` | `OverflowKeyword` | `OverflowKeyword` | no | `visible` | keyword to computed enum | overflow-x/y split, scroll containers, scrollbars, viewport/body propagation |
 | `OutlineColor` | `outline-color` | `Color` | `AbsoluteColor` | no | `transparent` to RGBA transparent | color to RGBA | `currentcolor`, actual paint/backend values |
 | `OutlineStyle` | `outline-style` | `OutlineStyleKeyword` | `OutlineStyleKeyword` | no | `none` | keyword to computed enum | `auto` and styles beyond current `none`/`solid` subset |
-| `OutlineWidth` | `outline-width` | `AbsoluteLength` | `AbsoluteLength` | no | `0px` | px/unitless-zero to CSS px | outline offset, rounded outline geometry, actual paint/backend values |
-| `PaddingBottom` | `padding-bottom` | `AbsoluteLength` | `AbsoluteLength` | no | `0px` | px/unitless-zero to CSS px | percentage padding and used geometry rules beyond current subset |
-| `PaddingLeft` | `padding-left` | `AbsoluteLength` | `AbsoluteLength` | no | `0px` | px/unitless-zero to CSS px | percentage padding and used geometry rules beyond current subset |
-| `PaddingRight` | `padding-right` | `AbsoluteLength` | `AbsoluteLength` | no | `0px` | px/unitless-zero to CSS px | percentage padding and used geometry rules beyond current subset |
-| `PaddingTop` | `padding-top` | `AbsoluteLength` | `AbsoluteLength` | no | `0px` | px/unitless-zero to CSS px | percentage padding and used geometry rules beyond current subset |
+| `OutlineWidth` | `outline-width` | `Length` | `AbsoluteLength` | no | `0px` | classic viewport/px/unitless-zero to CSS px | outline offset, rounded outline geometry, actual paint/backend values |
+| `PaddingBottom` | `padding-bottom` | `Length` | `AbsoluteLength` | no | `0px` | classic viewport/px/unitless-zero to CSS px | percentage padding and used geometry rules beyond current subset |
+| `PaddingLeft` | `padding-left` | `Length` | `AbsoluteLength` | no | `0px` | classic viewport/px/unitless-zero to CSS px | percentage padding and used geometry rules beyond current subset |
+| `PaddingRight` | `padding-right` | `Length` | `AbsoluteLength` | no | `0px` | classic viewport/px/unitless-zero to CSS px | percentage padding and used geometry rules beyond current subset |
+| `PaddingTop` | `padding-top` | `Length` | `AbsoluteLength` | no | `0px` | classic viewport/px/unitless-zero to CSS px | percentage padding and used geometry rules beyond current subset |
 | `Position` | `position` | `PositionKeyword` | `PositionKeyword` | no | `static` | keyword to computed enum | full positioned used geometry and containing-block behavior |
 | `TextDecorationLine` | `text-decoration-line` | `TextDecorationLineKeyword` | `TextDecorationLineKeyword` | no | `none` | keyword to computed enum | shorthand, overline, line-through, style/color/thickness, skip-ink |
 | `Width` | `width` | `LengthPercentageOrAuto` | `LengthPercentageOrAuto` | no | `auto` | preserve `auto`; convert lengths to CSS px; preserve percentages for Layout | used width resolution and layout-dependent percentage resolution |
@@ -232,3 +232,8 @@ AD5 deliberately excludes:
 - CSSOM;
 - broader property coverage;
 - runtime invalidation taxonomy changes beyond preserving AD4 behavior.
+
+[Viewport lengths](aq5-viewport-units.md) also normalize in the length branches
+of width, height, min-width and max-width. The compound kinds and percentage
+representations stay unchanged. Normalization of a viewport length requires
+an applicable basis even when the coefficient is zero.

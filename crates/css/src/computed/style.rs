@@ -140,6 +140,7 @@ impl Outline {
 /// one-value-per-property contract enforced by `ComputedStyleBuilder`.
 #[derive(Clone, Debug, Copy, PartialEq)]
 pub struct ComputedStyle {
+    pub(super) viewport_mask: u64,
     pub(super) image_ratio: Option<[u32; 2]>,
     pub(super) image_hint_axes: [bool; 2],
     /// Inherited by default. Initial: black.
@@ -194,7 +195,14 @@ pub struct ComputedStyle {
     pub(super) max_width: Option<LengthPercentage>,
 }
 
+const _: () = assert!(PropertyId::ALL.len() <= u64::BITS as usize);
+
 impl ComputedStyle {
+    /// Effective dependency after cascade, inheritance and defaulting.
+    pub fn depends_on_viewport(&self, property: PropertyId) -> bool {
+        self.viewport_mask & (1u64 << property.as_index()) != 0
+    }
+
     /// Non-inherited HTML auto-ratio candidate, independent of axis winners.
     pub fn image_ratio(&self) -> Option<[u32; 2]> {
         self.image_ratio
@@ -332,6 +340,7 @@ impl ComputedStyle {
         }
         let mut updated = builder.build()?;
         updated.image_ratio = self.image_ratio;
+        updated.viewport_mask = self.viewport_mask & !(1u64 << property.as_index());
         updated.image_hint_axes = self.image_hint_axes;
         match property {
             PropertyId::Width => updated.image_hint_axes[0] = false,

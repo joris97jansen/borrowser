@@ -20,11 +20,16 @@ use super::{
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ComputedStyleBuilder {
     entries: BTreeMap<PropertyId, ComputedValue>,
+    viewport_mask: u64,
 }
 
 impl ComputedStyleBuilder {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub(super) fn mark_viewport(&mut self, property: PropertyId) {
+        self.viewport_mask |= 1u64 << property.as_index();
     }
 
     pub fn record(
@@ -86,6 +91,7 @@ impl ComputedStyleBuilder {
         };
 
         Ok(ComputedStyle {
+            viewport_mask: self.viewport_mask,
             image_ratio: None,
             image_hint_axes: [false; 2],
             color: expect_color(&self.entries, PropertyId::Color),

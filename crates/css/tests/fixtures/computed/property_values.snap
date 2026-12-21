@@ -65,10 +65,10 @@ case[6]: z-index
   computed: -4
 case[7]: font-size
   property: font-size
-  specified-contract: absolute-length
+  specified-contract: length
   computed-contract: absolute-length
-  conversion: absolute-length-to-css-px
-  specified-kind: absolute-length
+  conversion: length-to-css-px
+  specified-kind: length
   specified: 20px
   computed-kind: length
   computed: 20px
@@ -119,18 +119,18 @@ case[12]: max-width
   computed: 25%
 case[13]: margin-left
   property: margin-left
-  specified-contract: absolute-length
+  specified-contract: length
   computed-contract: absolute-length
-  conversion: absolute-length-to-css-px
-  specified-kind: absolute-length
+  conversion: length-to-css-px
+  specified-kind: length
   specified: -3px
   computed-kind: length
   computed: -3px
 case[14]: padding-left
   property: padding-left
-  specified-contract: absolute-length
+  specified-contract: length
   computed-contract: absolute-length
-  conversion: absolute-length-to-css-px
+  conversion: length-to-css-px
   specified-error: negative-length-not-allowed
   computed: not-computed
 case[15]: width

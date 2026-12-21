@@ -31,7 +31,7 @@ pub struct PropertyValueBoundary {
 pub enum SpecifiedToComputedConversionRule {
     ColorToRgba,
     KeywordToComputedEnum,
-    AbsoluteLengthToCssPx,
+    LengthToCssPx,
     LengthPercentageOrAutoPreservingPercentages,
     LengthPercentageOrNonePreservingPercentages,
     ZIndexAutoOrInteger,
@@ -42,7 +42,7 @@ impl SpecifiedToComputedConversionRule {
         match self {
             Self::ColorToRgba => "color-to-rgba",
             Self::KeywordToComputedEnum => "keyword-to-computed-enum",
-            Self::AbsoluteLengthToCssPx => "absolute-length-to-css-px",
+            Self::LengthToCssPx => "length-to-css-px",
             Self::LengthPercentageOrAutoPreservingPercentages => {
                 "length-percentage-or-auto-preserving-percentages"
             }
@@ -162,8 +162,8 @@ fn specified_to_computed_conversion_rule(
         (PropertySpecifiedValueKind::ZIndex, PropertyComputedValueKind::ZIndex) => {
             SpecifiedToComputedConversionRule::ZIndexAutoOrInteger
         }
-        (PropertySpecifiedValueKind::AbsoluteLength, PropertyComputedValueKind::AbsoluteLength) => {
-            SpecifiedToComputedConversionRule::AbsoluteLengthToCssPx
+        (PropertySpecifiedValueKind::Length, PropertyComputedValueKind::AbsoluteLength) => {
+            SpecifiedToComputedConversionRule::LengthToCssPx
         }
         (
             PropertySpecifiedValueKind::LengthPercentageOrAuto,

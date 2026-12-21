@@ -423,3 +423,9 @@ partial attempts. It is based on the independently verified run statuses,
 without an independent full log/artifact audit. Native macOS ARM64 sanitizer
 qualification remains unestablished. AJ9's local candidate requires its own
 source-bound evidence; the AJ8 run status cannot qualify changed AJ9 source.
+
+The [AQ5 specified length label migration](../css/aq5-viewport-units.md)
+is separate from AJ8. The fixed promoted values input has a test-only
+reconstruction of the pre-AQ5 summary (digest `10794484564431606556`).
+It reverses only the counted specified-contract and specified-kind labels
+before the historical AJ8 comparison. Production hashes the current output.

@@ -120,3 +120,17 @@ fn legacy_html_defaults_do_not_apply_to_foreign_local_name_lookalikes() {
     assert_eq!(styled.style.background_color(), (0, 0, 0, 0));
     assert_eq!(styled.style.box_metrics().padding_left, 0.0);
 }
+
+#[test]
+fn legacy_declarations_without_screen_keep_the_previous_valid_length() {
+    let style = compute_style(
+        Some("p"),
+        &[
+            ("font-size".into(), "21px".into()),
+            ("font-size".into(), "4vh".into()),
+        ],
+        None,
+    );
+    assert_eq!(style.font_size(), Length::Px(21.0));
+    assert!(!style.depends_on_viewport(PropertyId::FontSize));
+}

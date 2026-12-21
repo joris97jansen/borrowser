@@ -18,7 +18,7 @@ case[0]: outline
   longhand[2]: outline-width
     expansion-order: 2
     longhand-parse: accepted
-    specified-kind: absolute-length
+    specified-kind: length
     specified: 2px
 case[1]: outline
   shorthand: outline

@@ -20,11 +20,11 @@ property[2]: BorderBottomStyle (border-bottom-style)
   initial: none
   conversion: keyword-to-computed-enum
 property[3]: BorderBottomWidth (border-bottom-width)
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   inheritance: not-inherited
   initial: 0px
-  conversion: absolute-length-to-css-px
+  conversion: length-to-css-px
 property[4]: BorderLeftColor (border-left-color)
   specified-value: color
   computed-value: absolute-color
@@ -38,11 +38,11 @@ property[5]: BorderLeftStyle (border-left-style)
   initial: none
   conversion: keyword-to-computed-enum
 property[6]: BorderLeftWidth (border-left-width)
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   inheritance: not-inherited
   initial: 0px
-  conversion: absolute-length-to-css-px
+  conversion: length-to-css-px
 property[7]: BorderRightColor (border-right-color)
   specified-value: color
   computed-value: absolute-color
@@ -56,11 +56,11 @@ property[8]: BorderRightStyle (border-right-style)
   initial: none
   conversion: keyword-to-computed-enum
 property[9]: BorderRightWidth (border-right-width)
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   inheritance: not-inherited
   initial: 0px
-  conversion: absolute-length-to-css-px
+  conversion: length-to-css-px
 property[10]: BorderTopColor (border-top-color)
   specified-value: color
   computed-value: absolute-color
@@ -74,11 +74,11 @@ property[11]: BorderTopStyle (border-top-style)
   initial: none
   conversion: keyword-to-computed-enum
 property[12]: BorderTopWidth (border-top-width)
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   inheritance: not-inherited
   initial: 0px
-  conversion: absolute-length-to-css-px
+  conversion: length-to-css-px
 property[13]: Color (color)
   specified-value: color
   computed-value: absolute-color
@@ -92,11 +92,11 @@ property[14]: Display (display)
   initial: inline
   conversion: keyword-to-computed-enum
 property[15]: FontSize (font-size)
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   inheritance: inherited
   initial: 16px
-  conversion: absolute-length-to-css-px
+  conversion: length-to-css-px
 property[16]: Height (height)
   specified-value: length-percentage-or-auto
   computed-value: length-percentage-or-auto
@@ -104,29 +104,29 @@ property[16]: Height (height)
   initial: auto
   conversion: length-percentage-or-auto-preserving-percentages
 property[17]: MarginBottom (margin-bottom)
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   inheritance: not-inherited
   initial: 0px
-  conversion: absolute-length-to-css-px
+  conversion: length-to-css-px
 property[18]: MarginLeft (margin-left)
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   inheritance: not-inherited
   initial: 0px
-  conversion: absolute-length-to-css-px
+  conversion: length-to-css-px
 property[19]: MarginRight (margin-right)
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   inheritance: not-inherited
   initial: 0px
-  conversion: absolute-length-to-css-px
+  conversion: length-to-css-px
 property[20]: MarginTop (margin-top)
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   inheritance: not-inherited
   initial: 0px
-  conversion: absolute-length-to-css-px
+  conversion: length-to-css-px
 property[21]: MaxWidth (max-width)
   specified-value: length-percentage-or-none
   computed-value: length-percentage-or-none
@@ -158,35 +158,35 @@ property[25]: OutlineStyle (outline-style)
   initial: none
   conversion: keyword-to-computed-enum
 property[26]: OutlineWidth (outline-width)
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   inheritance: not-inherited
   initial: 0px
-  conversion: absolute-length-to-css-px
+  conversion: length-to-css-px
 property[27]: PaddingBottom (padding-bottom)
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   inheritance: not-inherited
   initial: 0px
-  conversion: absolute-length-to-css-px
+  conversion: length-to-css-px
 property[28]: PaddingLeft (padding-left)
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   inheritance: not-inherited
   initial: 0px
-  conversion: absolute-length-to-css-px
+  conversion: length-to-css-px
 property[29]: PaddingRight (padding-right)
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   inheritance: not-inherited
   initial: 0px
-  conversion: absolute-length-to-css-px
+  conversion: length-to-css-px
 property[30]: PaddingTop (padding-top)
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   inheritance: not-inherited
   initial: 0px
-  conversion: absolute-length-to-css-px
+  conversion: length-to-css-px
 property[31]: Position (position)
   specified-value: position-keyword
   computed-value: position-keyword

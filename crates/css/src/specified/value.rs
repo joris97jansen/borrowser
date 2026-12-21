@@ -127,6 +127,25 @@ pub enum SpecifiedValue {
 }
 
 impl SpecifiedValue {
+    pub(crate) fn viewport_length(&self) -> Option<&CssLengthValue> {
+        let length = match self {
+            Self::Length(length) => length.value(),
+            Self::LengthPercentageOrAuto(SpecifiedLengthPercentageOrAuto::LengthPercentage(
+                value,
+            ))
+            | Self::LengthPercentageOrNone(SpecifiedLengthPercentageOrNone::LengthPercentage(
+                value,
+            )) => {
+                let CssLengthPercentageValue::Length(length) = value.value() else {
+                    return None;
+                };
+                length
+            }
+            _ => return None,
+        };
+        length.unit().is_viewport().then_some(length)
+    }
+
     pub fn kind(&self) -> PropertySpecifiedValueKind {
         match self {
             Self::BorderStyle(_) => PropertySpecifiedValueKind::BorderStyleKeyword,
@@ -137,7 +156,7 @@ impl SpecifiedValue {
             Self::Overflow(_) => PropertySpecifiedValueKind::OverflowKeyword,
             Self::Position(_) => PropertySpecifiedValueKind::PositionKeyword,
             Self::ZIndex(_) => PropertySpecifiedValueKind::ZIndex,
-            Self::Length(_) => PropertySpecifiedValueKind::AbsoluteLength,
+            Self::Length(_) => PropertySpecifiedValueKind::Length,
             Self::LengthPercentageOrAuto(_) => PropertySpecifiedValueKind::LengthPercentageOrAuto,
             Self::LengthPercentageOrNone(_) => PropertySpecifiedValueKind::LengthPercentageOrNone,
         }

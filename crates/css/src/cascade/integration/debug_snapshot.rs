@@ -35,9 +35,12 @@ fn try_declaration_list_pipeline_debug_snapshot(
 ) -> Result<String, StyleResolutionError> {
     let parse = model::parse_declaration_list_with_options(input, &ParseOptions::style_attribute());
     let inline_style = InlineStyleRuleRef::diagnostic();
-    let declarations =
-        inline_style_declaration_inputs_from_model(inline_style, &parse.declarations)
-            .map_err(StyleResolutionError::SourceCoordinate)?;
+    let declarations = inline_style_declaration_inputs_from_model(
+        inline_style,
+        &parse.declarations,
+        Default::default(),
+    )
+    .map_err(StyleResolutionError::SourceCoordinate)?;
     let budget = CascadeResolutionBudget::try_new(0, declarations.len(), 0)
         .map_err(StyleResolutionError::CascadeResolution)?;
     let mut builder = ValidatedCascadeRuleInputBuilder::new(budget);

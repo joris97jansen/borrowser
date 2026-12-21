@@ -121,7 +121,8 @@ pub(super) struct InlineLayoutEngine<'m, 'style_tree, 'dom> {
     pub(super) stopped: bool,
 }
 
-// Clamp pathological text measurements so layout always makes progress.
+// Suppressed viewport fonts have a real zero advance. Consuming a token
+// or a nonempty UTF-8 prefix makes progress even when the cursor stays put.
 pub(super) fn measure_nonzero(
     measurer: &dyn TextMeasurer,
     text: &str,
@@ -130,6 +131,8 @@ pub(super) fn measure_nonzero(
     let width = measurer.measure(text, style);
     if width.is_finite() && width > 0.0 {
         width
+    } else if width == 0.0 && style.depends_on_viewport(css::PropertyId::FontSize) {
+        0.0
     } else {
         1.0
     }

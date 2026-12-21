@@ -15,6 +15,19 @@ use addressing::ResourceOperation;
 use std::fmt::Write;
 
 impl PageState {
+    /// Passive observation of the current style artifact. AF5 carries rejected inputs.
+    #[doc(hidden)]
+    pub fn viewport_resolution_debug_snapshot(&self) -> Option<Result<String, std::fmt::Error>> {
+        let mode = css::SelectorMatchingEnvironment::new(self.document_mode?);
+        let cache = self.rendering.style_cache.as_ref()?;
+        (self.dom.is_some()
+            && !self.rendering.style_dirty()
+            && self.rendering.style_cache_matches_current_key()
+            && cache.resolved.matching_environment() == mode
+            && cache.computed.matching_environment() == mode)
+            .then(|| cache.computed.viewport_debug_snapshot())
+    }
+
     pub(crate) fn document_address_debug_snapshot(&self) -> Option<String> {
         let mut snapshot = self.addresses.as_ref()?.debug_snapshot();
         if let Some(resources) = self.html_resource_address_debug_snapshot() {

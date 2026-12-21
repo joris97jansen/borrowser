@@ -100,6 +100,7 @@ impl std::error::Error for ShorthandExpansionError {}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ShorthandExpansionErrorKind {
+    ViewportUnavailable(crate::values::ViewportUnavailable),
     ResourceLimitExceeded,
     EmptyValue,
     UnsupportedComponent,
@@ -117,6 +118,7 @@ pub enum ShorthandExpansionErrorKind {
 impl ShorthandExpansionErrorKind {
     pub fn as_debug_label(&self) -> &'static str {
         match self {
+            Self::ViewportUnavailable(reason) => reason.label(),
             Self::ResourceLimitExceeded => "resource-limit-exceeded",
             Self::EmptyValue => "empty-value",
             Self::UnsupportedComponent => "unsupported-component",
@@ -210,7 +212,8 @@ fn append_shorthand_expansion_error(output: &mut String, error: &ShorthandExpans
             writeln!(output, "error-property: {}", property.name()).expect("write snapshot");
             writeln!(output, "longhand-error: {}", kind.as_debug_label()).expect("write snapshot");
         }
-        ShorthandExpansionErrorKind::ResourceLimitExceeded
+        ShorthandExpansionErrorKind::ViewportUnavailable(_)
+        | ShorthandExpansionErrorKind::ResourceLimitExceeded
         | ShorthandExpansionErrorKind::EmptyValue
         | ShorthandExpansionErrorKind::UnsupportedComponent
         | ShorthandExpansionErrorKind::AmbiguousComponent

@@ -245,41 +245,18 @@ fn paint_img_fallback_placeholder(
         (ImgFallbackState::Missing, None) => Some("IMG"),
     };
 
-    let mut y = inner.min.y;
-    let mut remaining_h = inner.height();
-
-    if let Some(status) = status {
-        let Length::Px(font_px) = style.font_size();
-        let status_px = (font_px * 0.85).clamp(10.0, 12.0);
-        if !safe_placeholder_font(painter, status_px) {
-            return;
-        }
-        let Ok(status_style) = (*style).with_property(
-            PropertyId::FontSize,
-            ComputedValue::Length(Length::Px(status_px)),
-        ) else {
-            return;
-        };
-
-        let status_h = measurer.line_height(&status_style);
-        if !status_h.is_finite() || status_h <= 0. {
-            return;
-        }
-        let status_color = base_text_color.gamma_multiply(0.65);
-        let font_id = match status_style.font_size() {
-            Length::Px(px) => FontId::proportional(px),
-        };
-        clip_painter.text(
-            Pos2 { x: inner.min.x, y },
-            Align2::LEFT_TOP,
+    let status_h = status.map_or(0.0, |status| {
+        paint_placeholder_status(
+            &clip_painter,
+            inner.min,
+            style,
+            measurer,
             status,
-            font_id,
-            status_color,
-        );
-
-        y += status_h;
-        remaining_h = (remaining_h - status_h).max(0.0);
-    }
+            base_text_color,
+        )
+    });
+    let y = inner.min.y + status_h;
+    let remaining_h = inner.height() - status_h;
 
     if let Some(text) = main_text
         && remaining_h > 1.0
@@ -298,19 +275,46 @@ fn paint_img_fallback_placeholder(
     }
 }
 
+// Only a painted status consumes space. The alternative text has its own
+// font budget and may still fit when the minimum status size does not.
+fn paint_placeholder_status(
+    painter: &Painter,
+    origin: Pos2,
+    style: &ComputedStyle,
+    measurer: &dyn TextMeasurer,
+    status: &str,
+    color: Color32,
+) -> f32 {
+    let Length::Px(font_px) = style.font_size();
+    let status_px = (font_px * 0.85).clamp(10.0, 12.0);
+    if !safe_placeholder_font(painter, status_px) {
+        return 0.0;
+    }
+    let Ok(status_style) = (*style).with_property(
+        PropertyId::FontSize,
+        ComputedValue::Length(Length::Px(status_px)),
+    ) else {
+        return 0.0;
+    };
+    let height = measurer.line_height(&status_style);
+    if !height.is_finite() || height <= 0.0 {
+        return 0.0;
+    }
+    painter.text(
+        origin,
+        Align2::LEFT_TOP,
+        status,
+        FontId::proportional(status_px),
+        color.gamma_multiply(0.65),
+    );
+    height
+}
+
 // Measuring can already rasterize a glyph. Budget four physical ems
 // for the bundled proportional and fallback faces plus pixel rounding,
 // using the live atlas width rather than a logical font-size limit alone.
 fn safe_placeholder_font(painter: &Painter, points: f32) -> bool {
-    if !points.is_finite() || points <= 0. || points > 1024. {
-        return false;
-    }
-    painter.fonts(|fonts| {
-        let physical = points * fonts.pixels_per_point();
-        physical.is_finite()
-            && physical > 0.
-            && physical.ceil() * 4. + 2. <= fonts.font_image_size()[0] as f32
-    })
+    crate::text_measurer::FontCapacity::read(painter.ctx()).admits(points)
 }
 
 fn paint_wrapped_text(

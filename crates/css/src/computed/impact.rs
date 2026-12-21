@@ -31,7 +31,11 @@ impl ComputedStyle {
         let mut impact = ComputedStyleInvalidationImpact::NoVisualImpact;
 
         for property in PropertyId::ALL {
-            if self.get(property).value() == previous.get(property).value() {
+            // Even equal font pixels can select a different actual backend size.
+            let measurement_changed = property == PropertyId::FontSize
+                && self.depends_on_viewport(property) != previous.depends_on_viewport(property);
+            if !measurement_changed && self.get(property).value() == previous.get(property).value()
+            {
                 continue;
             }
 
@@ -68,14 +72,16 @@ impl ComputedDocumentStyle {
                 return ComputedDocumentStyleInvalidationImpact::Unknown;
             }
 
+            // Layout is the strongest comparable impact, but a later element
+            // can still make the documents incomparable.
+            if impact == ComputedDocumentStyleInvalidationImpact::LayoutAffecting {
+                continue;
+            }
             impact = impact.combine(
                 current
                     .style()
                     .invalidation_impact_against(previous.style()),
             );
-            if impact == ComputedDocumentStyleInvalidationImpact::LayoutAffecting {
-                return impact;
-            }
         }
 
         impact
@@ -134,7 +140,9 @@ impl ComputedDocumentStyleInvalidationImpact {
     }
 }
 
-fn property_invalidation_impact(property: PropertyId) -> ComputedStyleInvalidationImpact {
+pub(super) fn property_invalidation_impact(
+    property: PropertyId,
+) -> ComputedStyleInvalidationImpact {
     let impact = property.metadata().invalidation_impact;
 
     if impact.requires_runtime_layout() {

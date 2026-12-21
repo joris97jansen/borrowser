@@ -211,7 +211,7 @@ pub fn execute_viewport_frame<R: ImageProvider, F: FormControlHandler<CoreInputV
             let available_width = ui.available_width();
             let min_height = ui.available_height().max(config.min_content_height);
 
-            let measurer = EguiTextMeasurer::new(ui.ctx());
+            let measurer = EguiTextMeasurer::for_frame(ui.ctx());
 
             let (layout_output, retained_layout_result) = match retained_layout {
                 Some(retained_layout) => {
@@ -320,7 +320,12 @@ pub fn execute_viewport_frame<R: ImageProvider, F: FormControlHandler<CoreInputV
                 })
                 .unwrap_or(true);
 
-            let layout_changed = viewport_width_changed || layout_root_size_changed;
+            // A child can move or resize with unchanged root dimensions.
+            let layout_changed = viewport_width_changed
+                || layout_root_size_changed
+                || !retained_layout_result.as_ref().is_some_and(|result| {
+                    matches!(result.action, RetainedLayoutFrameAction::Reused)
+                });
             let repaint_scope = repaint_policy.scope_for_frame(viewport_width_changed);
 
             if layout_changed {
@@ -337,7 +342,9 @@ pub fn execute_viewport_frame<R: ImageProvider, F: FormControlHandler<CoreInputV
                     )
                 })
             {
-                let viewport = interaction.focused_input_rect.unwrap_or(lb.rect);
+                // Fragment placement is refreshed by the completed paint walk.
+                // Its current border dimensions are already available from Layout.
+                let viewport = lb.rect;
 
                 match lb.replaced {
                     Some(ReplacedKind::InputText) => {

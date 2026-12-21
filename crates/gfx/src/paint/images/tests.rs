@@ -84,7 +84,17 @@ fn draw_with_input(
         )],
     };
     let styled = css::build_style_tree(&dom, None);
-    let ctx = egui::Context::default();
+    draw_styled(&egui::Context::default(), &styled, state, clip, raw, origin)
+}
+
+fn draw_styled(
+    ctx: &egui::Context,
+    styled: &css::StyledNode<'_>,
+    state: ImageState,
+    clip: Rect,
+    raw: egui::RawInput,
+    origin: Pos2,
+) -> Frame {
     ctx.begin_pass(raw.clone());
     if let Some(side) = raw.max_texture_side {
         let scale = raw.viewports[&egui::ViewportId::ROOT]
@@ -95,8 +105,8 @@ fn draw_with_input(
             assert_eq!(fonts.font_image_size()[0], side);
         });
     }
-    let measurer = EguiTextMeasurer::new(&ctx);
-    let layout = layout::layout_document(LayoutPhaseInput::new(&styled, 500., &measurer, None));
+    let measurer = EguiTextMeasurer::new(ctx);
+    let layout = layout::layout_document(LayoutPhaseInput::new(styled, 500., &measurer, None));
     let input = PaintPhaseInput::new(&layout);
     let semantic = input.to_paint_input(&measurer);
     let operations = semantic.to_operation_debug_snapshot();
@@ -145,7 +155,7 @@ fn draw_with_input(
     }
     .for_viewport_width(500.);
     let retained = layout::RetainedLayoutArtifact::from_layout_output(key, &layout);
-    let replay = retained.materialize(&styled).unwrap();
+    let replay = retained.materialize(styled).unwrap();
     ctx.begin_pass(raw);
     let current = PaintPhaseInput::new(&replay);
     // Rebind the original artifact, and independently compare against
@@ -2471,6 +2481,107 @@ fn ak9_poster_center_survives_large_viewport_cancellation() {
             assert_eq!(visible, expected.intersect(clip));
             assert!(raster.vertices.iter().any(|v| v.uv == Pos2::ZERO));
             assert!(raster.vertices.iter().any(|v| v.uv == Pos2::new(1., 1.)));
+        }
+    }
+}
+
+#[test]
+fn aq5_placeholder_status_has_its_own_physical_budget() {
+    const EXTREME_SCALE: f32 = 64.;
+    for (state, expected) in [
+        (ImageState::Missing, None),
+        (ImageState::Loading, Some("Loading…")),
+        (ImageState::Decoding, Some("Loading…")),
+        (
+            ImageState::Error(ImageFailure::Malformed),
+            Some("Failed to load image"),
+        ),
+    ] {
+        for (scale, font, expected_px, show_status, show_alt) in [
+            (3., "25vw", 200., true, false),
+            (1., "25vw", 200., true, true),
+            (3., "2vw", 16., true, true),
+            (EXTREME_SCALE, "0.5vw", 4., false, true),
+            (EXTREME_SCALE, "25vw", 200., false, false),
+        ] {
+            let image = html::internal::node_element_from_parts(
+                Id(3),
+                html::internal::html_name("img"),
+                vec![
+                    html::internal::unqualified_attribute("src", "PRIVATE"),
+                    html::internal::unqualified_attribute("alt", "W"),
+                    html::internal::unqualified_attribute(
+                        "style",
+                        format!("display:block;width:400px;height:500px;font-size:{font}"),
+                    ),
+                ],
+                vec![],
+                vec![],
+            );
+            let dom = Node::Document {
+                id: Id(1),
+                doctype: None,
+                children: vec![html::internal::node_element_from_parts(
+                    Id(2),
+                    html::internal::html_name("section"),
+                    vec![html::internal::unqualified_attribute(
+                        "style",
+                        "display:block;width:440px",
+                    )],
+                    vec![],
+                    vec![image],
+                )],
+            };
+            let computed = crate::text_measurer::compute_screen_styles(&dom);
+            let style = computed.entries()[1].style();
+            assert!(style.depends_on_viewport(css::PropertyId::FontSize));
+            assert_eq!(style.font_size(), css::Length::Px(expected_px));
+            let styled = css::build_style_tree_from_computed_styles(&dom, &computed).unwrap();
+            let mut raw = egui::RawInput {
+                max_texture_side: Some(2048),
+                ..Default::default()
+            };
+            raw.viewports
+                .get_mut(&egui::ViewportId::ROOT)
+                .unwrap()
+                .native_pixels_per_point = Some(scale);
+            let clip = Rect::from_min_max(Pos2::new(12., 22.), Pos2::new(400., 400.));
+            let origin = Pos2::new(10., 20.);
+            let destination = Rect::from_min_size(origin, egui::vec2(400., 500.));
+            let ctx = egui::Context::default();
+            if scale == EXTREME_SCALE {
+                // At extreme scale, avoid rasterizing unrelated UI fonts before
+                // the placeholder can exercise its own admission checks.
+                ctx.options_mut(|options| options.preload_font_glyphs = false);
+            }
+            let frame = draw_styled(&ctx, &styled, state, clip, raw, origin);
+            assert!(frame.shapes.iter().any(|s| {
+                matches!(&s.shape, Shape::Rect(r) if r.rect == destination && r.fill != Color32::TRANSPARENT)
+            }));
+            assert!(frame.shapes.iter().all(|s| s.clip_rect == clip));
+            let labels: Vec<_> = frame
+                .shapes
+                .iter()
+                .filter_map(|s| match &s.shape {
+                    Shape::Text(t) => Some(t.galley.text()),
+                    _ => None,
+                })
+                .collect();
+            let mut want = Vec::new();
+            if show_status {
+                want.extend(expected);
+            }
+            if show_alt {
+                want.push("W");
+            }
+            assert_eq!(labels, want);
+            if show_alt && !show_status {
+                // Omitting the status leaves the first line available for alt.
+                assert!(frame.shapes.iter().any(|s| matches!(
+                    &s.shape,
+                    Shape::Text(t) if t.galley.text() == "W" && t.pos == destination.shrink(6.).min
+                )));
+            }
         }
     }
 }

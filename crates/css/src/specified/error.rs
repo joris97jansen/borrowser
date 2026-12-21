@@ -9,7 +9,7 @@ pub struct SpecifiedValueParseError {
 }
 
 impl SpecifiedValueParseError {
-    fn new(property: PropertyId, kind: SpecifiedValueParseErrorKind) -> Self {
+    pub(crate) fn new(property: PropertyId, kind: SpecifiedValueParseErrorKind) -> Self {
         Self { property, kind }
     }
 
@@ -37,6 +37,7 @@ impl std::error::Error for SpecifiedValueParseError {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SpecifiedValueParseErrorKind {
+    ViewportUnavailable(crate::values::ViewportUnavailable),
     ResourceLimitExceeded,
     EmptyValue,
     UnexpectedComponentCount,
@@ -64,6 +65,7 @@ pub enum SpecifiedValueParseErrorKind {
 impl SpecifiedValueParseErrorKind {
     pub fn as_debug_label(self) -> &'static str {
         match self {
+            Self::ViewportUnavailable(reason) => reason.label(),
             Self::ResourceLimitExceeded => "resource-limit-exceeded",
             Self::EmptyValue => "empty-value",
             Self::UnexpectedComponentCount => "unexpected-component-count",

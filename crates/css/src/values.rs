@@ -200,6 +200,89 @@ impl CssIntegerValue {
 pub enum CssLengthUnit {
     Px,
     UnitlessZero,
+    Vw,
+    Vh,
+    Vmin,
+    Vmax,
+}
+
+impl CssLengthUnit {
+    pub(crate) fn suffix(self) -> &'static str {
+        match self {
+            Self::Px => "px",
+            Self::UnitlessZero => "",
+            Self::Vw => "vw",
+            Self::Vh => "vh",
+            Self::Vmin => "vmin",
+            Self::Vmax => "vmax",
+        }
+    }
+
+    pub(crate) fn is_viewport(self) -> bool {
+        !matches!(self, Self::Px | Self::UnitlessZero)
+    }
+}
+
+/// A validated screen size, or the precise reason a viewport length cannot participate.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum ViewportBasis {
+    #[default]
+    Unestablished,
+    MissingScreenSize,
+    Print {
+        query_box: bool,
+    },
+    Screen {
+        width_bits: u32,
+        height_bits: u32,
+    },
+}
+
+impl ViewportBasis {
+    pub(crate) fn axis(self, unit: CssLengthUnit) -> Option<f32> {
+        let Self::Screen {
+            width_bits,
+            height_bits,
+        } = self
+        else {
+            return None;
+        };
+        let (w, h) = (f32::from_bits(width_bits), f32::from_bits(height_bits));
+        match unit {
+            CssLengthUnit::Vw => Some(w),
+            CssLengthUnit::Vh => Some(h),
+            CssLengthUnit::Vmin => Some(w.min(h)),
+            CssLengthUnit::Vmax => Some(w.max(h)),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn unavailable(self) -> Option<ViewportUnavailable> {
+        match self {
+            Self::Unestablished => Some(ViewportUnavailable::Unestablished),
+            Self::MissingScreenSize => Some(ViewportUnavailable::MissingScreenSize),
+            Self::Print { query_box } => Some(ViewportUnavailable::Print { query_box }),
+            Self::Screen { .. } => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ViewportUnavailable {
+    Unestablished,
+    MissingScreenSize,
+    Print { query_box: bool },
+}
+
+impl ViewportUnavailable {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Unestablished => "viewport-unestablished",
+            Self::MissingScreenSize => "viewport-screen-size-unavailable",
+            Self::Print { query_box: false } => "viewport-print-page-area-unavailable",
+            Self::Print { query_box: true } => "viewport-print-query-box-only",
+        }
+    }
 }
 
 /// CSS length primitive after unit and scalar validation.
@@ -235,10 +318,7 @@ impl CssLengthValue {
     }
 
     pub fn to_css_text(&self) -> String {
-        match self.unit {
-            CssLengthUnit::Px => format!("{}px", self.number.repr()),
-            CssLengthUnit::UnitlessZero => self.number.repr().to_string(),
-        }
+        format!("{}{}", self.number.repr(), self.unit.suffix())
     }
 }
 
@@ -613,8 +693,8 @@ pub fn parse_color(value: &str) -> Option<(u8, u8, u8, u8)> {
     Some(named)
 }
 
-/// Parse a `font-size` value into a Length.
-/// For now we only support `NNpx` (e.g., "16px", "12.5px").
+/// Environment-free legacy helper for positive px font sizes. Declaration
+/// parsing and viewport resolution live in specified and computed style.
 pub fn parse_length(value: &str) -> Option<Length> {
     let v = value.trim();
 
@@ -642,5 +722,31 @@ pub fn parse_display(value: &str) -> Option<Display> {
         "flex" => Some(Display::Flex),
         "none" => Some(Display::None),
         _ => None, // unknown / unsupported → ignored
+    }
+}
+
+/// A losing declaration only depends on admission. A winner also needs the exact axes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum ViewportBinding {
+    #[default]
+    Independent,
+    Eligibility(Option<ViewportUnavailable>),
+    Exact(ViewportBasis),
+}
+
+impl ViewportBinding {
+    pub(crate) fn accepts(self, basis: ViewportBasis) -> bool {
+        match self {
+            Self::Independent => true,
+            Self::Eligibility(reason) => reason == basis.unavailable(),
+            Self::Exact(previous) => previous == basis,
+        }
+    }
+
+    pub(crate) fn basis(self) -> ViewportBasis {
+        match self {
+            Self::Exact(basis) => basis,
+            _ => ViewportBasis::Unestablished,
+        }
     }
 }

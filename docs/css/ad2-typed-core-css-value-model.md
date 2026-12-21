@@ -69,7 +69,7 @@ Current AD2 primitive types:
   deterministic authored numeric representation.
 - `CssIntegerValue`: range-validated integer primitive for current `i32`
   integer needs.
-- `CssLengthUnit` and `CssLengthValue`: current `px` and unitless-zero length
+- `CssLengthUnit` and `CssLengthValue`: classic viewport, `px` and unitless-zero length
   subset.
 - `CssPercentageValue`: authored percentage scalar. Computed normalization
   later converts it to the runtime `Percentage` fraction.
@@ -98,7 +98,7 @@ AD2 supports only the current property parser subset:
 - finite numbers as the source primitive for lengths, percentages, and
   integers;
 - `i32` integers for `z-index`;
-- `px` lengths and unitless zero where the property grammar allows it;
+- [Classic viewport lengths](aq5-viewport-units.md), `px` lengths and unitless zero where the property grammar allows it;
 - percentages only for currently supported sizing values;
 - length-percentage branches for `width`, `height`, `min-width`, and
   `max-width`;
@@ -112,7 +112,7 @@ AD2 supports only the current property parser subset:
 AD2 intentionally does not support:
 
 - full CSS Values and Units;
-- relative units such as `em`, `rem`, `vh`, `vw`, `pt`, or `cm`;
+- other units such as `em`, `rem`, `pt`, or `cm`;
 - broad color syntax such as `rgb()`, `hsl()`, color spaces, alpha notation,
   or named colors beyond the current subset;
 - `calc()`, `var()`, `env()`, gradients, transforms, filters, or broad
@@ -164,7 +164,7 @@ AH1 adds no URL-valued property grammar, `@import` loading, fetch integration,
 or computed-style behavior. Existing unsupported URL values remain unsupported.
 
 Future issues may add supported URL-valued properties, string-valued
-properties, CSS-wide keywords, shorthands, relative units, broader color
+properties, CSS-wide keywords, shorthands, additional relative units, broader color
 syntax, or function grammars. Those issues must extend the CSS-owned core
 value model, property specified values, computed normalization, docs, and tests
 together. They must not move CSS value parsing into layout, paint, GFX, or

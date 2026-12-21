@@ -534,3 +534,74 @@ fn supported_property_metadata_matches_emitted_specified_value_kinds() {
         );
     }
 }
+
+#[test]
+fn viewport_length_grammar_and_signs_follow_the_registry() {
+    for name in [
+        "margin-top",
+        "margin-bottom",
+        "margin-left",
+        "margin-right",
+        "padding-top",
+        "padding-bottom",
+        "padding-left",
+        "padding-right",
+        "border-top-width",
+        "border-bottom-width",
+        "border-left-width",
+        "border-right-width",
+        "outline-width",
+        "font-size",
+        "width",
+        "height",
+        "min-width",
+        "max-width",
+    ] {
+        let id = property_registry().lookup_id(name).unwrap();
+        for unit in ["vw", "vh", "vmin", "vmax"] {
+            let declaration = format!("{name}:1.25e1{}", unit.to_ascii_uppercase());
+            assert_eq!(
+                parse(id, &declaration).to_css_text(),
+                format!("1.25e1{unit}")
+            );
+        }
+        let negative = format!("{name}:-2vh");
+        if name.starts_with("margin-") {
+            assert_eq!(parse(id, &negative).to_css_text(), "-2vh");
+        } else {
+            for value in ["-2vh", "-1e-999vw"] {
+                assert_eq!(
+                    parse_error(id, &format!("{name}:{value}")),
+                    SpecifiedValueParseErrorKind::NegativeLengthNotAllowed
+                );
+            }
+        }
+        assert_eq!(
+            parse(id, &format!("{name}:-0.00e3vw")).to_css_text(),
+            "-0.00e3vw"
+        );
+    }
+    assert_eq!(
+        parse(PropertyId::Width, r"width:2\76 W").to_css_text(),
+        "2vw"
+    );
+    for unit in [
+        "svw", "svh", "svmin", "svmax", "lvw", "lvh", "lvmin", "lvmax", "dvw", "dvh", "dvmin",
+        "dvmax", "vwx", "vi", "vb",
+    ] {
+        assert_eq!(
+            parse_error(PropertyId::Width, &format!("width:1{unit}")),
+            SpecifiedValueParseErrorKind::UnsupportedLengthUnit
+        );
+        assert!(
+            expand_shorthand_declaration(
+                ShorthandId::Outline,
+                &declaration_value(&format!("outline:red 1{unit} solid"))
+            )
+            .is_err()
+        );
+    }
+    for value in ["1vw junk", "1 vw", "1e999vh", r"2v\0 w"] {
+        parse_error(PropertyId::Width, &format!("width:{value}"));
+    }
+}

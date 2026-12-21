@@ -85,26 +85,55 @@ pub(super) fn normalize_z_index(value: &SpecifiedZIndexValue) -> ZIndex {
 pub(super) fn normalize_length(
     property: PropertyId,
     length: &SpecifiedLength,
+    basis: crate::values::ViewportBasis,
 ) -> Result<Length, ComputedValueNormalizationError> {
-    normalize_css_length(property, length.value())
+    normalize_css_length(property, length.value(), basis)
 }
 
 fn normalize_css_length(
     property: PropertyId,
     length: &CssLengthValue,
+    basis: crate::values::ViewportBasis,
 ) -> Result<Length, ComputedValueNormalizationError> {
-    let value = normalize_px_scalar(property, length.numeric_value())?;
+    if !length.unit().is_viewport() {
+        return normalize_px_scalar(property, length.numeric_value()).map(Length::Px);
+    }
+    let axis = basis.axis(length.unit()).ok_or_else(|| {
+        ComputedValueNormalizationError::new(
+            property,
+            ComputedValueNormalizationErrorKind::ViewportBasisUnavailable,
+        )
+    })?;
+    let scaled = length.numeric_value() * (f64::from(axis) / 100.0);
+    if !scaled.is_finite() || scaled.abs() > f64::from(f32::MAX) {
+        return Err(ComputedValueNormalizationError::new(
+            property,
+            ComputedValueNormalizationErrorKind::LengthOutOfRange,
+        ));
+    }
+    let limit = viewport_limit(property);
+    let px = scaled.clamp(-limit, limit) as f32;
+    Ok(Length::Px(if px == 0.0 { 0.0 } else { px }))
+}
 
-    Ok(Length::Px(value))
+/// Leave headroom for sums of edges, outlines and accumulated positions.
+/// Physical font capacity is evaluated separately at the point of glyph use.
+pub(super) fn viewport_limit(property: PropertyId) -> f64 {
+    if property == PropertyId::FontSize {
+        1024.0
+    } else {
+        16_777_216.0
+    }
 }
 
 pub(super) fn normalize_length_percentage_or_auto(
     property: PropertyId,
     value: &SpecifiedLengthPercentageOrAuto,
+    basis: crate::values::ViewportBasis,
 ) -> Result<Option<LengthPercentage>, ComputedValueNormalizationError> {
     match value {
         SpecifiedLengthPercentageOrAuto::LengthPercentage(value) => {
-            normalize_length_percentage(property, value).map(Some)
+            normalize_length_percentage(property, value, basis).map(Some)
         }
         SpecifiedLengthPercentageOrAuto::Auto { .. } => Ok(None),
     }
@@ -113,10 +142,11 @@ pub(super) fn normalize_length_percentage_or_auto(
 pub(super) fn normalize_length_percentage_or_none(
     property: PropertyId,
     value: &SpecifiedLengthPercentageOrNone,
+    basis: crate::values::ViewportBasis,
 ) -> Result<Option<LengthPercentage>, ComputedValueNormalizationError> {
     match value {
         SpecifiedLengthPercentageOrNone::LengthPercentage(value) => {
-            normalize_length_percentage(property, value).map(Some)
+            normalize_length_percentage(property, value, basis).map(Some)
         }
         SpecifiedLengthPercentageOrNone::None { .. } => Ok(None),
     }
@@ -125,10 +155,11 @@ pub(super) fn normalize_length_percentage_or_none(
 pub(super) fn normalize_length_percentage(
     property: PropertyId,
     value: &SpecifiedLengthPercentage,
+    basis: crate::values::ViewportBasis,
 ) -> Result<LengthPercentage, ComputedValueNormalizationError> {
     match value.value() {
         CssLengthPercentageValue::Length(length) => {
-            normalize_css_length(property, length).map(LengthPercentage::Length)
+            normalize_css_length(property, length, basis).map(LengthPercentage::Length)
         }
         CssLengthPercentageValue::Percentage(percentage) => {
             normalize_css_percentage(property, percentage).map(LengthPercentage::Percentage)
