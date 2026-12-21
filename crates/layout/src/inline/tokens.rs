@@ -21,6 +21,8 @@ use super::types::{InlineAction, InlineActionKind};
 
 #[derive(Clone, Default)]
 pub(super) struct InlineContext {
+    // The enclosing box owns this run, even when text copies its entire style.
+    pub(super) container: Option<crate::BoxId>,
     pub(super) link_target: Option<Id>,
     /// Cloned per token; keep this cheap (shared string).
     pub(super) link_href: Option<Arc<str>>,
@@ -220,7 +222,11 @@ fn collect_inline_tokens_for_block_layout_impl<'style_tree, 'dom>(
     let mut pending_space: Option<PendingSpace<'style_tree>> = None;
     let mut has_emitted_content = false;
 
-    let ctx = InlineContext::default().with_style_decoration(block.style);
+    let ctx = InlineContext {
+        container: matches!(mode, TokenCollectMode::Paint).then(|| block.box_id()),
+        ..InlineContext::default()
+    }
+    .with_style_decoration(block.style);
 
     for child in &block.children {
         collect_inline_tokens_from_layout_box(
@@ -331,6 +337,9 @@ fn collect_inline_tokens_from_layout_box<'style_tree, 'dom>(
 
             match layout.inline_formatting_participation() {
                 InlineFormattingParticipation::InlineContainer => {
+                    if matches!(mode, TokenCollectMode::Paint) {
+                        next_ctx.container = Some(layout.box_id());
+                    }
                     // Inline container: recurse into children, they
                     // participate in the same inline formatting context.
                     for child in &layout.children {

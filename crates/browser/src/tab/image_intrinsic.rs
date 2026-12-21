@@ -224,6 +224,8 @@ impl<'a> ImageIntrinsicMetadata<'a> {
 /// A later worker completion may replace only the intrinsic evidence.
 #[derive(Clone, Copy, PartialEq)]
 struct OwnerInput {
+    ordinal: u16,
+    presents: bool,
     hints: ImageDimensions,
     provenance: (DimensionSource, Id, usize),
     selection: Option<SelectedSource>,
@@ -235,11 +237,19 @@ struct OwnerInput {
 const _: () = assert!(size_of::<(Id, OwnerInput)>() <= 192);
 
 #[derive(Default)]
-pub(crate) struct ImageInputs(HashMap<Id, OwnerInput>);
+pub(crate) struct ImageInputs {
+    owners: HashMap<Id, OwnerInput>,
+    // Borrowed resource observations require a checked document generation
+    // and inventory epoch, even for an attachment surviving republication.
+    generation_epoch: Option<(core_types::RequestId, u64)>,
+}
 
 impl ImageDimensionProvider for ImageInputs {
     fn dimensions(&self, owner: Id) -> ImageDimensions {
-        self.0.get(&owner).map(|row| row.hints).unwrap_or_default()
+        self.owners
+            .get(&owner)
+            .map(|row| row.hints)
+            .unwrap_or_default()
     }
 }
 
@@ -256,11 +266,13 @@ impl ImageInputs {
         inputs
             .try_reserve(rows.len())
             .map_err(|_| InventoryError::Allocation)?;
-        for row in rows {
+        for (index, row) in rows.iter().enumerate() {
             let facts = row.authored;
             inputs.insert(
                 row.owner,
                 OwnerInput {
+                    ordinal: u16::try_from(index).map_err(|_| InventoryError::Storage)?,
+                    presents: false,
                     hints: ImageDimensions {
                         width: facts.dimensions.width.pixels(),
                         height: facts.dimensions.height.pixels(),
@@ -273,34 +285,62 @@ impl ImageInputs {
                 },
             );
         }
-        Ok(Self(inputs))
+        Ok(Self {
+            owners: inputs,
+            generation_epoch: None,
+        })
+    }
+
+    pub(crate) fn paint_input(
+        &self,
+        owner: Id,
+        source: Option<&str>,
+        resources: &crate::resources::ResourceManager,
+        textures: &crate::resources::TextureManagerId,
+    ) -> gfx::paint::PaintImage {
+        use gfx::paint::{ImageState, PaintImage};
+        let Some(row) = self.owners.get(&owner) else {
+            return PaintImage::missing();
+        };
+        let state = match (self.generation_epoch, row.operation, source) {
+            (Some((generation, epoch)), Ok(id), Some(key)) if row.presents => {
+                resources.paint_image(id, generation, epoch, key, textures)
+            }
+            _ if row.selection.is_some() && !row.presents => ImageState::Suppressed,
+            _ => ImageState::Missing,
+        };
+        PaintImage {
+            ordinal: Some(row.ordinal),
+            state,
+        }
     }
 
     pub(crate) fn intrinsic(&self, owner: Id) -> Option<IntrinsicSize> {
-        self.0.get(&owner).map(|row| row.intrinsic)
+        self.owners.get(&owner).map(|row| row.intrinsic)
     }
 
     pub(crate) fn contains(&self, owner: Id) -> bool {
-        self.0.contains_key(&owner)
+        self.owners.contains_key(&owner)
     }
 
     pub(super) fn changes(&self, previous: &Self) -> ImageChanges {
         let mut changes = ImageChanges::default();
-        for (id, row) in &self.0 {
-            let old = previous.0.get(id);
+        for (id, row) in &self.owners {
+            let old = previous.owners.get(id);
             changes.hints |= match old {
                 Some(old) => old.hints != row.hints || old.provenance != row.provenance,
                 None => row.hints != ImageDimensions::default(),
             };
             changes.resource |= old.is_none_or(|old| {
-                old.selection != row.selection
+                old.presents != row.presents
+                    || old.selection != row.selection
                     || old.operation != row.operation
                     || old.density != row.density
                     || old.intrinsic != row.intrinsic
             });
         }
-        for (id, old) in &previous.0 {
-            if !self.0.contains_key(id) {
+        for (id, old) in &previous.owners {
+            if !self.owners.contains_key(id) {
                 changes.hints |= old.hints != ImageDimensions::default();
                 changes.resource = true;
             }
@@ -313,11 +353,26 @@ impl ImageInputs {
     pub(super) fn refresh(&mut self, tab: &Tab) -> bool {
         let mut changed = false;
         match tab.image_intrinsics() {
-            Ok(rows) if rows.len() == self.0.len() => {
-                for (id, metadata) in rows {
-                    let Some(owner) = self.0.get_mut(&id) else {
+            Ok(rows) if rows.len() == self.owners.len() => {
+                self.generation_epoch = tab
+                    .image_bindings
+                    .stamp
+                    .map(|stamp| (stamp.1, tab.image_bindings.epoch));
+                for (index, (id, metadata)) in rows.enumerate() {
+                    let Some(owner) = self.owners.get_mut(&id) else {
                         return self.clear_rasters() || changed;
                     };
+                    let row = &tab.image_bindings.rows[index];
+                    if usize::from(owner.ordinal) != index
+                        || owner.operation != row.operation
+                        || owner.selection != row.source
+                        || owner.density != row.density
+                    {
+                        return self.clear_rasters() || changed;
+                    }
+                    let presents = metadata.as_ref().is_ok_and(|m| m.presents);
+                    changed |= owner.presents != presents;
+                    owner.presents = presents;
                     let next = metadata.map(|m| m.layout_size()).unwrap_or_default();
                     changed |= owner.intrinsic != next;
                     owner.intrinsic = next;
@@ -330,7 +385,10 @@ impl ImageInputs {
 
     fn clear_rasters(&mut self) -> bool {
         let mut changed = false;
-        for row in self.0.values_mut() {
+        self.generation_epoch = None;
+        for row in self.owners.values_mut() {
+            changed |= row.presents;
+            row.presents = false;
             changed |= row.intrinsic != IntrinsicSize::default();
             row.intrinsic = IntrinsicSize::default();
         }
@@ -339,9 +397,11 @@ impl ImageInputs {
 
     #[cfg(test)]
     pub(crate) fn insert_fixture(&mut self, owner: Id, pixels: [u32; 2]) {
-        self.0.insert(
+        self.owners.insert(
             owner,
             OwnerInput {
+                ordinal: 0,
+                presents: false,
                 hints: ImageDimensions::default(),
                 provenance: (DimensionSource::Img, owner, 0),
                 selection: None,

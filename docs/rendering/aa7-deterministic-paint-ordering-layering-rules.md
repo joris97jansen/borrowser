@@ -1,6 +1,6 @@
 # AA7: Deterministic Paint Ordering And Layering Rules
 
-Last updated: 2026-06-12
+Last updated: 2026-12-20
 Status: implemented deterministic ordering contract for Milestone AA issue 7
 
 This document formalizes the paint ordering rules for Borrowser's current AA
@@ -15,6 +15,8 @@ Related code:
 - `crates/gfx/src/paint/primitives.rs`
 - `crates/gfx/src/paint/mod.rs`
 - `crates/gfx/src/paint/inline.rs`
+- `crates/gfx/src/paint/sequence.rs`
+- `crates/gfx/src/paint/image_placement.rs`
 - `crates/gfx/src/paint/replaced.rs`
 - `crates/gfx/src/paint/images.rs`
 - `crates/gfx/src/paint/text_control.rs`
@@ -69,6 +71,19 @@ sequence. For the current supported subset:
 AA7 does not define finer-grained global ordering for replaced element internals
 than the current immediate fragment paint path already exposes.
 
+### AK8 mixed inline sequences
+
+[AK8](../platform/ak8-image-painting.md) resolves the enclosing generated
+container for flattened text, including collapsed spaces and split runs.
+The underline stays adjacent to its run. Atomic fragments use their own
+generated box. A shared walk groups the runs in line order for their AB4
+context source before even the first negative slot executes. The formatting
+host remains the structural text label. Inline blocks place their entire
+in-context subtree at the fragment, with translated clips. An atomic that
+starts a child context executes only through that slot. Ordinary recursion
+skips both placed and omitted inline atomics. Box-owned images draw once
+in the contents phase.
+
 ## Overflow Clips
 
 Overflow clipping is a scoped paint execution context, not a stacking context,
@@ -99,7 +114,7 @@ The semantic paint model and immediate backend painting must remain aligned:
 - `PaintInput::to_order_debug_snapshot()` walks the semantic `PaintTree`
   through the AB4 resolved stacking-context slot order;
 - immediate painting follows the same AB4 slot order and the same per-box
-  sequence in `paint_layout_box`;
+  sequence in the shared Paint traversal;
 - regression tests cover both semantic order and immediate output order.
 
 The order debug snapshot is a stable regression surface. It is not a public API,

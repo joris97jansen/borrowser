@@ -584,6 +584,19 @@ fn ak7_decorated_image_advances_once_and_wraps_in_text() {
         fragment.paint_rect.rect().x - fragment.advance_rect.rect().x,
         6.
     );
+    let border = fragment.paint_rect.rect();
+    let content = image.image_content_rect_at(border).unwrap();
+    assert_eq!(content.x, border.x + 8.);
+    assert_eq!(content.y, border.y);
+    assert_eq!((content.width, content.height), (60., 30.));
+    assert!(parent.image_content_rect_at(border).is_none());
+    for width in [-1., f32::NAN, f32::INFINITY] {
+        assert!(
+            image
+                .image_content_rect_at(crate::Rectangle { width, ..border })
+                .is_none()
+        );
+    }
     assert_eq!(fragment.ascent, 30.);
 }
 
@@ -609,6 +622,9 @@ fn ak7_block_image_preserves_overflow_and_moves_sibling() {
     let image = find_layout_by_direct_node_id(output.root(), Id(3)).unwrap();
     let next = find_layout_by_direct_node_id(output.root(), Id(5)).unwrap();
     assert_eq!((image.rect.width, image.rect.height), (200., 40.));
+    let content = image.image_content_rect_at(image.rect).unwrap();
+    assert_eq!(content.y, image.rect.y + 5.);
+    assert_eq!((content.width, content.height), (200., 35.));
     assert_eq!(next.rect.y, image.rect.y + 47.);
     assert!(image.image_sizing.is_some());
 }
@@ -1638,6 +1654,8 @@ fn check_single_image(
         assert_eq!(used.block(), decision.block.content());
         assert_eq!(used.inline().value().get(), w);
         assert_eq!(used.block().value().get(), h);
+        let content = image.image_content_rect_at(image.rect).unwrap();
+        assert_eq!((content.width, content.height), (w, h));
         assert_eq!(image.content_x_and_width().1, w);
         assert_eq!(image.content_height(), h);
         assert_eq!((image.rect.width, image.rect.height), border);
@@ -1910,4 +1928,170 @@ fn ak7_retained_decisions_replay_and_debug_bounds() {
     let lines = replay(&output);
     assert_eq!(lines.len(), 70);
     assert_eq!(lines, replay(&retained));
+}
+
+#[test]
+fn ak8_content_insets_survive_signed_cancellation_on_both_axes() {
+    let dom = flow(vec![element(
+        3,
+        "img",
+        vec![
+            ("display", "block"),
+            ("overflow", "clip"),
+            ("width", "40px"),
+            ("height", "30px"),
+            ("border-left-style", "solid"),
+            ("border-left-width", "3px"),
+            ("border-top-style", "solid"),
+            ("padding-top", "5px"),
+        ],
+        vec![],
+    )]);
+    let mut styled = css::build_style_tree(&dom, None);
+    let style = &mut styled.children[0].children[0].style;
+    for property in [PropertyId::PaddingLeft, PropertyId::BorderTopWidth] {
+        *style = style
+            .with_property(property, ComputedValue::Length(Length::Px(2e38)))
+            .unwrap();
+    }
+    let output = layout(&styled);
+    let retained = retain(&output);
+    let replay = retained.materialize(&styled).unwrap();
+    for tree in [&output, &replay] {
+        let image = find_layout_by_direct_node_id(tree.root(), Id(3)).unwrap();
+        let limit = crate::replaced::length::LIMIT;
+        assert_eq!(image.box_metrics().padding_left, limit);
+        assert_eq!(image.box_metrics().border_top, limit);
+        let placed = Rectangle {
+            x: -limit,
+            y: -limit,
+            ..image.overflow_clip().unwrap().rect()
+        };
+        let content = image.image_content_rect_at(placed).unwrap();
+        let edges = image.image_box_edges_at(placed, [10., 20.]).unwrap();
+        assert_eq!(edges.padding_start(), [10. - limit, 20.]);
+        assert_eq!(edges.padding_end(), [53., 55.]);
+        assert_eq!(edges.border_end(0.), [53., 55.]);
+        // The small anchor and leading insets precede a span large
+        // enough to cancel the scroll offset even at the clamp limit.
+        let scrolled = image
+            .image_box_edges_at(
+                Rectangle {
+                    x: -1.,
+                    y: 2.,
+                    ..placed
+                },
+                [-limit, -limit],
+            )
+            .unwrap();
+        assert_eq!(scrolled.content_start(), [2., 7.]);
+        assert_eq!(scrolled.content_end(), [42., 37.]);
+        assert_eq!(
+            (content.x, content.y, content.width, content.height),
+            (3., 5., 40., 30.)
+        );
+    }
+}
+
+#[test]
+fn ak8_late_cancellation_preserves_content_and_padding_ends() {
+    // The small leading insets disappear in the rounded content anchor.
+    // The content width cancels x, and trailing padding cancels y.
+    let dom = flow(vec![element(
+        3,
+        "img",
+        vec![
+            ("display", "block"),
+            ("overflow", "clip"),
+            ("margin-left", "-1073741824px"),
+            ("margin-top", "-1073741824px"),
+            ("width", "1073741824px"),
+            ("height", "30px"),
+            ("padding-left", "3px"),
+            ("padding-top", "5px"),
+            ("padding-bottom", "1073741824px"),
+            ("border-right-style", "solid"),
+            ("border-right-width", "4px"),
+        ],
+        vec![],
+    )]);
+    let styled = css::build_style_tree(&dom, None);
+    let output = layout(&styled);
+    let retained = retain(&output);
+    let replay = retained.materialize(&styled).unwrap();
+    for tree in [&output, &replay] {
+        let image = find_layout_by_direct_node_id(tree.root(), Id(3)).unwrap();
+        let border = image.overflow_clip().unwrap().rect();
+        assert_eq!([border.x, border.y], [-1073741824.; 2]);
+        let edges = image.image_box_edges_at(border, [10., 20.]).unwrap();
+        assert_eq!(edges.content_end()[0], 13.);
+        assert_eq!(edges.padding_end(), [13., 55.]);
+        assert_eq!(edges.border_end(0.), [17., 55.]);
+    }
+}
+
+#[test]
+fn ak8_translation_precedes_rounding_on_both_image_axes() {
+    let dom = flow(vec![element(
+        3,
+        "img",
+        vec![
+            ("display", "block"),
+            ("width", "40px"),
+            ("height", "30px"),
+            ("border-left-style", "solid"),
+            ("border-left-width", "1px"),
+            ("border-top-style", "solid"),
+            ("border-top-width", "2px"),
+            ("padding-left", "3px"),
+            ("padding-top", "5px"),
+            ("padding-right", "4px"),
+            ("padding-bottom", "6px"),
+            ("border-right-style", "solid"),
+            ("border-right-width", "7px"),
+            ("border-bottom-style", "solid"),
+            ("border-bottom-width", "8px"),
+        ],
+        vec![],
+    )]);
+    let styled = css::build_style_tree(&dom, None);
+    let output = layout(&styled);
+    let retained = retain(&output);
+    let replay = retained.materialize(&styled).unwrap();
+    let limit = crate::replaced::length::LIMIT;
+    for tree in [&output, &replay] {
+        let image = find_layout_by_direct_node_id(tree.root(), Id(3)).unwrap();
+        let placed = Rectangle {
+            x: limit,
+            y: limit,
+            ..image.rect
+        };
+        let edges = image.image_box_edges_at(placed, [-limit, -limit]).unwrap();
+        assert_eq!(edges.border_start(0.), [0., 0.]);
+        assert_eq!(edges.padding_start(), [1., 2.]);
+        assert_eq!(edges.content_start(), [4., 7.]);
+        assert_eq!(edges.content_end(), [44., 37.]);
+        assert_eq!(edges.padding_end(), [48., 43.]);
+        assert_eq!(edges.border_end(0.), [55., 51.]);
+        assert_eq!(edges.border_start(-4.), [-4., -4.]);
+        assert_eq!(edges.border_end(4.), [59., 55.]);
+
+        // A nested fragment can contribute both a large displacement
+        // cancelled by scrolling and a small displacement on either axis.
+        let local = Rectangle {
+            x: 10.,
+            y: 40.,
+            ..image.rect
+        };
+        let edges = image
+            .image_box_edges_at(local, [-limit, -limit])
+            .unwrap()
+            .translated([[3., -4.], [f64::from(limit); 2]]);
+        assert_eq!(edges.border_start(-4.), [9., 32.]);
+        assert_eq!(edges.padding_start(), [14., 38.]);
+        assert_eq!(edges.content_start(), [17., 43.]);
+        assert_eq!(edges.content_end(), [57., 73.]);
+        assert_eq!(edges.padding_end(), [61., 79.]);
+        assert_eq!(edges.border_end(4.), [72., 91.]);
+    }
 }

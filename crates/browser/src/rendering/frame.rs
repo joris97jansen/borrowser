@@ -148,11 +148,36 @@ impl layout::ReplacedElementInfoProvider for BrowserReplacedElementInfo<'_> {
     }
 }
 
-pub(crate) fn execute_prepared_page_frame<R: ImageProvider>(
+struct FrameImages<'a> {
+    info: &'a BrowserReplacedElementInfo<'a>,
+    resources: &'a crate::resources::ResourceManager,
+    textures: crate::resources::TextureManagerId,
+}
+
+impl ImageProvider for FrameImages<'_> {
+    fn image(
+        &self,
+        owner: html::internal::Id,
+        presentation: &layout::ImagePresentation,
+    ) -> gfx::paint::PaintImage {
+        let source = self
+            .info
+            .image_sources
+            .get(&owner)
+            .and_then(|binding| binding.resolved_url.as_ref())
+            .map(|url| url.as_str())
+            .filter(|key| Some(*key) == presentation.resolved_source());
+        self.info
+            .image_inputs
+            .paint_input(owner, source, self.resources, &self.textures)
+    }
+}
+
+pub(crate) fn execute_prepared_page_frame(
     ui: &mut Ui,
     prepared: PreparedPageFrame<'_>,
     input_state: &mut DocumentInputState,
-    resources: &R,
+    resources: &crate::resources::ResourceManager,
     #[cfg(feature = "conformance-observation")] observation: Option<
         &mut Option<crate::tab::observation::FrameDraft>,
     >,
@@ -180,12 +205,24 @@ pub(crate) fn execute_prepared_page_frame<R: ImageProvider>(
         image_inputs,
     };
     let repaint_policy = viewport_repaint_policy(&pending_work);
+    let images = FrameImages {
+        info: &replaced_info,
+        resources,
+        textures: crate::resources::texture_manager_id(ui.ctx()),
+    };
+    #[cfg(feature = "conformance-observation")]
+    let recorder = observation
+        .as_ref()
+        .map(|_| std::cell::RefCell::new(gfx::paint::ImageTrace::default()));
+    let inputs = ViewportResourceInputs::new(&images, &replaced_info);
+    #[cfg(feature = "conformance-observation")]
+    let inputs = inputs.with_image_trace(recorder.as_ref());
     let viewport_result = execute_viewport_frame(
         ViewportCtx::new(
             ui,
             &style_output,
             None, // Return authored link intent; Browser owns URL resolution.
-            ViewportResourceInputs::new(resources, &replaced_info),
+            inputs,
             &mut input_state.input_values,
             &form_controls,
             &mut input_state.interaction,
@@ -277,6 +314,9 @@ pub(crate) fn execute_prepared_page_frame<R: ImageProvider>(
                     layout.artifact.clone(),
                     paint.key,
                     viewport_result.layout_viewport_width,
+                    recorder
+                        .map(std::cell::RefCell::into_inner)
+                        .unwrap_or_default(),
                 ))
             }
             _ => None,

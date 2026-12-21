@@ -6,13 +6,13 @@ use acquisition::{
     body_available,
 };
 use std::collections::{HashMap, VecDeque};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Weak, mpsc};
 
 #[cfg(test)]
 use addressing::BrowserUrl;
 use app_api::RepaintHandle;
+use egui::epaint::{TextureManager, mutex::RwLock};
 use egui::{ColorImage, TextureHandle, TextureId, TextureOptions};
-use gfx::paint::ImageProvider;
 use tools::common::MAX_IMAGE_BYTES;
 
 mod decode_worker;
@@ -69,11 +69,20 @@ impl DecodeGate {
     }
 }
 
+// Managed texture IDs are local to one manager. The texture handle owns
+// the manager for its lifetime, so identity alone needs no additional lease.
+pub(crate) type TextureManagerId = Weak<RwLock<TextureManager>>;
+
+pub(crate) fn texture_manager_id(ctx: &egui::Context) -> TextureManagerId {
+    Arc::downgrade(&ctx.tex_manager())
+}
+
 enum Presentation {
     Dormant,
     Decoding,
     Ready {
         texture: TextureHandle,
+        manager: TextureManagerId,
         size_px: [usize; 2],
     },
     DecodeFailed(DecodeError),
@@ -612,7 +621,9 @@ impl ResourceManager {
                 _ => "image acquisition failed",
             }),
             Phase::Acquired => match &e.presentation {
-                Presentation::Ready { texture, size_px } => ImageState::Ready(ReadyImage {
+                Presentation::Ready {
+                    texture, size_px, ..
+                } => ImageState::Ready(ReadyImage {
                     id,
                     texture_id: texture.id(),
                     size_px: *size_px,
@@ -1008,6 +1019,7 @@ fn present(
     let texture = ctx.load_texture("image", image, TextureOptions::LINEAR);
     Presentation::Ready {
         texture,
+        manager: texture_manager_id(ctx),
         size_px: size,
     }
 }
@@ -1079,22 +1091,70 @@ impl Default for ResourceManager {
     }
 }
 
-impl ImageProvider for ResourceManager {
-    fn image_state_by_url(&self, url: &str) -> gfx::paint::ImageState {
-        match ResourceManager::image_state_by_url(self, url) {
-            ImageState::Missing => gfx::paint::ImageState::Missing,
-            ImageState::Loading { .. } => gfx::paint::ImageState::Loading,
-            ImageState::Decoding { .. } => gfx::paint::ImageState::Decoding,
-            ImageState::Ready(img) => gfx::paint::ImageState::Ready {
-                texture_id: img.texture_id,
-                size_px: img.size_px,
-            },
-            ImageState::Error { error, .. } => gfx::paint::ImageState::Error { error },
+impl ResourceManager {
+    /// Borrow the currently installed presentation for this exact operation.
+    /// No URL lookup, scheduling, diagnostic strings or texture leases.
+    pub(crate) fn paint_image(
+        &self,
+        id: ImageId,
+        generation: RequestId,
+        epoch: u64,
+        key: &str,
+        current_manager: &TextureManagerId,
+    ) -> gfx::paint::ImageState {
+        use RasterDisposition as D;
+        use gfx::paint::{ImageFailure as F, ImageState as S};
+        let Some(entry) = self.images.get(&id) else {
+            return S::Missing;
+        };
+        if !entry.attached
+            || !entry.visible
+            || entry.request_id != generation
+            || entry.epoch != epoch
+            || entry.key.as_ref() != key
+        {
+            return S::Suppressed;
         }
-    }
-
-    fn image_intrinsic_size_px(&self, url: &str) -> Option<(u32, u32)> {
-        ResourceManager::image_intrinsic_size_px(self, url)
+        match entry.load.phase {
+            Phase::Queued | Phase::AwaitingStart | Phase::Receiving => return S::Loading,
+            Phase::Cancelled => return S::Missing,
+            Phase::Failed(_) => return S::Error(F::Acquisition),
+            Phase::Acquired => {}
+        }
+        match entry.raster_disposition() {
+            D::Waiting | D::Decoding | D::Dormant => S::Decoding,
+            D::Validated {
+                pixels,
+                presentation: RasterPresentation::Ready,
+            } => match &entry.presentation {
+                Presentation::Ready {
+                    texture,
+                    manager,
+                    size_px,
+                } if *size_px == pixels.map(|n| n as usize) => {
+                    if !manager.ptr_eq(current_manager) {
+                        return S::Error(F::ManagerMismatch);
+                    }
+                    S::Ready {
+                        texture_id: texture.id(),
+                        size_px: pixels,
+                    }
+                }
+                _ => S::Error(F::InvalidOutput),
+            },
+            D::Validated { presentation, .. } => S::Error(match presentation {
+                RasterPresentation::TextureLimit => F::TextureLimit,
+                RasterPresentation::RetainedLimit => F::RetainedLimit,
+                RasterPresentation::ConversionAllocation => F::Conversion,
+                RasterPresentation::Ready => F::InvalidOutput,
+            }),
+            D::UnsupportedFormat | D::UnsupportedFeature => S::Error(F::Unsupported),
+            D::Malformed => S::Error(F::Malformed),
+            D::Dimensions | D::ResourceLimit | D::Allocation => S::Error(F::DecodeLimit),
+            D::WorkerUnavailable => S::Error(F::Worker),
+            D::Discarded | D::RestartExhausted => S::Error(F::Retired),
+            D::InconsistentOutput | D::NotAcquired => S::Error(F::InvalidOutput),
+        }
     }
 }
 
@@ -1371,6 +1431,12 @@ mod tests {
         manager.gate_first_decode(id, ready, gate);
         assert_eq!(raster_input(&mut manager, url, Some(repaint.clone())), id);
         rx.recv_timeout(TIMEOUT).unwrap();
+        let ctx = egui::Context::default();
+        let textures = super::texture_manager_id(&ctx);
+        assert!(matches!(
+            manager.paint_image(id, 7, 0, url, &textures),
+            gfx::paint::ImageState::Decoding
+        ));
         let input = Arc::downgrade(manager.images[&id].load.sealed.as_ref().unwrap());
         let lost = manager.lease.unwrap();
         if retire {
@@ -1386,13 +1452,16 @@ mod tests {
         let resume = wakes.recv_timeout(TIMEOUT).expect("worker loss wake");
         assert_eq!(input.strong_count(), usize::from(!retire));
         assert!(manager.lease == Some(lost));
-        let ctx = egui::Context::default();
         assert_eq!(manager.pump(&ctx), !retire);
         if retire {
             assert_eq!(manager.charged_bytes(), charged - lost.capacity);
             assert!(matches!(manager.image_state(id), ImageState::Missing));
         } else {
             assert_eq!(manager.charged_bytes(), charged);
+            assert!(matches!(
+                manager.paint_image(id, 7, 0, url, &textures),
+                gfx::paint::ImageState::Error(gfx::paint::ImageFailure::Worker)
+            ));
             assert!(
                 matches!(manager.image_state(id), ImageState::Error { error, .. } if error == "image worker unavailable")
             );

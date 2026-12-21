@@ -5,6 +5,25 @@ use layout::{HitKind, LayoutBox, ReplacedKind};
 
 use super::context::PaintCtx;
 
+fn control_face(mut rect: Rect) -> Option<(Rect, f32)> {
+    let side = rect.width().min(rect.height());
+    if !rect.is_finite() || !side.is_finite() || side <= 0. {
+        return None;
+    }
+
+    // Keep the limiting axis's projected endpoints. Only the longer axis
+    // needs centering, and its midpoint must not round before the edges.
+    for axis in 0..2 {
+        if rect.size()[axis] > side {
+            let center = f64::midpoint(f64::from(rect.min[axis]), f64::from(rect.max[axis]));
+            let half = f64::from(side) * 0.5;
+            rect.min[axis] = (center - half) as f32;
+            rect.max[axis] = (center + half) as f32;
+        }
+    }
+    rect.is_positive().then_some((rect, side))
+}
+
 pub(super) fn paint_replaced_fragment(
     rect: Rect,
     style: &ComputedStyle,
@@ -81,12 +100,9 @@ pub(super) fn paint_replaced_fragment(
                 })
             });
 
-            let side = rect.width().min(rect.height()).max(0.0);
-            if side <= 0.0 {
+            let Some((control_rect, side)) = control_face(rect) else {
                 return;
-            }
-
-            let control_rect = Rect::from_center_size(rect.center(), Vec2::splat(side));
+            };
 
             let base_fill = background_color_from_style(style);
             let fill = if is_pressed {
@@ -134,11 +150,24 @@ pub(super) fn paint_replaced_fragment(
                 ReplacedKind::InputRadio => {
                     let center = control_rect.center();
                     let r = side * 0.5;
-                    painter.circle_filled(center, r, fill);
-                    painter.circle_stroke(center, r, border);
+                    // A circle stores only center and radius. If that conversion
+                    // overshoots, bound each fill and allow the outside stroke
+                    // its own width while retaining the inherited clip.
+                    let bounds = Rect::from_center_size(center, Vec2::splat(side));
+                    let clipped_fill;
+                    let clipped_stroke;
+                    let (face, outline) = if control_rect.contains_rect(bounds) {
+                        (painter, painter)
+                    } else {
+                        clipped_fill = painter.with_clip_rect(control_rect);
+                        clipped_stroke = painter.with_clip_rect(control_rect.expand(border.width));
+                        (&clipped_fill, &clipped_stroke)
+                    };
+                    face.circle_filled(center, r, fill);
+                    outline.circle_stroke(center, r, border);
 
                     if is_checked {
-                        painter.circle_filled(center, r * 0.45, glyph_color);
+                        face.circle_filled(center, r * 0.45, glyph_color);
                     }
                 }
 
@@ -146,7 +175,8 @@ pub(super) fn paint_replaced_fragment(
             }
         }
 
-        ReplacedKind::Img => super::images::paint_img_fragment(rect, style, layout, ctx),
+        // Images use their content projection, never this control border.
+        ReplacedKind::Img => return,
 
         ReplacedKind::InputText => super::text_control::paint_input_text(rect, style, layout, ctx),
 

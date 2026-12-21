@@ -2161,8 +2161,8 @@ image-loading subset is empty at this base.
 
 AK2–AK7 cover discovery, supported selection, typed acquisition, bounded
 static raster decoding, density-aware intrinsic metadata and normal-flow
-image sizing. Broader paint, static poster/media handling and dedicated
-qualification remain with AK8–AK10. AK10 must recheck the effective CSS subset, obtain explicit owner
+image sizing. AK8 adds basic painting. Static poster/media handling and dedicated
+qualification remain with AK9–AK10. AK10 must recheck the effective CSS subset, obtain explicit owner
 acceptance of the conditional CSS criterion if it stays empty, and require
 effective discovery and loading evidence if a supported URL image property
 exists. Cache policy, media playback, and compositor/GPU integration remain
@@ -2208,7 +2208,7 @@ redacted outcomes. GIF, WebP, SVG, APNG and other profiles remain unsupported.
 The JPEG backend permits some entropy recovery. Full color management and
 orientation handling remain open.
 
-AK8–AK10 retain display integration, media references and
+AK9 and AK10 retain media references and
 dedicated qualification. Width/sizes, general media evaluation and CSS image
 loading remain open. This entry makes no milestone or CI qualification claim.
 
@@ -2229,6 +2229,16 @@ bounded sizing diagnostics. Percentage heights still need a definite basis.
 Full broken-image rendering, advanced flex and positioned sizing, object-fit
 and object-position, broader image display and dedicated cross-engine fixtures
 remain open. This entry makes no milestone or CI qualification claim.
+
+## AK8 decoded image painting (#1149)
+
+The [AK8 contract](platform/ak8-image-painting.md) covers entitled HTML
+img src textures, full content-box fill and clipping, ordered inline and
+block drawing, bounded placeholders and passive accepted-frame evidence.
+Forced proportions can stretch images. Authored object-fit and
+object-position remain unsupported. Responsive-only owners still use
+fallback. Full broken-image rendering, CSS image painting, posters,
+dedicated comparison fixtures and compositor work remain open.
 
 ## AR1 forms, inputs, focus and native interaction architecture (#1217)
 

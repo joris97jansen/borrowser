@@ -23,6 +23,7 @@ impl FrameElementStyle {
 }
 
 pub(crate) struct FrameDraft {
+    image_trace: gfx::paint::ImageTrace,
     pub(crate) environment_generation: EnvironmentGeneration,
     pub(crate) style_key: RetainedStyleArtifactKey,
     pub(crate) paint_key: RetainedPaintArtifactKey,
@@ -38,6 +39,7 @@ impl FrameDraft {
         layout: RetainedLayoutArtifact,
         paint_key: RetainedPaintArtifactKey,
         layout_viewport_width: f32,
+        image_trace: gfx::paint::ImageTrace,
     ) -> Self {
         fn collect(node: &StyledNode<'_>, styles: &mut Vec<FrameElementStyle>) {
             if matches!(node.node, Node::Element { .. }) {
@@ -53,6 +55,7 @@ impl FrameDraft {
         let mut styles = Vec::new();
         collect(output.root(), &mut styles);
         Self {
+            image_trace,
             environment_generation,
             style_key,
             paint_key,
@@ -71,6 +74,11 @@ pub struct CompletedPageFrame<'tab> {
     output: egui::FullOutput,
 }
 impl<'tab> CompletedPageFrame<'tab> {
+    /// Passive evidence from this accepted pass, independent of AJ9 settlement.
+    pub fn image_paint_snapshot(&self) -> Option<String> {
+        self.draft.image_trace.snapshot()
+    }
+
     pub fn document(&self) -> &Node {
         self.tab.page.dom.as_deref().expect("accepted document")
     }
