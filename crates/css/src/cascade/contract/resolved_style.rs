@@ -107,6 +107,8 @@ impl ResolvedStyleEntry {
 /// property subset, not a sparse winner set or a computed style.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ResolvedStyle {
+    // Part of materialization cache identity, independent of the display winner.
+    pub(crate) no_ui_audio: bool,
     pub(crate) image_dimensions: ImageDimensions,
     entries: Vec<ResolvedStyleEntry>,
 }
@@ -476,6 +478,7 @@ impl ResolvedStyleBuilder {
         }
 
         Ok(ResolvedStyle {
+            no_ui_audio: false,
             image_dimensions: ImageDimensions::default(),
             entries: self
                 .entries

@@ -64,6 +64,19 @@ pub trait ImageProvider {
     ) -> PaintImage;
 }
 
+fn poster_size(spans: [f32; 2], raster: [u32; 2]) -> Option<[f64; 2]> {
+    let [w, h] = spans.map(f64::from);
+    let [x, y] = raster.map(f64::from);
+    if x == 0. || y == 0. || !w.is_finite() || !h.is_finite() || w < 0. || h < 0. {
+        return None;
+    }
+    Some(if w * y <= h * x {
+        [w, w * y / x]
+    } else {
+        [h * x / y, h]
+    })
+}
+
 pub(super) fn paint_image(
     border: layout::Rectangle,
     layout: &LayoutBox<'_, '_>,
@@ -79,13 +92,26 @@ pub(super) fn paint_image(
         (Some(id), Some(p)) => ctx.resources.image(id, p),
         _ => PaintImage::missing(),
     };
-    let destination = layout
+    let poster = presentation.is_some_and(layout::ImagePresentation::is_video_poster);
+    let edges = layout
         .image_box_edges_at(border, viewport.origin)
-        .map(|edges| edges.translated(viewport.parts))
+        .map(|edges| edges.translated(viewport.parts));
+    let content = edges
         .map(|edges| Rect::from_min_max(edges.content_start().into(), edges.content_end().into()))
         .filter(Rect::is_finite);
+    let destination = match (poster, image.state) {
+        (true, ImageState::Ready { size_px, .. }) => edges
+            .and_then(|edges| {
+                let size = poster_size(edges.content_spans(), size_px)?;
+                let [min, max] = edges.centered_content(size);
+                Some(Rect::from_min_max(min.into(), max.into()))
+            })
+            .filter(Rect::is_finite),
+        _ => content,
+    };
     let clip = destination
-        .map(|r| r.intersect(ctx.painter.clip_rect()))
+        .zip(content)
+        .map(|(r, bounds)| r.intersect(bounds).intersect(ctx.painter.clip_rect()))
         .filter(Rect::is_positive);
     let outcome = match (destination, clip) {
         (None, _) => Outcome::Invalid,
@@ -95,6 +121,9 @@ pub(super) fn paint_image(
         (Some(dest), Some(clip)) => {
             let painter = ctx.painter.with_clip_rect(clip);
             let fallback = |state, outcome| {
+                if poster {
+                    return outcome;
+                }
                 paint_img_fallback_placeholder(
                     &painter,
                     dest,
@@ -125,6 +154,7 @@ pub(super) fn paint_image(
         && let Ok(mut trace) = trace.try_borrow_mut()
     {
         trace.record(Row {
+            poster,
             owner: image.ordinal,
             inline: fragment_owned(layout),
             alt: match alt {

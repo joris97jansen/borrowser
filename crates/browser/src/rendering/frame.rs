@@ -167,9 +167,13 @@ impl ImageProvider for FrameImages<'_> {
             .and_then(|binding| binding.resolved_url.as_ref())
             .map(|url| url.as_str())
             .filter(|key| Some(*key) == presentation.resolved_source());
-        self.info
-            .image_inputs
-            .paint_input(owner, source, self.resources, &self.textures)
+        self.info.image_inputs.paint_input(
+            owner,
+            source,
+            presentation.is_video_poster(),
+            self.resources,
+            &self.textures,
+        )
     }
 }
 

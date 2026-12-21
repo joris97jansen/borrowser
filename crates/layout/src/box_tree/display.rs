@@ -44,6 +44,7 @@ pub enum BoxSuppressionReason {
     DocumentTypeNode,
     ParserCreatedTemplateHost,
     DisplayNone,
+    AudioWithoutUi,
     UnsupportedForeignNamespace(ElementNamespace),
 }
 
@@ -119,6 +120,13 @@ pub(super) fn display_box_generation(
         return DisplayBoxGeneration::SuppressSubtree(
             BoxSuppressionReason::ParserCreatedTemplateHost,
         );
+    }
+
+    // Also cover compatibility style trees, before any child classification.
+    if let Node::Element { element } = styled.node
+        && element.expanded_name().is_html("audio")
+    {
+        return DisplayBoxGeneration::SuppressSubtree(BoxSuppressionReason::AudioWithoutUi);
     }
 
     if matches!(styled.node, Node::Element { .. }) && styled.style.display() == Display::None {

@@ -1,10 +1,11 @@
 //! An accepted publication owns attachments. The Fetch ledger owns operations.
 use super::Tab;
+use crate::page::image_discovery::media;
 use crate::page::{
     ImageSourceBinding,
     image_discovery::selection::{
-        FallbackInput, ImageSelectionError, ImageSelectionOutcome, ImageSourceKind, OCCURRENCES,
-        SelectedAddress, SelectedImage, SelectedSource,
+        AltPresence, FallbackInput, ImageSelectionError, ImageSelectionOutcome, ImageSourceKind,
+        OCCURRENCES, SelectedAddress, SelectedImage, SelectedSource,
     },
 };
 use crate::resources::{
@@ -29,6 +30,7 @@ pub(crate) enum Unissued {
     Capability(ResourceCapability),
     Whitespace,
     ResponsiveFile,
+    PosterFile,
     Rejected(Failure),
 }
 
@@ -83,9 +85,12 @@ impl Attachment {
         }
     }
 
+    pub(super) fn uses_other_base(&self, current: Option<&BrowserUrl>) -> bool {
+        Some(self.base.as_ref()) != current
+    }
+
     pub(crate) fn presents(&self) -> bool {
-        self.source
-            .is_some_and(|s| s.kind() == ImageSourceKind::ImgSrc)
+        self.source.is_some_and(|s| s.kind().presents())
     }
 }
 
@@ -94,6 +99,7 @@ pub(crate) struct Bindings {
     pub(crate) epoch: u64,
     pub(crate) stamp: Option<Stamp>,
     pub(crate) rows: Vec<Attachment>,
+    pub(crate) media: media::Evidence,
     index: HashMap<Id, usize>,
     pub(crate) failure: Option<InventoryError>,
 }
@@ -143,10 +149,11 @@ impl Bindings {
     }
     pub(super) fn stage(tab: &Tab, epoch: u64) -> Result<Publication, InventoryError> {
         use InventoryError::*;
-        let batch = tab
+        let mut batch = tab
             .plan_image_fetches()
             .map_err(Selection)?
             .ok_or(Unavailable)?;
+        let mut inventory = batch.take_media();
         let stamp = batch.document().identity();
         let addresses = batch.document().addresses();
         let base = addresses.active_base_url();
@@ -154,6 +161,14 @@ impl Bindings {
         if count > OWNERS || base.as_str().len() > CONTEXT_LIMIT {
             return Err(Storage);
         }
+        if inventory.videos.len() > OWNERS - count {
+            inventory.videos.clear();
+            inventory.evidence.failure = Some(media::Refusal::Attachments);
+            for row in &mut inventory.evidence.rows {
+                row.attachment = None;
+            }
+        }
+        let count = count + inventory.videos.len();
         #[cfg(test)]
         if REFUSE_STAGING.with(|flag| flag.get()) {
             return Err(Allocation);
@@ -179,6 +194,7 @@ impl Bindings {
         let mut next = Bindings {
             epoch,
             stamp: Some(stamp),
+            media: inventory.evidence,
             ..Default::default()
         };
         let mut sources = HashMap::new();
@@ -206,23 +222,57 @@ impl Bindings {
         let mut jobs = batch.jobs();
         let old = &tab.image_bindings;
         let mut fresh_responsive = false;
-        for row in batch.selections() {
-            let owner = row.owner();
+        let mut images = batch.selections();
+        let mut videos = inventory.videos.iter().peekable();
+        let mut preceding = 0;
+        for _ in 0..count {
+            let (mut authored, outcome, whitespace) =
+                if let Some(video) = videos.next_if(|v| v.before == preceding) {
+                    if next
+                        .media
+                        .rows
+                        .get(video.occurrence)
+                        .filter(|r| r.element == video.owner && r.role == media::Role::Video)
+                        .and_then(|r| r.attachment)
+                        != Some(staged.len())
+                    {
+                        return Err(Unavailable);
+                    }
+                    (
+                        AuthoredImageFacts {
+                            source: DimensionSource::Video,
+                            element: video.owner,
+                            occurrence: video.occurrence,
+                            dimensions: DimensionPair::parse(video.dimensions),
+                            alt: AltPresence::Missing,
+                        },
+                        SelectedImage::poster(video),
+                        false,
+                    )
+                } else {
+                    let row = images.next().ok_or(Unavailable)?;
+                    preceding += 1;
+                    let img = row.declaration();
+                    if img.element() != row.owner() {
+                        return Err(Unavailable);
+                    }
+                    (
+                        AuthoredImageFacts {
+                            source: DimensionSource::Img,
+                            element: row.owner(),
+                            occurrence: img.occurrence(),
+                            dimensions: *dimensions.get(img.occurrence()).ok_or(Unavailable)?,
+                            alt: row.alt_presence(),
+                        },
+                        row.outcome(),
+                        row.fallback().input == FallbackInput::AsciiWhitespace,
+                    )
+                };
+            let owner = authored.element;
             if next.index.insert(owner, staged.len()).is_some() {
                 return Err(Unavailable);
             }
-            let img = row.declaration();
-            if img.element() != owner {
-                return Err(Unavailable);
-            }
-            let mut authored = AuthoredImageFacts {
-                source: DimensionSource::Img,
-                element: owner,
-                occurrence: img.occurrence(),
-                dimensions: *dimensions.get(img.occurrence()).ok_or(Unavailable)?,
-                alt: row.alt_presence(),
-            };
-            let ImageSelectionOutcome::Selected(winner) = row.outcome() else {
+            let ImageSelectionOutcome::Selected(winner) = outcome else {
                 staged.push(StagedRow::Bound(Attachment {
                     owner,
                     authored,
@@ -252,7 +302,7 @@ impl Bindings {
                     authored.occurrence = occurrence;
                     authored.dimensions = pair;
                 }
-            } else if source.element() != owner || source.occurrence() != img.occurrence() {
+            } else if source.element() != owner || source.occurrence() != authored.occurrence {
                 return Err(Unavailable);
             }
             let token = winner.token();
@@ -264,17 +314,19 @@ impl Bindings {
                     retrieval: ResourceCapability::Supported,
                     ..
                 } => {
-                    let job = jobs.next().ok_or(Unavailable)?;
-                    if job.owner() != owner
-                        || job.source() != source
-                        || job.density() != density
-                        || job.document().identity() != stamp
-                        || !std::ptr::eq(job.address(), address)
-                        || !std::ptr::eq(job.document().addresses(), addresses)
-                    {
-                        return Err(Unavailable);
+                    if source.kind() != ImageSourceKind::VideoPoster {
+                        let job = jobs.next().ok_or(Unavailable)?;
+                        if job.owner() != owner
+                            || job.source() != source
+                            || job.density() != density
+                            || job.document().identity() != stamp
+                            || !std::ptr::eq(job.address(), address)
+                            || !std::ptr::eq(job.document().addresses(), addresses)
+                        {
+                            return Err(Unavailable);
+                        }
                     }
-                    (Some(job.address()), None)
+                    (Some(address), None)
                 }
                 SelectedAddress::Resolved {
                     address, retrieval, ..
@@ -294,7 +346,7 @@ impl Bindings {
             });
             // Responsive tokens are absent from the presentation map. A new
             // winner can share the previous operation or rejection reason.
-            fresh_responsive |= source.kind() != ImageSourceKind::ImgSrc && previous.is_none();
+            fresh_responsive |= source.kind().is_responsive() && previous.is_none();
             // A retained association keeps its original resolution, including failures.
             let frozen_base = previous.map_or(&base, |a| &a.base);
             let url = match previous {
@@ -302,11 +354,7 @@ impl Bindings {
                 None => address.map(|a| a.url()),
             };
             let url_len = url.map_or(0, |u| u.as_str().len());
-            let copies = if source.kind() == ImageSourceKind::ImgSrc {
-                2
-            } else {
-                1
-            };
+            let copies = if source.kind().presents() { 2 } else { 1 };
             let cost = token
                 .len()
                 .checked_add(url_len.checked_mul(copies).ok_or(Storage)?)
@@ -317,7 +365,7 @@ impl Bindings {
                 debit(&mut storage, frozen_base.as_str().len(), Storage)?;
             }
             debit(&mut work, cost, Work)?;
-            if source.kind() == ImageSourceKind::ImgSrc {
+            if source.kind().presents() {
                 // Tab compares the projected source map before replacing it.
                 debit(&mut work, token.len(), Work)?;
                 debit(&mut work, url_len, Work)?;
@@ -335,18 +383,22 @@ impl Bindings {
                     operation: a.operation,
                 }
             } else {
-                let operation = if source.kind() == ImageSourceKind::ImgSrc
-                    && row.fallback().input == FallbackInput::AsciiWhitespace
-                {
+                let operation = if source.kind() == ImageSourceKind::ImgSrc && whitespace {
                     Err(Unissued::Whitespace)
                 } else if url_len > URL_LIMIT {
                     Err(Unissued::Rejected(Failure::AddressLimit))
                 } else if let Some(address) = address {
+                    // A legacy img operation must never confer file access to
+                    // a poster or responsive winner, even on a matching key.
                     if source.kind() != ImageSourceKind::ImgSrc
                         && address.url().scheme() == "file"
                         && addresses.document_url().scheme() != "file"
                     {
-                        Err(Unissued::ResponsiveFile)
+                        Err(if source.kind() == ImageSourceKind::VideoPoster {
+                            Unissued::PosterFile
+                        } else {
+                            Unissued::ResponsiveFile
+                        })
                     } else if let Some(reason) = disposition
                         && source.kind() != ImageSourceKind::ImgSrc
                     {
@@ -389,7 +441,7 @@ impl Bindings {
             }
             staged.push(StagedRow::Bound(attachment));
         }
-        if jobs.next().is_some() {
+        if images.next().is_some() || videos.next().is_some() || jobs.next().is_some() {
             return Err(Unavailable);
         }
 

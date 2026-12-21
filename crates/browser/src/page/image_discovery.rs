@@ -8,6 +8,7 @@ use html::{AttributeNamespace, ElementNamespace, ElementNode, Node, internal::Id
 use std::ops::Range;
 
 pub(crate) mod debug;
+pub(crate) mod media;
 pub(crate) mod selection;
 mod srcset;
 #[cfg(test)]
@@ -18,6 +19,7 @@ use srcset::{
 };
 
 pub(crate) struct ImageDiscovery<'dom> {
+    media: media::Inventory<'dom>,
     occurrences: Vec<ImageOccurrence<'dom>>,
     picture_sources: Vec<Vec<usize>>,
     srcset_entries: Vec<SrcsetEntry<'dom>>,
@@ -308,6 +310,7 @@ pub(crate) enum ImageDiscoveryError {
 impl<'dom> ImageDiscovery<'dom> {
     fn new() -> Self {
         Self {
+            media: Default::default(),
             occurrences: Vec::new(),
             picture_sources: Vec::new(),
             srcset_entries: Vec::new(),
@@ -386,6 +389,7 @@ struct Frame<'dom> {
     children: &'dom [Node],
     next_child: usize,
     picture: Option<PictureFrame>,
+    media: Option<usize>,
 }
 
 struct Collector<'dom, 'policy> {
@@ -410,12 +414,14 @@ pub(crate) fn discover_html_images<'dom>(
         inventory: ImageDiscovery::new(),
     };
     collector.charge(Limit::Nodes, 1)?;
+    let mut pending = media::Pending::default();
     let mut frames = Vec::new();
     reserve_one(&mut frames, collector.maximum_frames()?, Storage::Frames)?;
     frames.push(Frame {
         children,
         next_child: 0,
         picture: None,
+        media: None,
     });
     while let Some(depth) = frames.len().checked_sub(1) {
         let parent = &mut frames[depth];
@@ -431,6 +437,11 @@ pub(crate) fn discover_html_images<'dom>(
             continue;
         };
 
+        let media = pending.observe(
+            element,
+            parent.media,
+            collector.inventory.counts[Limit::ImageOwners as usize],
+        );
         if element.expanded_name().is(ElementNamespace::Html, "img") {
             collector.record_img(element, parent.picture.as_ref())?;
         } else if element.expanded_name().is(ElementNamespace::Html, "source")
@@ -455,9 +466,15 @@ pub(crate) fn discover_html_images<'dom>(
                 children,
                 next_child: 0,
                 picture,
+                media,
             });
         }
     }
+    // Spend only the balance after AK2. Its projection counts stay image-only.
+    let counts = collector.inventory.counts;
+    let media = pending.resolve(&mut collector);
+    collector.inventory.counts = counts;
+    collector.inventory.media = media;
     Ok(collector.inventory)
 }
 
@@ -723,18 +740,35 @@ impl<'dom> Collector<'dom, '_> {
     }
 
     fn resolve(&mut self, input: &str) -> Result<ImageAddress, ImageDiscoveryError> {
+        self.resolve_kind(input, ResourceKind::Image)
+    }
+
+    fn resolve_kind(
+        &mut self,
+        input: &str,
+        kind: ResourceKind,
+    ) -> Result<ImageAddress, ImageDiscoveryError> {
         let pair_bytes = self.limits.admit(
             Limit::AhInputBytes,
             input.len(),
             self.active_base.as_str().len(),
         )?;
         self.charge(Limit::TotalAhInputBytes, pair_bytes)?;
-        self.retain_address(self.active_base.resolve(input))
+        self.retain_kind(self.active_base.resolve(input), kind)
     }
 
+    #[cfg(test)]
     fn retain_address(
         &mut self,
         result: Result<UrlParseOutcome, UrlFailure>,
+    ) -> Result<ImageAddress, ImageDiscoveryError> {
+        self.retain_kind(result, ResourceKind::Image)
+    }
+
+    fn retain_kind(
+        &mut self,
+        result: Result<UrlParseOutcome, UrlFailure>,
+        kind: ResourceKind,
     ) -> Result<ImageAddress, ImageDiscoveryError> {
         let (bytes, diagnostics) = match &result {
             Ok(outcome) => (outcome.url.as_str().len(), outcome.diagnostics.len()),
@@ -748,7 +782,7 @@ impl<'dom> Collector<'dom, '_> {
         self.charge(Limit::AhDiagnostics, diagnostics)?;
         Ok(match result {
             Ok(outcome) => {
-                let address = ResourceAddress::new(outcome.url, ResourceKind::Image);
+                let address = ResourceAddress::new(outcome.url, kind);
                 let retrieval = address.capability(ResourceOperation::Retrieval);
                 ImageAddress::Resolved {
                     address,

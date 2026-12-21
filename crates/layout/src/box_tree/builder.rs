@@ -39,6 +39,10 @@ pub(super) fn generate_box_tree<'style_tree, 'dom>(
     BoxTree::new(root, builder.nodes)
 }
 
+fn is_video(presentation: Option<&ReplacedElementPresentation>) -> bool {
+    matches!(presentation, Some(ReplacedElementPresentation::Image(p)) if p.is_video_poster())
+}
+
 struct BoxTreeBuilder<'style_tree, 'dom> {
     nodes: Vec<BoxNode<'style_tree, 'dom>>,
 }
@@ -69,7 +73,9 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
         };
         let id = self.push_dom_backed_box(styled, parent, principal, replaced_kind, replaced_info);
 
-        if matches!(styled.node, Node::Document { .. } | Node::Element { .. }) {
+        if matches!(styled.node, Node::Document { .. } | Node::Element { .. })
+            && !is_video(self.node(id).replaced_presentation())
+        {
             self.build_generated_children(id, styled, replaced_info);
         }
 
@@ -238,9 +244,8 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
             flex_formatting_participation: self
                 .flex_formatting_participation_for_child(parent, flow_participation),
             inline_formatting_context: self.inline_formatting_context_for_child(parent, principal),
-            establishes_inline_formatting_context: principal_establishes_inline_formatting_context(
-                principal, styled,
-            ),
+            establishes_inline_formatting_context: !is_video(replaced_presentation.as_ref())
+                && principal_establishes_inline_formatting_context(principal, styled),
             inline_formatting_participation: principal_inline_formatting_participation(principal),
             list_marker: None,
             replaced,

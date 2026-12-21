@@ -664,3 +664,67 @@ pub(super) fn selection_with_test_output_bytes(
     })?
     .finish_selection(result)
 }
+
+impl ImageDiscoverySnapshot {
+    pub(crate) fn media_notices(
+        &mut self,
+        evidence: &super::media::Evidence,
+        index: usize,
+    ) -> bool {
+        let row = &evidence.rows[index];
+        for (role, reference) in [
+            ("poster", row.poster.as_ref()),
+            ("src", row.deferred.as_ref().map(|d| &d.reference)),
+        ] {
+            if let Some(reference) = reference {
+                for diagnostic in &evidence.diagnostics[reference.diagnostics.clone()] {
+                    if !self.diagnostic(format_args!("  media[{index}] {role} ah={diagnostic:?}\n"))
+                    {
+                        return false;
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    pub(crate) fn finish_media(
+        mut self,
+        evidence: &super::media::Evidence,
+    ) -> Result<String, ImageDiscoverySnapshotError> {
+        let total = evidence.rows.len();
+        let omitted = total.saturating_sub(self.rows);
+        let notices = evidence.diagnostics.len().saturating_sub(self.diagnostics);
+        let reason = self.structural_omission;
+        self.footer(format_args!(
+            "media={total} omitted={omitted} diagnostics-omitted={notices} reason={reason:?} inventory-refusal={:?} deferred-refusal={:?}\n",
+            evidence.failure, evidence.deferred_failure
+        ))?;
+        Ok(self.text)
+    }
+}
+
+pub(crate) struct MediaLabel<'a>(pub(crate) &'a super::media::Record);
+impl fmt::Display for MediaLabel<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let row = self.0;
+        write!(f, "{:?} parent={:?}", row.role, row.parent)?;
+        if let Some(d) = &row.deferred {
+            write!(
+                f,
+                " deferred-src={:?}/{:?} shadowed={} type={:?} media={:?}",
+                d.reference.input, d.reference.outcome, d.shadowed, d.mime, d.media
+            )?;
+        } else {
+            f.write_str(" deferred-src=unavailable")?;
+        }
+        if let Some(poster) = &row.poster {
+            write!(
+                f,
+                " current-poster={:?}/{:?} attachment={:?}",
+                poster.input, poster.outcome, row.attachment
+            )?;
+        }
+        Ok(())
+    }
+}

@@ -41,6 +41,7 @@ pub(super) enum Alt {
 }
 
 pub(super) struct Row {
+    pub poster: bool,
     pub owner: Option<u16>,
     pub inline: bool,
     pub alt: Alt,
@@ -91,10 +92,16 @@ impl ImageTrace {
         for (index, row) in self.rows.iter().enumerate() {
             line.clear();
             let placement = if row.inline { "inline" } else { "box" };
+            let role = if row.poster { "poster" } else { "image" };
+            let fallback = if row.poster && !matches!(row.outcome, Outcome::Drawn) {
+                "transparent "
+            } else {
+                ""
+            };
             let mut bounded = Line(&mut line);
             if writeln!(
                 bounded,
-                "image[{index}] owner={:?} {placement} {} alt={:?} raster={:?} destination={} clip={}",
+                "{role}[{index}] owner={:?} {placement} {fallback}{} alt={:?} raster={:?} destination={} clip={}",
                 row.owner,
                 row.outcome,
                 row.alt,

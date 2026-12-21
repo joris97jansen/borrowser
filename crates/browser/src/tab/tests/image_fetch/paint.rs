@@ -787,3 +787,144 @@ fn ak8_accepted_image_overflow_keeps_visible_ends_after_cancellation() {
         );
     }
 }
+
+#[test]
+fn ak9_poster_and_image_share_only_authorized_draws() {
+    for reversed in [false, true] {
+        let video = "<video id=v poster=s width=100 height=100 alt=PRIVATE><b>hidden</b></video>";
+        let images = "<img src=s width=12 height=12><img srcset='s 2x' width=10 height=10>";
+        let content = if reversed {
+            [images, video]
+        } else {
+            [video, images]
+        };
+        let (mut tab, rx) = addressing_tab(&format!("<!doctype html>{}", content.concat()));
+        let mut requests = take(&rx);
+        assert_eq!(requests.len(), 1);
+        let id = tab.image_bindings.rows[0].operation.unwrap();
+        assert!(
+            tab.image_bindings
+                .rows
+                .iter()
+                .all(|row| row.operation == Ok(id))
+        );
+        let ctx = Context::default();
+        deliver(&mut tab, requests.pop().unwrap(), 404, pixels());
+        tab.resources.hold_completion(false, false);
+        let output = frame(&mut tab, &ctx);
+        let draws = meshes(&output);
+        assert_eq!(draws.len(), 2);
+        let poster = draws[usize::from(reversed)];
+        assert_eq!(poster.texture_id, draws[usize::from(!reversed)].texture_id);
+        assert_upload(&output, poster.texture_id, 128);
+        let root = tab.page.retained_paint_artifact().unwrap().tree().root();
+        let owner = element_id(tab.page.dom.as_deref().unwrap(), "v");
+        let anchor = image_anchor(root, owner).unwrap();
+        assert_eq!(poster.calc_bounds().min, anchor + egui::vec2(0., 25.));
+        assert_eq!(poster.calc_bounds().max, anchor + egui::vec2(100., 75.));
+        assert_eq!(tab.resources.attempts(id), 1);
+        assert!(meshes(&frame(&mut tab, &Context::default())).is_empty());
+        assert_eq!(meshes(&frame(&mut tab, &ctx)).len(), 2);
+        change(&mut tab, "v", &[("id", "v"), ("poster", "other")]);
+        assert_eq!(meshes(&frame(&mut tab, &ctx)).len(), 1);
+        assert_eq!(take(&rx).len(), 1);
+    }
+}
+
+fn settle_poster_fixture(tab: &mut Tab, rx: &mpsc::Receiver<CoreCommand>) {
+    let generation = tab.active_document_request_id().unwrap();
+    finish_document(tab);
+    assert!(matches!(
+        rx.try_recv().unwrap(),
+        CoreCommand::ParseHtmlDone { tab_id, request_id }
+            if tab_id == tab.tab_id && request_id == generation
+    ));
+    assert!(!tab.loading && !tab.navigation_pending());
+    // Hide only the settled document's overlay. Page placeholders must still reach labels().
+    tab.last_status = None;
+}
+
+#[test]
+fn ak9_flex_jpeg_and_transparent_failed_sibling() {
+    let (mut tab, rx) = addressing_tab(concat!(
+        "<!doctype html><div style='display:flex;width:220px'>",
+        "<video poster=j style='width:100px;height:40px'></video>",
+        "<video poster=f alt=hidden style='width:30px;height:20px'>fallback</video></div>"
+    ));
+    let mut requests = take(&rx);
+    assert_eq!(requests.len(), 2);
+    settle_poster_fixture(&mut tab, &rx);
+    let ctx = Context::default();
+    assert!(labels(&frame(&mut tab, &ctx)).is_empty());
+    fail(&mut tab, &requests.pop().unwrap(), Error::Backend);
+    assert_eq!(
+        load(&tab, 1).phase,
+        Phase::Failed(Failure::Network(Error::Backend))
+    );
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(2, 1)
+        .write_to(&mut bytes, image::ImageFormat::Jpeg)
+        .unwrap();
+    deliver(&mut tab, requests.pop().unwrap(), 500, bytes.into_inner());
+    tab.resources.hold_completion(false, false);
+    let output = frame(&mut tab, &ctx);
+    assert_eq!(labels(&output), ["[image]"]);
+    let draws = meshes(&output);
+    assert_eq!(draws.len(), 1);
+    assert_eq!(draws[0].calc_bounds().size(), egui::vec2(80., 40.));
+    assert!(take(&rx).is_empty());
+}
+
+#[cfg(feature = "conformance-observation")]
+#[test]
+fn ak9_accepted_poster_replay_is_passive_and_independent_of_assembly() {
+    let (mut tab, rx) = addressing_tab(concat!(
+        "<!doctype html><div style='display:inline-block;padding-left:7px'>",
+        "<video poster=PRIVATE width=100 height=100></video><video width=20 height=12></video></div>"
+    ));
+    let mut requests = take(&rx);
+    assert_eq!(requests.len(), 1);
+    let request = requests.pop().unwrap();
+    settle_poster_fixture(&mut tab, &rx);
+    let ctx = Context::default();
+    let pending = tab.render_observed_frame(&ctx, frame_input()).unwrap();
+    assert!(pending.assembly().is_ok());
+    assert!(
+        pending
+            .image_paint_snapshot()
+            .unwrap()
+            .contains("transparent Loading")
+    );
+    assert!(labels(pending.output()).is_empty());
+    drop(pending);
+    deliver(&mut tab, request, 200, pixels());
+    tab.resources.hold_completion(false, false);
+    let mut previous = None;
+    for _ in 0..2 {
+        let current = tab.render_observed_frame(&ctx, frame_input()).unwrap();
+        assert!(current.assembly().is_ok());
+        let trace = current.image_paint_snapshot().unwrap();
+        assert_eq!(trace, current.image_paint_snapshot().unwrap());
+        assert!(
+            trace.contains("poster[0] owner=Some(0) inline Drawn"),
+            "{trace}"
+        );
+        assert!(trace.contains("transparent Missing") && !trace.contains("PRIVATE"));
+        assert_eq!(labels(current.output()), ["[image]"]);
+        let draws = meshes(current.output());
+        assert_eq!(draws.len(), 1);
+        let rect = draws[0].calc_bounds();
+        assert_eq!(rect.size(), egui::vec2(100., 50.));
+        assert!(trace.contains(&format!(
+            "destination=[{:.3},{:.3},{:.3},{:.3}]",
+            rect.left(),
+            rect.top(),
+            rect.right(),
+            rect.bottom()
+        )));
+        if let Some(first) = previous.replace(trace.to_owned()) {
+            assert_eq!(first, trace);
+        }
+    }
+    assert!(take(&rx).is_empty());
+}

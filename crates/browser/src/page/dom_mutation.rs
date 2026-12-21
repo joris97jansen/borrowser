@@ -254,7 +254,7 @@ impl DomMutationFacts {
     pub(super) fn image_alt_changed(&self, images: Option<&super::ImageInputs>) -> bool {
         // Even a refused inventory can have rendered alt presentation. If
         // membership is unknown we cannot exclude an HTML attribute target.
-        let possible_image = |id| images.is_none_or(|owners| owners.contains(id));
+        let possible_image = |id| images.is_none_or(|owners| owners.has_image_alt(id));
         fn alt(attrs: &[html::ParserCreatedAttribute]) -> Option<&str> {
             attrs
                 .iter()

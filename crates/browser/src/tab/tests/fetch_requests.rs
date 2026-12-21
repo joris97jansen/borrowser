@@ -616,3 +616,176 @@ fn ai2_runtime_local_document_stylesheet_image_and_frame_smoke() {
     assert!(!frame.element_styles().is_empty());
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[cfg(feature = "conformance-observation")]
+#[test]
+fn ak9_file_workers_finish_posters_and_render_without_media_requests() {
+    use std::{
+        fs, thread,
+        time::{Duration, Instant},
+    };
+    struct Fixture(std::path::PathBuf);
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let removed = fs::remove_dir_all(&self.0);
+            if !thread::panicking() {
+                removed.unwrap();
+            }
+        }
+    }
+    let path = std::env::temp_dir().join(format!("borrowser-ak9-{}", std::process::id()));
+    let mut directory = fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        directory.mode(0o700);
+    }
+    directory.create(&path).unwrap();
+    let fixture = Fixture(path);
+    let root = &fixture.0;
+    fs::write(
+        root.join("doc.html"),
+        concat!(
+            "<!doctype html><link rel=stylesheet href='page.css'>",
+            "<video controls preload=auto src='stream.png' poster='ok.png'>",
+            "<source src='other.png'><track src='track.vtt'></video>",
+            "<video poster='broken.png'></video><audio src='sound.png'></audio>"
+        ),
+    )
+    .unwrap();
+    fs::write(root.join("page.css"), "video {width:100px;height:100px}").unwrap();
+    image::RgbImage::new(2, 1)
+        .save(root.join("ok.png"))
+        .unwrap();
+    fs::write(root.join("broken.png"), b"\x89PNG\r\n\x1a\n").unwrap();
+    let address = |name: &str| format!("file://{}/{name}", root.display());
+    let (net_tx, net_rx) = mpsc::channel();
+    let (parse_tx, parse_rx) = mpsc::channel();
+    let (css_tx, css_rx) = mpsc::channel();
+    let (events, rx) = mpsc::channel();
+    let workers = [
+        runtime_net::start_net_runtime_joinable(net_rx, events.clone()),
+        runtime_parse::start_parse_runtime_joinable(parse_rx, events.clone()),
+        runtime_css::start_css_runtime_joinable(css_rx, events),
+    ];
+    // Always close all command senders before waiting for worker termination.
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let (mut t, commands) = tab();
+        t.navigate_to_new(address("doc.html")).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut expected = vec![
+            (Purpose::Document, address("doc.html")),
+            (Purpose::Stylesheet, address("page.css")),
+            (Purpose::Image, address("ok.png")),
+            (Purpose::Image, address("broken.png")),
+        ];
+        let (mut parsed, mut installed, mut completed) = (false, false, 0);
+        loop {
+            for cmd in commands.try_iter() {
+                match cmd {
+                    CoreCommand::FetchStream {
+                        ref request,
+                        kind,
+                        stylesheet_slot_id,
+                        ..
+                    } => {
+                        CoreCommand::validate_fetch_stream(request, kind, stylesheet_slot_id)
+                            .unwrap();
+                        let key = (
+                            request.address().kind(),
+                            request.original_url().as_str().to_owned(),
+                        );
+                        let index = expected
+                            .iter()
+                            .position(|v| v == &key)
+                            .expect("only the document, CSS and two posters, once each");
+                        expected.swap_remove(index);
+                        if kind == Route::Image {
+                            assert_eq!(
+                                request.initiator_url().unwrap().as_str(),
+                                address("doc.html")
+                            );
+                            assert!(request.requesting_origin().unwrap().is_opaque());
+                        }
+                        net_tx.send(cmd).unwrap();
+                    }
+                    CoreCommand::ParseHtmlStart { .. }
+                    | CoreCommand::ParseHtmlChunk { .. }
+                    | CoreCommand::ParseHtmlDone { .. } => parse_tx.send(cmd).unwrap(),
+                    CoreCommand::CssChunk { .. }
+                    | CoreCommand::CssDone { .. }
+                    | CoreCommand::CssAbort { .. } => css_tx.send(cmd).unwrap(),
+                    CoreCommand::CancelRequest { .. } => panic!("unexpected cancellation"),
+                }
+            }
+            if parsed && installed && completed == 4 {
+                break;
+            }
+            assert!(Instant::now() < deadline);
+            let event = rx
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                .unwrap();
+            match &event {
+                CoreEvent::NetworkDone { .. } => completed += 1,
+                CoreEvent::HtmlParseFinished { result, .. } => {
+                    assert!(result.is_ok());
+                    parsed = true;
+                }
+                CoreEvent::CssSheetDone { .. } => installed = true,
+                CoreEvent::NetworkError { .. } => panic!("file transport failed"),
+                _ => {}
+            }
+            t.on_core_event(event).unwrap();
+        }
+        assert!(expected.is_empty());
+        let ctx = egui::Context::default();
+        loop {
+            assert!(Instant::now() < deadline, "decoder deadline");
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(640., 480.),
+                )),
+                ..Default::default()
+            };
+            let frame = t.render_observed_frame(&ctx, input).unwrap();
+            assert!(frame.assembly().is_ok());
+            let trace = frame.image_paint_snapshot().unwrap();
+            if trace.contains("Drawn") && trace.contains("transparent Failed") {
+                let mut meshes = frame.output().shapes.iter().filter_map(|s| match &s.shape {
+                    egui::Shape::Mesh(mesh) if mesh.texture_id != egui::TextureId::default() => {
+                        Some(mesh.calc_bounds())
+                    }
+                    _ => None,
+                });
+                assert_eq!(meshes.next().unwrap().size(), egui::vec2(100., 50.));
+                assert!(meshes.next().is_none());
+                break;
+            }
+            thread::park_timeout(Duration::from_millis(2));
+        }
+        let debug = t.media_resource_debug_snapshot().unwrap();
+        assert!(
+            debug.contains("result=ready size=2x1") && debug.contains("result=failed"),
+            "{debug}"
+        );
+        assert_eq!(t.resources.flights(), 0);
+        assert!(commands.try_iter().next().is_none());
+    }));
+    drop((net_tx, parse_tx, css_tx));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    for worker in workers {
+        while !worker.is_finished() {
+            assert!(Instant::now() < deadline, "worker shutdown deadline");
+            thread::park_timeout(Duration::from_millis(2));
+        }
+        worker.join().unwrap();
+    }
+    assert!(matches!(
+        rx.recv_timeout(deadline.saturating_duration_since(Instant::now())),
+        Err(mpsc::RecvTimeoutError::Disconnected)
+    ));
+    if let Err(panic) = outcome {
+        std::panic::resume_unwind(panic);
+    }
+}

@@ -308,7 +308,8 @@ impl<'dom> SelectorDomIndex<'dom> {
     pub(crate) fn image_owner(&self, element: SelectorDomElementId) -> Option<Id> {
         let source = self.record(element).source;
         (source.namespace() == html::ElementNamespace::Html
-            && source.name().eq_ignore_ascii_case("img"))
+            && (source.name().eq_ignore_ascii_case("img")
+                || source.name().eq_ignore_ascii_case("video")))
         .then(|| source.id())
     }
 

@@ -31,6 +31,11 @@ pub fn compute_style_from_resolved_style(
             .get(property)
             .ok_or(ComputedStyleResolutionError::MissingResolvedProperty { property })?;
         let value = computed_value_from_resolved_source(property, entry.source(), parent_style)?;
+        let value = if property == PropertyId::Display && resolved_style.no_ui_audio {
+            ComputedValue::Display(crate::Display::None)
+        } else {
+            value
+        };
         builder
             .record(property, value)
             .map_err(ComputedStyleResolutionError::Build)?;

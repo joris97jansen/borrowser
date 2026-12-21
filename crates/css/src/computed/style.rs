@@ -167,8 +167,8 @@ pub struct ComputedStyle {
     /// CSS `display` value.
     ///
     /// The CSS initial value is `inline`. The production structured style path
-    /// preserves the cascaded/computed value exactly; only the explicitly
-    /// legacy `build_style_tree()` compatibility API applies handwritten
+    /// preserves the cascaded value except for HTML audio with no UI,
+    /// whose computed display is none. The legacy `build_style_tree()` compatibility API applies handwritten
     /// per-element display defaults.
     pub(super) display: Display,
 
