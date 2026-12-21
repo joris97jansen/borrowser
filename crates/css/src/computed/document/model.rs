@@ -53,6 +53,7 @@ impl ComputedElementStyle {
 /// that binding.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ComputedDocumentStyle {
+    pub(crate) media: crate::media::MediaCompatibility,
     pub(in crate::computed) matching_environment: SelectorMatchingEnvironment,
     pub(in crate::computed) entries: Vec<ComputedElementStyle>,
 }
@@ -60,12 +61,18 @@ pub struct ComputedDocumentStyle {
 impl ComputedDocumentStyle {
     pub(super) fn new(
         matching_environment: SelectorMatchingEnvironment,
+        media: crate::media::MediaCompatibility,
         entries: Vec<ComputedElementStyle>,
     ) -> Self {
         Self {
             matching_environment,
+            media,
             entries,
         }
+    }
+
+    pub fn matches_media(&self, facts: Option<crate::MediaEnvironment>) -> bool {
+        self.media.accepts(facts)
     }
 
     pub fn matching_environment(&self) -> SelectorMatchingEnvironment {

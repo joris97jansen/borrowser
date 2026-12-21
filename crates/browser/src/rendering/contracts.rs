@@ -86,7 +86,11 @@ const FRAME_ORCHESTRATION_TRIGGERS: &[RenderRebuildTrigger] = &[
     RenderRebuildTrigger::InputStateChanged,
 ];
 
-const STYLE_CONSUMES: &[RenderArtifact] = &[RenderArtifact::Dom, RenderArtifact::StylesheetSet];
+const STYLE_CONSUMES: &[RenderArtifact] = &[
+    RenderArtifact::Dom,
+    RenderArtifact::StylesheetSet,
+    RenderArtifact::RenderingEnvironment,
+];
 const STYLE_PRODUCES: &[RenderArtifact] = &[
     RenderArtifact::ResolvedDocumentStyle,
     RenderArtifact::ComputedDocumentStyle,
@@ -240,7 +244,7 @@ pub fn render_phase_contracts() -> &'static [RenderingPhaseContract] {
     &RENDER_PHASE_CONTRACTS
 }
 
-static RENDER_ARTIFACT_OWNERSHIP_CONTRACTS: [RenderArtifactOwnershipContract; 12] = [
+static RENDER_ARTIFACT_OWNERSHIP_CONTRACTS: [RenderArtifactOwnershipContract; 13] = [
     RenderArtifactOwnershipContract {
         artifact: RenderArtifact::Dom,
         semantic_owner: RenderingSubsystem::BrowserRuntime,
@@ -249,6 +253,12 @@ static RENDER_ARTIFACT_OWNERSHIP_CONTRACTS: [RenderArtifactOwnershipContract; 12
     },
     RenderArtifactOwnershipContract {
         artifact: RenderArtifact::StylesheetSet,
+        semantic_owner: RenderingSubsystem::BrowserRuntime,
+        retention_owner: Some(RenderingSubsystem::BrowserRuntime),
+        lifetime: RenderArtifactLifetime::RetainedAcrossUpdates,
+    },
+    RenderArtifactOwnershipContract {
+        artifact: RenderArtifact::RenderingEnvironment,
         semantic_owner: RenderingSubsystem::BrowserRuntime,
         retention_owner: Some(RenderingSubsystem::BrowserRuntime),
         lifetime: RenderArtifactLifetime::RetainedAcrossUpdates,

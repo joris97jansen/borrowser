@@ -39,3 +39,6 @@ pub(crate) fn parse_media_prelude_structured(
 ) -> StructuredMediaPreludeParse {
     entry::parse_media_prelude_structured(input, options)
 }
+
+pub(crate) use entry::parse_model_stylesheet;
+pub(crate) use model::NestedSyntax;

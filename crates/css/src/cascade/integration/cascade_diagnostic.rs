@@ -1064,11 +1064,29 @@ pub fn cascade_evaluation_diagnostic(
     style_limits: &StyleResolutionLimits,
     diagnostic_limits: CascadeEvaluationDiagnosticLimits,
 ) -> CascadeEvaluationDiagnostic {
+    cascade_evaluation_diagnostic_with_media(
+        root,
+        environment,
+        sheets,
+        style_limits,
+        diagnostic_limits,
+        None,
+    )
+}
+
+pub fn cascade_evaluation_diagnostic_with_media(
+    root: &Node,
+    environment: SelectorMatchingEnvironment,
+    sheets: &[StylesheetCollectionInput<'_>],
+    style_limits: &StyleResolutionLimits,
+    diagnostic_limits: CascadeEvaluationDiagnosticLimits,
+    facts: Option<crate::MediaEnvironment>,
+) -> CascadeEvaluationDiagnostic {
     let diagnostic_limits = match diagnostic_limits.validate() {
         Ok(limits) => limits,
         Err(failure) => return CascadeEvaluationDiagnostic::Failed(failure),
     };
-    let collection = match RuleCollection::try_new(sheets, style_limits) {
+    let collection = match RuleCollection::try_new_with_media(sheets, style_limits, facts) {
         Ok(collection) => collection,
         Err(error) => {
             return CascadeEvaluationDiagnostic::Failed(

@@ -3,7 +3,7 @@
 Browser owns a document's current target facts in `RetainedRenderState`.
 The [AQ1 contract](aq1-responsive-rendering-contract.md) describes the
 broader responsive pipeline. AQ2 establishes the facts and their retained
-lifetime before any CSS media evaluation is available.
+lifetime. [AQ4](../css/aq4-media-query-evaluation.md) consumes these facts in CSS.
 
 ## Environment fields
 
@@ -61,8 +61,10 @@ retained render epoch and aggregate `layout_input_generation` together.
 Other retained changes can advance the latter two independently. Browser
 merges a single `ViewportChanged` request with pending and retained reasons.
 Layout runs conservatively and Paint follows the actual Layout result.
-A document repaint still takes precedence. Current CSS is independent of
-these facts, so clean compatible styles remain reusable.
+A document repaint still takes precedence. CSS marks a media-dependent
+collection with its applicable facts. A changed projection makes incompatible
+artifacts stale even when the typed Style dirty summary is false. Fixed styles
+remain reusable. Both frame traces use the successful Style artifact action.
 
 For example, 639.875 and 640.125 CSS pixels share the same quantized
 [AC6 width key](ac6-retained-layout-artifact-foundation.md). The aggregate
@@ -105,8 +107,8 @@ execution trace, work-plan and assembly formats retain their own versions.
 
 ## Deferred consumers
 
-CSS will own query parsing, rule activation, dependency classification
-and viewport units. Explicit nonempty media text remains deferred. Image
+CSS owns query parsing, internal rule activation and dependency classification.
+Viewport units and nonblank HTML stylesheet media attributes remain deferred. Image
 selection still uses its existing fixed DPR and AK4 acquisition and
 presentation rules. Responsive reselection, page constraints beyond the
 page box, fragmentation, print rendering, device emulation and independent

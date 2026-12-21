@@ -45,7 +45,7 @@ pub use self::serialize::{
 /// Rules are stored in deterministic source order. The model is deliberately
 /// structural: style rules preserve structured selector parse results, while
 /// at-rule preludes and blocks remain preserved without introducing selector
-/// matching or at-rule semantics yet.
+/// matching into parsing. Conditional contents share the original input.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stylesheet {
     pub origin: CssParseOrigin,
@@ -378,8 +378,18 @@ pub struct AtRule {
     pub name: Option<String>,
     pub prelude: PreservedComponentList,
     pub block: Option<AtRuleBlock>,
-    /// Parsed prelude for `@media`; evaluation and activation are later work.
+    /// Parsed prelude for `@media`.
     pub media: Option<MediaQueryList>,
+    /// Preorder descendants of a top-level conditional block. The preserved
+    /// block remains authoritative for passive authored resource observation.
+    pub(crate) children: Vec<ConditionalChild>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ConditionalChild {
+    /// Distance back to the enclosing group in the same authored sequence.
+    pub(crate) parent_distance: usize,
+    pub(crate) rule: Rule,
 }
 
 impl AtRule {

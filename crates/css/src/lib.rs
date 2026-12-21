@@ -18,6 +18,7 @@ pub mod computed;
 mod document_selector_matching;
 mod dom_attributes;
 pub mod media;
+pub use media::{MediaEnvironment, MediaTarget};
 pub mod model;
 pub mod properties;
 pub mod resource_references;
@@ -75,10 +76,11 @@ pub use cascade::{
     StylesheetCollectionInputBuildError, StylesheetConditionInput, StylesheetDeclarationRef,
     StylesheetOrder, StylesheetRuleOrder, StylesheetRuleRef, StylesheetSourceId,
     StylesheetSourceIdError, attach_styles, cascade_evaluation_diagnostic,
-    cascade_property_registry, cascade_property_registry_metadata_debug_snapshot,
-    cascade_shorthand_registry, classify_at_rule, get_inline_style, is_css, resolve_cascade_style,
-    resolve_document_styles, resolve_document_styles_from_cascade_inputs, resolve_initial_style,
-    rule_collection_diagnostic, try_attach_styles,
+    cascade_evaluation_diagnostic_with_media, cascade_property_registry,
+    cascade_property_registry_metadata_debug_snapshot, cascade_shorthand_registry,
+    classify_at_rule, get_inline_style, is_css, resolve_cascade_style, resolve_document_styles,
+    resolve_document_styles_from_cascade_inputs, resolve_initial_style, rule_collection_diagnostic,
+    rule_collection_diagnostic_with_media, try_attach_styles,
     try_resolve_document_styles_from_cascade_inputs_with_limits,
     try_resolve_document_styles_from_rule_collection_with_limits,
     try_resolve_document_styles_incremental_suffix_from_cascade_inputs_with_limits,

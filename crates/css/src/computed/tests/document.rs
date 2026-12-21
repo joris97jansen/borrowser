@@ -1099,3 +1099,61 @@ fn computed_style_method_propagates_authoritative_errors_instead_of_falling_back
         }
     );
 }
+
+#[test]
+fn aq4_resolved_and_computed_prefixes_require_independent_media_compatibility() {
+    let dom = materialize_element_ids(document_element(
+        "div",
+        vec![],
+        vec![element("span", vec![], vec![])],
+    ));
+    let sheet = stylesheet("div{color:red}@media screen{div{color:blue}}");
+    let limits = StyleResolutionLimits::default();
+    let input = author_input(&sheet);
+    let screen = crate::MediaEnvironment::new(
+        crate::MediaTarget::Screen,
+        Some((640.0, 480.0)),
+        Some(1.0),
+        None,
+    );
+    let old = crate::RuleCollection::try_new(&[input], &limits).unwrap();
+    let new = crate::RuleCollection::try_new_with_media(&[input], &limits, screen).unwrap();
+    let resolve = |collection: &crate::RuleCollection<'_>| {
+        crate::try_resolve_document_styles_from_rule_collection_with_limits(
+            &dom,
+            matching_environment(),
+            collection,
+            &limits,
+        )
+        .unwrap()
+    };
+    let before = resolve(&old);
+    let after = resolve(&new);
+    let red = compute_document_styles_from_resolved_styles(&dom, &before).unwrap();
+    let blue = compute_document_styles_from_resolved_styles(&dom, &after).unwrap();
+    assert_eq!(red.entries()[0].style().color(), (255, 0, 0, 255));
+    assert_eq!(blue.entries()[0].style().color(), (0, 0, 255, 255));
+    for (resolved, computed, compatible) in [
+        (&before, &red, false),
+        (&before, &blue, false),
+        (&after, &red, false),
+        (&after, &blue, true),
+    ] {
+        let result =
+            crate::compute_document_styles_incremental_suffix_from_rule_collection_with_limits(
+                &dom,
+                matching_environment(),
+                &new,
+                resolved,
+                computed,
+                &[Id(2)],
+                &limits,
+            )
+            .unwrap();
+        assert_eq!(result.is_some(), compatible);
+        if let Some(result) = result {
+            assert_eq!(result.reused_prefix_len, 1);
+            assert_eq!(result.computed, blue);
+        }
+    }
+}

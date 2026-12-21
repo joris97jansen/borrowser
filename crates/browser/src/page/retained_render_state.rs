@@ -193,6 +193,15 @@ impl RetainedRenderState {
         pending
     }
 
+    pub(super) fn media_environment(&self) -> Option<css::MediaEnvironment> {
+        self.environment
+            .map(|environment| environment.facts.media_environment())
+    }
+
+    fn style_stale(&self) -> bool {
+        self.style_dirty() || !self.style_cache_matches_current_key()
+    }
+
     pub(super) fn style_dirty(&self) -> bool {
         self.dirty_state.is_phase_dirty(DirtyPhase::Style)
     }
@@ -210,7 +219,7 @@ impl RetainedRenderState {
     }
 
     pub(super) fn retained_style_artifact_state(&self) -> RetainedStyleArtifactState {
-        match (&self.style_cache, self.style_dirty()) {
+        match (&self.style_cache, self.style_stale()) {
             (None, _) => RetainedStyleArtifactState::Absent,
             (Some(_), true) => RetainedStyleArtifactState::Stale,
             (Some(_), false) => RetainedStyleArtifactState::Fresh,
@@ -268,9 +277,12 @@ impl RetainedRenderState {
     }
 
     pub(super) fn style_cache_matches_current_key(&self) -> bool {
-        self.style_cache
-            .as_ref()
-            .is_some_and(|cache| cache.key == self.current_style_artifact_key())
+        self.style_cache.as_ref().is_some_and(|cache| {
+            let media = self.media_environment();
+            cache.key == self.current_style_artifact_key()
+                && cache.resolved.matches_media(media)
+                && cache.computed.matches_media(media)
+        })
     }
 
     pub(super) fn record_style_artifact_reuse(&mut self) {
@@ -528,7 +540,7 @@ impl RetainedRenderState {
     }
 
     pub(super) fn debug_snapshot(&self, has_dom: bool) -> RenderPipelineDebugSnapshot {
-        let style_cache_state = match (&self.style_cache, self.style_dirty()) {
+        let style_cache_state = match (&self.style_cache, self.style_stale()) {
             (None, _) => RenderArtifactState::Absent,
             (Some(_), true) => RenderArtifactState::RetainedStale,
             (Some(_), false) => RenderArtifactState::RetainedFresh,
@@ -673,7 +685,9 @@ impl RetainedRenderState {
         self.style_dependency_cache
             .as_ref()
             .filter(|entry| {
-                entry.key == expected_key && entry.artifact.matches_environment(environment)
+                entry.key == expected_key
+                    && entry.artifact.matches_environment(environment)
+                    && entry.artifact.matches_media(self.media_environment())
             })
             .map(|entry| &entry.artifact)
     }

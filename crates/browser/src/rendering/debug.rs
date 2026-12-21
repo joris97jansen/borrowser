@@ -175,10 +175,8 @@ pub fn render_phase_boundary_debug_snapshot(
     replaced_info: Option<&dyn ReplacedElementInfoProvider>,
     viewport_changed: bool,
 ) -> Result<Option<RenderPhaseBoundaryDebugSnapshot>, ComputedStyleResolutionError> {
-    let style_dirty_before_frame = page.render_pipeline_debug_snapshot().style_dirty;
-    let style_output = match page.build_style_phase_output()? {
-        Some(style_output) => style_output,
-        None => return Ok(None),
+    let Some((style_output, action)) = page.build_style_output_with_action()? else {
+        return Ok(None);
     };
     let style_output_snapshot = style_output.to_debug_snapshot();
     let layout_input = LayoutPhaseInput::from_style_output(
@@ -192,7 +190,7 @@ pub fn render_phase_boundary_debug_snapshot(
     let paint_input = PaintPhaseInput::new(&layout_output);
     let orchestration = build_render_frame_execution_trace(
         &pending_work,
-        style_dirty_before_frame,
+        action != super::RetainedStyleArtifactAction::Reused,
         viewport_changed,
         false,
         false,

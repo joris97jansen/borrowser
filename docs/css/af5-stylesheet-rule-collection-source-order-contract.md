@@ -2,7 +2,7 @@
 
 Status: implemented
 
-Last updated: 2026-08-22
+Last updated: 2026-12-21
 
 AF5 introduces the immutable CSS-owned boundary between available stylesheet
 attachments and per-element cascade matching. It closes issue #1082 without
@@ -55,8 +55,10 @@ These are distinct types and domains:
 - CSS `StylesheetSourceId`: opaque provenance identity, represented as `u64`;
 - `StylesheetOrder`: sparse document/style-input order, represented as checked
   `u32`;
-- `RawRuleIndex`: top-level parser-model position including at-rules;
-- `StyleRulePosition`: style-rule position excluding top-level at-rules;
+- `RawRuleIndex` preserves top-level positions including at-rules. Descendants
+  occupy a separate range starting at the top-level count, in sheet preorder.
+- `StyleRulePosition` counts all authored style rules in preorder, including
+  inactive and invalid styles. Group records consume no style position.
 - `DeclarationSourceIndex`: parser-model declaration position;
 - `DeclarationOrder`: declaration cascade order after collection;
 - `StylesheetRuleOrder`: the semantic pair `(StylesheetOrder,
@@ -123,7 +125,8 @@ coordinate, source-identity, and reservation failures become
 collection storage failures.
 
 `StyleResolutionLimits` independently bounds stylesheets, all top-level rules
-(including at-rules), collected declaration inputs after shorthand expansion,
+(including at-rules), aggregate rules including descendants, media member and
+expression work, collected declaration inputs after shorthand expansion,
 matched rules per element, matched declaration inputs per element, inline
 style input, styled elements, and selector matching. Collection-owned vectors
 use fallible reservation. This is not a promise to recover from process-level
@@ -155,9 +158,11 @@ modules do not depend on collection integration.
 
 - `ActiveStyle` alone carries a parsed supported selector list,
   `StylesheetRuleOrder`, and a declaration range;
-- `InactiveStyle` carries condition-deferred, invalid-selector, or
+- `InactiveStyle` carries sheet or media suppression, invalid-selector, or
   unsupported-selector reason and no classified declarations;
-- `SkippedAtRule` carries raw provenance and a typed skip reason.
+- `SkippedAtRule` carries raw provenance and a structural classification.
+  A media container contributes no declarations of its own. Its children
+  have separate records and the media decision retains their enclosing gate.
 
 Invalid and unsupported selector lists retain raw rule and style-rule
 positions but contribute no declaration classification or candidates. Rules
@@ -217,11 +222,11 @@ it. CSS's current fail-closed subset is deliberately narrow:
 - missing, empty, or ASCII-whitespace-only input is active;
 - every other value is typed deferred/unsupported and inactive.
 
-AF5 does not recognize `all`, `screen`, `print`, negation, lists, or media
-features. AQ3/AQ4 own real media parsing and evaluation. Internal `@media`,
-`@supports`, `@import`, `@layer`, CSS `@scope`, and unknown at-rules are
-separate typed skipped records; preserved blocks are never flattened or
-recursively parsed by AF5. `@layer` and `@scope` use explicit deferred labels.
+For internal `@media`, [AQ4](aq4-media-query-evaluation.md#conditional-collection)
+evaluates AQ3 lists against supplied rendering facts. A style participates at
+its authored location only when the sheet and all enclosing conditions permit
+it. Without facts, conditional children stay inactive. `@supports`, `@import`,
+`@layer`, CSS `@scope` and unknown at-rules remain opaque skipped records.
 CSS `@scope` is distinct from the historical HTML `<style scoped>` attribute.
 
 ## Diagnostics and compatibility
@@ -255,9 +260,10 @@ so the match cannot be mistaken for cascade participation. It does not rematch
 inside the AF5 production path. Neither selector nor winner diagnostics
 substitute for AF5 collection evidence.
 
-The maintained AF5 collection grammar is `version: 2`. AF6 added the explicit
-`skipped-at-layer` and `skipped-at-scope` record labels, so the grammar version
-advanced together with the exact-string CSS and Browser regression fixtures.
+The maintained AF5 collection grammar is `version: 3`. AQ4 adds source-bound
+media decisions, member outcomes, environment and parent records. Join these
+to the final rule state by source ID and raw index. The earlier explicit
+`skipped-at-layer` and `skipped-at-scope` labels remain stable.
 Those labels describe CSS grouping at-rules; they do not describe the
 historical HTML `<style scoped>` attribute.
 
@@ -280,7 +286,7 @@ degrading behavior nor the legacy projection.
 
 AF5 does not add selector candidate-match indexes, compiled selectors, bloom
 filters, fast rejection, style sharing, cross-pass collection caching, networking/loading,
-`@import` loading, media parsing/evaluation, AJ stylesheet-set algorithms,
+`@import` loading, HTML media attribute evaluation, AJ stylesheet-set algorithms,
 cascade layers, runtime user stylesheets, animations, transitions, CSSOM, or
 new selector/property coverage. AF6 winner selection is documented separately;
 inheritance/defaulting and computed-style construction remain downstream.

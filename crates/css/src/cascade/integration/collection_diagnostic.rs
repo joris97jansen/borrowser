@@ -20,7 +20,7 @@ use crate::selectors::{
 };
 use html::Node;
 
-pub const RULE_COLLECTION_DIAGNOSTIC_VERSION: u16 = 2;
+pub const RULE_COLLECTION_DIAGNOSTIC_VERSION: u16 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RuleCollectionDiagnosticLimits {
@@ -131,6 +131,24 @@ impl RuleCollectionDiagnostic {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RuleCollectionDiagnosticRecord {
+    MediaEnvironment(Option<crate::MediaEnvironment>),
+    MediaRule {
+        source_id: StylesheetSourceId,
+        raw: RawRuleIndex,
+        parent: Option<RawRuleIndex>,
+        start: usize,
+        end: usize,
+        suppression: Option<&'static str>,
+    },
+    MediaQuery {
+        source_id: StylesheetSourceId,
+        raw: RawRuleIndex,
+        member: Option<usize>,
+        start: usize,
+        end: usize,
+        text: BoundedDiagnosticText,
+        outcome: crate::media::MediaEvaluation,
+    },
     Stylesheet {
         source_id: StylesheetSourceId,
         order: StylesheetOrder,
@@ -223,7 +241,25 @@ pub fn rule_collection_diagnostic(
     style_limits: &StyleResolutionLimits,
     diagnostic_limits: RuleCollectionDiagnosticLimits,
 ) -> RuleCollectionDiagnostic {
-    let collection = match RuleCollection::try_new(inputs, style_limits) {
+    rule_collection_diagnostic_with_media(
+        root,
+        environment,
+        inputs,
+        style_limits,
+        diagnostic_limits,
+        None,
+    )
+}
+
+pub fn rule_collection_diagnostic_with_media(
+    root: &Node,
+    environment: SelectorMatchingEnvironment,
+    inputs: &[StylesheetCollectionInput<'_>],
+    style_limits: &StyleResolutionLimits,
+    diagnostic_limits: RuleCollectionDiagnosticLimits,
+    facts: Option<crate::MediaEnvironment>,
+) -> RuleCollectionDiagnostic {
+    let collection = match RuleCollection::try_new_with_media(inputs, style_limits, facts) {
         Ok(collection) => collection,
         Err(error) => {
             return RuleCollectionDiagnostic::Failed(RuleCollectionDiagnosticFailure::Collection(
@@ -265,6 +301,14 @@ pub fn rule_collection_diagnostic(
         }
     }
 
+    if let Err(failure) = append_media_records(
+        &mut records,
+        &collection,
+        facts,
+        diagnostic_limits.max_condition_text_bytes,
+    ) {
+        return RuleCollectionDiagnostic::Failed(failure);
+    }
     for rule in collection.rules() {
         let record = match rule {
             CollectedRule::ActiveStyle(rule) => RuleCollectionDiagnosticRecord::Rule {
@@ -280,7 +324,8 @@ pub fn rule_collection_diagnostic(
                 style_position: Some(rule.style_position()),
                 source_order: None,
                 state: match rule.reason() {
-                    InactiveStyleRuleReason::StylesheetConditionDeferred { .. } => {
+                    InactiveStyleRuleReason::InactiveMedia
+                    | InactiveStyleRuleReason::StylesheetConditionDeferred { .. } => {
                         DiagnosticRuleState::InactiveCondition
                     }
                     InactiveStyleRuleReason::InvalidSelector { reason } => {
@@ -436,6 +481,58 @@ pub fn rule_collection_diagnostic(
     })
 }
 
+fn append_media_records(
+    records: &mut DiagnosticRecordBuilder,
+    collection: &RuleCollection<'_>,
+    facts: Option<crate::MediaEnvironment>,
+    text_limit: usize,
+) -> Result<(), RuleCollectionDiagnosticFailure> {
+    if collection.media_records.is_empty() {
+        return Ok(());
+    }
+    records.push(RuleCollectionDiagnosticRecord::MediaEnvironment(facts))?;
+    for entry in &collection.media_records {
+        let source_id = entry.rule_ref.source_id();
+        let raw = entry.rule_ref.raw_rule_index();
+        records.push(RuleCollectionDiagnosticRecord::MediaRule {
+            source_id,
+            raw,
+            parent: entry.parent,
+            start: entry.span.start,
+            end: entry.span.end,
+            suppression: entry.suppression.map(|reason| reason.label()),
+        })?;
+        if let Some((list, outcome)) = entry.query {
+            let group = std::iter::once((None, list.span, outcome));
+            let members = list
+                .members
+                .iter()
+                .zip(&entry.members)
+                .enumerate()
+                .map(|(i, (member, &value))| (Some(i), member.span, value));
+            for (member, span, outcome) in group.chain(members) {
+                let source =
+                    entry
+                        .input
+                        .slice(span)
+                        .ok_or(RuleCollectionDiagnosticFailure::Collection(
+                            RuleCollectionBuildError::MediaStructureInvariant,
+                        ))?;
+                records.push(RuleCollectionDiagnosticRecord::MediaQuery {
+                    source_id,
+                    raw,
+                    member,
+                    start: span.start,
+                    end: span.end,
+                    text: bounded_text(source, text_limit)?,
+                    outcome,
+                })?;
+            }
+        }
+    }
+    Ok(())
+}
+
 struct DiagnosticRecordBuilder {
     records: Vec<RuleCollectionDiagnosticRecord>,
     limits: RuleCollectionDiagnosticLimits,
@@ -532,6 +629,7 @@ impl DiagnosticRecordBuilder {
 
 fn record_heap_bytes(record: &RuleCollectionDiagnosticRecord) -> Option<usize> {
     match record {
+        RuleCollectionDiagnosticRecord::MediaQuery { text, .. } => Some(text.text.capacity()),
         RuleCollectionDiagnosticRecord::Stylesheet {
             condition: DiagnosticCondition::DeferredUnsupported(text),
             ..
@@ -736,6 +834,94 @@ fn write_snapshot(
 
 fn write_record(writer: &mut impl Write, record: &RuleCollectionDiagnosticRecord) -> fmt::Result {
     match record {
+        RuleCollectionDiagnosticRecord::MediaEnvironment(None) => {
+            writer.write_str("media-environment unestablished")
+        }
+        RuleCollectionDiagnosticRecord::MediaEnvironment(Some(env)) => {
+            let basis = match env.target {
+                crate::MediaTarget::Screen => "screen viewport",
+                crate::MediaTarget::Print => "print page-box",
+            };
+            write!(writer, "media-environment {basis} size=")?;
+            match env.size {
+                Some((width, height)) => write!(writer, "{width}x{height}")?,
+                None => writer.write_str("unavailable")?,
+            }
+            writer.write_str(" dppx=")?;
+            match env.resolution_dppx {
+                Some(value) => write!(writer, "{value}")?,
+                None => writer.write_str("unavailable")?,
+            }
+            writer.write_str(" color-bits=")?;
+            write_optional_u32(writer, env.color_bits.map(u32::from))
+        }
+        RuleCollectionDiagnosticRecord::MediaRule {
+            source_id,
+            raw,
+            parent,
+            start,
+            end,
+            suppression,
+        } => {
+            write!(
+                writer,
+                "media-rule source={} raw={} parent=",
+                source_id.get(),
+                raw.get()
+            )?;
+            write_optional_u32(writer, parent.map(|v| v.get()))?;
+            write!(
+                writer,
+                " @{start}..{end} effective={} suppression={}",
+                suppression.is_none(),
+                suppression.unwrap_or("none")
+            )
+        }
+        RuleCollectionDiagnosticRecord::MediaQuery {
+            source_id,
+            raw,
+            member,
+            start,
+            end,
+            text,
+            outcome,
+        } => {
+            write!(
+                writer,
+                "media-query source={} raw={} ",
+                source_id.get(),
+                raw.get()
+            )?;
+            if let Some(index) = member {
+                write!(writer, "member[{index}] ")?;
+            } else {
+                writer.write_str("list ")?;
+            }
+            use crate::media::{MediaReason, MediaResult};
+            let result = match outcome.result {
+                MediaResult::True => "true",
+                MediaResult::False => "false",
+                MediaResult::Unknown => "unknown",
+            };
+            let reason = match outcome.reason {
+                None => "none",
+                Some(MediaReason::Unestablished) => "unestablished",
+                Some(MediaReason::MissingSize) => "missing-size",
+                Some(MediaReason::MissingResolution) => "missing-resolution",
+                Some(MediaReason::MissingColor) => "missing-color",
+                Some(MediaReason::UnrecognizedType) => "unrecognized-type",
+                Some(MediaReason::IndeterminateRatio) => "indeterminate-ratio",
+                Some(MediaReason::UnsupportedFeature) => "unsupported-feature",
+                Some(MediaReason::UnknownFeature) => "unknown-feature",
+                Some(MediaReason::Invalid) => "invalid",
+                Some(MediaReason::Deferred) => "deferred",
+            };
+            write!(
+                writer,
+                "@{start}..{end} result={result} reason={reason} text="
+            )?;
+            write_bounded_diagnostic_text(writer, text)
+        }
         RuleCollectionDiagnosticRecord::Stylesheet {
             source_id,
             order,
@@ -994,7 +1180,8 @@ fn rule_state_label(state: &DiagnosticRuleState) -> &'static str {
 
 fn at_rule_reason_label(reason: super::collection::AtRuleSkipReason) -> &'static str {
     match reason {
-        super::collection::AtRuleSkipReason::MediaDeferred => "skipped-at-media",
+        super::collection::AtRuleSkipReason::MediaConditional => "conditional-media",
+        super::collection::AtRuleSkipReason::MediaWithoutBlock => "media-without-block",
         super::collection::AtRuleSkipReason::SupportsDeferred => "skipped-at-supports",
         super::collection::AtRuleSkipReason::ImportDeferred => "skipped-at-import",
         super::collection::AtRuleSkipReason::LayerDeferred => "skipped-at-layer",
@@ -1212,6 +1399,8 @@ mod tests {
     fn every_rule_collection_build_failure_has_a_stable_non_debug_snapshot() {
         let source_id = StylesheetSourceId::in_memory_generation_index(7);
         let cases = [
+            RuleCollectionBuildError::IncompleteMedia,
+            RuleCollectionBuildError::MediaStructureInvariant,
             RuleCollectionBuildError::UnsupportedConfiguration {
                 limit: crate::cascade::StyleResolutionLimit::TopLevelRulesPerDocument,
                 configured: 9,
@@ -1259,17 +1448,19 @@ mod tests {
         assert_eq!(
             snapshots,
             vec![
-                "version: 2\naf5-rule-collection\nstatus: failed\nfailure: collection kind=unsupported-configuration detail=rule collection configured top-level-rules-per-document limit 9 above representable maximum 8\n",
-                "version: 2\naf5-rule-collection\nstatus: failed\nfailure: collection kind=limit-exceeded detail=rule collection observed 2 entries above top-level-rules-per-document limit 1\n",
-                "version: 2\naf5-rule-collection\nstatus: failed\nfailure: collection kind=duplicate-source-id detail=duplicate stylesheet source id 31\n",
-                "version: 2\naf5-rule-collection\nstatus: failed\nfailure: collection kind=duplicate-stylesheet-order detail=duplicate stylesheet order 4\n",
-                "version: 2\naf5-rule-collection\nstatus: failed\nfailure: collection kind=non-monotonic-stylesheet-order detail=stylesheet order 2 follows non-earlier order 4\n",
-                "version: 2\naf5-rule-collection\nstatus: failed\nfailure: collection kind=selector-state-invariant detail=stylesheet source 31 raw rule 3 has no classified selector state\n",
-                "version: 2\naf5-rule-collection\nstatus: failed\nfailure: collection kind=unrepresentable detail=raw-rule-index value 9 exceeds representable maximum 8\n",
-                "version: 2\naf5-rule-collection\nstatus: failed\nfailure: collection kind=counter-exhausted detail=style-rule-position counter exhausted\n",
-                "version: 2\naf5-rule-collection\nstatus: failed\nfailure: collection kind=reservation detail=failed to reserve rule collection stylesheets storage\n",
-                "version: 2\naf5-rule-collection\nstatus: failed\nfailure: collection kind=reservation detail=failed to reserve rule collection rules storage\n",
-                "version: 2\naf5-rule-collection\nstatus: failed\nfailure: collection kind=reservation detail=failed to reserve rule collection declarations storage\n",
+                "version: 3\naf5-rule-collection\nstatus: failed\nfailure: collection kind=incomplete-media detail=incomplete-media\n",
+                "version: 3\naf5-rule-collection\nstatus: failed\nfailure: collection kind=media-structure-invariant detail=media-structure-invariant\n",
+                "version: 3\naf5-rule-collection\nstatus: failed\nfailure: collection kind=unsupported-configuration detail=rule collection configured top-level-rules-per-document limit 9 above representable maximum 8\n",
+                "version: 3\naf5-rule-collection\nstatus: failed\nfailure: collection kind=limit-exceeded detail=rule collection observed 2 entries above top-level-rules-per-document limit 1\n",
+                "version: 3\naf5-rule-collection\nstatus: failed\nfailure: collection kind=duplicate-source-id detail=duplicate stylesheet source id 31\n",
+                "version: 3\naf5-rule-collection\nstatus: failed\nfailure: collection kind=duplicate-stylesheet-order detail=duplicate stylesheet order 4\n",
+                "version: 3\naf5-rule-collection\nstatus: failed\nfailure: collection kind=non-monotonic-stylesheet-order detail=stylesheet order 2 follows non-earlier order 4\n",
+                "version: 3\naf5-rule-collection\nstatus: failed\nfailure: collection kind=selector-state-invariant detail=stylesheet source 31 raw rule 3 has no classified selector state\n",
+                "version: 3\naf5-rule-collection\nstatus: failed\nfailure: collection kind=unrepresentable detail=raw-rule-index value 9 exceeds representable maximum 8\n",
+                "version: 3\naf5-rule-collection\nstatus: failed\nfailure: collection kind=counter-exhausted detail=style-rule-position counter exhausted\n",
+                "version: 3\naf5-rule-collection\nstatus: failed\nfailure: collection kind=reservation detail=failed to reserve rule collection stylesheets storage\n",
+                "version: 3\naf5-rule-collection\nstatus: failed\nfailure: collection kind=reservation detail=failed to reserve rule collection rules storage\n",
+                "version: 3\naf5-rule-collection\nstatus: failed\nfailure: collection kind=reservation detail=failed to reserve rule collection declarations storage\n",
             ]
         );
     }
@@ -1317,14 +1508,14 @@ mod tests {
         assert_eq!(
             snapshots,
             vec![
-                "version: 2\naf5-rule-collection\nstatus: failed\nfailure: collection kind=duplicate-stylesheet-order detail=duplicate stylesheet order 2\n",
-                "version: 2\naf5-rule-collection\nstatus: failed\nfailure: resolution kind=limit-exceeded detail=style resolution exceeded matched-rules-per-element limit 4\n",
-                "version: 2\naf5-rule-collection\nstatus: failed\nfailure: resolution kind=counter-exhausted detail=style execution source coordinate: inline-declaration-order counter exhausted\n",
-                "version: 2\naf5-rule-collection\nstatus: failed\nfailure: limit-exceeded limit=records configured=1 observed-at-least=2\n",
-                "version: 2\naf5-rule-collection\nstatus: failed\nfailure: limit-exceeded limit=storage-bytes configured=3 observed-at-least=4\n",
-                "version: 2\naf5-rule-collection\nstatus: failed\nfailure: limit-exceeded limit=serialized-bytes configured=5 observed-at-least=6\n",
-                "version: 2\naf5-rule-collection\nstatus: failed\nfailure: reservation storage=records\n",
-                "version: 2\naf5-rule-collection\nstatus: failed\nfailure: reservation storage=serialized-output\n",
+                "version: 3\naf5-rule-collection\nstatus: failed\nfailure: collection kind=duplicate-stylesheet-order detail=duplicate stylesheet order 2\n",
+                "version: 3\naf5-rule-collection\nstatus: failed\nfailure: resolution kind=limit-exceeded detail=style resolution exceeded matched-rules-per-element limit 4\n",
+                "version: 3\naf5-rule-collection\nstatus: failed\nfailure: resolution kind=counter-exhausted detail=style execution source coordinate: inline-declaration-order counter exhausted\n",
+                "version: 3\naf5-rule-collection\nstatus: failed\nfailure: limit-exceeded limit=records configured=1 observed-at-least=2\n",
+                "version: 3\naf5-rule-collection\nstatus: failed\nfailure: limit-exceeded limit=storage-bytes configured=3 observed-at-least=4\n",
+                "version: 3\naf5-rule-collection\nstatus: failed\nfailure: limit-exceeded limit=serialized-bytes configured=5 observed-at-least=6\n",
+                "version: 3\naf5-rule-collection\nstatus: failed\nfailure: reservation storage=records\n",
+                "version: 3\naf5-rule-collection\nstatus: failed\nfailure: reservation storage=serialized-output\n",
             ]
         );
     }

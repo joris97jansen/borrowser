@@ -156,3 +156,16 @@ fn entries_in_dir(dir: PathBuf) -> Vec<PathBuf> {
     entries.sort();
     entries
 }
+
+#[test]
+fn aq4_incomplete_media_terminates_the_cascade_fuzz_case_deterministically() {
+    let mut config = CssCascadeFuzzConfig::default();
+    config.syntax_limits.max_rules = 1;
+    let bytes = b"@media all { div { color: red } }";
+    let result = run_seeded_cascade_fuzz_case(bytes, config.clone()).unwrap();
+    assert_eq!(
+        result.termination,
+        CssCascadeFuzzTermination::StyleResolutionLimitExceeded
+    );
+    assert_eq!(result, run_seeded_cascade_fuzz_case(bytes, config).unwrap());
+}

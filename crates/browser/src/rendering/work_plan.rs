@@ -667,6 +667,7 @@ fn render_artifact_debug_label(artifact: RenderArtifact) -> &'static str {
     match artifact {
         RenderArtifact::Dom => "dom",
         RenderArtifact::StylesheetSet => "stylesheet-set",
+        RenderArtifact::RenderingEnvironment => "rendering-environment",
         RenderArtifact::ResolvedDocumentStyle => "resolved-document-style",
         RenderArtifact::ComputedDocumentStyle => "computed-document-style",
         RenderArtifact::StyledTree => "styled-tree",

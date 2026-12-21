@@ -24,6 +24,7 @@ pub enum RenderingSubsystem {
 pub enum RenderArtifact {
     Dom,
     StylesheetSet,
+    RenderingEnvironment,
     ResolvedDocumentStyle,
     ComputedDocumentStyle,
     StyledTree,

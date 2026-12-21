@@ -18,6 +18,8 @@ use crate::selectors::{
 pub struct StyleResolutionLimits {
     pub max_stylesheets_per_style_pass: usize,
     pub max_top_level_rules_per_document: usize,
+    pub max_collected_rules_per_document: usize,
+    pub max_media_work_per_document: usize,
     pub max_collected_declaration_inputs_per_document: usize,
     pub max_matched_rules_per_element: usize,
     pub max_declaration_inputs_per_element: usize,
@@ -36,6 +38,8 @@ impl Default for StyleResolutionLimits {
         Self {
             max_stylesheets_per_style_pass: 4_096,
             max_top_level_rules_per_document: 262_144,
+            max_collected_rules_per_document: 262_144,
+            max_media_work_per_document: 1_048_576,
             max_collected_declaration_inputs_per_document: 1_048_576,
             max_matched_rules_per_element: 4_096,
             max_declaration_inputs_per_element: 65_536,
@@ -55,6 +59,8 @@ impl Default for StyleResolutionLimits {
 pub enum StyleResolutionLimit {
     StylesheetsPerStylePass,
     TopLevelRulesPerDocument,
+    CollectedRulesPerDocument,
+    MediaWorkPerDocument,
     CollectedDeclarationInputsPerDocument,
     MatchedRulesPerElement,
     DeclarationInputsPerElement,
@@ -70,6 +76,8 @@ impl StyleResolutionLimit {
     pub fn stable_label(self) -> &'static str {
         match self {
             Self::StylesheetsPerStylePass => "stylesheets-per-style-pass",
+            Self::CollectedRulesPerDocument => "collected-rules-per-document",
+            Self::MediaWorkPerDocument => "media-work-per-document",
             Self::TopLevelRulesPerDocument => "top-level-rules-per-document",
             Self::CollectedDeclarationInputsPerDocument => {
                 "collected-declaration-inputs-per-document"
@@ -213,6 +221,10 @@ pub(super) fn validate_representation_limits(
     validate_u32_backed_limit(
         StyleResolutionLimit::TopLevelRulesPerDocument,
         limits.max_top_level_rules_per_document,
+    )?;
+    validate_u32_backed_limit(
+        StyleResolutionLimit::CollectedRulesPerDocument,
+        limits.max_collected_rules_per_document,
     )?;
     validate_u32_backed_limit(
         StyleResolutionLimit::CollectedDeclarationInputsPerDocument,

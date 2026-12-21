@@ -817,11 +817,11 @@ fn browser_rule_collection_debug_uses_production_handoff_and_bounded_af5_surface
         .expect("AF5 diagnostic input construction succeeds")
         .expect("published document has an AF5 diagnostic");
     assert!(diagnostic.failure().is_none());
-    assert_eq!(css::RULE_COLLECTION_DIAGNOSTIC_VERSION, 2);
+    assert_eq!(css::RULE_COLLECTION_DIAGNOSTIC_VERSION, 3);
     assert!(
         diagnostic
             .to_debug_snapshot()
-            .starts_with("version: 2\naf5-rule-collection\n")
+            .starts_with("version: 3\naf5-rule-collection\n")
     );
     assert!(diagnostic.records().iter().any(|record| matches!(
         record,

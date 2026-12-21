@@ -378,7 +378,8 @@ impl PageState {
     ) -> Option<(&css::ResolvedDocumentStyle, &css::ComputedDocumentStyle)> {
         let cache = self.rendering.style_cache.as_ref()?;
         let environment = css::SelectorMatchingEnvironment::new(self.document_mode?);
-        (cache.key == draft.style_key
+        (self.rendering.style_cache_matches_current_key()
+            && cache.key == draft.style_key
             && cache.key == self.rendering.current_style_artifact_key()
             && cache.resolved.matching_environment() == environment
             && cache.computed.matching_environment() == environment)
@@ -399,6 +400,9 @@ impl PageState {
         if !entry
             .artifact
             .matches_environment(css::SelectorMatchingEnvironment::new(mode))
+            || !entry
+                .artifact
+                .matches_media(self.rendering.media_environment())
         {
             return StyleDependencyEvidence::IncompatibleEnvironment;
         }
@@ -438,10 +442,6 @@ impl PageState {
             .expect("retained style pair");
         cache.resolved = resolved;
         cache.computed = computed;
-    }
-
-    pub(crate) fn style_dirty_for_rendering(&self) -> bool {
-        self.rendering.style_dirty()
     }
 
     pub fn outline(&self, cap: usize) -> Vec<String> {

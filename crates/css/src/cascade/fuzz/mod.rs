@@ -204,6 +204,20 @@ pub fn run_seeded_cascade_fuzz_case(
                 digest,
             });
         }
+        Err(StyleResolutionError::RuleCollectionBuild(
+            crate::cascade::RuleCollectionBuildError::IncompleteMedia,
+        )) => {
+            return Ok(CssCascadeFuzzSummary {
+                seed: config.seed,
+                termination: CssCascadeFuzzTermination::StyleResolutionLimitExceeded,
+                input_bytes: bytes.len(),
+                decoded_bytes: decoded.len(),
+                stylesheet_cases_observed: observed_stylesheets,
+                resolved_elements_observed: 0,
+                computed_elements_observed: 0,
+                digest: mix_str(digest, "incomplete-media"),
+            });
+        }
         Err(error @ StyleResolutionError::SelectorDomBuild(_))
         | Err(error @ StyleResolutionError::MatchingEnvironmentMismatch { .. })
         | Err(error @ StyleResolutionError::UnsupportedConfiguration { .. })

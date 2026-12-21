@@ -82,7 +82,8 @@ pub(super) fn compute_document_styles_from_resolved_styles_pass(
     }
 
     if let Some(previous_computed) = previous_computed
-        && (resolved_styles.entries().len() != index.len()
+        && (previous_computed.media != resolved_styles.media
+            || resolved_styles.entries().len() != index.len()
             || previous_computed.entries().len() != index.len()
             || reused_prefix_len > index.len())
     {
@@ -153,7 +154,7 @@ pub(super) fn compute_document_styles_from_resolved_styles_pass(
     }
 
     Ok(Some(ComputedDocumentStyleWithStats {
-        computed: ComputedDocumentStyle::new(matching_environment, entries),
+        computed: ComputedDocumentStyle::new(matching_environment, resolved_styles.media, entries),
         reuse_stats: reuse_cache.stats(),
     }))
 }

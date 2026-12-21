@@ -1,6 +1,10 @@
-//! CSS-owned, parse-only media query representation.
-//!
-//! Query evaluation and rule activation are deliberately separate work.
+//! CSS-owned media queries and evaluation against supplied rendering facts.
+
+mod evaluation;
+pub(crate) use evaluation::MediaCompatibility;
+pub use evaluation::{
+    MediaEnvironment, MediaEvaluation, MediaEvaluationError, MediaReason, MediaResult, MediaTarget,
+};
 
 pub(crate) mod parser;
 mod serialize;

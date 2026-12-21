@@ -89,3 +89,11 @@ pub(crate) struct StructuredDeclarationListParse {
     pub diagnostics: Vec<SyntaxDiagnostic>,
     pub stats: ParseStats,
 }
+
+/// Additional rule-list entries for model construction only. Parent indices
+/// address earlier entries, or the top-level root for immediate children.
+pub(crate) struct NestedSyntax {
+    pub root: usize,
+    pub parent: Option<usize>,
+    pub rule: CssRule,
+}

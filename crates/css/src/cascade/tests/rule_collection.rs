@@ -42,7 +42,7 @@ fn collection_keeps_raw_and_style_positions_distinct_and_flattens_declarations()
     .expect("collection builds");
 
     assert_eq!(collection.stylesheets()[0].order().get(), 7);
-    assert_eq!(collection.rules().len(), 5);
+    assert_eq!(collection.rules().len(), 6);
     let CollectedRule::ActiveStyle(first) = &collection.rules()[0] else {
         panic!()
     };
@@ -55,30 +55,39 @@ fn collection_keeps_raw_and_style_positions_distinct_and_flattens_declarations()
         panic!()
     };
     assert_eq!(at_rule.rule_ref().raw_rule_index().get(), 1);
-    assert_eq!(at_rule.reason(), AtRuleSkipReason::MediaDeferred);
+    assert_eq!(at_rule.reason(), AtRuleSkipReason::MediaConditional);
 
-    let CollectedRule::InactiveStyle(unsupported) = &collection.rules()[2] else {
+    let CollectedRule::InactiveStyle(child) = &collection.rules()[2] else {
         panic!()
     };
-    assert_eq!(unsupported.style_position().get(), 1);
+    assert_eq!(child.rule_ref().raw_rule_index().get(), 5);
+    assert_eq!(child.style_position().get(), 1);
+    assert!(matches!(
+        child.reason(),
+        InactiveStyleRuleReason::InactiveMedia
+    ));
+    let CollectedRule::InactiveStyle(unsupported) = &collection.rules()[3] else {
+        panic!()
+    };
+    assert_eq!(unsupported.style_position().get(), 2);
     assert!(matches!(
         unsupported.reason(),
         InactiveStyleRuleReason::UnsupportedSelector { .. }
     ));
-    let CollectedRule::InactiveStyle(invalid) = &collection.rules()[3] else {
+    let CollectedRule::InactiveStyle(invalid) = &collection.rules()[4] else {
         panic!()
     };
-    assert_eq!(invalid.style_position().get(), 2);
+    assert_eq!(invalid.style_position().get(), 3);
     assert!(matches!(
         invalid.reason(),
         InactiveStyleRuleReason::InvalidSelector { .. }
     ));
 
-    let CollectedRule::ActiveStyle(last) = &collection.rules()[4] else {
+    let CollectedRule::ActiveStyle(last) = &collection.rules()[5] else {
         panic!()
     };
     assert_eq!(last.rule_ref().raw_rule_index().get(), 4);
-    assert_eq!(last.style_position().get(), 3);
+    assert_eq!(last.style_position().get(), 4);
     let declarations = collection.declarations_for_rule(last);
     assert_eq!(
         declarations.len(),
@@ -300,7 +309,7 @@ fn matched_declaration_budget_failure_is_an_element_limit_not_a_collection_failu
 }
 
 #[test]
-fn all_internal_at_rules_skip_without_flattening_and_whitespace_media_is_active() {
+fn media_children_need_facts_and_other_at_rules_stay_opaque() {
     let sheet = stylesheet(concat!(
         "@media screen { div { color: red; } }",
         "@supports (display: block) { div { color: red; } }",
@@ -321,8 +330,14 @@ fn all_internal_at_rules_skip_without_flattening_and_whitespace_media_is_active(
         collection.stylesheets()[0].condition(),
         StylesheetConditionStatus::Active
     ));
-    let reasons = collection.rules()[..6]
+    assert!(matches!(
+        collection.rules()[1],
+        CollectedRule::InactiveStyle(_)
+    ));
+    let reasons = collection.rules()[..7]
         .iter()
+        .enumerate()
+        .filter_map(|(i, r)| (i != 1).then_some(r))
         .map(|rule| match rule {
             CollectedRule::SkippedAtRule(rule) => rule.reason(),
             _ => panic!("conditional contents must not be flattened"),
@@ -331,7 +346,7 @@ fn all_internal_at_rules_skip_without_flattening_and_whitespace_media_is_active(
     assert_eq!(
         reasons,
         vec![
-            AtRuleSkipReason::MediaDeferred,
+            AtRuleSkipReason::MediaConditional,
             AtRuleSkipReason::SupportsDeferred,
             AtRuleSkipReason::ImportDeferred,
             AtRuleSkipReason::LayerDeferred,
@@ -340,7 +355,7 @@ fn all_internal_at_rules_skip_without_flattening_and_whitespace_media_is_active(
         ]
     );
     assert!(matches!(
-        collection.rules()[6],
+        collection.rules()[7],
         CollectedRule::ActiveStyle(_)
     ));
 
@@ -352,8 +367,8 @@ fn all_internal_at_rules_skip_without_flattening_and_whitespace_media_is_active(
         RuleCollectionDiagnosticLimits::default(),
     )
     .to_debug_snapshot();
-    assert_eq!(crate::RULE_COLLECTION_DIAGNOSTIC_VERSION, 2);
-    assert!(diagnostic.starts_with("version: 2\naf5-rule-collection\n"));
+    assert_eq!(crate::RULE_COLLECTION_DIAGNOSTIC_VERSION, 3);
+    assert!(diagnostic.starts_with("version: 3\naf5-rule-collection\n"));
     assert!(diagnostic.contains("state=skipped-at-layer"));
     assert!(diagnostic.contains("state=skipped-at-scope"));
 }
@@ -396,7 +411,7 @@ fn af5_diagnostic_uses_exact_match_outcome_and_is_bounded_before_winners() {
     assert!(
         diagnostic
             .to_debug_snapshot()
-            .starts_with("version: 2\naf5-rule-collection\nstatus: complete\n")
+            .starts_with("version: 3\naf5-rule-collection\nstatus: complete\n")
     );
     let repeated = rule_collection_diagnostic(
         &dom,
@@ -753,5 +768,321 @@ fn declaration_classification_happens_once_when_collection_serves_multiple_eleme
         super::super::integration::declaration_classification_count(),
         2,
         "matching multiple elements must borrow preclassified declarations"
+    );
+}
+
+fn aq4_screen(width: f32) -> Option<crate::MediaEnvironment> {
+    crate::MediaEnvironment::new(
+        crate::MediaTarget::Screen,
+        Some((width, 480.0)),
+        Some(1.0),
+        None,
+    )
+}
+
+#[test]
+fn aq4_group_recovery_never_promotes_a_custom_property_tail() {
+    let sheet =
+        stylesheet("p{color:blue} @media screen { --x: {} p { color:red }; p { width:1px } }");
+    let limits = StyleResolutionLimits::default();
+    reset_declaration_classification_count();
+    let collection = RuleCollection::try_new_with_media(
+        &[author_input(1, 7, &sheet)],
+        &limits,
+        aq4_screen(640.0),
+    )
+    .unwrap();
+    assert_eq!(declaration_classification_count(), 2);
+    assert_eq!(collection.rules().len(), 3);
+    let CollectedRule::ActiveStyle(child) = &collection.rules()[2] else {
+        panic!()
+    };
+    assert_eq!(child.rule_ref().raw_rule_index().get(), 2);
+    let root = document_element("p", vec![], vec![]);
+    let resolved = try_resolve_document_styles_from_rule_collection_with_limits(
+        &root,
+        matching_environment(),
+        &collection,
+        &limits,
+    )
+    .unwrap();
+    let computed = crate::compute_document_styles_from_resolved_styles(&root, &resolved).unwrap();
+    let style = computed.entries()[0].style();
+    assert_eq!(style.color(), (0, 0, 255, 255));
+    assert_eq!(
+        style.width(),
+        Some(crate::values::LengthPercentage::Length(
+            crate::values::Length::Px(1.0)
+        ))
+    );
+    let dependency = crate::StyleDependencyArtifact::from_rule_collection(
+        &collection,
+        matching_environment(),
+        &limits,
+    );
+    assert!(
+        dependency
+            .to_debug_snapshot()
+            .contains("rules: participating=2 selectors=2")
+    );
+}
+
+#[test]
+fn aq4_nested_gates_preserve_sparse_order_and_provenance_across_switches() {
+    let first = stylesheet(concat!(
+        "p{color:black} @media screen {p{color:red} ",
+        "@media (min-width:640px) { p{width:3px;color:blue} } }",
+        "@media print { @media all { p{color:white!important} } }",
+        "p{height:2px}",
+    ));
+    let last = stylesheet("p{color:white}");
+    let dom = document_element("p", vec![], vec![element("span", vec![], vec![])]);
+    let limits = StyleResolutionLimits::default();
+    let input = author_input(11, 7, &first);
+    for (width, expected, raw, position, count) in [
+        (639.875, (255, 0, 0, 255), 4, 1, 3),
+        (640.125, (0, 0, 255, 255), 6, 2, 5),
+        (639.875, (255, 0, 0, 255), 4, 1, 3),
+    ] {
+        reset_declaration_classification_count();
+        let collection =
+            RuleCollection::try_new_with_media(&[input], &limits, aq4_screen(width)).unwrap();
+        assert_eq!(declaration_classification_count(), count);
+        let resolved = try_resolve_document_styles_from_rule_collection_with_limits(
+            &dom,
+            matching_environment(),
+            &collection,
+            &limits,
+        )
+        .unwrap();
+        let winner = resolved.entries()[0]
+            .style()
+            .get(CascadePropertyId::Color)
+            .unwrap()
+            .winner()
+            .unwrap();
+        let CascadeDeclarationSource::Stylesheet(source) = winner.source else {
+            panic!()
+        };
+        assert_eq!(source.source_id(), input.source_id());
+        assert_eq!(source.raw_rule_index().get(), raw);
+        assert_eq!(source.declaration_index().get(), u32::from(raw == 6));
+        let crate::CascadeEvaluationDiagnostic::Complete(snapshot) =
+            crate::cascade_evaluation_diagnostic_with_media(
+                &dom,
+                matching_environment(),
+                &[input],
+                &limits,
+                Default::default(),
+                aq4_screen(width),
+            )
+        else {
+            panic!("AF6 diagnostic must reproduce the successful execution")
+        };
+        let recorded = snapshot
+            .candidates()
+            .iter()
+            .find(|candidate| {
+                candidate.property() == CascadePropertyId::Color && candidate.is_winner()
+            })
+            .unwrap();
+        assert_eq!(recorded.source(), winner.source);
+        assert_eq!(recorded.priority(), winner.priority);
+        assert_eq!(
+            winner.priority.source_order().unwrap().rule().get(),
+            position
+        );
+        let computed =
+            crate::compute_document_styles_from_resolved_styles(&dom, &resolved).unwrap();
+        assert_eq!(computed.entries()[0].style().color(), expected);
+        assert_eq!(computed.entries()[1].style().color(), expected);
+        let CollectedRule::ActiveStyle(after) = collection.rules().last().unwrap() else {
+            panic!()
+        };
+        assert_eq!(
+            (
+                after.rule_ref().raw_rule_index().get(),
+                after.style_position().get()
+            ),
+            (3, 4)
+        );
+    }
+    let inputs = [input, author_input(1, 19, &last)];
+    let collection =
+        RuleCollection::try_new_with_media(&inputs, &limits, aq4_screen(640.0)).unwrap();
+    let resolved = try_resolve_document_styles_from_rule_collection_with_limits(
+        &dom,
+        matching_environment(),
+        &collection,
+        &limits,
+    )
+    .unwrap();
+    let winner = resolved.entries()[0]
+        .style()
+        .get(CascadePropertyId::Color)
+        .unwrap()
+        .winner()
+        .unwrap();
+    assert_eq!(
+        winner.priority.source_order().unwrap().stylesheet().get(),
+        19
+    );
+}
+
+#[test]
+fn aq4_empty_group_prelude_has_no_query_text_and_keeps_normal_cascade_order() {
+    let sheet = stylesheet("@media{p{color:red}}p{color:blue}");
+    let crate::Rule::At(group) = &sheet.stylesheet.rules[0] else {
+        panic!()
+    };
+    let span = group.media.as_ref().unwrap().span;
+    assert_eq!(sheet.input.slice(span), Some(""));
+    assert_eq!(span.start, 6);
+    let dom = document_element("p", vec![], vec![]);
+    let crate::CascadeEvaluationDiagnostic::Complete(snapshot) =
+        crate::cascade_evaluation_diagnostic_with_media(
+            &dom,
+            matching_environment(),
+            &[author_input(1, 0, &sheet)],
+            &StyleResolutionLimits::default(),
+            Default::default(),
+            aq4_screen(640.0),
+        )
+    else {
+        panic!("complete diagnostic expected")
+    };
+    assert_eq!(snapshot.candidates().len(), 2);
+    let winner = snapshot
+        .candidates()
+        .iter()
+        .find(|c| c.is_winner())
+        .unwrap();
+    assert_eq!(winner.priority().source_order().unwrap().rule().get(), 1);
+    let CascadeDeclarationSource::Stylesheet(source) = winner.source() else {
+        panic!()
+    };
+    assert_eq!(source.raw_rule_index().get(), 1);
+}
+
+#[test]
+fn aq4_inactive_rules_cost_no_matching_or_classification_work() {
+    let sheet = stylesheet(
+        "@media print { body p { color:red!important } } @media screen { p{color:blue!important;outline:solid red 1px} :hover{color:red} > p{color:red} } p{color:red}",
+    );
+    let limits = StyleResolutionLimits {
+        selector_matching: crate::selectors::SelectorMatchingLimits {
+            max_axis_steps_per_match: 0,
+        },
+        ..Default::default()
+    };
+    let inputs = [author_input(9, 8, &sheet)];
+    reset_declaration_classification_count();
+    let collection =
+        RuleCollection::try_new_with_media(&inputs, &limits, aq4_screen(600.0)).unwrap();
+    assert_eq!(declaration_classification_count(), 3);
+    assert_eq!(collection.declarations().len(), 5);
+    let dom = document_element("p", vec![("style", Some("color:white"))], vec![]);
+    let resolved = try_resolve_document_styles_from_rule_collection_with_limits(
+        &dom,
+        matching_environment(),
+        &collection,
+        &limits,
+    )
+    .unwrap();
+    assert_eq!(
+        crate::compute_document_styles_from_resolved_styles(&dom, &resolved)
+            .unwrap()
+            .entries()[0]
+            .style()
+            .color(),
+        (0, 0, 255, 255)
+    );
+    let deferred = StylesheetCollectionInput::author(
+        inputs[0].source_id(),
+        StylesheetOrder::new(8),
+        &sheet,
+        StylesheetConditionInput::RawMedia("all"),
+    );
+    assert!(
+        RuleCollection::try_new_with_media(&[deferred], &limits, aq4_screen(600.0))
+            .unwrap()
+            .declarations()
+            .is_empty()
+    );
+}
+
+#[test]
+fn aq4_media_limits_and_diagnostics_are_independent_of_activation() {
+    let sheet = stylesheet(
+        "@media print { @media all { p{color:red} } } @media (hover),screen {p{color:blue}} @media all;",
+    );
+    let inputs = [author_input(3, 7, &sheet)];
+    let dom = document_element("p", vec![], vec![]);
+    let limits = StyleResolutionLimits::default();
+    let snapshot = |facts, bytes| {
+        crate::rule_collection_diagnostic_with_media(
+            &dom,
+            matching_environment(),
+            &inputs,
+            &limits,
+            RuleCollectionDiagnosticLimits {
+                max_condition_text_bytes: bytes,
+                ..Default::default()
+            },
+            facts,
+        )
+        .to_debug_snapshot()
+    };
+    let active = snapshot(aq4_screen(640.0), 256);
+    assert_eq!(active, snapshot(aq4_screen(640.0), 256));
+    for field in [
+        "media-environment screen viewport",
+        "suppression=ancestor",
+        "suppression=missing-block",
+        "result=unknown reason=unsupported-feature",
+        "member[1]",
+        "state=active",
+        "state=inactive-condition",
+    ] {
+        assert!(active.contains(field), "{field}: {active}");
+    }
+    assert!(snapshot(None, 256).contains("media-environment unestablished"));
+    assert!(snapshot(aq4_screen(640.0), 1).contains("original-bytes="));
+    for (small, expected) in [
+        (
+            StyleResolutionLimits {
+                max_collected_rules_per_document: 5,
+                ..limits
+            },
+            StyleResolutionLimit::CollectedRulesPerDocument,
+        ),
+        (
+            StyleResolutionLimits {
+                max_media_work_per_document: 3,
+                ..limits
+            },
+            StyleResolutionLimit::MediaWorkPerDocument,
+        ),
+    ] {
+        assert!(
+            matches!(RuleCollection::try_new_with_media(&inputs,&small,aq4_screen(640.0)),Err(RuleCollectionBuildError::LimitExceeded{limit,..}) if limit==expected)
+        );
+    }
+    let mut partial = stylesheet("@media all { p { color:red } }");
+    let crate::Rule::At(group) = &mut partial.stylesheet.rules[0] else {
+        panic!()
+    };
+    group.media.as_mut().unwrap().incomplete = true;
+    let diagnostic = crate::rule_collection_diagnostic_with_media(
+        &dom,
+        matching_environment(),
+        &[author_input(1, 0, &partial)],
+        &limits,
+        Default::default(),
+        aq4_screen(640.0),
+    );
+    assert_eq!(
+        diagnostic.to_debug_snapshot(),
+        "version: 3\naf5-rule-collection\nstatus: failed\nfailure: collection kind=incomplete-media detail=incomplete-media\n"
     );
 }

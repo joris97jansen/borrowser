@@ -3,7 +3,7 @@ use super::super::super::{DiagnosticKind, DiagnosticSeverity};
 use super::super::model::{
     CssAtRule, CssComponentValue, CssQualifiedRule, CssRule, CssSimpleBlock, CssStylesheet,
 };
-use super::super::support::{prelude_start_offset, skip_trivia};
+use super::super::support::{prelude_start_offset, skip_trivia, skip_trivia_until};
 use super::components::component_span;
 use super::{ParseStep, ParserInvariant, RuleParseResult, StylesheetParser};
 
@@ -99,7 +99,7 @@ impl<'a> StylesheetParser<'a> {
                 let (rule, next) = self.consume_at_rule(start)?;
                 Ok(RuleParseResult::Parsed(CssRule::At(rule), next))
             }
-            _ => self.consume_qualified_rule(start),
+            _ => self.consume_qualified_rule(start, self.boundaries.eof_index()),
         }
     }
 
@@ -220,7 +220,7 @@ impl<'a> StylesheetParser<'a> {
                 }
                 _ => {
                     if self.selector_prelude_limit_reached(prelude.len(), token.span.start) {
-                        let next = self.recover_after_rule_prelude_limit(cursor)?;
+                        let next = self.recover_after_rule_prelude_limit(cursor, eof)?;
                         return self.complete_at_rule(
                             start,
                             name,
@@ -239,11 +239,13 @@ impl<'a> StylesheetParser<'a> {
         }
     }
 
-    fn consume_qualified_rule(&mut self, start: usize) -> ParseStep<RuleParseResult> {
-        let eof = self.boundaries.eof_index();
+    fn consume_qualified_rule(&mut self, start: usize, eof: usize) -> ParseStep<RuleParseResult> {
         let mut cursor = start;
         let mut prelude = Vec::new();
         loop {
+            if cursor == eof && eof != self.boundaries.eof_index() {
+                return Ok(RuleParseResult::End);
+            }
             let token = self
                 .tokens
                 .get(cursor)
@@ -316,7 +318,7 @@ impl<'a> StylesheetParser<'a> {
                 _ => {
                     if self.selector_prelude_limit_reached(prelude.len(), token.span.start) {
                         return Ok(RuleParseResult::Skipped(
-                            self.recover_after_rule_prelude_limit(cursor)?,
+                            self.recover_after_rule_prelude_limit(cursor, eof)?,
                         ));
                     }
                     let (value, next) = self.consume_component_value(cursor, eof, 0)?;
@@ -328,8 +330,7 @@ impl<'a> StylesheetParser<'a> {
         }
     }
 
-    fn recover_after_rule_prelude_limit(&self, start: usize) -> ParseStep<usize> {
-        let eof = self.boundaries.eof_index();
+    fn recover_after_rule_prelude_limit(&self, start: usize, eof: usize) -> ParseStep<usize> {
         let mut cursor = start;
         while cursor < eof {
             let token = self
@@ -347,5 +348,207 @@ impl<'a> StylesheetParser<'a> {
             }
         }
         Ok(eof)
+    }
+}
+
+struct GroupCursor {
+    cursor: usize,
+    stop: usize,
+    span: crate::syntax::CssSpan,
+    parent: Option<usize>,
+}
+
+impl StylesheetParser<'_> {
+    pub(in super::super) fn limited(&self) -> bool {
+        self.stats.hit_limit || self.stats.had_invariant_violation
+    }
+
+    /// The preserved outer component tree already checked depth and per-container
+    /// limits. Descend only into recognized groups, skipping other blocks in O(1).
+    pub(in super::super) fn parse_groups(
+        &mut self,
+        sheet: &CssStylesheet,
+        group: super::GroupPredicate,
+        children: &mut Vec<super::super::NestedSyntax>,
+    ) -> ParseStep<()> {
+        let mut stack = Vec::new();
+        for (root, rule) in sheet.rules.iter().enumerate() {
+            let CssRule::At(at) = rule else { continue };
+            let Some(block) = &at.block else { continue };
+            if !group(self.input, &at.name) {
+                continue;
+            }
+            let opener = self
+                .tokens
+                .partition_point(|token| token.span.start < block.span.start);
+            let stop = self
+                .boundary(opener, self.boundaries.eof_index())?
+                .stop_index;
+            stack.push(GroupCursor {
+                cursor: opener + 1,
+                stop,
+                span: block.span,
+                parent: None,
+            });
+            while let Some(frame) = stack.last_mut() {
+                let stop = frame.stop;
+                let start = skip_trivia_until(self.tokens, frame.cursor, stop).ok_or(
+                    ParserInvariant::InvalidLookup {
+                        token_index: frame.cursor,
+                    },
+                )?;
+                if start == stop {
+                    stack.pop();
+                    continue;
+                }
+                let token = &self.tokens[start];
+                if matches!(
+                    token.kind,
+                    CssTokenKind::Semicolon | CssTokenKind::RightCurlyBracket
+                ) {
+                    frame.cursor = start + 1;
+                    continue;
+                }
+                // CSS Syntax 3 §5.5.3. A custom property may contain arbitrary
+                // blocks followed by more components before its own terminator.
+                if let CssTokenKind::Ident(name) = &token.kind
+                    && let Some(colon) = skip_trivia_until(self.tokens, start + 1, stop)
+                    && colon < stop
+                    && matches!(self.tokens[colon].kind, CssTokenKind::Colon)
+                    && name
+                        .resolve(self.input)
+                        .and_then(|text| crate::syntax::escape::decode(&text, false))
+                        .is_some_and(|name| name.starts_with("--"))
+                {
+                    let mut cursor = colon + 1;
+                    while cursor < stop {
+                        if matches!(self.tokens[cursor].kind, CssTokenKind::Semicolon) {
+                            cursor += 1;
+                            break;
+                        }
+                        let next = self.next_component_index(cursor, stop)?;
+                        self.checked_transition(cursor, next, stop)?;
+                        cursor = next;
+                    }
+                    self.checked_transition(start, cursor, stop)?;
+                    frame.cursor = cursor;
+                    continue;
+                }
+                if sheet
+                    .rules
+                    .len()
+                    .checked_add(children.len())
+                    .is_none_or(|n| n >= self.options.limits.max_rules)
+                    || children.try_reserve(1).is_err()
+                {
+                    self.stats.hit_limit = true;
+                    self.push_diagnostic(
+                        DiagnosticSeverity::Error,
+                        DiagnosticKind::LimitExceeded,
+                        token.span.start,
+                        "conditional stylesheet rule limit exceeded",
+                    );
+                    return Ok(());
+                }
+                let (rule, next, child) = if let CssTokenKind::AtKeyword(name) = &token.kind {
+                    let (at, next, inner) = self.nested_at_rule(start, stop, name.clone())?;
+                    let child = inner.filter(|_| group(self.input, &at.name));
+                    (CssRule::At(at), next, child)
+                } else {
+                    match self.consume_qualified_rule(start, stop)? {
+                        RuleParseResult::Parsed(rule, next) => (rule, next, None),
+                        RuleParseResult::Skipped(next) => {
+                            self.checked_transition(start, next, stop)?;
+                            frame.cursor = next;
+                            continue;
+                        }
+                        RuleParseResult::End => {
+                            stack.pop();
+                            continue;
+                        }
+                    }
+                };
+                if self.limited() {
+                    return Ok(());
+                }
+                self.checked_transition(start, next, stop)?;
+                self.checked_child(
+                    match &rule {
+                        CssRule::Qualified(q) => q.span,
+                        CssRule::At(a) => a.span,
+                    },
+                    frame.span,
+                )?;
+                frame.cursor = next;
+                let index = children.len();
+                children.push(super::super::NestedSyntax {
+                    root,
+                    parent: frame.parent,
+                    rule,
+                });
+                if let Some(mut inner) = child {
+                    inner.parent = Some(index);
+                    stack.push(inner);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    // Child blocks are already retained by the outer authored tree. Keep just
+    // their bounds here, so nested groups do not copy all their descendants.
+    fn nested_at_rule(
+        &mut self,
+        start: usize,
+        stop: usize,
+        name: CssTokenText,
+    ) -> ParseStep<(CssAtRule, usize, Option<GroupCursor>)> {
+        let mut cursor = start + 1;
+        let mut prelude = Vec::new();
+        let mut block = None;
+        let mut inner = None;
+        let mut end = self.tokens[stop].span.start;
+        while cursor < stop {
+            let token = &self.tokens[cursor];
+            match token.kind {
+                CssTokenKind::Semicolon => {
+                    end = token.span.end;
+                    cursor += 1;
+                    break;
+                }
+                CssTokenKind::LeftCurlyBracket => {
+                    let boundary = self.boundary(cursor, stop)?;
+                    let eof = self.boundaries.eof_index();
+                    end = boundary.source_end(self.tokens, eof)?;
+                    let span = self.checked_span(token.span.start, end)?;
+                    block = Some(CssSimpleBlock {
+                        span,
+                        kind: crate::syntax::CssBlockKind::Curly,
+                        value: Vec::new(),
+                        closed: boundary.is_closed(eof),
+                    });
+                    inner = Some(GroupCursor {
+                        cursor: cursor + 1,
+                        stop: boundary.stop_index,
+                        span,
+                        parent: None,
+                    });
+                    cursor = boundary.next_index(eof);
+                    break;
+                }
+                _ => {
+                    if self.selector_prelude_limit_reached(prelude.len(), token.span.start) {
+                        cursor = self.recover_after_rule_prelude_limit(cursor, stop)?;
+                        break;
+                    }
+                    let (value, next) = self.consume_component_value(cursor, stop, 0)?;
+                    self.checked_transition(cursor, next, stop)?;
+                    prelude.push(value);
+                    cursor = next;
+                }
+            }
+        }
+        let (rule, next) = self.complete_at_rule(start, name, prelude, block, end, cursor)?;
+        Ok((rule, next, inner))
     }
 }

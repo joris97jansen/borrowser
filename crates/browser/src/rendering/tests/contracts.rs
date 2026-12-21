@@ -35,7 +35,11 @@ fn render_phase_contracts_pin_expected_phase_boundaries() {
     assert_eq!(style.engine_owner, RenderingSubsystem::CssEngine);
     assert_eq!(
         style.consumes,
-        &[RenderArtifact::Dom, RenderArtifact::StylesheetSet]
+        &[
+            RenderArtifact::Dom,
+            RenderArtifact::StylesheetSet,
+            RenderArtifact::RenderingEnvironment
+        ]
     );
     assert_eq!(
         style.produces,
@@ -117,7 +121,17 @@ fn render_phase_contracts_pin_expected_phase_boundaries() {
 #[test]
 fn render_artifact_ownership_contracts_pin_retained_vs_rebuilt_lifetimes() {
     let contracts = render_artifact_ownership_contracts();
-    assert_eq!(contracts.len(), 12);
+    assert_eq!(contracts.len(), 13);
+    let facts = artifact_contract(contracts, RenderArtifact::RenderingEnvironment);
+    assert_eq!(facts.semantic_owner, RenderingSubsystem::BrowserRuntime);
+    assert_eq!(
+        facts.retention_owner,
+        Some(RenderingSubsystem::BrowserRuntime)
+    );
+    assert_eq!(
+        facts.lifetime,
+        RenderArtifactLifetime::RetainedAcrossUpdates
+    );
 
     let dom = artifact_contract(contracts, RenderArtifact::Dom);
     assert_eq!(dom.semantic_owner, RenderingSubsystem::BrowserRuntime);
@@ -180,6 +194,7 @@ fn render_artifact_ownership_contracts_cover_each_artifact_once() {
     let expected = [
         RenderArtifact::Dom,
         RenderArtifact::StylesheetSet,
+        RenderArtifact::RenderingEnvironment,
         RenderArtifact::ResolvedDocumentStyle,
         RenderArtifact::ComputedDocumentStyle,
         RenderArtifact::StyledTree,

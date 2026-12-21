@@ -12,8 +12,7 @@ produce geometry and output for that target.
 **Current frame order.** The [Browser view](../../crates/browser/src/view.rs)
 calls [prepare_page_frame](../../crates/browser/src/rendering/frame.rs)
 before entering the viewport. In
-[PageState::prepare_style_phase_for_frame](../../crates/browser/src/page/style_phase.rs)
-(lines 55–91), `ensure_retained_style_artifacts` first reuses or computes
+[PageState::prepare_style_phase_for_frame](../../crates/browser/src/page/style_phase.rs), `ensure_retained_style_artifacts` first reuses or computes
 style. Browser then calls `derive_render_work_plan`, captures the retained
 Layout and Paint key seeds and any existing artifacts, and builds the
 borrowed style tree. This order matters even when no new DOM events arrive.
@@ -27,10 +26,10 @@ When the viewport returns both retained results, Browser completes the Paint
 key from the returned Layout key via `for_layout_key`.
 The renderer uses [pixels per point](../../crates/gfx/src/lib.rs) for backend output.
 
-General media evaluation, viewport-unit computation, live responsive image
+Broader media evaluation, viewport-unit computation, live responsive image
 acquisition and paged output remain gaps. The
 [feature tracker](../engine-feature-gap-tracker.md) records current support.
-The AQ rules and examples below describe requirements for later work.
+[AQ4](../css/aq4-media-query-evaluation.md) defines the implemented conditional subset.
 
 ## Vocabulary
 
@@ -133,19 +132,19 @@ parses, opaque source IDs and sparse document order. The
 accepts missing, empty and ASCII-whitespace-only media. Every other value,
 including explicit `all`, `screen` and `print`, is deferred and inactive.
 [Rule collection](../../crates/css/src/cascade/integration/collection.rs)
-skips internal `@media` blocks. A host-eligible external sheet can finish
+evaluates internal `@media` blocks against established facts. A host-eligible external sheet can finish
 acquisition and parsing while inactive. See
 [AJ8 participation](../platform/aj8-ordered-static-stylesheet-set.md) and
 [AF5 collection and source order](../css/af5-stylesheet-rule-collection-source-order-contract.md).
 
-**AQ participation.** CSS evaluates sheet conditions and nested groups
-against the same facts. A matching group contributes at its original
+**AQ participation.** CSS evaluates nested media groups against the same
+facts. HTML sheet attributes retain the separate eligibility rules above. A matching group contributes at its original
 cascade position only when its enclosing conditions also match. Never
 flatten a skipped block into unconditional declarations. A change in
 participation alone preserves the eligible loaded parse, source identity
 and order without a refetch. Keep host exclusion, unavailable or incomplete
 parses and acquisition failure distinct from condition outcomes.
-[CSS Conditional Rules 3 §§2–3](https://www.w3.org/TR/css-conditional-3/#at-media)
+[CSS Conditional Rules 3 §2](https://www.w3.org/TR/css-conditional-3/#processing)
 defines conditional application.
 
 Under [Media Queries 4 §§2–6](https://www.w3.org/TR/mediaqueries-4/),

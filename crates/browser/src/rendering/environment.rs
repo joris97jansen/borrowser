@@ -104,6 +104,20 @@ pub struct RenderingEnvironment {
 }
 
 impl RenderingEnvironment {
+    pub(crate) fn media_environment(self) -> css::MediaEnvironment {
+        let target = match self.target {
+            RenderingTarget::Screen => css::MediaTarget::Screen,
+            RenderingTarget::Print { .. } => css::MediaTarget::Print,
+        };
+        css::MediaEnvironment::new(
+            target,
+            self.media_size().map(|size| (size.width(), size.height())),
+            self.resolution_dppx(),
+            self.color_bits,
+        )
+        .expect("AQ2 dimensions and pixel ratio are validated at construction")
+    }
+
     pub fn media_size(self) -> Option<CssViewportSize> {
         match self.target {
             RenderingTarget::Screen => Some(self.viewport),

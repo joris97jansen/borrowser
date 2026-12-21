@@ -833,3 +833,183 @@ fn unclosed_and_limited_inputs_fail_closed_even_without_retained_diagnostics() {
     assert!(parse.list.incomplete);
     assert_eq!(parse.list.members[0].expr, MediaExpr::InvalidNotAll);
 }
+
+#[test]
+fn aq4_queries_preserve_logical_structure_and_recovery() {
+    use super::{MediaEnvironment, MediaReason, MediaResult::*, MediaTarget};
+    let screen = MediaEnvironment::new(
+        MediaTarget::Screen,
+        Some((640.0, 480.0)),
+        Some(1.5),
+        Some(8),
+    );
+    let print = MediaEnvironment::new(MediaTarget::Print, None, None, None);
+    for (source, on_screen, on_paper) in [
+        ("", True, True),
+        ("all", True, True),
+        ("only screen", True, False),
+        ("print", False, True),
+        ("tv", False, False),
+        ("not tv", True, True),
+        ("not print and (vendor-feature)", True, Unknown),
+        ("not screen and (vendor-feature)", Unknown, True),
+        ("not print and (width: 2em)", Unknown, Unknown),
+        ("not (hover)", Unknown, Unknown),
+        ("(not (min-width: 641px))", True, Unknown),
+        ("(width: 5bad), screen", True, False),
+        ("print, (hover), screen", True, True),
+        ("not (orientation: sideways)", False, False),
+        ("not (color)", False, Unknown),
+        ("not (resolution)", False, Unknown),
+    ] {
+        let list = parse_media_query_list(source).list;
+        assert_eq!(list.evaluate(screen).unwrap().result, on_screen, "{source}");
+        assert_eq!(list.evaluate(print).unwrap().result, on_paper, "{source}");
+        assert_eq!(
+            list.evaluate(None).unwrap().reason,
+            Some(MediaReason::Unestablished)
+        );
+    }
+    for (source, reason) in [
+        ("(hover)", MediaReason::UnsupportedFeature),
+        ("(vendor-feature)", MediaReason::UnknownFeature),
+        ("(width:2em)", MediaReason::Deferred),
+        ("(color:1.5)", MediaReason::Invalid),
+        ("(height)", MediaReason::MissingSize),
+        ("(resolution)", MediaReason::MissingResolution),
+        ("(color)", MediaReason::MissingColor),
+        ("tv", MediaReason::UnrecognizedType),
+    ] {
+        assert_eq!(
+            parse_media_query_list(source)
+                .list
+                .evaluate(print)
+                .unwrap()
+                .reason,
+            Some(reason),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn aq4_numeric_features_use_applicable_facts_and_exact_boundaries() {
+    use super::{MediaEnvironment, MediaResult::*, MediaTarget};
+    let screen = |w, h, bits| {
+        MediaEnvironment::new(MediaTarget::Screen, Some((w, h)), Some(1.5), Some(bits))
+    };
+    let standard = screen(640.0, 480.0, 8);
+    let eval = |source: &str, facts| {
+        parse_media_query_list(source)
+            .list
+            .evaluate(facts)
+            .unwrap()
+            .result
+    };
+    for source in [
+        "(width)",
+        "(height)",
+        "(height:480px)",
+        "(width:640px)",
+        "(min-height:480px)",
+        "(max-height:480px)",
+        "(min-width:640px)",
+        "(max-width:640px)",
+        "(640px <= width)",
+        "(width >= 640px)",
+        "(641px > width >= 640px)",
+        "(639px < width <= 640px)",
+        "(orientation:landscape)",
+        "(aspect-ratio:4/3)",
+        "(color)",
+        "(color:8)",
+        "(resolution)",
+        "(resolution:1.5dppx)",
+        "(resolution:144dpi)",
+    ] {
+        assert_eq!(eval(source, standard), True, "{source}");
+    }
+    for source in [
+        "(width < 640px)",
+        "(640px < width)",
+        "(640px < width < 800px)",
+        "(639px <= width < 640px)",
+        "(min-height:481px)",
+        "(max-height:479px)",
+        "(color:65536)",
+        "(resolution:0dpi)",
+        "(resolution:144dpcm)",
+        "(aspect-ratio:1/1)",
+    ] {
+        assert_eq!(eval(source, standard), False, "{source}");
+    }
+    let dpcm = format!("(resolution:{}dpcm)", 144.0_f64 / 2.54);
+    assert_eq!(eval(&dpcm, standard), True);
+    for (w, minimum, maximum) in [
+        (639.875, False, True),
+        (640.0, True, True),
+        (640.125, True, False),
+    ] {
+        let facts = screen(w, 480.0, 8);
+        assert_eq!(eval("(min-width:640px)", facts), minimum);
+        assert_eq!(eval("(max-width:640px)", facts), maximum);
+    }
+    let zero = screen(-0.0, 0.0, 0);
+    for source in ["(color)", "(width)", "(height)"] {
+        assert_eq!(eval(source, zero), False);
+    }
+    for source in ["(width:0)", "(color:0)", "(orientation:portrait)"] {
+        assert_eq!(eval(source, zero), True);
+    }
+    assert_eq!(eval("not (aspect-ratio:0/1)", zero), Unknown);
+    assert_eq!(eval("(aspect-ratio:0/1)", screen(0.0, 1.0, 1)), True);
+    assert_eq!(
+        eval("(aspect-ratio:1e-300/1e300)", screen(0.0, 1.0, 1)),
+        False
+    );
+    assert_eq!(
+        eval("(aspect-ratio:1e300/1e-300)", screen(1.0, 0.0, 1)),
+        False
+    );
+    assert_eq!(
+        eval("(aspect-ratio:1e308/1e308)", screen(1.0, 1.0, 1)),
+        True
+    );
+    assert_eq!(eval("(color:65535)", screen(1.0, 1.0, u16::MAX)), True);
+    assert_eq!(eval("(color:1)", screen(1.0, 1.0, 1)), True);
+    assert!(screen(f32::NAN, 0.0, 0).is_none());
+    assert!(MediaEnvironment::new(MediaTarget::Screen, None, Some(0.0), None).is_none());
+}
+
+#[test]
+fn aq4_incomplete_lists_fail_even_with_no_diagnostics_or_an_early_match() {
+    let facts = super::MediaEnvironment::new(super::MediaTarget::Screen, None, None, None);
+    let mut options = ParseOptions::stylesheet();
+    options.limits.max_diagnostics = 0;
+    let source = "screen,print";
+    let syntax = crate::syntax::parse_media_prelude_structured(source, &options);
+    options.limits.max_component_values_per_container = 1;
+    let mut list = super::parser::parse_attached(
+        &syntax.input,
+        &syntax.values,
+        &options,
+        false,
+        syntax.input.span(0, source.len()).unwrap(),
+    );
+    assert!(list.incomplete);
+    assert!(list.diagnostics.is_empty());
+    assert!(
+        list.members
+            .first()
+            .is_some_and(|m| m.expr == MediaExpr::Type(MediaType::Screen))
+    );
+    assert_eq!(
+        list.evaluate(facts),
+        Err(super::MediaEvaluationError::Incomplete)
+    );
+    list.members.clear();
+    assert_eq!(
+        list.evaluate(facts),
+        Err(super::MediaEvaluationError::Incomplete)
+    );
+}
