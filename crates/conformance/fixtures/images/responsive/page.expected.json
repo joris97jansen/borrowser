@@ -1,0 +1,185 @@
+{
+  "version": 1,
+  "document": "/doc/page.html",
+  "base": "/doc/page.html",
+  "css_urls": [],
+  "pending": [],
+  "sources": [
+    "width-deferred",
+    "mime-ineligible",
+    "media-deferred",
+    "eligible",
+    "unconsidered-after-earlier-source"
+  ],
+  "owners": [
+    {
+      "target": "direct",
+      "selection": "ImgSrc[0] None",
+      "density": 1.0,
+      "presents": true,
+      "operation": 0,
+      "visible": true,
+      "original": "/shared.png",
+      "redirects": [],
+      "response": "/shared.png",
+      "status": 200,
+      "http_error": false,
+      "mime": "image/png",
+      "delivered": 78,
+      "retained": 78,
+      "transport": "Complete",
+      "attempts": 1,
+      "signature": "Png",
+      "decoder": "Png",
+      "result": "Ready",
+      "pixels": [
+        3,
+        1
+      ],
+      "natural": [
+        3.0,
+        1.0
+      ],
+      "hints": "Img Missing Missing",
+      "alt": "Missing",
+      "computed": [
+        null,
+        null
+      ],
+      "layout": [
+        0.0,
+        0.0,
+        3.0,
+        1.0
+      ],
+      "paint": "drawn",
+      "destination": [
+        0.0,
+        0.0,
+        3.0,
+        1.0
+      ],
+      "hint_axes": [
+        false,
+        false
+      ],
+      "clip": [
+        0.0,
+        0.0,
+        3.0,
+        1.0
+      ]
+    },
+    {
+      "target": "density",
+      "selection": "ImgSrcset[1] Some(0)",
+      "density": 2.0,
+      "presents": false,
+      "operation": 0,
+      "visible": true,
+      "original": "/shared.png",
+      "redirects": [],
+      "response": "/shared.png",
+      "status": 200,
+      "http_error": false,
+      "mime": "image/png",
+      "delivered": 78,
+      "retained": 78,
+      "transport": "Complete",
+      "attempts": 1,
+      "signature": "Png",
+      "decoder": "Png",
+      "result": "Ready",
+      "pixels": [
+        3,
+        1
+      ],
+      "natural": [
+        1.5,
+        0.5
+      ],
+      "hints": "Img Missing Missing",
+      "alt": "Missing",
+      "computed": [
+        null,
+        null
+      ],
+      "layout": [
+        0.0,
+        1.0,
+        1.5,
+        0.5
+      ],
+      "paint": "suppressed",
+      "destination": [
+        0.0,
+        0.0,
+        1.5,
+        0.5
+      ],
+      "hint_axes": [
+        false,
+        false
+      ],
+      "clip": [
+        0.0,
+        0.0,
+        1.5,
+        0.5
+      ]
+    },
+    {
+      "target": "picture",
+      "selection": "PictureSource[4] Some(0)",
+      "density": 2.0,
+      "presents": false,
+      "operation": 2,
+      "visible": false,
+      "original": "/winner.png",
+      "redirects": [],
+      "response": "/winner.png",
+      "status": 200,
+      "http_error": false,
+      "mime": "image/png",
+      "delivered": 74,
+      "retained": 74,
+      "transport": "Complete",
+      "attempts": 0,
+      "signature": "-",
+      "decoder": "-",
+      "result": "Unissued",
+      "pixels": null,
+      "natural": null,
+      "hints": "Picture Pixels(40) Missing",
+      "alt": "Missing",
+      "computed": [
+        40.0,
+        null
+      ],
+      "layout": [
+        0.0,
+        1.5,
+        40.0,
+        150.0
+      ],
+      "paint": "suppressed",
+      "destination": [
+        0.0,
+        0.0,
+        40.0,
+        150.0
+      ],
+      "hint_axes": [
+        true,
+        false
+      ],
+      "clip": [
+        0.0,
+        0.0,
+        40.0,
+        150.0
+      ]
+    }
+  ],
+  "media": []
+}

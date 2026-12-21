@@ -2160,7 +2160,7 @@ image-loading subset is empty at this base.
 AK2–AK7 cover discovery, supported selection, typed acquisition, bounded
 static raster decoding, density-aware intrinsic metadata and normal-flow
 image sizing. AK8 adds basic painting and AK9 adds static video posters and
-deferred media references. Dedicated qualification remains with AK10.
+deferred media references. AK10 adds dedicated fixture coverage.
 AK10 must recheck the effective CSS subset, obtain explicit owner
 acceptance of the conditional CSS criterion if it stays empty, and require
 effective discovery and loading evidence if a supported URL image property
@@ -2208,7 +2208,7 @@ redacted outcomes. GIF, WebP, SVG, APNG and other profiles remain unsupported.
 The JPEG backend permits some entropy recovery. Full color management and
 orientation handling remain open.
 
-AK9 reuses these decoders for posters. AK10 retains dedicated qualification.
+AK9 reuses these decoders for posters. AK10 covers success and rejection.
 Width/sizes, general media evaluation and CSS image loading remain open.
 This entry makes no milestone or CI qualification claim.
 
@@ -2250,7 +2250,37 @@ Ready posters draw centered and contained. Unavailable content is transparent.
 No-UI audio and media fallback children generate no boxes, including with
 controls or scripting disabled. Playback, controls, timed text, scheduling,
 media APIs and general authored object placement remain unsupported.
-Dedicated comparisons and milestone closeout remain with AK10.
+AK10 covers static poster output and the absence of playback traffic.
+
+## AK10 image and static media conformance (#1151)
+
+The [AK closeout](platform/ak10-image-media-conformance-closeout.md) links
+eight resource-backed AG cases. They cover HTML discovery, AH bases, AI
+redirects and failure recovery, static PNG and restricted JPEG, intrinsic
+density and ratio, CSS overrides, normal-flow Layout, basic Paint and video
+poster containment. Failed ordinary images use limited placeholders and
+independent fallback axes. Failed posters are transparent. Media references
+remain classification-only. The fixtures pin the retrieval capability of
+deferred references and check actual indexed drawing and transparent
+poster fallback. Qualification and milestone closure are pending.
+
+The candidate recheck found 35 supported properties and no effective CSS
+image producer. Authored URL discovery is diagnostic. AK1 still requires
+explicit owner acceptance of this empty subset for closure. A supported
+producer requires actual effective loading evidence.
+
+- AQ retains full responsive srcset, sizes, width descriptors and
+  media-query-based picture selection. Current selection uses DPR 1.
+- AP retains authored object-fit and object-position, CSS background-image
+  painting, gradients, image-set and cross-fade. Broader image formats,
+  SVG image rendering and animated image playback remain missing.
+- AT retains general image cache and network hardening. Lazy loading,
+  preload scanning, decoding priority and scheduling remain deferred.
+- AV retains GPU texture upload, display-list and compositor integration.
+  Existing egui texture use and per-tab sharing cover only basic draws.
+- Future media work includes audio/video playback, controls, streaming,
+  timed tracks and JavaScript media APIs. Resource-backed Chromium
+  comparison remains unsupported.
 
 ## AR1 forms, inputs, focus and native interaction architecture (#1217)
 

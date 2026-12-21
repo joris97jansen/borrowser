@@ -289,6 +289,8 @@ pub struct ResourceManager {
     flights: VecDeque<Flight>,
     lease: Option<Lease>,
     worker: Option<Worker>,
+    #[cfg(feature = "conformance-observation")]
+    pub(crate) retirement: Option<DecoderRetirement>,
     retained_limit: usize,
     #[cfg(test)]
     held: Option<DecodeResult>,
@@ -305,6 +307,8 @@ impl ResourceManager {
             flights: VecDeque::new(),
             lease: None,
             worker: None,
+            #[cfg(feature = "conformance-observation")]
+            retirement: None,
             retained_limit: RETAINED,
             #[cfg(test)]
             held: None,
@@ -856,7 +860,24 @@ impl ResourceManager {
                 gate: entry.completion_gate.take(),
             };
             if self.worker.is_none() {
+                #[cfg(feature = "conformance-observation")]
+                if let Some(record) = &mut self.retirement
+                    && record.handle.is_some()
+                {
+                    record.failed = true;
+                    entry.presentation = Presentation::WorkerUnavailable;
+                    changed = true;
+                    continue;
+                }
                 self.worker = Worker::start().ok();
+                #[cfg(feature = "conformance-observation")]
+                {
+                    let handle = self.worker.as_mut().and_then(|worker| worker.handle.take());
+                    if let Some(record) = &mut self.retirement {
+                        record.failed = handle.is_none();
+                        record.handle = handle;
+                    }
+                }
             }
             if self
                 .worker
@@ -1183,6 +1204,77 @@ fn strip_surrounding_html_ascii_whitespace(value: &str) -> &str {
     })
 }
 
+// Opt-in for bounded, single-navigation observations. Separate from Worker
+// so a disconnected channel cannot drop the only join handle.
+#[cfg(feature = "conformance-observation")]
+#[derive(Default)]
+pub(crate) struct DecoderRetirement {
+    pub(crate) handle: Option<std::thread::JoinHandle<()>>,
+    pub(crate) failed: bool,
+}
+
+#[cfg(feature = "conformance-observation")]
+impl ResourceManager {
+    pub(crate) fn observe_pending(&self) -> bool {
+        !self.queue.is_empty()
+            || !self.flights.is_empty()
+            || self.lease.is_some()
+            || self.images.values().any(|e| {
+                e.attached
+                    && matches!(
+                        e.raster_disposition(),
+                        RasterDisposition::Waiting | RasterDisposition::Decoding
+                    )
+            })
+    }
+    pub(crate) fn observe_decoder(&self, id: ImageId) -> Option<ObservedDecoder> {
+        let entry = self.images.get(&id)?;
+        let texture = match &entry.presentation {
+            Presentation::Ready { texture, .. } => Some(texture.id()),
+            _ => None,
+        };
+
+        let selection = entry.completion.map(|v| v.0);
+        let outcome = match &entry.presentation {
+            Presentation::Ready { .. } => "Ready".into(),
+            Presentation::DecodeFailed(reason) => format!("{reason:?}"),
+            Presentation::Dormant => "Unissued".into(),
+            _ => return None,
+        };
+        Some(ObservedDecoder {
+            attempts: entry.attempts,
+            signature: selection
+                .and_then(|s| s.signature)
+                .map(|v| format!("{v:?}")),
+            selected: selection.and_then(|s| s.selected).map(|v| format!("{v:?}")),
+            outcome,
+            texture,
+        })
+    }
+    pub(crate) fn observed_count(&self) -> usize {
+        self.images.values().filter(|e| e.attached).count()
+    }
+    pub(crate) fn retirement_valid(&self) -> bool {
+        self.retirement.as_ref().is_some_and(|r| {
+            !r.failed
+                && r.handle.is_some() == self.worker.is_some()
+                && self
+                    .images
+                    .values()
+                    .all(|e| e.attempts == 0 || r.handle.is_some())
+        })
+    }
+}
+
+#[cfg(feature = "conformance-observation")]
+pub struct ObservedDecoder {
+    pub attempts: u8,
+    pub signature: Option<String>,
+    pub selected: Option<String>,
+    pub outcome: String,
+    pub texture: Option<egui::TextureId>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::{ImageState, Phase, ResourceManager, strip_surrounding_html_ascii_whitespace};
@@ -1393,6 +1485,41 @@ mod tests {
                 assert_eq!(manager.retained_bytes(), 8);
             }
         }
+    }
+
+    #[cfg(feature = "conformance-observation")]
+    #[test]
+    fn ak10_retains_handle_after_decoder_disconnect() {
+        use std::{sync::mpsc, time::Duration};
+        let mut manager = ResourceManager::new();
+        manager.retirement = Some(Default::default());
+        let url = "https://example.test/first";
+        let id = manager.request_image(7, url.into(), || Ok(()));
+        let (ready, rx) = mpsc::channel();
+        let (release, gate) = mpsc::channel();
+        manager.gate_first_decode(id, ready, gate);
+        assert_eq!(raster_input(&mut manager, url, None), id);
+        rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(manager.observe_pending());
+        drop(release);
+        let handle = manager
+            .retirement
+            .as_ref()
+            .unwrap()
+            .handle
+            .as_ref()
+            .unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        while !handle.is_finished() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::park_timeout(Duration::from_millis(1));
+        }
+        manager.pump(&egui::Context::default());
+        assert!(!manager.retirement_valid());
+        assert!(manager.worker.is_none());
+        let handle = manager.retirement.take().unwrap().handle.unwrap();
+        drop(manager);
+        handle.join().unwrap();
     }
 
     #[test]

@@ -4,12 +4,34 @@ use std::process::Output;
 // Keep this assertion specific to the existing local CLI summary and exits.
 pub fn assert_local_summary_exit(output: &Output) {
     let text = std::str::from_utf8(&output.stdout).unwrap();
-    if text.contains("GROUP networking/fetch ") || text.contains("GROUP assembly/static-page ") {
+    if text.contains("GROUP networking/fetch ")
+        || text.contains("GROUP assembly/static-page ")
+        || text.contains("GROUP images/static-media ")
+    {
         // Production Fetch emits existing structural diagnostics. Keep rejecting
         // harness/backend configuration errors; do not suppress stderr globally.
-        for line in std::str::from_utf8(&output.stderr).unwrap().lines() {
+        let lines = std::str::from_utf8(&output.stderr).unwrap();
+        let mut expected = Vec::new();
+        if text.lines().any(|line| line == "PASS images/base-redirect") {
+            expected.extend([
+                "[net][req=1][image][stage=redirect][followed=0][status=302][decision=pending]",
+                "[net][req=1][image][stage=redirect][followed=1][status=302][decision=entered]",
+            ]);
+        }
+        if text.lines().any(|line| line == "PASS images/fetch-failure") {
+            expected
+                .push("[net][req=1][image][subresource][stage=body][category=MalformedResponse]");
+        }
+        assert!(
+            lines
+                .lines()
+                .filter(|line| line.starts_with("[net][req=1][image]"))
+                .eq(expected)
+        );
+        for line in lines.lines() {
             assert!(
-                line.starts_with("[net][req=1][html][stage=redirect]")
+                line.starts_with("[net][req=1][image]")
+                    || line.starts_with("[net][req=1][html][stage=redirect]")
                     || line.starts_with("[net][req=1][html][top-level][stage=")
                     || line.starts_with("[net][req=1][css][subresource][stage=")
                     || (text.contains("GROUP assembly/static-page ")

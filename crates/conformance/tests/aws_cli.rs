@@ -147,3 +147,21 @@ fn aj10_exact_aws_comparison_is_local_only() {
         "unsupported"
     );
 }
+
+#[test]
+fn ak10_exact_aws_comparison_is_local_only() {
+    let exe = env!("CARGO_BIN_EXE_borrowser-conformance");
+    let result = Command::new(exe)
+        .args(["--compare-aws", "images/simple-png"])
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(3));
+    assert!(result.stderr.is_empty());
+    let json: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(json["summary"]["executed_documents"], 0);
+    assert_eq!(json["cases"][0]["borrowser_expectation"]["status"], "PASS");
+    assert_eq!(
+        json["cases"][0]["coverage"]["chromium"]["state"],
+        "unsupported"
+    );
+}

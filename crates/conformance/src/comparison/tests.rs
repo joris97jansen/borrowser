@@ -1718,3 +1718,25 @@ fn aj10_mixed_comparison_keeps_local_failure_and_stops_on_unresolved_cleanup() {
         output.len()
     );
 }
+
+#[test]
+fn ak10_comparison_fails_wrong_local_facts_and_suppresses_unresolved_reports() {
+    let wrong = crate::images::tests::wrong_expectation();
+    let (code, output, _) = publish_bytes(compare_captured(&[&wrong], vec![]));
+    let report: Value = serde_json::from_slice(&output).unwrap();
+    assert_eq!(code, 1);
+    assert_eq!(report["cases"][0]["borrowser_status"], "FAIL");
+    assert_eq!(report["summary"]["executed_documents"], 0);
+    let mut starts = 0;
+    let (code, output, diagnostic) = publish_bytes(compare_captured_with(
+        &[&wrong, crate::fixtures::fixture("images/corrupt")],
+        vec![],
+        |_, _| {
+            starts += 1;
+            crate::assembly::tests::unresolved()
+        },
+    ));
+    assert_eq!((code, starts), (2, 1));
+    assert!(output.is_empty());
+    assert!(diagnostic.contains("case_results=not_published"));
+}

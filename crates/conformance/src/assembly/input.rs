@@ -27,6 +27,7 @@ pub(crate) const IDS: &[&str] = &[
 pub(crate) enum Purpose {
     Html,
     Css,
+    Image,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -65,6 +66,12 @@ pub(crate) enum RedirectStatus {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Reply {
+    Image {
+        status: u16,
+        mime: &'static str,
+        bytes: &'static [u8],
+        short: bool,
+    },
     Html(Embedded<&'static [u8]>),
     Css {
         status: CssStatus,
@@ -80,6 +87,7 @@ pub(crate) enum Reply {
 impl Reply {
     pub fn purpose(self) -> Purpose {
         match self {
+            Self::Image { .. } => Purpose::Image,
             Self::Html(_) => Purpose::Html,
             Self::Css { .. } => Purpose::Css,
             Self::Redirect { purpose, .. } => purpose,
@@ -88,6 +96,7 @@ impl Reply {
 
     pub fn status(self) -> u16 {
         match self {
+            Self::Image { status, .. } => status,
             Self::Html(_)
             | Self::Css {
                 status: CssStatus::Ok,
@@ -111,7 +120,7 @@ impl Reply {
     pub fn body(self) -> Option<Embedded<&'static [u8]>> {
         match self {
             Self::Html(body) | Self::Css { body, .. } => Some(body),
-            Self::Redirect { .. } => None,
+            Self::Image { .. } | Self::Redirect { .. } => None,
         }
     }
 }

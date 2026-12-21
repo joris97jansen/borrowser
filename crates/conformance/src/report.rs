@@ -12,8 +12,19 @@ pub(crate) struct CaseReport<'a> {
     addressing_expected: Option<crate::addressing::observations::AddressingObservation>,
     networking_expected: Option<crate::networking::observations::NetworkingObservation>,
     networking_differences: Vec<String>,
+    images: Option<ImagesExpectationReport>,
     assembly: Option<AssemblyExpectationReport>,
     pub(crate) relationship: Option<crate::relationship::Evaluation>,
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct ImagesExpectationReport {
+    pub expected: crate::images::ExpectedImages,
+    pub status: &'static str,
+    metadata: &'static str,
+    pub differences: Vec<&'static str>,
+    #[serde(skip)]
+    storage: usize,
 }
 
 #[derive(serde::Serialize)]
@@ -154,6 +165,27 @@ pub(crate) fn evaluate(fixture: &Fixture, execution: Execution) -> CaseReport<'_
             comparison = None;
         }
     }
+    let mut images = None;
+    if let Execution::ImagesObserved(actual) = &execution {
+        match crate::images::evaluate(fixture, actual).and_then(|(expected, differences)| {
+            let storage = crate::images::storage(&expected, actual)?;
+            let status = if differences.is_empty() {
+                "PASS"
+            } else {
+                "FAIL"
+            };
+            Ok(ImagesExpectationReport {
+                expected,
+                status,
+                metadata: "match",
+                differences,
+                storage,
+            })
+        }) {
+            Ok(value) => images = Some(value),
+            Err(e) => execution = Execution::Error(e),
+        }
+    }
     let mut assembly = None;
     if let Execution::AssemblyObserved(actual) = &execution {
         match crate::assembly::evaluate(fixture, actual).and_then(|(expected, differences)| {
@@ -183,6 +215,7 @@ pub(crate) fn evaluate(fixture: &Fixture, execution: Execution) -> CaseReport<'_
         addressing_expected,
         networking_expected,
         networking_differences,
+        images,
         assembly,
         relationship,
     }
@@ -191,6 +224,25 @@ pub(crate) fn evaluate(fixture: &Fixture, execution: Execution) -> CaseReport<'_
 impl CaseReport<'_> {
     pub(crate) fn assembly_storage(&self) -> usize {
         self.assembly.as_ref().map_or(0, |row| row.storage)
+            + self.images.as_ref().map_or(0, |row| row.storage)
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    pub(crate) fn into_images(
+        self,
+    ) -> Result<(Box<crate::images::Execution>, ImagesExpectationReport), crate::model::HarnessError>
+    {
+        match (self.execution, self.images) {
+            (Execution::ImagesObserved(actual), Some(expected)) => Ok((actual, expected)),
+            (Execution::AssemblyError(failure), _) => {
+                Err(crate::assembly::error("images.execution", failure.detail()))
+            }
+            (Execution::Error(error), _) => Err(error),
+            _ => Err(crate::assembly::error(
+                "images.report",
+                "missing images expectation evidence",
+            )),
+        }
     }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -224,6 +276,9 @@ impl CaseReport<'_> {
             Execution::Error(_) | Execution::NetworkingError(_) | Execution::AssemblyError(_)
         ) {
             return Some("ERROR");
+        }
+        if let Some(images) = &self.images {
+            return Some(images.status);
         }
         if let Some(assembly) = &self.assembly {
             return Some(assembly.status);
@@ -264,7 +319,8 @@ impl CaseReport<'_> {
             Execution::Observed(_)
             | Execution::AddressingObserved(_)
             | Execution::NetworkingObserved(_)
-            | Execution::AssemblyObserved(_) => {
+            | Execution::AssemblyObserved(_)
+            | Execution::ImagesObserved(_) => {
                 let independent = self.independent_status();
                 if independent == Some("ERROR") {
                     return "ERROR";
@@ -406,7 +462,9 @@ pub(crate) fn write_suite_report(
     let mut counts = CaseCounts::default();
     let mut networking_counts = CaseCounts::default();
     let mut has_networking = false;
+    let mut images_counts = CaseCounts::default();
     let mut assembly_counts = CaseCounts::default();
+    let mut has_images = false;
     let mut has_assembly = false;
     for report in reports {
         let status = report.status();
@@ -417,6 +475,10 @@ pub(crate) fn write_suite_report(
         ) {
             has_networking = true;
             networking_counts.record(status);
+        }
+        if matches!(report.fixture.input, crate::model::FixtureInput::Images(_)) {
+            has_images = true;
+            images_counts.record(status);
         }
         if matches!(
             report.fixture.input,
@@ -438,6 +500,18 @@ pub(crate) fn write_suite_report(
             writeln!(out, "  reference source: {}", reference.source)?;
         }
         match (&report.execution, report.fixture.independent()) {
+            (Execution::ImagesObserved(actual), _) => {
+                let expectation = report
+                    .images
+                    .as_ref()
+                    .ok_or_else(|| io::Error::other("missing images evaluation"))?;
+                write!(out, "  images: ")?;
+                serde_json::to_writer(&mut *out, actual)?;
+                writeln!(out)?;
+                write!(out, "  images expectation: ")?;
+                serde_json::to_writer(&mut *out, expectation)?;
+                writeln!(out)?;
+            }
             (Execution::AssemblyObserved(actual), _) => {
                 let expectation = report
                     .assembly
@@ -659,6 +733,13 @@ pub(crate) fn write_suite_report(
     if has_networking {
         write!(out, "GROUP networking/fetch")?;
         for (status, count) in networking_counts.fields() {
+            write!(out, " {status}={count}")?;
+        }
+        writeln!(out)?;
+    }
+    if has_images {
+        write!(out, "GROUP {}", crate::images::FAMILY)?;
+        for (status, count) in images_counts.fields() {
             write!(out, " {status}={count}")?;
         }
         writeln!(out)?;

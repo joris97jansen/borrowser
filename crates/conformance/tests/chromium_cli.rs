@@ -283,3 +283,15 @@ fn aj10_capture_only_has_no_eligible_input() {
             .contains("selection contains no runnable fixtures")
     );
 }
+
+#[test]
+fn ak10_capture_only_has_no_eligible_input() {
+    let result = command().args(["--suite", "images"]).output().unwrap();
+    assert_eq!(result.status.code(), Some(2));
+    assert!(result.stdout.is_empty());
+    assert!(
+        String::from_utf8(result.stderr)
+            .unwrap()
+            .contains("selection contains no runnable fixtures")
+    );
+}

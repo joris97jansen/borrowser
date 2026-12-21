@@ -207,7 +207,7 @@ fn aj10_suite_inventory_and_fresh_process_snapshots() {
     support::assert_local_summary_exit(&catalogue);
     let output = std::str::from_utf8(&catalogue.stdout).unwrap();
     assert!(output.ends_with(
-        "SUMMARY PASS=59 FAIL=0 XFAIL=0 XPASS=0 UNSUPPORTED=6 SKIP=0 ERROR=0 INCOMPLETE=2\n"
+        "SUMMARY PASS=67 FAIL=0 XFAIL=0 XPASS=0 UNSUPPORTED=6 SKIP=0 ERROR=0 INCOMPLETE=2\n"
     ));
 }
 
@@ -233,4 +233,60 @@ fn aj10_local_selection_and_write_failure() {
             .unwrap()
             .contains("code=assembly.write case_results=publication_failed")
     );
+}
+
+#[test]
+fn ak10_images_inventory_exact_selection_and_determinism() {
+    let run = |args: &[&str]| {
+        let dir = tempfile::tempdir().unwrap();
+        Command::new(env!("CARGO_BIN_EXE_borrowser-conformance"))
+            .current_dir(dir.path())
+            .env_remove("BORROWSER_CHROMIUM_EXECUTABLE")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let args = ["--suite", "images"];
+    let first = run(&args);
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stdout)
+    );
+    support::assert_local_summary_exit(&first);
+    let text = std::str::from_utf8(&first.stdout).unwrap();
+    assert_eq!(text.matches("PASS images/").count(), 8);
+    assert_eq!(text.matches("  images: ").count(), 8);
+    assert!(text.contains("GROUP images/static-media PASS=8 FAIL=0 XFAIL=0 XPASS=0 UNSUPPORTED=0 SKIP=0 ERROR=0 INCOMPLETE=0"));
+    assert_eq!(
+        std::str::from_utf8(&first.stderr).unwrap().lines().count(),
+        3
+    );
+    let next = run(&args);
+    assert_eq!(
+        (first.stdout, first.stderr, first.status),
+        (next.stdout, next.stderr, next.status)
+    );
+    let single = run(&["--suite", "images", "images/unsupported"]);
+    assert!(single.status.success());
+    let text = String::from_utf8(single.stdout).unwrap();
+    assert_eq!(text.matches("PASS images/").count(), 1);
+    assert!(text.contains("PASS images/unsupported"));
+    assert!(!text.contains("PRIVATE"));
+    for id in ["images/unknown", "assembly/base-url"] {
+        let bad = run(&["--suite", "images", id]);
+        assert_eq!(bad.status.code(), Some(2));
+        assert_eq!(
+            bad.stdout,
+            format!("ERROR command: test identity {id:?} is not in suite images\n").as_bytes()
+        );
+        assert_eq!(
+            bad.stderr,
+            format!(
+                "RUN_ERROR scope=invocation errors=1 origin=harness code=fixture.selection case_results=not_published\n\
+                 REPRO command: cargo run -q -p borrowser-conformance --locked -- '--suite' 'images' '{id}'\n"
+            )
+            .as_bytes()
+        );
+    }
 }

@@ -1,0 +1,248 @@
+{
+  "version": 1,
+  "document": "/doc/page.html",
+  "base": "/doc/page.html",
+  "css_urls": [
+    "/doc/unused.png"
+  ],
+  "pending": [
+    90.0,
+    45.0
+  ],
+  "sources": [],
+  "owners": [
+    {
+      "target": "natural",
+      "selection": "ImgSrc[0] None",
+      "density": 1.0,
+      "presents": true,
+      "operation": 0,
+      "visible": true,
+      "original": "/doc/pixel.png",
+      "redirects": [],
+      "response": "/doc/pixel.png",
+      "status": 200,
+      "http_error": false,
+      "mime": "image/png",
+      "delivered": 78,
+      "retained": 78,
+      "transport": "Complete",
+      "attempts": 1,
+      "signature": "Png",
+      "decoder": "Png",
+      "result": "Ready",
+      "pixels": [
+        3,
+        1
+      ],
+      "natural": [
+        3.0,
+        1.0
+      ],
+      "hints": "Img Missing Missing",
+      "alt": "Missing",
+      "computed": [
+        null,
+        null
+      ],
+      "layout": [
+        0.0,
+        0.0,
+        3.0,
+        1.0
+      ],
+      "paint": "drawn",
+      "destination": [
+        0.0,
+        0.0,
+        3.0,
+        1.0
+      ],
+      "hint_axes": [
+        false,
+        false
+      ],
+      "clip": [
+        0.0,
+        0.0,
+        3.0,
+        1.0
+      ]
+    },
+    {
+      "target": "hinted",
+      "selection": "ImgSrc[1] None",
+      "density": 1.0,
+      "presents": true,
+      "operation": 0,
+      "visible": true,
+      "original": "/doc/pixel.png",
+      "redirects": [],
+      "response": "/doc/pixel.png",
+      "status": 200,
+      "http_error": false,
+      "mime": "image/png",
+      "delivered": 78,
+      "retained": 78,
+      "transport": "Complete",
+      "attempts": 1,
+      "signature": "Png",
+      "decoder": "Png",
+      "result": "Ready",
+      "pixels": [
+        3,
+        1
+      ],
+      "natural": [
+        3.0,
+        1.0
+      ],
+      "hints": "Img Pixels(20) Pixels(10)",
+      "alt": "Missing",
+      "computed": [
+        20.0,
+        10.0
+      ],
+      "layout": [
+        0.0,
+        1.0,
+        20.0,
+        10.0
+      ],
+      "paint": "drawn",
+      "destination": [
+        0.0,
+        0.0,
+        20.0,
+        10.0
+      ],
+      "hint_axes": [
+        true,
+        true
+      ],
+      "clip": [
+        0.0,
+        0.0,
+        20.0,
+        10.0
+      ]
+    },
+    {
+      "target": "override",
+      "selection": "ImgSrc[2] None",
+      "density": 1.0,
+      "presents": true,
+      "operation": 0,
+      "visible": true,
+      "original": "/doc/pixel.png",
+      "redirects": [],
+      "response": "/doc/pixel.png",
+      "status": 200,
+      "http_error": false,
+      "mime": "image/png",
+      "delivered": 78,
+      "retained": 78,
+      "transport": "Complete",
+      "attempts": 1,
+      "signature": "Png",
+      "decoder": "Png",
+      "result": "Ready",
+      "pixels": [
+        3,
+        1
+      ],
+      "natural": [
+        3.0,
+        1.0
+      ],
+      "hints": "Img Pixels(20) Pixels(10)",
+      "alt": "Missing",
+      "computed": [
+        90.0,
+        null
+      ],
+      "layout": [
+        0.0,
+        11.0,
+        90.0,
+        30.0
+      ],
+      "paint": "drawn",
+      "destination": [
+        0.0,
+        0.0,
+        90.0,
+        30.0
+      ],
+      "hint_axes": [
+        false,
+        false
+      ],
+      "clip": [
+        0.0,
+        0.0,
+        90.0,
+        30.0
+      ]
+    },
+    {
+      "target": "wide",
+      "selection": "ImgSrc[3] None",
+      "density": 1.0,
+      "presents": true,
+      "operation": 0,
+      "visible": true,
+      "original": "/doc/pixel.png",
+      "redirects": [],
+      "response": "/doc/pixel.png",
+      "status": 200,
+      "http_error": false,
+      "mime": "image/png",
+      "delivered": 78,
+      "retained": 78,
+      "transport": "Complete",
+      "attempts": 1,
+      "signature": "Png",
+      "decoder": "Png",
+      "result": "Ready",
+      "pixels": [
+        3,
+        1
+      ],
+      "natural": [
+        3.0,
+        1.0
+      ],
+      "hints": "Img Pixels(800) Pixels(20)",
+      "alt": "Missing",
+      "computed": [
+        800.0,
+        20.0
+      ],
+      "layout": [
+        0.0,
+        41.0,
+        800.0,
+        20.0
+      ],
+      "paint": "drawn",
+      "destination": [
+        0.0,
+        0.0,
+        800.0,
+        20.0
+      ],
+      "hint_axes": [
+        true,
+        true
+      ],
+      "clip": [
+        0.0,
+        0.0,
+        34.0,
+        20.0
+      ]
+    }
+  ],
+  "media": []
+}

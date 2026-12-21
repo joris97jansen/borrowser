@@ -314,7 +314,9 @@ pub fn declarations(root: &Path) -> BTreeMap<String, Value> {
             } else if path.to_string_lossy().ends_with(".fixture.json") {
                 let mut m: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
                 let expected = match m["expected"]["kind"].as_str() {
-                    Some(kind @ ("addressing" | "networking" | "assembly" | "projection")) => {
+                    Some(
+                        kind @ ("addressing" | "networking" | "assembly" | "images" | "projection"),
+                    ) => {
                         let expected = serde_json::from_slice(
                             &std::fs::read(
                                 path.parent()
@@ -527,6 +529,10 @@ pub fn assert_catalogue(
             assert!(c["upstream_assertion"].is_null());
         }
 
+        if !m["images"].is_null() && classification == "runnable" {
+            assert_images_case(c, &m["authored_expected"]);
+            continue;
+        }
         if !m["assembly"].is_null() && classification == "runnable" {
             assert_assembly_case(c, &m["authored_expected"]);
             continue;
@@ -742,7 +748,11 @@ pub fn assert_catalogue(
     }
     let mut expected_summary = summary(&cases.iter().collect::<Vec<_>>());
     let mut groups = serde_json::Map::new();
-    for family in ["networking/fetch", "assembly/static-page"] {
+    for family in [
+        "networking/fetch",
+        "assembly/static-page",
+        "images/static-media",
+    ] {
         let cases = cases
             .iter()
             .filter(|c| c["family"] == family)
@@ -768,13 +778,58 @@ pub fn assert_catalogue(
 }
 
 pub fn assert_structural_fetch_diagnostics(bytes: &[u8]) {
-    for line in std::str::from_utf8(bytes).unwrap().lines() {
+    let lines = std::str::from_utf8(bytes).unwrap();
+    let expected = [
+        "[net][req=1][image][stage=redirect][followed=0][status=302][decision=pending]",
+        "[net][req=1][image][stage=redirect][followed=1][status=302][decision=entered]",
+        "[net][req=1][image][subresource][stage=body][category=MalformedResponse]",
+    ];
+    assert!(
+        lines
+            .lines()
+            .filter(|line| line.starts_with("[net][req=1][image]"))
+            .eq(expected)
+    );
+    for line in lines.lines() {
         assert!(
-            line.starts_with("[net][req=1][html][stage=redirect]")
+            line.starts_with("[net][req=1][image]")
+                || line.starts_with("[net][req=1][html][stage=redirect]")
                 || line.starts_with("[net][req=1][html][top-level][stage=")
                 || line.starts_with("[net][req=1][css][subresource][stage=")
                 || line.starts_with("[net][req=1][css][stage=redirect]"),
             "unexpected diagnostic: {line}"
         );
     }
+}
+
+pub fn assert_images_case(c: &Value, expected: &Value) {
+    let id = c["test_id"].as_str().unwrap();
+    assert_eq!(c["family"], "images/static-media");
+    assert_eq!(c["status"], "incomplete");
+    assert_eq!(c["borrowser_status"], "PASS");
+    assert_eq!(c["coverage"]["chromium"]["state"], "unsupported");
+    assert_eq!(c["fields"], json!([]));
+    for key in [
+        "descriptor",
+        "captures",
+        "projections",
+        "reference_document",
+        "relationships",
+    ] {
+        assert!(c[key].is_null(), "images phase data fabricated: {id}/{key}");
+    }
+    assert_eq!(
+        c["borrowser_expectation"]["expected"], *expected,
+        "{id}: authored images expectation"
+    );
+    assert_eq!(c["borrowser_expectation"]["status"], "PASS");
+    let local = &c["local_observations"];
+    assert_eq!(local["semantic"], *expected, "{id}: images semantics");
+
+    assert_eq!(local["schema"], "borrowser.images.v1");
+    assert_eq!(local["cleanup"]["dispatchers_joined"], 3);
+    assert_eq!(local["cleanup"]["decoder_joined"], true);
+    assert_eq!(local["cleanup"]["event_channel_disconnected"], true);
+    assert_eq!(local["cleanup"]["server_and_connections_retired"], true);
+    assert_eq!(local["cleanup"]["listener_refused"], true);
 }

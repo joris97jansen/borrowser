@@ -1,0 +1,43 @@
+{
+  "id": "images/corrupt",
+  "requires_javascript": false,
+  "classification": {
+    "kind": "runnable"
+  },
+  "images": {
+    "version": 1,
+    "entry": "/doc/page.html",
+    "html": "page.html",
+    "targets": [
+      "damaged"
+    ],
+    "gate": false,
+    "routes": [
+      {
+        "kind": "body",
+        "path": "/bad.png",
+        "status": 200,
+        "mime": "image/png",
+        "bytes": [
+          137,
+          80,
+          78,
+          71,
+          13,
+          10,
+          26,
+          10
+        ],
+        "short": false
+      }
+    ],
+    "snapshot": "page.images.snap"
+  },
+  "expectation": {
+    "kind": "match"
+  },
+  "expected": {
+    "kind": "images",
+    "path": "page.expected.json"
+  }
+}

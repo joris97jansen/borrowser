@@ -1,4 +1,5 @@
 //! Read-only observations of one accepted production frame. No retained cache.
+pub(crate) mod images;
 use super::{PageFrameStatus, Tab, state::DocumentParseStatus};
 use crate::rendering::environment::EnvironmentGeneration;
 use crate::rendering::{

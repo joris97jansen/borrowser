@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "document": "/doc/page.html",
+  "base": "/doc/page.html",
+  "css_urls": [],
+  "pending": [],
+  "sources": [],
+  "owners": [
+    {
+      "target": "photo",
+      "selection": "ImgSrc[0] None",
+      "density": 1.0,
+      "presents": true,
+      "operation": 0,
+      "visible": true,
+      "original": "/photo.jpg",
+      "redirects": [],
+      "response": "/photo.jpg",
+      "status": 404,
+      "http_error": true,
+      "mime": "image/jpeg",
+      "delivered": 137,
+      "retained": 137,
+      "transport": "Complete",
+      "attempts": 1,
+      "signature": "Jpeg",
+      "decoder": "Jpeg",
+      "result": "Ready",
+      "pixels": [
+        7,
+        3
+      ],
+      "natural": [
+        7.0,
+        3.0
+      ],
+      "hints": "Img Pixels(70) Pixels(45)",
+      "alt": "Missing",
+      "computed": [
+        70.0,
+        45.0
+      ],
+      "layout": [
+        0.0,
+        0.0,
+        70.0,
+        45.0
+      ],
+      "paint": "drawn",
+      "destination": [
+        0.0,
+        0.0,
+        70.0,
+        45.0
+      ],
+      "hint_axes": [
+        true,
+        true
+      ],
+      "clip": [
+        0.0,
+        0.0,
+        70.0,
+        45.0
+      ]
+    }
+  ],
+  "media": []
+}

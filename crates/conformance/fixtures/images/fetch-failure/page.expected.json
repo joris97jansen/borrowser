@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "document": "/doc/page.html",
+  "base": "/doc/page.html",
+  "css_urls": [],
+  "pending": [],
+  "sources": [],
+  "owners": [
+    {
+      "target": "short",
+      "selection": "ImgSrc[0] None",
+      "density": 1.0,
+      "presents": true,
+      "operation": 0,
+      "visible": true,
+      "original": "/short.png",
+      "redirects": [],
+      "response": "/short.png",
+      "status": 200,
+      "http_error": false,
+      "mime": "image/png",
+      "delivered": 8,
+      "retained": 0,
+      "transport": "MalformedResponse",
+      "attempts": 0,
+      "signature": "-",
+      "decoder": "-",
+      "result": "Unissued",
+      "pixels": null,
+      "natural": null,
+      "hints": "Img Pixels(80) Missing",
+      "alt": "Missing",
+      "computed": [
+        80.0,
+        null
+      ],
+      "layout": [
+        0.0,
+        0.0,
+        80.0,
+        150.0
+      ],
+      "paint": "placeholder",
+      "destination": [
+        0.0,
+        0.0,
+        80.0,
+        150.0
+      ],
+      "hint_axes": [
+        true,
+        false
+      ],
+      "clip": [
+        0.0,
+        0.0,
+        80.0,
+        150.0
+      ]
+    },
+    {
+      "target": "sibling",
+      "selection": "ImgSrc[1] None",
+      "density": 1.0,
+      "presents": true,
+      "operation": 1,
+      "visible": true,
+      "original": "/ok.png",
+      "redirects": [],
+      "response": "/ok.png",
+      "status": 200,
+      "http_error": false,
+      "mime": "image/png",
+      "delivered": 78,
+      "retained": 78,
+      "transport": "Complete",
+      "attempts": 1,
+      "signature": "Png",
+      "decoder": "Png",
+      "result": "Ready",
+      "pixels": [
+        3,
+        1
+      ],
+      "natural": [
+        3.0,
+        1.0
+      ],
+      "hints": "Img Missing Missing",
+      "alt": "Missing",
+      "computed": [
+        null,
+        null
+      ],
+      "layout": [
+        0.0,
+        150.0,
+        3.0,
+        1.0
+      ],
+      "paint": "drawn",
+      "destination": [
+        0.0,
+        0.0,
+        3.0,
+        1.0
+      ],
+      "hint_axes": [
+        false,
+        false
+      ],
+      "clip": [
+        0.0,
+        0.0,
+        3.0,
+        1.0
+      ]
+    }
+  ],
+  "media": []
+}

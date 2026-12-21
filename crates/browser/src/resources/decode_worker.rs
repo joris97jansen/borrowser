@@ -16,6 +16,8 @@ pub(super) struct Job {
 }
 
 pub(super) struct Worker {
+    #[cfg(feature = "conformance-observation")]
+    pub(super) handle: Option<std::thread::JoinHandle<()>>,
     jobs: mpsc::SyncSender<Job>,
     pub results: mpsc::Receiver<DecodeResult>,
 }
@@ -38,7 +40,7 @@ impl Worker {
         let (jobs, queue) = mpsc::sync_channel::<Job>(1);
         let (done, results) = mpsc::sync_channel(1);
         // Dropping the manager disconnects both ends. Never join from a frame.
-        std::thread::Builder::new()
+        let handle = std::thread::Builder::new()
             .name("image decoder".into())
             .spawn(move || {
                 // Locals drop in reverse order: job (including its input),
@@ -74,7 +76,14 @@ impl Worker {
                     }
                 }
             })?;
-        Ok(Self { jobs, results })
+        #[cfg(not(feature = "conformance-observation"))]
+        drop(handle);
+        Ok(Self {
+            jobs,
+            results,
+            #[cfg(feature = "conformance-observation")]
+            handle: Some(handle),
+        })
     }
 
     pub fn submit(&self, job: Job) -> bool {

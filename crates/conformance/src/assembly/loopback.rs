@@ -30,7 +30,7 @@ struct State {
     sockets: Mutex<[Option<TcpStream>; super::input::ROUTES]>,
 }
 
-pub(super) struct Server {
+pub(crate) struct Server {
     pub address: SocketAddrV4,
     state: Arc<State>,
     worker: Option<JoinHandle<ServerExit>>,
@@ -365,12 +365,19 @@ fn handle(
             header.push_str("Content-Type: text/css; charset=utf-8\r\n");
             body.content
         }
+        Reply::Image { mime, bytes, .. } => {
+            header.push_str(&format!("Content-Type: {mime}\r\n"));
+            bytes
+        }
         Reply::Redirect { location, .. } => {
             header.push_str(&format!("Location: {location}\r\n"));
             &[]
         }
     };
-    header.push_str(&format!("Content-Length: {}\r\n\r\n", body.len()));
+    header.push_str(&format!(
+        "Content-Length: {}\r\n\r\n",
+        body.len() + usize::from(matches!(route.reply, Reply::Image { short: true, .. }))
+    ));
     for mut bytes in [header.as_bytes(), body] {
         while !bytes.is_empty() {
             socket

@@ -229,3 +229,19 @@ Production Debug remains redacted. Addressing is local-only: comparison reports
 explicit unsupported coverage without inventing a capture or local PASS; this
 does not disable the required independent addressing suite. Existing Chromium
 and AG4 capture formats and phase subresource denial remain unchanged.
+
+## AK10 images
+
+The [eight reviewed cases](../platform/ak10-image-media-conformance-closeout.md)
+live under `fixtures/images`. Each page.fixture.json uses runnable, no JS,
+independent match, expected kind images and an images object with version
+1, entry, html, targets, gate, routes and snapshot. The other assets are
+page.html, page.expected.json and page.images.snap. Bytes are literal in
+the hashed declaration. Body routes admit PNG, JPEG or GIF, status 200 or
+404 and an explicit short-body flag. The single redirect must resolve
+to a declared image route. Only simple-png gates its response.
+
+Validate before selection. Limits are 16 KiB per declaration, 4 KiB per
+body, 12 KiB combined, four routes including HTML, three issued requests,
+eight owners, sixteen media records, 32 KiB expected and 64 KiB golden.
+AJ membership and its HTML/CSS grammar stay separate.

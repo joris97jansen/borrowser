@@ -1,4 +1,4 @@
-mod execute;
+pub(crate) mod execute;
 pub(crate) mod input;
 mod loopback;
 mod observe;
@@ -108,7 +108,11 @@ pub(crate) fn error(code: &'static str, detail: impl Into<String>) -> HarnessErr
     HarnessError::new(code, detail)
 }
 
-fn check_bytes(id: &str, data: Embedded<&[u8]>, limit: usize) -> Result<(), HarnessError> {
+pub(crate) fn check_bytes(
+    id: &str,
+    data: Embedded<&[u8]>,
+    limit: usize,
+) -> Result<(), HarnessError> {
     if !input::valid_source(id, data.source)
         || data.content.len() > limit
         || format!("{:x}", Sha256::digest(data.content)) != data.sha256
@@ -121,7 +125,7 @@ fn check_bytes(id: &str, data: Embedded<&[u8]>, limit: usize) -> Result<(), Harn
     Ok(())
 }
 
-fn check_text(id: &str, data: Embedded<&str>, limit: usize) -> Result<(), HarnessError> {
+pub(crate) fn check_text(id: &str, data: Embedded<&str>, limit: usize) -> Result<(), HarnessError> {
     check_bytes(
         id,
         Embedded {
@@ -220,6 +224,9 @@ pub(crate) fn validate_fixture(fixture: &Fixture) -> Result<(), HarnessError> {
     for (i, route) in input.routes.iter().enumerate() {
         if !input::wire_path(route.path) || input.routes[..i].iter().any(|r| r.path == route.path) {
             return Err(invalid("invalid or duplicate assembly route"));
+        }
+        if route.reply.purpose() == input::Purpose::Image {
+            return Err(invalid("unexpected image route"));
         }
         html += usize::from(matches!(route.reply, Reply::Html(_)));
         if let Reply::Redirect { location, .. } = route.reply {

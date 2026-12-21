@@ -34,6 +34,11 @@ fn validate_catalogue(fixtures: &[Fixture]) -> Result<(), HarnessError> {
                     "fixture identities must be unique and sorted",
                 ));
             }
+            if fixture.id.0.starts_with("images/")
+                || matches!(fixture.input, crate::model::FixtureInput::Images(_))
+            {
+                return crate::images::validate_fixture(fixture);
+            }
             if let crate::model::FixtureInput::Networking(input) = fixture.input {
                 let case = input.case()?;
                 if let FixtureKind::Runnable { checks } = fixture.kind {
@@ -148,6 +153,18 @@ fn validate_catalogue(fixtures: &[Fixture]) -> Result<(), HarnessError> {
             )
         })?;
     }
+    if fixtures.iter().any(|f| f.id.0.starts_with("images/"))
+        && !fixtures
+            .iter()
+            .filter(|f| f.id.0.starts_with("images/"))
+            .map(|f| f.id.0)
+            .eq(crate::images::input::IDS.iter().copied())
+    {
+        return Err(HarnessError::new(
+            "fixture.configuration",
+            "incomplete images suite",
+        ));
+    }
     Ok(())
 }
 
@@ -169,6 +186,7 @@ pub(crate) enum Suite {
     Addressing,
     Networking,
     Assembly,
+    Images,
 }
 
 const CI: &[&str] = &[
@@ -250,6 +268,7 @@ impl Suite {
             Self::Addressing => "addressing",
             Self::Networking => "networking",
             Self::Assembly => "assembly",
+            Self::Images => "images",
         }
     }
 
@@ -260,6 +279,7 @@ impl Suite {
             Self::Addressing => ADDRESSING,
             Self::Networking => NETWORKING,
             Self::Assembly => crate::assembly::input::IDS,
+            Self::Images => crate::images::input::IDS,
         }
     }
 }
