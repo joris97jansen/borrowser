@@ -94,6 +94,56 @@ impl Tab {
         )
     }
 
+    /// Accepted media inventory, paired with the frozen attachment rather
+    /// than re-resolving a source or pumping worker events on observation.
+    pub fn media_resource_debug_snapshot(&self) -> Result<String, ImageDiscoverySnapshotError> {
+        use crate::page::image_discovery::debug::MediaLabel;
+        let mut out = ImageDiscoverySnapshot::new()?;
+        let bindings = &self.image_bindings;
+        if bindings.stamp.is_none() {
+            return match bindings.failure {
+                Some(reason) => out.unavailable_fetch(format_args!("media {reason:?}")),
+                None => out.unavailable_fetch(format_args!("media NoDocument")),
+            };
+        }
+        let evidence = &bindings.media;
+        for (index, row) in evidence.rows.iter().enumerate() {
+            let label = MediaLabel(row);
+            let written = if let Some(ordinal) = row.attachment {
+                let attached = bindings
+                    .rows
+                    .get(ordinal)
+                    .ok_or(ImageDiscoverySnapshotError::OutputLimit)?;
+                let different_base = attached.uses_other_base(self.page.active_base_url());
+                match attached.operation {
+                    Err(reason) => out.structure(format_args!(
+                        "media[{index}] {label} frozen-base-differs={different_base} unissued={reason:?}\n"
+                    )),
+                    Ok(id) => {
+                        let phase = &self
+                            .resources
+                            .load(id)
+                            .ok_or(ImageDiscoverySnapshotError::OutputLimit)?
+                            .phase;
+                        let decode = self
+                            .resources
+                            .decode_debug(id)
+                            .ok_or(ImageDiscoverySnapshotError::OutputLimit)?;
+                        out.structure(format_args!(
+                            "media[{index}] {label} frozen-base-differs={different_base} phase={phase:?} {decode}\n"
+                        ))
+                    }
+                }
+            } else {
+                out.structure(format_args!("media[{index}] {label}\n"))
+            };
+            if !written || !out.media_notices(evidence, index) {
+                break;
+            }
+        }
+        out.finish_media(evidence)
+    }
+
     /// Internal regression evidence. This query never reconciles or drains work.
     pub fn image_fetch_debug_snapshot(&self) -> Result<String, ImageDiscoverySnapshotError> {
         let mut out = ImageDiscoverySnapshot::new()?;

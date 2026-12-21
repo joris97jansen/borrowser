@@ -615,3 +615,83 @@ fn ak7_responsive_owner_is_passive_until_a_drawable_owner_joins() {
     assert_eq!(tab.resources.attempts(id), 1);
     assert!(take(&rx).is_empty());
 }
+
+#[test]
+fn ak9_video_axes_and_late_natural_ratio_survive_replay() {
+    let (mut tab, rx) = addressing_tab(concat!(
+        "<!doctype html><video><img></video><video width=80></video>",
+        "<audio controls style='display:block!important'><img></audio>",
+        "<video poster=p width=80 height=10 style='display:block;height:auto' alt=ignored>",
+        "<div style='position:absolute'><img></div></video>",
+        "<video style='display:none' poster=p></video>"
+    ));
+    let ctx = egui::Context::default();
+    let mut requests = take(&rx);
+    assert_eq!(requests.len(), 1);
+    let (initial, _) = frame(&mut tab, &ctx);
+    assert_eq!(
+        initial.iter().map(|r| r.size).collect::<Vec<_>>(),
+        [(300., 150.), (80., 150.), (80., 10.)]
+    );
+    assert!(initial.iter().all(|r| r.alt.is_none()));
+    let before = tab.page.style_generations();
+    deliver(&mut tab, requests.pop().unwrap(), 200, ak5_fixture_png(2));
+    tab.resources.hold_completion(false, false);
+    let (ready, _) = frame(&mut tab, &ctx);
+    assert_eq!(ready[2].size, (80., 40.));
+    assert_eq!(
+        before.style_inputs,
+        tab.page.style_generations().style_inputs
+    );
+    assert_eq!(frame(&mut tab, &ctx).0, ready);
+    assert!(take(&rx).is_empty());
+}
+
+#[test]
+fn ak9_video_dimensions_ignore_child_hints_and_rejected_publications() {
+    let (mut tab, rx) = addressing_tab(concat!(
+        "<!doctype html><style>video.hot { width:90px; height:auto }</style>",
+        "<video id=v class=hot width=30 height=10 poster=bad><source width=10 height=90></video>",
+        "<video width=0 height=18></video><video width=2.5 height=4px></video>",
+        "<video width=20 style='width:initial'></video><video height=12></video>"
+    ));
+    fail(&mut tab, &take(&rx).pop().unwrap(), Error::Backend);
+    let ctx = egui::Context::default();
+    let (actual, _) = frame(&mut tab, &ctx);
+    assert_eq!(
+        actual.iter().map(|r| r.size).collect::<Vec<_>>(),
+        [
+            (90., 30.),
+            (0., 18.),
+            (300., 150.),
+            (300., 150.),
+            (300., 12.)
+        ]
+    );
+    let owner = element_id(tab.page.dom.as_deref().unwrap(), "v");
+    let stamp = tab.image_bindings.stamp;
+    let before = tab.media_resource_debug_snapshot().unwrap();
+    assert!(
+        publish_addressing_patches(
+            &mut tab,
+            vec![
+                attributes(
+                    owner,
+                    &[("id", "v"), ("width", "1"), ("poster", "speculative")]
+                ),
+                DomPatch::AppendText {
+                    key: PatchKey(99999),
+                    text: "invalid".into()
+                }
+            ]
+        )
+        .is_err()
+    );
+    assert_eq!(tab.image_bindings.stamp, stamp);
+    assert_eq!(tab.page.image_inputs.dimensions(owner).width, Some(30));
+    assert_eq!(before, tab.media_resource_debug_snapshot().unwrap());
+    assert!(
+        !rx.try_iter()
+            .any(|cmd| matches!(cmd, CoreCommand::FetchStream { .. }))
+    );
+}

@@ -2095,3 +2095,84 @@ fn ak8_translation_precedes_rounding_on_both_image_axes() {
         assert_eq!(edges.border_end(4.), [72., 91.]);
     }
 }
+
+#[test]
+fn ak9_only_video_participates_in_flow_and_enclosing_link_hits() {
+    for display in ["inline", "inline-block", "block"] {
+        let video = element(
+            3,
+            "video",
+            vec![("display", display), ("width", "80px"), ("height", "40px")],
+            vec![
+                element(
+                    6,
+                    "div",
+                    vec![("display", "block")],
+                    vec![text(7, "hidden")],
+                ),
+                element_with_attributes(
+                    8,
+                    ElementNamespace::Html,
+                    "a",
+                    vec![("href", "hidden")],
+                    vec![("position", "absolute")],
+                    vec![element(9, "input", vec![], vec![])],
+                ),
+                element(10, "source", vec![("display", "block")], vec![]),
+                element(11, "track", vec![], vec![]),
+            ],
+        );
+        let audio = element(
+            12,
+            "audio",
+            vec![("display", "block")],
+            vec![element(13, "img", vec![("position", "fixed")], vec![])],
+        );
+        let children = if display == "block" {
+            vec![video, audio]
+        } else {
+            vec![
+                element_with_attributes(
+                    5,
+                    ElementNamespace::Html,
+                    "a",
+                    vec![("href", "outer")],
+                    vec![],
+                    vec![video],
+                ),
+                audio,
+                element(
+                    14,
+                    "video",
+                    vec![("display", "inline"), ("width", "60px")],
+                    vec![],
+                ),
+            ]
+        };
+        let dom = flow(children);
+        let styled = css::build_style_tree(&dom, None);
+        let output = layout(&styled);
+        let replay = retain(&output).materialize(&styled).unwrap();
+        for result in [&output, &replay] {
+            let parent = find_layout_by_direct_node_id(result.root(), Id(2)).unwrap();
+            let following = find_layout_by_direct_node_id(result.root(), Id(4)).unwrap();
+            let leaf = find_layout_by_direct_node_id(parent, Id(3)).unwrap();
+            assert!(leaf.children.is_empty());
+            for id in 6..=13 {
+                assert!(find_layout_by_direct_node_id(parent, Id(id)).is_none());
+            }
+            if display == "block" {
+                assert_eq!((leaf.rect.width, leaf.rect.height), (80., 40.));
+                assert_eq!(following.rect.y, parent.rect.y + 40.);
+            } else {
+                let lines = layout_inline_for_paint(&TestMeasurer, parent.rect, parent);
+                assert_eq!(lines.len(), 2);
+                let r = lines[0].fragments[0].paint_rect.rect();
+                let hit = crate::hit_test(parent, (r.x + 2., r.y + 2.), &TestMeasurer).unwrap();
+                assert_eq!(hit.kind, crate::HitKind::Link);
+                assert_eq!(hit.node_id, Id(5));
+                assert_eq!(hit.href.as_deref(), Some("outer"));
+            }
+        }
+    }
+}

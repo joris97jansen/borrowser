@@ -2161,8 +2161,9 @@ image-loading subset is empty at this base.
 
 AK2–AK7 cover discovery, supported selection, typed acquisition, bounded
 static raster decoding, density-aware intrinsic metadata and normal-flow
-image sizing. AK8 adds basic painting. Static poster/media handling and dedicated
-qualification remain with AK9–AK10. AK10 must recheck the effective CSS subset, obtain explicit owner
+image sizing. AK8 adds basic painting and AK9 adds static video posters and
+deferred media references. Dedicated qualification remains with AK10.
+AK10 must recheck the effective CSS subset, obtain explicit owner
 acceptance of the conditional CSS criterion if it stays empty, and require
 effective discovery and loading evidence if a supported URL image property
 exists. Cache policy, media playback, and compositor/GPU integration remain
@@ -2196,8 +2197,9 @@ through AI, frozen request and owner context, entered redirects, selected
 response metadata, complete bounded bytes and recoverable failure evidence.
 Eligible HTTP error bodies survive and declared MIME is advisory. Browser
 bounds concurrent work and retention, exposes redacted diagnostics and keeps
-AJ9 assembly independent. Only a winning HTML img src grants presentation.
-Responsive winners retain acquisition evidence.
+AJ9 assembly independent. Winning HTML img src and eligible AK9 video poster
+attachments grant presentation. Responsive winners retain acquisition
+evidence without draw permission.
 
 ## AK5 static image decoding (#1146)
 
@@ -2208,9 +2210,9 @@ redacted outcomes. GIF, WebP, SVG, APNG and other profiles remain unsupported.
 The JPEG backend permits some entropy recovery. Full color management and
 orientation handling remain open.
 
-AK9 and AK10 retain media references and
-dedicated qualification. Width/sizes, general media evaluation and CSS image
-loading remain open. This entry makes no milestone or CI qualification claim.
+AK9 reuses these decoders for posters. AK10 retains dedicated qualification.
+Width/sizes, general media evaluation and CSS image loading remain open.
+This entry makes no milestone or CI qualification claim.
 
 ## AK6 image intrinsic metadata (#1147)
 
@@ -2237,8 +2239,20 @@ img src textures, full content-box fill and clipping, ordered inline and
 block drawing, bounded placeholders and passive accepted-frame evidence.
 Forced proportions can stretch images. Authored object-fit and
 object-position remain unsupported. Responsive-only owners still use
-fallback. Full broken-image rendering, CSS image painting, posters,
-dedicated comparison fixtures and compositor work remain open.
+fallback. Full broken-image rendering, CSS image painting, dedicated
+comparison fixtures and compositor work remain open.
+
+## AK9 static media and posters (#1150)
+
+The [AK9 contract](platform/ak9-static-media-and-posters.md) covers static
+HTML video and audio discovery, deferred media sources and tracks, and
+bounded Image acquisition of video posters. Video uses its own dimension
+hints and available natural poster size, with independent 300 × 150 defaults.
+Ready posters draw centered and contained. Unavailable content is transparent.
+No-UI audio and media fallback children generate no boxes, including with
+controls or scripting disabled. Playback, controls, timed text, scheduling,
+media APIs and general authored object placement remain unsupported.
+Dedicated comparisons and milestone closeout remain with AK10.
 
 ## AR1 forms, inputs, focus and native interaction architecture (#1217)
 

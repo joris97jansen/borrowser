@@ -2369,3 +2369,108 @@ fn ak8_scrolled_underline_keeps_the_offset_from_its_fragment_baseline() {
     let source = text.split_once("source=").unwrap().1;
     assert!(underline.contains(source.split_once(" rect=").unwrap().0));
 }
+
+#[test]
+fn ak9_contained_poster_projection_clipping_and_transparency() {
+    for (width, height, expected, inset) in [
+        ("100px", "100px", [100., 50.], [0., 25.]),
+        ("140px", "40px", [80., 40.], [30., 0.]),
+        ("40px", "120px", [40., 20.], [0., 50.]),
+    ] {
+        let video = || {
+            element(
+                3,
+                "video",
+                &[
+                    ("display", "block"),
+                    ("width", width),
+                    ("height", height),
+                    ("margin-left", "-1073741824px"),
+                    ("padding-left", "1073741824px"),
+                    ("border-right-width", "3px"),
+                    ("border-right-style", "solid"),
+                    ("border-right-color", "#112233"),
+                    ("background-color", "#314159"),
+                ],
+                vec![text(4, "hidden")],
+            )
+        };
+        let full = draw(vec![video()], READY, Rect::EVERYTHING);
+        let (raster, clip) = mesh(&full);
+        let rect = raster.calc_bounds();
+        assert_eq!(rect.size(), Vec2::from(expected));
+        assert_eq!(rect.min, Pos2::new(10. + inset[0], 20. + inset[1]));
+        assert_eq!(clip, rect);
+        assert!(full.trace.contains("poster[0]"));
+        let partial = rect.shrink(5.);
+        let cropped = draw(vec![video()], READY, partial);
+        let (raster, clip) = mesh(&cropped);
+        assert_eq!(raster.calc_bounds(), rect);
+        assert_eq!(clip, partial);
+        assert!(raster.vertices.iter().any(|v| v.uv == Pos2::ZERO));
+        assert!(raster.vertices.iter().any(|v| v.uv == Pos2::new(1., 1.)));
+        for state in [
+            ImageState::Missing,
+            ImageState::Loading,
+            ImageState::Decoding,
+            ImageState::Suppressed,
+            ImageState::Error(ImageFailure::Malformed),
+        ] {
+            let fallback = draw(vec![video()], state, Rect::EVERYTHING);
+            assert!(fallback.trace.contains("transparent"));
+            assert!(fallback.operations.contains("detail=border-right"));
+            assert!(fallback.shapes.iter().any(|s| matches!(
+                &s.shape,
+                Shape::Rect(r) if r.fill == Color32::from_rgb(0x11, 0x22, 0x33)
+                    && r.rect.width() == 3.
+            )));
+            assert!(fallback.shapes.iter().any(
+                |s| matches!(&s.shape,Shape::Rect(r) if r.fill==Color32::from_rgb(0x31,0x41,0x59))
+            ));
+            assert!(!fallback.shapes.iter().any(|s| matches!(
+                &s.shape,
+                Shape::Text(_) | Shape::Mesh(_) | Shape::LineSegment { .. }
+            )));
+        }
+    }
+    let empty = draw(
+        vec![element(3, "video", &[("width", "0px")], vec![])],
+        READY,
+        Rect::EVERYTHING,
+    );
+    assert!(!empty.trace.contains("Drawn"));
+    assert!(poster_size([100., 100.], [0, 1]).is_none());
+}
+
+#[test]
+fn ak9_poster_center_survives_large_viewport_cancellation() {
+    // At 2^59 even a double cannot retain a 25px or 50px offset from center.
+    let huge = "1152921504606846976px";
+    let half = 2_f32.powi(59);
+    for (width, height, origin, min) in [
+        ("100px", huge, Pos2::new(0., -half), Pos2::new(64., 39.)),
+        (huge, "50px", Pos2::new(-half, 0.), Pos2::new(14., 64.)),
+    ] {
+        let expected = Rect::from_min_size(min, Vec2::new(100., 50.));
+        for clip in [Rect::EVERYTHING, expected.shrink(5.)] {
+            let video = element(
+                3,
+                "video",
+                &[
+                    ("display", "block"),
+                    ("width", width),
+                    ("height", height),
+                    ("padding-left", "64px"),
+                    ("padding-top", "64px"),
+                ],
+                vec![],
+            );
+            let frame = draw_with_input(vec![video], READY, clip, Default::default(), origin);
+            let (raster, visible) = mesh(&frame);
+            assert_eq!(raster.calc_bounds(), expected);
+            assert_eq!(visible, expected.intersect(clip));
+            assert!(raster.vertices.iter().any(|v| v.uv == Pos2::ZERO));
+            assert!(raster.vertices.iter().any(|v| v.uv == Pos2::new(1., 1.)));
+        }
+    }
+}

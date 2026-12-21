@@ -16,8 +16,10 @@ impl ResolvedElementStyle {
         selector_element_id: SelectorDomElementId,
         element_namespace: html::ElementNamespace,
         element_name: String,
-        style: ResolvedStyle,
+        mut style: ResolvedStyle,
     ) -> Self {
+        style.no_ui_audio = element_namespace == html::ElementNamespace::Html
+            && element_name.eq_ignore_ascii_case("audio");
         Self {
             selector_element_id,
             element_namespace,

@@ -3,7 +3,7 @@ use super::Tab;
 use super::image::bindings::{Attachment, InventoryError, Unissued};
 use crate::page::image_discovery::{
     debug::{ImageDiscoverySnapshot, ImageDiscoverySnapshotError},
-    selection::{AltPresence, SelectedSource},
+    selection::{AltPresence, ImageSourceKind, SelectedSource},
 };
 use crate::resources::{ImageId, acquisition::Phase};
 use crate::resources::{ImageIntrinsicEvidence, RasterDisposition};
@@ -96,6 +96,7 @@ impl DimensionPair {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DimensionSource {
+    Video,
     Img,
     Picture,
 }
@@ -295,6 +296,7 @@ impl ImageInputs {
         &self,
         owner: Id,
         source: Option<&str>,
+        poster: bool,
         resources: &crate::resources::ResourceManager,
         textures: &crate::resources::TextureManagerId,
     ) -> gfx::paint::PaintImage {
@@ -302,6 +304,13 @@ impl ImageInputs {
         let Some(row) = self.owners.get(&owner) else {
             return PaintImage::missing();
         };
+        if poster != (row.provenance.0 == DimensionSource::Video)
+            || row
+                .selection
+                .is_some_and(|s| poster != (s.kind() == ImageSourceKind::VideoPoster))
+        {
+            return PaintImage::missing();
+        }
         let state = match (self.generation_epoch, row.operation, source) {
             (Some((generation, epoch)), Ok(id), Some(key)) if row.presents => {
                 resources.paint_image(id, generation, epoch, key, textures)
@@ -319,8 +328,10 @@ impl ImageInputs {
         self.owners.get(&owner).map(|row| row.intrinsic)
     }
 
-    pub(crate) fn contains(&self, owner: Id) -> bool {
-        self.owners.contains_key(&owner)
+    pub(crate) fn has_image_alt(&self, owner: Id) -> bool {
+        self.owners
+            .get(&owner)
+            .is_some_and(|row| row.provenance.0 != DimensionSource::Video)
     }
 
     pub(super) fn changes(&self, previous: &Self) -> ImageChanges {

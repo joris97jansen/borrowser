@@ -50,15 +50,17 @@ impl<const N: usize> ImageBoxEdges<N> {
     // large padding cancels a scroll offset. Grow a signed expansion using
     // FastTwoSum as in replaced::length, retaining each rounding residual.
     // At most eight local terms per axis plus the fixed translation parts.
-    fn corner(&self, spans: usize, offset: f32) -> [f32; 2] {
+    fn project<const M: usize>(&self, spans: usize, offsets: [[f64; 2]; M]) -> [f32; 2] {
+        debug_assert!(2 + M + spans <= 8);
         std::array::from_fn(|axis| {
-            let terms = [self.origin[axis], self.anchor[axis], offset]
+            let terms = [f64::from(self.origin[axis]), f64::from(self.anchor[axis])]
                 .into_iter()
-                .chain(self.spans[axis][..spans].iter().copied());
+                .chain(offsets.map(|part| part[axis]))
+                .chain(self.spans[axis][..spans].iter().copied().map(f64::from));
             let mut translation = self.translation.map(|part| part[axis]);
             let mut parts = [0_f64; 8];
             for (i, term) in terms.enumerate() {
-                let mut high = f64::from(term);
+                let mut high = term;
                 for low in translation.iter_mut().chain(&mut parts[..i]) {
                     if low.abs() > high.abs() {
                         std::mem::swap(low, &mut high);
@@ -73,6 +75,10 @@ impl<const N: usize> ImageBoxEdges<N> {
         })
     }
 
+    fn corner(&self, spans: usize, offset: f32) -> [f32; 2] {
+        self.project(spans, [[f64::from(offset); 2]])
+    }
+
     /// The caller can offset either border corner without first rounding it.
     pub fn border_start(&self, offset: f32) -> [f32; 2] {
         self.corner(0, offset)
@@ -80,6 +86,22 @@ impl<const N: usize> ImageBoxEdges<N> {
 
     pub fn padding_start(&self) -> [f32; 2] {
         self.corner(1, 0.)
+    }
+
+    /// Unprojected used content lengths, before translation and scroll.
+    pub fn content_spans(&self) -> [f32; 2] {
+        self.spans.map(|axis| axis[2])
+    }
+
+    /// Project a centered object from the content start. The center offset
+    /// can cancel a large translation, so keep the signed half-size separate.
+    pub fn centered_content(&self, size: [f64; 2]) -> [[f32; 2]; 2] {
+        let center = self.content_spans().map(|n| f64::from(n) * 0.5);
+        let half = size.map(|n| n * 0.5);
+        [
+            self.project(2, [center, half.map(|v| -v)]),
+            self.project(2, [center, half]),
+        ]
     }
 
     pub fn content_start(&self) -> [f32; 2] {

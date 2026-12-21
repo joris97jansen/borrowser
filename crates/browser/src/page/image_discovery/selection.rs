@@ -132,6 +132,7 @@ impl SelectionLimits {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ImageSourceKind {
+    VideoPoster,
     ImgSrc,
     ImgSrcset,
     PictureSource,
@@ -143,6 +144,16 @@ pub(crate) struct SelectedSource {
     element: Id,
     occurrence: usize,
     candidate_ordinal: Option<usize>,
+}
+
+impl ImageSourceKind {
+    pub(crate) fn is_responsive(self) -> bool {
+        matches!(self, Self::ImgSrcset | Self::PictureSource)
+    }
+
+    pub(crate) fn presents(self) -> bool {
+        matches!(self, Self::ImgSrc | Self::VideoPoster)
+    }
 }
 
 impl SelectedSource {
@@ -207,6 +218,23 @@ pub(crate) struct SelectedImage<'batch> {
 }
 
 impl<'batch> SelectedImage<'batch> {
+    pub(crate) fn poster(video: &'batch super::media::Video<'_>) -> ImageSelectionOutcome<'batch> {
+        let Some((token, address)) = &video.poster else {
+            return ImageSelectionOutcome::NoSupportedCandidate;
+        };
+        ImageSelectionOutcome::Selected(Self {
+            token,
+            address: address.into(),
+            density: 1.,
+            source: SelectedSource {
+                kind: ImageSourceKind::VideoPoster,
+                element: video.owner,
+                occurrence: video.occurrence,
+                candidate_ordinal: None,
+            },
+        })
+    }
+
     pub(crate) fn token(&self) -> &'batch str {
         self.token
     }
@@ -686,7 +714,11 @@ pub(crate) struct ImageSelectionBatch<'tab> {
     pub(super) counts: SelectionCounts,
 }
 
-impl ImageSelectionBatch<'_> {
+impl<'tab> ImageSelectionBatch<'tab> {
+    pub(crate) fn take_media(&mut self) -> super::media::Inventory<'tab> {
+        std::mem::take(&mut self.discovery.media)
+    }
+
     pub(crate) fn document(&self) -> ImageSelectionDocument<'_> {
         self.document
     }
@@ -1294,7 +1326,7 @@ fn media_eligibility(media: &DeferredAttribute<'_>) -> MediaEligibility {
     }
 }
 
-fn mime_eligibility(mime: &DeferredAttribute<'_>) -> MimeEligibility {
+pub(super) fn mime_eligibility(mime: &DeferredAttribute<'_>) -> MimeEligibility {
     let value = match mime {
         DeferredAttribute::Missing => return MimeEligibility::Missing,
         DeferredAttribute::DeferredEmpty => return MimeEligibility::Empty,

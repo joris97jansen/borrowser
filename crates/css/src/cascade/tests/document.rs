@@ -1158,3 +1158,93 @@ fn ak7_hints_do_not_bypass_the_inline_declaration_budget() {
         failure
     );
 }
+
+#[test]
+fn ak9_video_hints_and_no_ui_audio_survive_style_reuse_and_suffix_resolution() {
+    use crate::{Display, RuleCollection, StyleResolutionExecution, cascade::ImageDimensions};
+    use html::{
+        ElementNamespace::{Html, Svg},
+        internal::{Id, expanded_name, node_element_from_parts, unqualified_attribute},
+    };
+    for (namespace, eligible) in [(Html, true), (Svg, false)] {
+        let child = |id, name, style: &str| {
+            node_element_from_parts(
+                Id(id),
+                expanded_name(namespace, name),
+                if style.is_empty() {
+                    vec![]
+                } else {
+                    vec![unqualified_attribute("style", style)]
+                },
+                vec![],
+                vec![],
+            )
+        };
+        let dom = document_element(
+            "div",
+            vec![],
+            vec![
+                child(51, "video", "width:auto;height:invalid"),
+                child(52, "span", ""),
+                child(53, "audio", ""),
+                child(54, "span", ""),
+                child(55, "audio", "display:block!important"),
+                child(56, "video", "width:0;height:initial"),
+            ],
+        );
+        let limits = StyleResolutionLimits::default();
+        let collection = RuleCollection::try_new(&[], &limits).unwrap();
+        let hints = ImageHints(ImageDimensions {
+            width: Some(40),
+            height: Some(20),
+        });
+        let pass =
+            StyleResolutionExecution::try_new(&dom, matching_environment(), &collection, &limits)
+                .unwrap()
+                .with_image_hints(&hints);
+        let full = pass.resolve_document_styles().unwrap();
+        let suffix = pass
+            .resolve_document_styles_incremental_suffix(&full, &[Id(54)])
+            .unwrap()
+            .unwrap();
+        for resolved in [&full, &suffix.resolved] {
+            let result = crate::compute_document_styles_from_resolved_styles_with_reuse_stats(
+                &dom, resolved,
+            )
+            .unwrap();
+            assert!(result.reuse_stats.hits > 0);
+            let entries = result.computed.entries();
+            let video = entries[1].style();
+            assert_eq!(video.width(), None);
+            assert_eq!(video.image_hint_axes(), [false, eligible]);
+            assert_eq!(video.image_ratio(), eligible.then_some([40, 20]));
+            assert_eq!(entries[2].style().display(), Display::Inline);
+            assert_eq!(
+                entries[3].style().display(),
+                if eligible {
+                    Display::None
+                } else {
+                    Display::Inline
+                }
+            );
+            assert_eq!(entries[4].style().display(), Display::Inline);
+            assert_eq!(
+                entries[5].style().display(),
+                if eligible {
+                    Display::None
+                } else {
+                    Display::Block
+                }
+            );
+            assert!(
+                resolved.entries()[5]
+                    .style()
+                    .get(CascadePropertyId::Display)
+                    .unwrap()
+                    .winner()
+                    .is_some()
+            );
+            assert_eq!(entries[6].style().image_hint_axes(), [false, false]);
+        }
+    }
+}

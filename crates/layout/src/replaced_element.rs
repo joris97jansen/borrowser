@@ -2,18 +2,29 @@ use html::Node;
 
 use crate::replaced::intrinsic::IntrinsicSize;
 
-/// Layout-owned presentation data for an HTML image replaced element.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ImageRole {
+    Image,
+    VideoPoster,
+}
+
+/// Layout-owned presentation data for an image-backed replaced element.
 ///
 /// The source is resolved by Browser-owned resource integration while Layout
 /// builds this handoff. Paint/GFX does not inspect DOM names or attributes, or
 /// perform base-URL resolution, to recover this information.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImagePresentation {
+    role: ImageRole,
     resolved_source: Option<String>,
     alternative_text: Option<String>,
 }
 
 impl ImagePresentation {
+    pub fn is_video_poster(&self) -> bool {
+        self.role == ImageRole::VideoPoster
+    }
+
     pub fn resolved_source(&self) -> Option<&str> {
         self.resolved_source.as_deref()
     }
@@ -55,7 +66,7 @@ pub enum ReplacedKind {
 /// Optional, host-provided info for replaced elements (e.g. decoded image sizes).
 pub trait ReplacedElementInfoProvider {
     /// Obtain the Browser-selected source for this document-local owner and its
-    /// exact stored `src`. Equal authored values on different elements can have
+    /// exact stored `src` or `poster`. Equal authored values on different elements can have
     /// different selected URLs. Missing/failed associations stay unresolved;
     /// layout and paint never select a new base or repair the association.
     fn resolve_image_source(&self, _node_id: html::internal::Id, source: &str) -> Option<String>;
@@ -79,12 +90,24 @@ pub(crate) fn replaced_element_presentation(
     }
     match kind {
         ReplacedKind::Img => {
-            let resolved_source = exact_html_attribute(node, "src").and_then(|source| {
-                replaced_info.and_then(|provider| provider.resolve_image_source(node.id(), source))
-            });
+            let poster = matches!(node, Node::Element { element } if element.expanded_name().is_html("video"));
+            let resolved_source = exact_html_attribute(node, if poster { "poster" } else { "src" })
+                .and_then(|source| {
+                    replaced_info
+                        .and_then(|provider| provider.resolve_image_source(node.id(), source))
+                });
             Some(ReplacedElementPresentation::Image(ImagePresentation {
                 resolved_source,
-                alternative_text: exact_html_attribute(node, "alt").map(str::to_owned),
+                role: if poster {
+                    ImageRole::VideoPoster
+                } else {
+                    ImageRole::Image
+                },
+                alternative_text: if poster {
+                    None
+                } else {
+                    exact_html_attribute(node, "alt").map(str::to_owned)
+                },
             }))
         }
         ReplacedKind::InputText | ReplacedKind::TextArea => Some(
@@ -122,7 +145,7 @@ pub(crate) fn classify_replaced_kind(node: &Node) -> Option<ReplacedKind> {
             }
             let name = element.name();
             let attributes = element.attributes();
-            if name.eq_ignore_ascii_case("img") {
+            if name.eq_ignore_ascii_case("img") || element.expanded_name().is_html("video") {
                 return Some(ReplacedKind::Img);
             }
 
