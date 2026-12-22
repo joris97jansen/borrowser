@@ -484,6 +484,7 @@ impl<'a> MediaCollection<'a> {
 
 /// Immutable, CSS-owned stylesheet collection for one style execution.
 pub struct RuleCollection<'source> {
+    pub(super) basis: crate::values::ViewportBasis,
     pub(crate) media_compatibility: MediaCompatibility,
     pub(super) media_records: Vec<MediaRecord<'source>>,
     stylesheets: Vec<CollectedStylesheet<'source>>,
@@ -504,6 +505,7 @@ impl<'source> RuleCollection<'source> {
         limits: &StyleResolutionLimits,
         facts: Option<MediaEnvironment>,
     ) -> Result<Self, RuleCollectionBuildError> {
+        let basis = crate::values::ViewportBasis::from(facts);
         let mut media = MediaCollection {
             records: Vec::new(),
             compatibility: MediaCompatibility::Independent,
@@ -728,7 +730,15 @@ impl<'source> RuleCollection<'source> {
                                     ),
                                     declaration_order,
                                     declaration,
+                                    basis,
                                 );
+                                if media.compatibility == MediaCompatibility::Independent
+                                    && inputs.iter().any(super::declarations::uses_viewport)
+                                {
+                                    media.compatibility = MediaCompatibility::ViewportEligibility(
+                                        basis.unavailable(),
+                                    );
+                                }
                                 let observed = declarations.len().checked_add(inputs.len()).ok_or(
                                     SourceCoordinateError::CounterExhausted {
                                         coordinate: "collected-declaration-count",
@@ -779,6 +789,7 @@ impl<'source> RuleCollection<'source> {
         }
 
         Ok(Self {
+            basis,
             media_compatibility: media.compatibility,
             media_records: media.records,
             stylesheets,

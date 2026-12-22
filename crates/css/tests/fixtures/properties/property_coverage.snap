@@ -29,7 +29,7 @@ property[3]: border-bottom-width
   supported: yes
   inherited-by-default: not-inherited
   initial: 0px
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   invalidation-impact: layout+paint
   shorthand-membership: none
@@ -53,7 +53,7 @@ property[6]: border-left-width
   supported: yes
   inherited-by-default: not-inherited
   initial: 0px
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   invalidation-impact: layout+paint
   shorthand-membership: none
@@ -77,7 +77,7 @@ property[9]: border-right-width
   supported: yes
   inherited-by-default: not-inherited
   initial: 0px
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   invalidation-impact: layout+paint
   shorthand-membership: none
@@ -101,7 +101,7 @@ property[12]: border-top-width
   supported: yes
   inherited-by-default: not-inherited
   initial: 0px
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   invalidation-impact: layout+paint
   shorthand-membership: none
@@ -125,7 +125,7 @@ property[15]: font-size
   supported: yes
   inherited-by-default: inherited
   initial: 16px
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   invalidation-impact: inherited-style+layout+text-metrics+paint
   shorthand-membership: none
@@ -141,7 +141,7 @@ property[17]: margin-bottom
   supported: yes
   inherited-by-default: not-inherited
   initial: 0px
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   invalidation-impact: layout+paint
   shorthand-membership: none
@@ -149,7 +149,7 @@ property[18]: margin-left
   supported: yes
   inherited-by-default: not-inherited
   initial: 0px
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   invalidation-impact: layout+paint
   shorthand-membership: none
@@ -157,7 +157,7 @@ property[19]: margin-right
   supported: yes
   inherited-by-default: not-inherited
   initial: 0px
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   invalidation-impact: layout+paint
   shorthand-membership: none
@@ -165,7 +165,7 @@ property[20]: margin-top
   supported: yes
   inherited-by-default: not-inherited
   initial: 0px
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   invalidation-impact: layout+paint
   shorthand-membership: none
@@ -213,7 +213,7 @@ property[26]: outline-width
   supported: yes
   inherited-by-default: not-inherited
   initial: 0px
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   invalidation-impact: paint
   shorthand-membership: outline[2]
@@ -221,7 +221,7 @@ property[27]: padding-bottom
   supported: yes
   inherited-by-default: not-inherited
   initial: 0px
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   invalidation-impact: layout+paint
   shorthand-membership: none
@@ -229,7 +229,7 @@ property[28]: padding-left
   supported: yes
   inherited-by-default: not-inherited
   initial: 0px
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   invalidation-impact: layout+paint
   shorthand-membership: none
@@ -237,7 +237,7 @@ property[29]: padding-right
   supported: yes
   inherited-by-default: not-inherited
   initial: 0px
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   invalidation-impact: layout+paint
   shorthand-membership: none
@@ -245,7 +245,7 @@ property[30]: padding-top
   supported: yes
   inherited-by-default: not-inherited
   initial: 0px
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   invalidation-impact: layout+paint
   shorthand-membership: none

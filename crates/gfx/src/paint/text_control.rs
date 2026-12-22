@@ -4,8 +4,8 @@ use crate::textarea::{
     paint_textarea_selection, textarea_caret_geometry, textarea_text_height,
 };
 use crate::util::{clamp_to_char_boundary, input_text_padding, truncate_to_fit};
-use css::{ComputedStyle, Length};
-use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2};
+use css::ComputedStyle;
+use egui::{Align2, Color32, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2};
 use layout::{LayoutBox, TextMeasurer};
 
 use super::context::PaintCtx;
@@ -46,7 +46,8 @@ pub(super) fn paint_input_text(
     }
 
     let (pad_l, pad_r, pad_t, pad_b) = input_text_padding(style);
-    let available_text_w = (rect.width() - pad_l - pad_r).max(0.0);
+    let available_text_w =
+        (layout.map_or(rect.width(), |lb| lb.rect.width) - pad_l - pad_r).max(0.0);
 
     let line_h = measurer.line_height(style);
     let inner_h = (rect.height() - pad_t - pad_b).max(0.0);
@@ -58,8 +59,7 @@ pub(super) fn paint_input_text(
     let text_color = Color32::from_rgba_unmultiplied(cr, cg, cb, ca);
     let value_color = text_color;
     let placeholder_color = text_color.gamma_multiply(0.6);
-    let Length::Px(font_px) = style.font_size();
-    let font_id = FontId::proportional(font_px);
+    let font = measurer.measurement(style).font_id();
 
     let is_placeholder = value.is_empty();
     let paint_color = if is_placeholder {
@@ -137,16 +137,18 @@ pub(super) fn paint_input_text(
         } else {
             value
         };
-        clip_painter.text(
-            Pos2 {
-                x: text_x,
-                y: text_y,
-            },
-            Align2::LEFT_TOP,
-            paint_text,
-            font_id,
-            paint_color,
-        );
+        if let Some(font_id) = &font {
+            clip_painter.text(
+                Pos2 {
+                    x: text_x,
+                    y: text_y,
+                },
+                Align2::LEFT_TOP,
+                paint_text,
+                font_id.clone(),
+                paint_color,
+            );
+        }
 
         let caret_x = if is_placeholder {
             inner_rect.min.x
@@ -171,16 +173,18 @@ pub(super) fn paint_input_text(
             truncate_to_fit(measurer, style, ph, available_text_w)
         };
 
-        painter.text(
-            Pos2 {
-                x: inner_rect.min.x,
-                y: text_y,
-            },
-            Align2::LEFT_TOP,
-            &painted,
-            font_id,
-            paint_color,
-        );
+        if let Some(font_id) = &font {
+            painter.text(
+                Pos2 {
+                    x: inner_rect.min.x,
+                    y: text_y,
+                },
+                Align2::LEFT_TOP,
+                &painted,
+                font_id.clone(),
+                paint_color,
+            );
+        }
     }
 }
 
@@ -236,15 +240,15 @@ pub(super) fn paint_textarea(
         },
     );
 
-    let available_text_w = inner_rect.width().max(0.0);
+    let available_text_w =
+        (layout.map_or(rect.width(), |lb| lb.rect.width) - pad_l - pad_r).max(0.0);
     let available_text_h = inner_rect.height().max(0.0);
 
     let (cr, cg, cb, ca) = style.color();
     let text_color = Color32::from_rgba_unmultiplied(cr, cg, cb, ca);
     let value_color = text_color;
     let placeholder_color = text_color.gamma_multiply(0.6);
-    let Length::Px(font_px) = style.font_size();
-    let font_id = FontId::proportional(font_px);
+    let font = measurer.measurement(style).font_id();
 
     let is_placeholder = value.is_empty();
     let paint_color = if is_placeholder {
@@ -335,16 +339,18 @@ pub(super) fn paint_textarea(
                 s = "\u{00A0}";
             }
 
-            clip_painter.text(
-                Pos2 {
-                    x: inner_rect.min.x + tfrag.rect.x,
-                    y: inner_rect.min.y + tfrag.rect.y - scroll_y,
-                },
-                Align2::LEFT_TOP,
-                s,
-                font_id.clone(),
-                paint_color,
-            );
+            if let Some(font_id) = &font {
+                clip_painter.text(
+                    Pos2 {
+                        x: inner_rect.min.x + tfrag.rect.x,
+                        y: inner_rect.min.y + tfrag.rect.y - scroll_y,
+                    },
+                    Align2::LEFT_TOP,
+                    s,
+                    font_id.clone(),
+                    paint_color,
+                );
+            }
         }
     }
 

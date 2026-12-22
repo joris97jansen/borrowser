@@ -126,6 +126,93 @@ const REVIEWED_COMPONENT_BOUNDARY_DELTA: (&str, &str, &str) = (
     "digest: 10470308515281452222\n",
 );
 
+const PRE_AQ5: &str = r###"version: 1
+css-fuzz-regression
+tool: css_values
+profile: default
+seed: 0
+termination: completed
+input-bytes: 16
+decoded-bytes: 16
+properties-observed: 35
+value-cases-observed: 105
+missing-declaration-value-cases: 0
+specified-ok-cases: 57
+specified-error-cases: 48
+computed-ok-cases: 57
+computed-error-cases: 0
+digest: 10794484564431606556
+"###;
+
+thread_local! {
+    static RECONSTRUCT: std::cell::Cell<Option<(usize, usize)>> = const { std::cell::Cell::new(None) };
+}
+
+struct Reconstruct;
+impl Reconstruct {
+    fn start() -> Self {
+        assert!(RECONSTRUCT.replace(Some((0, 0))).is_none());
+        Self
+    }
+    fn verify(&self) {
+        assert_eq!(RECONSTRUCT.get(), Some((42, 28)));
+    }
+}
+impl Drop for Reconstruct {
+    fn drop(&mut self) {
+        RECONSTRUCT.set(None);
+    }
+}
+
+// Enabled only for the fixed values input below. Nested parser output, computed
+// fields and errors remain byte-for-byte evidence in both reconstructions.
+pub(super) fn pre_aq5_snapshot(snapshot: &str) -> Option<String> {
+    let (mut contracts, mut successes) = RECONSTRUCT.get()?;
+    assert!(snapshot.starts_with("version: 1\ncomputed-value\n"));
+    let mut old = String::new();
+    for line in snapshot.split_inclusive('\n') {
+        old.push_str(match line {
+            "specified-contract: length\n" => {
+                contracts += 1;
+                "specified-contract: absolute-length\n"
+            }
+            "specified-kind: length\n" => {
+                successes += 1;
+                "specified-kind: absolute-length\n"
+            }
+            other => other,
+        });
+    }
+    RECONSTRUCT.set(Some((contracts, successes)));
+    Some(old)
+}
+
+#[test]
+fn aq5_labels_preserve_promoted_values_behavior() {
+    let bytes = include_bytes!(
+        "../../../tests/regressions/css_fuzz/rg-css-values-malformed-function-2026-04-26/input.bin"
+    );
+    let render = || {
+        render_css_fuzz_regression_summary_with_profile(
+            CssFuzzRegressionTool::parse("css_values").unwrap(),
+            CssFuzzRegressionProfile::parse("default").unwrap(),
+            bytes,
+            0,
+        )
+        .unwrap()
+    };
+    let audit = Reconstruct::start();
+    assert_eq!(render(), PRE_AQ5);
+    audit.verify();
+    drop(audit);
+    let current = render();
+    assert_eq!(
+        current.split_once("digest: ").unwrap().0,
+        PRE_AQ5.split_once("digest: ").unwrap().0
+    );
+    assert_ne!(current, PRE_AQ5);
+}
+
 #[test]
 fn aj8_snapshot_grammar_migration_preserves_reviewed_promoted_fuzz_behaviors() {
     struct Restore;
@@ -151,8 +238,12 @@ fn aj8_snapshot_grammar_migration_preserves_reviewed_promoted_fuzz_behaviors() {
             .join(directory)
             .join("input.bin");
         let bytes = std::fs::read(input).unwrap();
+        let audit = (directory == REVIEWED_COMPONENT_BOUNDARY_DELTA.0).then(Reconstruct::start);
         let actual =
             render_css_fuzz_regression_summary_with_profile(tool, profile, &bytes, seed).unwrap();
+        if let Some(audit) = audit {
+            audit.verify();
+        }
         let expected_current = if directory == REVIEWED_COMPONENT_BOUNDARY_DELTA.0 {
             let (_, old_digest, corrected_digest) = REVIEWED_COMPONENT_BOUNDARY_DELTA;
             assert_eq!(

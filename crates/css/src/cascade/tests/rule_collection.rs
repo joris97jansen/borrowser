@@ -1086,3 +1086,60 @@ fn aq4_media_limits_and_diagnostics_are_independent_of_activation() {
         "version: 3\naf5-rule-collection\nstatus: failed\nfailure: collection kind=incomplete-media detail=incomplete-media\n"
     );
 }
+
+#[test]
+fn aq5_rejected_inline_and_sheet_declarations_record_current_reason_atomically() {
+    use crate::{MediaEnvironment, MediaTarget};
+    let sheet = stylesheet("p{width:7px;width:10vw;outline:red 2vh solid}");
+    let dom = document_element(
+        "p",
+        vec![("style", Some("outline:1vmin solid blue;width:2vmax"))],
+        vec![],
+    );
+    let inputs = [author_input(1, 0, &sheet)];
+    let limits = StyleResolutionLimits::default();
+    for (facts, label) in [
+        (None, "viewport-unestablished"),
+        (
+            MediaEnvironment::new(MediaTarget::Screen, None, None, None),
+            "viewport-screen-size-unavailable",
+        ),
+        (
+            MediaEnvironment::new(MediaTarget::Print, None, None, None),
+            "viewport-print-page-area-unavailable",
+        ),
+        (
+            MediaEnvironment::new(MediaTarget::Print, Some((640., 400.)), None, None),
+            "viewport-print-query-box-only",
+        ),
+    ] {
+        let collection = RuleCollection::try_new_with_media(&inputs, &limits, facts).unwrap();
+        assert_eq!(collection.declarations().len(), 3);
+        assert!(
+            collection.declarations()[2]
+                .invalid_shorthand_error()
+                .is_some()
+        );
+        let af5 = crate::rule_collection_diagnostic_with_media(
+            &dom,
+            matching_environment(),
+            &inputs,
+            &limits,
+            Default::default(),
+            facts,
+        )
+        .to_debug_snapshot();
+        assert_eq!(af5.matches(label).count(), 4, "{af5}");
+        let af6 = crate::cascade_evaluation_diagnostic_with_media(
+            &dom,
+            matching_environment(),
+            &inputs,
+            &limits,
+            Default::default(),
+            facts,
+        )
+        .to_debug_snapshot();
+        assert!(af6.contains("7px"), "{af6}");
+        assert!(!af6.contains("10vw") && !af6.contains("2vmax"));
+    }
+}

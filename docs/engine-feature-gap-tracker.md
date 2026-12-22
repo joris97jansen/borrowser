@@ -2265,7 +2265,7 @@ state-dependent styling, submission and interaction conformance remain open.
 Browser tracks [typed rendering environment facts](rendering/aq2-rendering-environment.md)
 before frame preparation. Changes to viewport, DPR, medium and optional
 target facts advance a document-local generation and invalidate retained
-Layout and Paint. Compatible style remains reusable. Viewport units, environment-driven image selection and print layout remain deferred.
+Layout and Paint. Compatible style remains reusable. Environment-driven image selection and print layout remain deferred.
 
 ## AQ3 typed media query parsing (#1208)
 
@@ -2292,5 +2292,15 @@ Unestablished environments keep groups inactive. Unknown or unavailable facts
 remain indeterminate through negation. Incomplete queries fail collection.
 Browser rejects incompatible Style and selector dependencies on the next pass.
 HTML stylesheet media attributes keep AJ8 eligibility. Broader query syntax,
-viewport units, responsive image reselection, optimized scheduling, print
+viewport units in queries, responsive image reselection, optimized scheduling, print
 layout and dedicated semantic media fuzzing remain deferred.
+
+## AQ5 viewport lengths (#1210)
+
+CSS resolves [classic viewport declarations](css/aq5-viewport-units.md)
+against the outer screen size and tracks inherited property dependencies.
+Missing screen dimensions and print without a page-area model use declaration
+fallback. Small, large and dynamic variants remain unsupported. Geometry
+and fonts have bounded ranges and GFX can substitute a smaller actual font.
+Root scrollbar reservation, general responsive scheduling, image candidate
+reselection and print layout remain deferred. No image acquisition changes.

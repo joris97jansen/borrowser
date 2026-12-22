@@ -102,7 +102,8 @@ pub(super) fn rule_inputs_for_element_with_observer<'collection, 'source>(
 
     if let Some(inline_style) =
         get_inline_style(dom.element_namespace(element), dom.attributes(element))
-        && let Some(rule_input) = inline_style_rule_input(element, inline_style, limits)?
+        && let Some(rule_input) =
+            inline_style_rule_input(element, inline_style, limits, collection.basis)?
     {
         rule_inputs
             .try_reserve_rule_inputs(1)
@@ -117,6 +118,7 @@ fn inline_style_rule_input<'collection>(
     element: SelectorDomElementId,
     inline_style_text: &str,
     limits: &StyleResolutionLimits,
+    basis: crate::values::ViewportBasis,
 ) -> Result<Option<CascadeRuleInput<'collection>>, StyleResolutionError> {
     if inline_style_text.trim().is_empty() {
         return Ok(None);
@@ -135,7 +137,7 @@ fn inline_style_rule_input<'collection>(
         &ParseOptions::style_attribute(),
     );
     let declarations =
-        inline_style_declaration_inputs_from_model(inline_style, &parse.declarations)
+        inline_style_declaration_inputs_from_model(inline_style, &parse.declarations, basis)
             .map_err(StyleResolutionError::SourceCoordinate)?;
 
     if declarations.len() > limits.max_inline_declarations_per_element {

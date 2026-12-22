@@ -628,6 +628,7 @@ pub struct PaintListMarker {
     pub kind: PaintListMarkerKind,
     pub color: PaintColor,
     pub font_size_px: f32,
+    pub(super) viewport_font: bool,
 }
 
 impl PaintListMarker {
@@ -691,6 +692,7 @@ pub struct PaintText {
     pub text: String,
     pub color: PaintColor,
     pub font_size_px: f32,
+    pub(super) viewport_font: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1098,6 +1100,7 @@ fn append_list_marker_primitive(
         },
         color: PaintColor::from_rgba(layout.style.color()),
         font_size_px: font_size_px(layout.style.font_size()),
+        viewport_font: layout.style.depends_on_viewport(css::PropertyId::FontSize),
     }));
 }
 
@@ -1162,6 +1165,7 @@ fn append_inline_primitives(
                         text,
                         color: PaintColor::from_rgba(style.color()),
                         font_size_px: font_size_px(style.font_size()),
+                        viewport_font: style.depends_on_viewport(css::PropertyId::FontSize),
                     }));
                     if let Some(decoration) = decoration
                         && let Some(primitive) = text_decoration_primitive_from_fragment(

@@ -58,6 +58,7 @@ fn initial_document_style_change() -> StyleChangeFacts {
 pub(super) struct RetainedRenderState {
     pub(super) render_epoch: RenderEpoch,
     pub(super) environment: Option<RetainedEnvironment>,
+    atlas_width: Option<usize>,
     pub(super) document_styles: DocumentStyleSet,
     pub(super) generations: PageStyleGenerations,
     pub(super) style_cache: Option<PageStyleCache>,
@@ -90,6 +91,7 @@ impl RetainedRenderState {
         Self {
             render_epoch: RenderEpoch::initial(),
             environment: None,
+            atlas_width: None,
             document_styles: DocumentStyleSet::default(),
             generations: PageStyleGenerations::default(),
             style_cache: None,
@@ -118,6 +120,7 @@ impl RetainedRenderState {
     pub(super) fn reset_for_navigation(&mut self) {
         self.render_epoch = RenderEpoch::initial();
         self.environment = None;
+        self.atlas_width = None;
         self.document_styles.clear();
         self.generations = PageStyleGenerations::default();
         self.style_cache = None;
@@ -145,10 +148,26 @@ impl RetainedRenderState {
     pub(super) fn update_environment(
         &mut self,
         facts: RenderingEnvironment,
+        atlas_width: Option<usize>,
     ) -> Result<Option<RenderInvalidationRequest>, EnvironmentUpdateError> {
-        let Some(next) = RetainedEnvironment::transition(self.environment, facts)? else {
+        let next = RetainedEnvironment::transition(self.environment, facts)?;
+        let measurement_changed = self
+            .atlas_width
+            .zip(atlas_width)
+            .is_some_and(|(old, new)| old != new)
+            || self
+                .environment
+                .is_some_and(|old| old.facts.dpr != facts.dpr);
+        let width = atlas_width.or(self.atlas_width);
+        if next.is_none() && !measurement_changed {
+            self.atlas_width = width;
             return Ok(None);
-        };
+        }
+        let measurement = self
+            .generations
+            .text_measurement
+            .checked_add(u64::from(measurement_changed))
+            .ok_or(EnvironmentUpdateError::GenerationExhausted)?;
         // Reserve every version before changing any retained state. The aggregate
         // layout key also protects Paint when the rounded width stays unchanged.
         let layout_inputs = self
@@ -163,7 +182,9 @@ impl RetainedRenderState {
         let request = render_intrinsic_invalidation_request(
             IntrinsicRenderInvalidationSource::ViewportChanged,
         );
-        self.environment = Some(next);
+        self.environment = next.or(self.environment);
+        self.atlas_width = width;
+        self.generations.text_measurement = measurement;
         self.generations.layout_inputs = layout_inputs;
         self.render_epoch = epoch;
         self.mark_dirty_for_request(request);
@@ -629,6 +650,7 @@ impl RetainedRenderState {
     pub(super) fn reset_retained_identities_for_document_replacement(&mut self) {
         self.identities.reset_for_document_replacement();
         self.environment = None;
+        self.atlas_width = None;
         self.style_dependency_cache = None;
     }
 

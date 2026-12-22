@@ -516,3 +516,9 @@ AF5 consumes parser-model rules and declarations without changing recovery:
 Related reference for the Milestone T CSS hardening threat model:
 
 - [`docs/css/t1-css-hardening-strategy-threat-model.md`](t1-css-hardening-strategy-threat-model.md)
+
+The [AQ5 specified length label migration](../css/aq5-viewport-units.md)
+is separate from AJ8. The fixed promoted values input has a test-only
+reconstruction of the pre-AQ5 summary (digest `10794484564431606556`).
+It reverses only the counted specified-contract and specified-kind labels
+before the historical AJ8 comparison. Production hashes the current output.

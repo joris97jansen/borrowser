@@ -2575,3 +2575,208 @@ fn aq4_failed_switch_retries_without_publishing_a_stale_pair() {
         (255, 0, 0, 255)
     );
 }
+
+#[test]
+fn aq5_retained_resize_eligibility_and_failure_recovery() {
+    use environment::{CssViewportSize, RenderingTarget};
+    for rule in ["width:100vw", "outline:solid red 1vh"] {
+        let mut page = page_with_dom(&format!("<!doctype html><p style='{rule}'>text</p>"));
+        let screen = aq4_facts(639.875);
+        let mut previous = None;
+        for (facts, label) in [
+            (screen, "screen"),
+            (aq4_facts(640.125), "screen"),
+            (
+                environment::RenderingEnvironment {
+                    target: RenderingTarget::Print { page_box: None },
+                    ..screen
+                },
+                "viewport-print-page-area-unavailable",
+            ),
+            (
+                environment::RenderingEnvironment {
+                    target: RenderingTarget::Print {
+                        page_box: Some(CssViewportSize::new(700., 500.).unwrap()),
+                    },
+                    ..screen
+                },
+                "viewport-print-query-box-only",
+            ),
+            (screen, "screen"),
+        ] {
+            page.update_environment(facts).unwrap().unwrap();
+            assert!(page.viewport_resolution_debug_snapshot().is_none());
+            drop(style_output_for_test(&mut page));
+            let debug = page.viewport_resolution_debug_snapshot().unwrap().unwrap();
+            assert!(debug.contains(label));
+            if rule.starts_with("width") && label == "screen" {
+                assert!(debug.contains(&format!("result={}px", facts.viewport.width())));
+            }
+            if let Some(count) = previous {
+                assert_eq!(
+                    page.render_pipeline_debug_snapshot()
+                        .style_artifacts
+                        .stats
+                        .recompute_count,
+                    count + 1
+                );
+            }
+            previous = Some(
+                page.render_pipeline_debug_snapshot()
+                    .style_artifacts
+                    .stats
+                    .recompute_count,
+            );
+            assert!(page.update_environment(facts).unwrap().is_none());
+            drop(style_output_for_test(&mut page));
+            assert_eq!(
+                page.render_pipeline_debug_snapshot()
+                    .style_artifacts
+                    .last_action,
+                RetainedStyleArtifactAction::Reused
+            );
+            assert_eq!(
+                page.viewport_resolution_debug_snapshot().unwrap().unwrap(),
+                debug
+            );
+        }
+    }
+
+    let mut page = page_with_dom("<!doctype html><p style='width:7px;width:2e38vw'>x</p>");
+    page.update_environment(aq4_facts(100.)).unwrap();
+    drop(style_output_for_test(&mut page));
+    let before = page.render_pipeline_debug_snapshot().style_artifacts.stats;
+    page.update_environment(aq4_facts(200.)).unwrap();
+    for _ in 0..2 {
+        let Err(error) = page.build_style_phase_output() else {
+            panic!("expected arithmetic failure")
+        };
+        assert!(error.to_string().contains("length-out-of-range"));
+        assert!(page.viewport_resolution_debug_snapshot().is_none());
+        assert_eq!(
+            page.render_pipeline_debug_snapshot()
+                .style_artifacts
+                .stats
+                .recompute_count,
+            before.recompute_count
+        );
+    }
+    page.update_environment(aq4_facts(0.)).unwrap();
+    drop(style_output_for_test(&mut page));
+    assert!(
+        page.viewport_resolution_debug_snapshot()
+            .unwrap()
+            .unwrap()
+            .contains("result=0px")
+    );
+}
+
+#[test]
+fn aq5_height_only_outline_preserves_intrinsic_viewport_layout_work() {
+    let mut page = page_with_dom(
+        "<!doctype html><div style='outline:solid red 1vh;width:80px;height:20px'></div>",
+    );
+    let screen = aq4_facts(800.);
+    page.update_environment(screen).unwrap();
+    seed_retained_paint_for_test(&mut page);
+    page.clear_all_dirty_for_tests();
+    let before = page.retained_render_state_debug_snapshot();
+    let resized = environment::RenderingEnvironment {
+        viewport: environment::CssViewportSize::new(800., 300.).unwrap(),
+        ..screen
+    };
+    let request = page.update_environment(resized).unwrap().unwrap();
+    assert!(!request.requests_style_work());
+    let frame = page
+        .prepare_style_phase_for_frame(&PendingRenderWork::default())
+        .unwrap()
+        .unwrap();
+    let dirty = frame.work_plan.dirty_state.entries();
+    assert!(dirty.contains(&DirtyEntry::new(
+        DirtyPhase::Layout,
+        DirtyReason::ViewportChanged,
+        DirtyScope::Viewport,
+    )));
+    assert!(dirty.contains(&DirtyEntry::new(
+        DirtyPhase::Paint,
+        DirtyReason::PaintOnlyStyleChanged,
+        DirtyScope::Document,
+    )));
+    let after = page.retained_render_state_debug_snapshot();
+    assert_eq!(
+        after.generations.layout_style_generation,
+        before.generations.layout_style_generation
+    );
+    assert_eq!(
+        after.generations.paint_style_generation,
+        before.generations.paint_style_generation + 1
+    );
+    assert!(
+        page.viewport_resolution_debug_snapshot()
+            .unwrap()
+            .unwrap()
+            .contains("result=3px dependent=true impact=paint-only")
+    );
+}
+
+#[test]
+fn aq5_atlas_change_advances_measurement_without_changing_css_environment() {
+    let mut page = page_with_dom("<!doctype html><p style='font-size:25vw'>W</p>");
+    let facts = aq4_facts(800.);
+    page.update_frame_environment(facts, 2048).unwrap();
+    drop(style_output_for_test(&mut page));
+    let before = page.retained_render_state_debug_snapshot();
+    assert!(
+        page.update_frame_environment(facts, 4096)
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        page.update_frame_environment(facts, 4096)
+            .unwrap()
+            .is_none()
+    );
+    drop(style_output_for_test(&mut page));
+    let after = page.retained_render_state_debug_snapshot();
+    assert_eq!(before.environment, after.environment);
+    assert_eq!(
+        after.generations.text_measurement_generation,
+        before.generations.text_measurement_generation + 1
+    );
+    assert_eq!(
+        after.style_artifacts.last_action,
+        RetainedStyleArtifactAction::Reused
+    );
+    assert!(
+        page.viewport_resolution_debug_snapshot()
+            .unwrap()
+            .unwrap()
+            .contains("result=200px")
+    );
+}
+
+#[test]
+fn aq5_losing_viewport_inputs_keep_fixed_winners_reusable_across_screen_sizes() {
+    for markup in [
+        "<!doctype html><style>p{width:3vw;width:21px}</style><p>x</p>",
+        "<!doctype html><p style='outline:solid red 1vh;outline:solid red 2px'>x</p>",
+    ] {
+        let mut page = page_with_dom(markup);
+        page.update_environment(aq4_facts(640.)).unwrap();
+        drop(style_output_for_test(&mut page));
+        let before = page.viewport_resolution_debug_snapshot().unwrap().unwrap();
+        assert!(before.contains("count: 0"));
+        page.update_environment(aq4_facts(900.)).unwrap();
+        drop(style_output_for_test(&mut page));
+        let state = page.retained_render_state_debug_snapshot();
+        assert_eq!(
+            state.style_artifacts.last_action,
+            RetainedStyleArtifactAction::Reused
+        );
+        assert!(state.layout_dirty && state.paint_dirty);
+        assert_eq!(
+            page.viewport_resolution_debug_snapshot().unwrap().unwrap(),
+            before
+        );
+    }
+}

@@ -404,12 +404,14 @@ fn resolve_document_styles_with_index(
             context.element_namespace(element),
             context.element_local_name(element).to_string(),
             style,
+            inline_uses_viewport(&rule_inputs),
         ));
     }
 
     Ok(ResolvedDocumentStyle::new(
         matching_environment,
         collection.media_compatibility,
+        collection.basis,
         entries,
     ))
 }
@@ -488,6 +490,7 @@ fn resolve_document_styles_incremental_suffix_with_index(
         });
     }
     if previous.media != collection.media_compatibility
+        || !previous.viewport.accepts(collection.basis)
         || dirty_node_ids.is_empty()
         || previous.entries().len() != index.len()
     {
@@ -536,6 +539,7 @@ fn resolve_document_styles_incremental_suffix_with_index(
             context.element_namespace(element),
             context.element_local_name(element).to_string(),
             style,
+            inline_uses_viewport(&rule_inputs),
         ));
     }
 
@@ -543,6 +547,7 @@ fn resolve_document_styles_incremental_suffix_with_index(
         resolved: ResolvedDocumentStyle::new(
             matching_environment,
             collection.media_compatibility,
+            collection.basis,
             entries,
         ),
         stats: IncrementalStyleResolutionStats {
@@ -625,6 +630,17 @@ fn earliest_dirty_element_index(
         .filter_map(|node_id| index.element_for_node_id(*node_id))
         .map(|element| (element.get() - 1) as usize)
         .min()
+}
+
+// Inline declarations are appended after all stylesheet inputs. Include
+// unavailable candidates, which may be admitted on the next style pass.
+fn inline_uses_viewport(rule_inputs: &super::contract::ValidatedCascadeRuleInputs<'_>) -> bool {
+    rule_inputs.inputs().last().is_some_and(|rule| {
+        matches!(
+            rule.source(),
+            super::contract::CascadeRuleSource::InlineStyle(_)
+        ) && rule.declarations().iter().any(declarations::uses_viewport)
+    })
 }
 
 fn image_dimensions(

@@ -94,16 +94,45 @@ pub(super) fn parse_length(
             let numeric_value = number.numeric_value();
             reject_negative_if_needed(property, numeric_value)?;
 
-            let unit = resolve_text(property, unit)?.to_ascii_lowercase();
-            if unit != "px" {
-                return Err(error(
+            let raw = resolve_text(property, unit)?;
+            let unsupported = || {
+                error(
                     property,
                     SpecifiedValueParseErrorKind::UnsupportedLengthUnit,
-                ));
+                )
+            };
+            let decoded;
+            let name = if raw.contains('\\') {
+                decoded = crate::syntax::escape::decode(raw, false).ok_or_else(unsupported)?;
+                decoded.as_str()
+            } else {
+                raw
+            };
+            let unit = [
+                CssLengthUnit::Px,
+                CssLengthUnit::Vw,
+                CssLengthUnit::Vh,
+                CssLengthUnit::Vmin,
+                CssLengthUnit::Vmax,
+            ]
+            .into_iter()
+            .find(|unit| name.eq_ignore_ascii_case(unit.suffix()))
+            .ok_or_else(unsupported)?;
+            // A nonzero negative mantissa can underflow to signed zero.
+            if unit.is_viewport()
+                && numeric_value == 0.0
+                && number.repr().starts_with('-')
+                && number
+                    .repr()
+                    .bytes()
+                    .take_while(|b| !matches!(b, b'e' | b'E'))
+                    .any(|b| matches!(b, b'1'..=b'9'))
+            {
+                reject_negative_if_needed(property, -1.0)?;
             }
 
             Ok(SpecifiedLength {
-                value: CssLengthValue::new(number, CssLengthUnit::Px),
+                value: CssLengthValue::new(number, unit),
             })
         }
         ValueToken::Number { span, kind, text } => {

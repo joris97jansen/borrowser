@@ -29,7 +29,7 @@ pub use stacking::{
 use crate::EguiTextMeasurer;
 use crate::input::{ActiveTarget, InputValueStore};
 use crate::textarea::TextareaCachedLine;
-use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, Vec2};
+use egui::{Align2, Color32, Painter, Pos2, Rect, Stroke, Vec2};
 use html::internal::Id;
 use layout::{LayoutBox, LayoutPhaseOutput, Rectangle, TextMeasurer};
 use std::cell::RefCell;
@@ -133,8 +133,14 @@ fn paint_list_marker(
     layout: &LayoutBox<'_, '_>,
     viewport: image_placement::Offset,
     painter: &Painter,
-    measurer: &dyn TextMeasurer,
+    measurer: &EguiTextMeasurer,
 ) {
+    let Some(font) = measurer
+        .select(marker.font_size_px, marker.viewport_font)
+        .font_id()
+    else {
+        return;
+    };
     let marker_text = match marker.kind {
         PaintListMarkerKind::Unordered => "•".to_string(),
         PaintListMarkerKind::Ordered(index) => format!("{index}."),
@@ -152,7 +158,7 @@ fn paint_list_marker(
         marker_pos,
         Align2::LEFT_TOP,
         marker_text,
-        FontId::proportional(marker.font_size_px),
+        font,
         marker.color.egui(),
     );
 }
@@ -241,6 +247,270 @@ mod tests {
     use egui::{LayerId, Order, RawInput, Shape};
     use html::{Node, internal::Id};
     use layout::LayoutPhaseInput;
+
+    fn screen_font_styles(spans: Vec<Node>) -> css::ComputedDocumentStyle {
+        let dom = Node::Document {
+            id: Id(1),
+            doctype: None,
+            children: vec![styled_element(2, "div", "", spans)],
+        };
+        crate::text_measurer::compute_screen_styles(&dom)
+    }
+
+    #[test]
+    fn viewport_measurement_uses_actual_font_and_keeps_css_size_on_recovery() {
+        let computed = screen_font_styles(vec![
+            styled_element(3, "span", "font-size:25vw", vec![]),
+            styled_element(4, "span", "font-size:0vw", vec![]),
+            styled_element(5, "span", "font-size:200px", vec![]),
+        ]);
+        let large = computed.entries()[1].style();
+        let zero = computed.entries()[2].style();
+        let fixed = computed.entries()[3].style();
+        assert_eq!(large.font_size(), Length::Px(200.));
+        assert_eq!(zero.font_size(), Length::Px(0.));
+        assert_eq!(large.font_size(), fixed.font_size());
+        assert!(large.depends_on_viewport(css::PropertyId::FontSize));
+        assert!(zero.depends_on_viewport(css::PropertyId::FontSize));
+        assert!(!fixed.depends_on_viewport(css::PropertyId::FontSize));
+        let ctx = egui::Context::default();
+        // Exercise the long-lived adapter as well as a fresh per-pass adapter.
+        let shared = EguiTextMeasurer::new(&ctx);
+        for (scale, width, constrained) in [
+            (3., 2048, true),
+            (3., 4096, false),
+            (3., 2048, true),
+            (1., 2048, false),
+            (3., 2048, true),
+        ] {
+            let mut input = RawInput {
+                max_texture_side: Some(width),
+                ..Default::default()
+            };
+            input
+                .viewports
+                .get_mut(&egui::ViewportId::ROOT)
+                .unwrap()
+                .native_pixels_per_point = Some(scale);
+            ctx.begin_pass(input);
+            let frame = EguiTextMeasurer::for_frame(&ctx);
+            let actual = frame.measurement(large).font_id().unwrap();
+            assert_eq!(actual.size < 200., constrained);
+            assert_eq!(frame.measurement(fixed).font_id().unwrap().size, 200.);
+            assert_eq!(frame.measurement(zero).font_id(), None);
+            assert_eq!(frame.line_height(large), frame.line_height(fixed));
+            for (text, shaped) in [("W", "W"), (" ", "\u{00a0}")] {
+                let expected = ctx.fonts(|fonts| {
+                    fonts
+                        .layout_no_wrap(shaped.to_owned(), actual.clone(), Color32::WHITE)
+                        .rect
+                        .width()
+                });
+                assert!(expected > 0.);
+                assert_eq!(frame.measure(text, large), expected);
+                assert_eq!(shared.measure(text, large), expected);
+                assert_eq!(frame.measure(text, zero), 0.);
+            }
+            let _ = ctx.end_pass();
+        }
+    }
+
+    fn styled_element(id: u32, name: &str, style: &str, children: Vec<Node>) -> Node {
+        html::internal::node_element_from_parts(
+            Id(id),
+            html::internal::html_name(name),
+            vec![html::internal::unqualified_attribute("style", style)],
+            Vec::new(),
+            children,
+        )
+    }
+
+    #[test]
+    fn inherited_zero_viewport_font_preserves_inline_geometry_and_visible_underline() {
+        use layout::inline::{InlineFragment, layout_inline_for_paint};
+
+        let ctx = egui::Context::default();
+        ctx.begin_pass(RawInput::default());
+        let measurer = EguiTextMeasurer::for_frame(&ctx);
+        let fixed = ComputedStyle::initial()
+            .with_property(
+                css::PropertyId::FontSize,
+                css::ComputedValue::Length(Length::Px(16.)),
+            )
+            .unwrap();
+        let a = measurer.measure("A", &fixed);
+        let b = measurer.measure("B", &fixed);
+        // Two 4px inline insets and less than one fallback pixel of slack.
+        let width = a + b + 8.5;
+        let text = |id, value: &str| Node::Text {
+            id: Id(id),
+            text: value.to_owned(),
+        };
+        let geometry = |with_zero| {
+            let mut children = vec![styled_element(
+                3,
+                "span",
+                "text-decoration-line:underline",
+                vec![text(4, "A")],
+            )];
+            if with_zero {
+                children.push(styled_element(
+                    5,
+                    "span",
+                    "font-size:0vw;text-decoration-line:underline",
+                    vec![styled_element(6, "span", "", vec![text(7, "é é")])],
+                ));
+            }
+            children.push(styled_element(8, "span", "", vec![text(9, "B")]));
+            let dom = Node::Document {
+                id: Id(1),
+                doctype: None,
+                children: vec![styled_element(
+                    2,
+                    "div",
+                    &format!("display:block;font-size:16px;width:{width}px;height:120px"),
+                    children,
+                )],
+            };
+            let computed = crate::text_measurer::compute_screen_styles(&dom);
+            let styled = css::build_style_tree_from_computed_styles(&dom, &computed).unwrap();
+            let layout =
+                layout::layout_document(LayoutPhaseInput::new(&styled, 500., &measurer, None));
+            let block = find_layout_by_direct_node_id(layout.root(), Id(2)).unwrap();
+            let (x, content_width) = block.content_x_and_width();
+            assert_eq!(content_width, width);
+            let rect = Rectangle {
+                x,
+                y: block.content_y(),
+                width,
+                height: block.content_height(),
+            };
+            let lines = layout_inline_for_paint(&measurer, rect, block);
+            assert_eq!(lines.len(), 1);
+            let line = &lines[0];
+            let mut visible = Vec::new();
+            let mut suppressed = Vec::new();
+            for fragment in &line.fragments {
+                let InlineFragment::Text {
+                    text,
+                    style,
+                    decoration,
+                    ..
+                } = &fragment.kind
+                else {
+                    panic!("expected inline text");
+                };
+                let advance = fragment.advance_rect.rect();
+                let paint = fragment.paint_rect.rect();
+                if style.depends_on_viewport(css::PropertyId::FontSize) {
+                    assert_eq!(style.font_size(), Length::Px(0.));
+                    assert!(decoration.is_some());
+                    assert_eq!((advance.width, paint.width), (0., 0.));
+                    suppressed.push(text.as_str());
+                } else {
+                    visible.push((text.clone(), advance, paint));
+                }
+            }
+            if with_zero {
+                assert_eq!(suppressed, ["é", " ", "é"]);
+            } else {
+                assert!(suppressed.is_empty());
+            }
+            assert_eq!(visible.len(), 2);
+            assert_eq!((visible[0].0.as_str(), visible[1].0.as_str()), ("A", "B"));
+            assert_eq!((visible[0].1.width, visible[1].1.width), (a, b));
+            assert_eq!(visible[1].1.x, visible[0].1.x + a);
+            assert_eq!(line.rect.height, measurer.line_height(&fixed));
+
+            let artifact =
+                PaintArtifact::from_phase_input(PaintPhaseInput::new(&layout), &measurer);
+            let node = artifact
+                .tree()
+                .node_for_source(PaintSource::from_layout(block))
+                .unwrap();
+            let underlines: Vec<_> = node
+                .primitives()
+                .iter()
+                .filter_map(|p| match p {
+                    PaintPrimitive::TextDecoration(d) => Some(d.rect),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(underlines.len(), 1);
+            assert_eq!((underlines[0].x, underlines[0].width), (visible[0].2.x, a));
+            (line.rect, line.baseline, visible, underlines)
+        };
+        let control = geometry(false);
+        assert_eq!(geometry(true), control);
+        let _ = ctx.end_pass();
+    }
+
+    #[test]
+    fn viewport_zero_advance_preserves_strut_and_utf8_progress_without_masking_invalid_widths() {
+        use layout::inline::layout_textarea_value_for_paint;
+
+        struct Width(f32);
+        impl TextMeasurer for Width {
+            fn measure(&self, _: &str, _: &ComputedStyle) -> f32 {
+                self.0
+            }
+            fn line_height(&self, style: &ComputedStyle) -> f32 {
+                TestMeasurer.line_height(style)
+            }
+        }
+        let computed = screen_font_styles(vec![
+            styled_element(3, "span", "font-size:2vw", vec![]),
+            styled_element(4, "span", "font-size:16px", vec![]),
+        ]);
+        let viewport = computed.entries()[1].style();
+        let fixed = computed.entries()[2].style();
+        assert_eq!(viewport.font_size(), Length::Px(16.));
+        assert_eq!(viewport.font_size(), fixed.font_size());
+        let rect = Rectangle {
+            x: 0.,
+            y: 0.,
+            width: 100.,
+            height: 500.,
+        };
+        assert!(viewport.depends_on_viewport(css::PropertyId::FontSize));
+        assert!(!fixed.depends_on_viewport(css::PropertyId::FontSize));
+        for (style, zero) in [(viewport, 0.0_f32), (fixed, 1.0_f32)] {
+            for (raw, expected) in [
+                (0., zero),
+                (-0., zero),
+                (0.25, 0.25),
+                (-1., 1.),
+                (f32::NAN, 1.),
+                (f32::INFINITY, 1.),
+                (f32::NEG_INFINITY, 1.),
+            ] {
+                let lines = layout_textarea_value_for_paint(&Width(raw), rect, style, "é é");
+                assert_eq!(lines.len(), 1);
+                assert_eq!(lines[0].rect.height, TestMeasurer.line_height(fixed));
+                assert_eq!(lines[0].fragments.len(), 3);
+                for fragment in &lines[0].fragments {
+                    assert_eq!(
+                        fragment.advance_rect.rect().width.to_bits(),
+                        expected.to_bits()
+                    );
+                    assert_eq!(
+                        fragment.paint_rect.rect().width.to_bits(),
+                        expected.to_bits()
+                    );
+                }
+            }
+        }
+        let narrow = Rectangle { width: 0., ..rect };
+        for (raw, ranges) in [(0., vec![(0, 7)]), (1., vec![(0, 2), (2, 4), (4, 7)])] {
+            let lines = layout_textarea_value_for_paint(&Width(raw), narrow, viewport, "éé界");
+            assert_eq!(lines.len(), ranges.len());
+            for (line, range) in lines.iter().zip(ranges) {
+                assert_eq!(line.fragments.len(), 1);
+                assert_eq!(line.fragments[0].source_range, Some(range));
+                assert_eq!(line.rect.height, TestMeasurer.line_height(fixed));
+            }
+        }
+    }
 
     struct TestMeasurer;
 

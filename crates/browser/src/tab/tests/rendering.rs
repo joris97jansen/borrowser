@@ -484,3 +484,769 @@ fn aq4_observation_rejects_each_stale_media_artifact_with_current_frame_keys() {
     assert!(tab.page.accepted_style_artifacts(&b).is_some());
     assert!(tab.page.accepts_observed_artifacts(&b));
 }
+
+fn aq5_frame(tab: &mut Tab, ctx: &Context, mut input: egui::RawInput) -> egui::FullOutput {
+    let events = !input.events.is_empty();
+    let atlas = *input.max_texture_side.get_or_insert(2048);
+    ctx.begin_pass(input);
+    ctx.fonts(|fonts| assert_eq!(fonts.font_image_size()[0], atlas));
+    let status = tab.ui_content(ctx).unwrap();
+    let output = ctx.end_pass();
+    assert!(!output.platform_output.requested_discard());
+    assert!(tab.last_render_trace.is_some());
+    if !events {
+        assert_eq!(status, crate::tab::PageFrameStatus::Rendered);
+        assert!(tab.pending_render_work.is_empty());
+    }
+    output
+}
+
+// Finish the fixture through Browser's normal events before comparing page
+// shapes. The foreground status area otherwise changes after its sizing pass.
+fn aq5_settled_document(source: &str) -> Tab {
+    let (mut tab, commands) =
+        super::support::addressing_tab_with_url(source, "https://example.com/");
+    let request_id = tab.active_document_request_id().unwrap();
+    super::support::complete_document_body(&mut tab);
+    assert!(matches!(
+        commands.try_recv().unwrap(),
+        bus::CoreCommand::ParseHtmlDone { tab_id, request_id: id }
+            if tab_id == tab.tab_id && id == request_id
+    ));
+    tab.on_core_event(CoreEvent::HtmlParseFinished {
+        tab_id: tab.tab_id,
+        request_id,
+        diagnostics: Some(super::support::finalized_parser_diagnostics()),
+        decode_report: Some(html::internal::HtmlDecodeReport {
+            eof_processed: true,
+            replacements: Default::default(),
+        }),
+        result: Ok(bus::HtmlParseCompletion {
+            handle: tab.dom_handle.unwrap(),
+            version: tab.dom_version,
+            document_mode: tab.page.document_mode.unwrap(),
+        }),
+    })
+    .unwrap();
+    assert_eq!(
+        tab.static_input_settlement().unwrap(),
+        super::super::load_observation::StaticInputSettlement::SettledInputsOnly
+    );
+    assert!(!tab.loading && !tab.navigation_pending());
+    tab.last_status = None;
+    assert!(tab.visible_load_status().is_none());
+    tab
+}
+
+fn aq5_focused(tag: &str, value: &str) -> (Tab, html::internal::Id) {
+    aq5_focused_with_style(tag, value, "width:50vh;height:48px;font-size:2vw", 120)
+}
+
+fn aq5_focused_with_style(
+    tag: &str,
+    value: &str,
+    style: &str,
+    wrapper_height: u32,
+) -> (Tab, html::internal::Id) {
+    let mut tab = aq5_settled_document(&format!(
+        "<!doctype html><style>div{{display:block;width:500px;height:{wrapper_height}px}} #field{{{style};margin-left:17px;color:#123456}}</style><div><{tag} id=field></{tag}></div>"
+    ));
+    let id = super::support::element_id(tab.page.dom.as_deref().unwrap(), "field");
+    let state = &mut tab.document_input;
+    state.input_values.set(id, value.into());
+    state.input_values.focus(id);
+    state.interaction.focused_node_id = Some(id);
+    state.interaction.focused_kind = Some(layout::HitKind::Input);
+    (tab, id)
+}
+
+fn aq5_control_shapes(output: &egui::FullOutput) -> Vec<(String, egui::Rect, egui::Rect)> {
+    let mut result = Vec::new();
+    let mut visible_text = false;
+    for shape in &output.shapes {
+        match &shape.shape {
+            egui::Shape::Text(t) if shape.clip_rect.width() <= 301. => {
+                let bounds = t.galley.rect.translate(t.pos.to_vec2());
+                visible_text |=
+                    !t.galley.text().trim().is_empty() && shape.clip_rect.intersects(bounds);
+                result.push((t.galley.text().to_owned(), bounds, shape.clip_rect));
+            }
+            egui::Shape::Rect(r)
+                if r.fill == egui::Color32::from_rgb(0x12, 0x34, 0x56) && r.rect.width() == 1. =>
+            {
+                assert!(shape.clip_rect.intersects(r.rect));
+                result.push(("caret".into(), r.rect, shape.clip_rect));
+            }
+            egui::Shape::Rect(r)
+                if r.fill.a() > 0 && r.fill.a() <= 96 && shape.clip_rect.width() <= 301. =>
+            {
+                result.push(("selection".into(), r.rect, shape.clip_rect));
+            }
+            _ => {}
+        }
+    }
+    assert!(visible_text, "focused value must paint inside its clip");
+    assert!(result.iter().any(|(s, _, _)| s == "caret"));
+    result
+}
+
+#[test]
+fn aq5_first_resized_control_frame_uses_current_dimensions_before_input_routing() {
+    let value = "café words in a long field with enough words to wrap across several lines and another long phrase";
+    for tag in ["textarea", "input"] {
+        let focused = || {
+            let (mut tab, id) = aq5_focused(tag, value);
+            tab.document_input
+                .input_values
+                .set_caret(id, value.len() - 5, false);
+            tab.document_input
+                .input_values
+                .set_caret(id, value.len(), true);
+            (tab, id)
+        };
+        let (mut tab, id) = focused();
+        let ctx = Context::default();
+        let wide = aq5_frame(&mut tab, &ctx, aq2_input(800., 600., 1.));
+        let state = &tab.document_input.interaction;
+        let old = state.focused_input_rect.unwrap();
+        assert_eq!(old.width, 300.);
+        let root = state.last_layout_root_size;
+        let client = state.last_viewport_width;
+        let (_, _, _, sx, sy) = tab.document_input.input_values.get_state(id).unwrap();
+        let first = aq5_frame(&mut tab, &ctx, aq2_input(800., 300., 1.));
+        let state = &tab.document_input.interaction;
+        assert_eq!(state.last_layout_root_size, root);
+        assert_eq!(state.last_viewport_width, client);
+        assert_eq!(state.focused_node_id, Some(id));
+        let rect = state.focused_input_rect.unwrap();
+        assert_eq!(rect.width, 150.);
+        assert_eq!(rect.x, old.x);
+        assert!(rect.x >= 17.);
+        let (actual, caret, selection, x, y) =
+            tab.document_input.input_values.get_state(id).unwrap();
+        assert_eq!((actual, caret), (value, value.len()));
+        let selection = selection.unwrap();
+        assert_eq!(
+            (selection.start, selection.end),
+            (value.len() - 5, value.len())
+        );
+        if tag == "textarea" {
+            assert!(y > sy);
+        } else {
+            assert!(x > sx);
+        }
+        let painted = aq5_control_shapes(&first);
+        assert!(painted.iter().any(|(s, _, _)| s == "selection"));
+        assert_ne!(painted, aq5_control_shapes(&wide));
+        let (mut cold, cold_id) = focused();
+        let reference = aq5_frame(&mut cold, &Context::default(), aq2_input(800., 300., 1.));
+        assert_eq!(painted, aq5_control_shapes(&reference));
+        assert_eq!(
+            tab.document_input.input_values.get_state(id),
+            cold.document_input.input_values.get_state(cold_id)
+        );
+        let before = tab.page.retained_render_state_debug_snapshot();
+        let repeat = aq5_frame(&mut tab, &ctx, aq2_input(800., 300., 1.));
+        assert_eq!(painted, aq5_control_shapes(&repeat));
+        let after = tab.page.retained_render_state_debug_snapshot();
+        assert_eq!(
+            after.layout_artifacts.stats.reuse_count,
+            before.layout_artifacts.stats.reuse_count + 1
+        );
+        assert_eq!(
+            after.paint_artifacts.stats.reuse_count,
+            before.paint_artifacts.stats.reuse_count + 1
+        );
+        let _ = aq5_frame(&mut tab, &ctx, aq2_input(800., 299.75, 1.));
+        assert_eq!(
+            tab.document_input
+                .interaction
+                .focused_input_rect
+                .unwrap()
+                .width,
+            149.875
+        );
+        // Pointer coordinates come from the placed fragment, including its margin.
+        let pos = egui::pos2(rect.x + 8., rect.y + 10.);
+        let mut press = aq2_input(800., 300., 1.);
+        press.events = vec![
+            egui::Event::PointerMoved(pos),
+            egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: Default::default(),
+            },
+        ];
+        let _ = aq5_frame(&mut tab, &ctx, press);
+        assert_eq!(tab.document_input.interaction.focused_node_id, Some(id));
+        let start = tab.document_input.input_values.caret(id).unwrap();
+        assert!(start < value.len() && value.is_char_boundary(start));
+        let mut drag = aq2_input(800., 280., 1.);
+        drag.events
+            .push(egui::Event::PointerMoved(pos + egui::vec2(80., 0.)));
+        let _ = aq5_frame(&mut tab, &ctx, drag);
+        let interaction = &tab.document_input.interaction;
+        assert_eq!(interaction.input_drag.as_ref().unwrap().rect.width, 140.);
+        assert!(
+            tab.document_input
+                .input_values
+                .get_state(id)
+                .unwrap()
+                .2
+                .is_some()
+        );
+    }
+}
+
+fn aq5_keys(key: egui::Key, shift: bool) -> [egui::Event; 2] {
+    [true, false].map(|pressed| egui::Event::Key {
+        key,
+        physical_key: Some(key),
+        pressed,
+        repeat: false,
+        modifiers: egui::Modifiers {
+            shift,
+            ..Default::default()
+        },
+    })
+}
+
+#[test]
+fn aq5_vertical_navigation_orders_unicode_edits_outside_the_egui_lock() {
+    use egui::Key::{ArrowDown, ArrowUp};
+    let text = "cafééé\nx\ncafééé";
+    let (mut tab, id) = aq5_focused("textarea", text);
+    let ctx = Context::default();
+    let column = "café".len();
+    tab.document_input.input_values.set_caret(id, column, false);
+    let _ = aq5_frame(&mut tab, &ctx, aq2_input(800., 600., 1.));
+    let event = |tab: &mut Tab, key, shift, scale| {
+        let mut input = aq2_input(800., 600., scale);
+        input.events.extend(aq5_keys(key, shift));
+        let _ = aq5_frame(tab, &ctx, input);
+        assert_eq!(tab.document_input.interaction.focused_node_id, Some(id));
+        let caret = tab.document_input.input_values.caret(id).unwrap();
+        assert!(text.is_char_boundary(caret));
+        assert!(!tab.pending_render_work.is_empty());
+        let next = aq5_frame(tab, &ctx, aq2_input(800., 600., scale));
+        aq5_control_shapes(&next);
+        caret
+    };
+    let middle = "cafééé\nx".len();
+    let last = middle + 1 + column;
+    assert_eq!(event(&mut tab, ArrowDown, true, 1.), middle);
+    assert_eq!(event(&mut tab, ArrowDown, true, 1.), last);
+    let selection = tab
+        .document_input
+        .input_values
+        .get_state(id)
+        .unwrap()
+        .2
+        .unwrap();
+    assert_eq!((selection.start, selection.end), (column, last));
+    assert_eq!(event(&mut tab, ArrowUp, true, 2.), middle);
+    assert_eq!(event(&mut tab, ArrowUp, true, 2.), column);
+    assert!(
+        tab.document_input
+            .input_values
+            .get_state(id)
+            .unwrap()
+            .2
+            .is_none()
+    );
+    assert_eq!(tab.document_input.input_values.get(id), Some(text));
+    // The edit invalidates cached lines between two events of one input read.
+    tab.document_input.input_values.set_caret(id, 0, false);
+    let mut input = aq2_input(800., 600., 2.);
+    input.events.push(egui::Event::Text("é".into()));
+    input.events.extend(aq5_keys(ArrowDown, false));
+    input.events.push(egui::Event::Text("!".into()));
+    let _ = aq5_frame(&mut tab, &ctx, input);
+    let (value, caret, _, _, _) = tab.document_input.input_values.get_state(id).unwrap();
+    assert_eq!(value, "écafééé\nx!\ncafééé");
+    assert_eq!(caret, "écafééé\nx!".len());
+    let mut enter = aq2_input(800., 600., 2.);
+    enter.events.extend(aq5_keys(egui::Key::Enter, false));
+    enter.events.push(egui::Event::Text("\n".into()));
+    let _ = aq5_frame(&mut tab, &ctx, enter);
+    assert_eq!(
+        tab.document_input.input_values.get(id),
+        Some("écafééé\nx!\n\ncafééé")
+    );
+}
+
+#[test]
+fn aq5_zero_advance_preserves_adjacent_text_and_decoration_on_retained_frames() {
+    use gfx::paint::{PaintNode, PaintPrimitive, PaintText};
+
+    fn letter<'a>(node: &'a PaintNode, name: &str) -> Option<&'a PaintText> {
+        node.primitives()
+            .iter()
+            .find_map(|primitive| match primitive {
+                PaintPrimitive::Text(text) if text.text == name => Some(text),
+                _ => None,
+            })
+            .or_else(|| node.children().iter().find_map(|child| letter(child, name)))
+    }
+
+    let ctx = Context::default();
+    let mut input = aq2_input(800., 600., 1.);
+    input.max_texture_side = Some(2048);
+    ctx.begin_pass(input);
+    let width = ctx.fonts(|fonts| {
+        let advance = |letter: &str| {
+            fonts
+                .layout_no_wrap(
+                    letter.to_owned(),
+                    egui::FontId::proportional(16.),
+                    egui::Color32::WHITE,
+                )
+                .rect
+                .width()
+        };
+        advance("A") + advance("B") + 8.5
+    });
+    let _ = ctx.end_pass();
+    let fixture = |middle: &str| {
+        aq5_settled_document(&format!(
+            "<!doctype html><style>div{{display:block;width:{width}px;height:120px;font-size:16px}}\
+         .marked{{color:#123456;text-decoration-line:underline}}.middle{{font-size:0vw}}\
+         @media (max-height:500px){{.middle{{font-size:2vw}}}}</style>\
+         <div><span class=marked>A</span>{middle}<span>B</span></div>"
+        ))
+    };
+    let draw = |tab: &mut Tab, height| {
+        let output = aq5_frame(tab, &ctx, aq2_input(800., height, 1.));
+        let mut glyphs = Vec::new();
+        let mut underlines = Vec::new();
+        for shape in output.shapes {
+            match shape.shape {
+                egui::Shape::Text(t) => glyphs.push((t.galley.text().to_owned(), t.pos)),
+                egui::Shape::Rect(r) if r.fill == egui::Color32::from_rgb(0x12, 0x34, 0x56) => {
+                    underlines.push(r.rect);
+                }
+                _ => {}
+            }
+        }
+        let root = tab.page.retained_paint_artifact().unwrap().tree().root();
+        let rects = ["A", "B"].map(|name| letter(root, name).unwrap().rect);
+        (glyphs, underlines, rects)
+    };
+    let control = draw(&mut fixture(""), 600.);
+    let (letters, lines, [a, b]) = &control;
+    assert_eq!(a.x + a.width, b.x);
+    assert_eq!(a.y, b.y);
+    assert!((0.0..1.0).contains(&(width - 8. - a.width - b.width)));
+    assert_eq!(letters.len(), 2);
+    assert_eq!((letters[0].0.as_str(), letters[1].0.as_str()), ("A", "B"));
+    assert_eq!(letters[0].1.y, letters[1].1.y);
+    assert!(letters[0].1.x < letters[1].1.x);
+    assert_eq!(lines.len(), 1);
+    assert!(lines[0].width() > 0.);
+
+    let mut tab = fixture("<span class='marked middle'><span>é é</span></span>");
+    for height in [600., 480., 600.] {
+        let current = draw(&mut tab, height);
+        if height == 480. {
+            let (glyphs, underlines, rects) = &current;
+            assert_eq!(glyphs.iter().filter(|(s, _)| s == "é").count(), 2);
+            assert!(rects[1].y > b.y);
+            let drawn_b = glyphs.iter().find(|(s, _)| s == "B").unwrap();
+            assert!(drawn_b.1.y > letters[1].1.y);
+            assert!(underlines.len() > 1);
+        } else {
+            assert_eq!(current, control);
+        }
+        let before = tab.page.retained_render_state_debug_snapshot();
+        assert_eq!(draw(&mut tab, height), current);
+        let after = tab.page.retained_render_state_debug_snapshot();
+        assert_eq!(
+            after.style_artifacts.stats.reuse_count,
+            before.style_artifacts.stats.reuse_count + 1
+        );
+        assert_eq!(
+            after.layout_artifacts.stats.reuse_count,
+            before.layout_artifacts.stats.reuse_count + 1
+        );
+        assert_eq!(
+            after.paint_artifacts.stats.reuse_count,
+            before.paint_artifacts.stats.reuse_count + 1
+        );
+    }
+}
+
+#[test]
+fn aq5_physical_fallback_preserves_participation_replay_and_recovery() {
+    let mut tab = aq5_settled_document(concat!(
+        "<!doctype html><style>.large{font-size:25vw} .hidden{display:none}",
+        "@media (max-height:500px){.hidden{display:block}}",
+        "</style><div class=hidden><span class=large>Hidden</span></div>",
+        "<div class=large></div><div style='font-size:0vw'>ZeroGlyph</div>",
+        "<div>Sibling <span class=large>W</span></div>",
+        "<div style='font-size:200px'>Fixed</div>",
+        "<img class=large alt='Unused' width=10 height=10>"
+    ));
+    let ctx = Context::default();
+    let draw = |tab: &mut Tab, height, scale| {
+        let output = aq5_frame(tab, &ctx, aq2_input(800., height, scale));
+        ctx.fonts(|fonts| assert_eq!(fonts.font_image_size()[0], 2048));
+        let fonts: Vec<_> = output
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                egui::Shape::Text(t) => Some((
+                    t.galley.text().to_owned(),
+                    t.galley.job.sections.first()?.format.font_id.size,
+                )),
+                _ => None,
+            })
+            .collect();
+        let size = |name: &str| {
+            fonts
+                .iter()
+                .find(|(s, _)| s.trim() == name)
+                .map(|(_, size)| *size)
+        };
+        assert!(size("Sibling").is_some(), "{fonts:?}");
+        assert_eq!(size("Fixed"), Some(200.));
+        assert_eq!(size("ZeroGlyph"), None);
+        assert_eq!(size("Hidden").is_some(), height <= 500.);
+        let actual = size("W").unwrap();
+        if scale == 3. {
+            assert!(actual > 0. && actual <= 170.34);
+        } else {
+            assert_eq!(actual, 200.);
+        }
+        assert!(
+            tab.page
+                .viewport_resolution_debug_snapshot()
+                .unwrap()
+                .unwrap()
+                .contains("result=200px")
+        );
+        fonts
+    };
+    let large = draw(&mut tab, 600., 3.);
+    assert_eq!(draw(&mut tab, 600., 3.), large);
+    let visible = draw(&mut tab, 480., 3.);
+    assert_eq!(draw(&mut tab, 480., 3.), visible);
+    let recovered = draw(&mut tab, 480., 1.);
+    assert_ne!(recovered, visible);
+    assert_eq!(draw(&mut tab, 480., 3.), visible);
+}
+
+#[test]
+fn aq5_actual_font_is_shared_by_marker_and_replaced_text_on_replay() {
+    // Keep each control in view. Test a single glyph so the placeholder
+    // fits at both the substituted and the requested size.
+    for (markup, label) in [
+        (
+            "<ul><li style='display:list-item;padding-left:200px;font-size:25vw'>M</li></ul>",
+            "•",
+        ),
+        ("<button style='font-size:25vw'>B</button>", "B"),
+        (
+            "<input placeholder='P' style='width:400px;height:260px;font-size:25vw'>",
+            "P",
+        ),
+        (
+            "<textarea placeholder='T' style='width:400px;height:260px;font-size:25vw'></textarea>",
+            "T",
+        ),
+    ] {
+        let mut tab = tab_with_render_document(&format!("<!doctype html><div>{markup}</div>"));
+        let ctx = Context::default();
+        for scale in [3., 3., 1.] {
+            let frame = aq5_frame(&mut tab, &ctx, aq2_input(800., 600., scale));
+            let size = frame
+                .shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Text(t) if t.galley.text() == label => {
+                        Some(t.galley.job.sections.first()?.format.font_id.size)
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("missing {label} at scale {scale}"));
+            if scale == 3. {
+                assert!((170.0..=170.34).contains(&size));
+            } else {
+                assert_eq!(size, 200.);
+            }
+        }
+    }
+}
+
+#[test]
+fn aq5_equal_computed_font_pixels_can_change_actual_measurement() {
+    let mut tab = tab_with_render_document(concat!(
+        "<!doctype html><style>div{font-size:200px}",
+        "@media (max-height:500px){div{font-size:25vw}}</style><div>W</div>"
+    ));
+    let ctx = Context::default();
+    for height in [600., 480., 480., 600.] {
+        let frame = aq5_frame(&mut tab, &ctx, aq2_input(800., height, 3.));
+        let size = frame
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text() == "W" => {
+                    Some(t.galley.job.sections.first()?.format.font_id.size)
+                }
+                _ => None,
+            })
+            .unwrap();
+        let debug = tab
+            .page
+            .viewport_resolution_debug_snapshot()
+            .unwrap()
+            .unwrap();
+        if height == 480. {
+            assert!(debug.contains("property=font-size value=25.0vw"));
+            assert!(debug.contains("result=200px dependent=true impact=layout-affecting"));
+            assert!((170.0..=170.34).contains(&size));
+        } else {
+            assert!(!debug.contains("property=font-size"));
+            assert_eq!(size, 200.);
+        }
+    }
+}
+
+#[test]
+fn aq5_height_only_resize_rebuilds_outline_then_replays() {
+    use gfx::paint::{PaintNode, PaintOutline, PaintPrimitive};
+
+    fn outline(node: &PaintNode) -> Option<&PaintOutline> {
+        node.post_primitives()
+            .iter()
+            .find_map(|primitive| match primitive {
+                PaintPrimitive::Outline(o) => Some(o),
+                _ => None,
+            })
+            .or_else(|| node.children().iter().find_map(outline))
+    }
+
+    let mut tab = tab_with_render_document(
+        "<!doctype html><div style='display:block;width:80px;height:20px;outline:solid red 1vh'></div>",
+    );
+    let ctx = Context::default();
+    for (height, expected) in [(600., 6.), (300., 3.), (600., 6.)] {
+        let before = tab.page.retained_render_state_debug_snapshot();
+        let _ = aq5_frame(&mut tab, &ctx, aq2_input(800., height, 1.));
+        let current = tab.page.retained_render_state_debug_snapshot();
+        assert_eq!(
+            current.layout_artifacts.stats.recompute_count,
+            before.layout_artifacts.stats.recompute_count + 1
+        );
+        assert_eq!(
+            current.paint_artifacts.stats.recompute_count,
+            before.paint_artifacts.stats.recompute_count + 1
+        );
+        if before.environment.is_some() {
+            assert_eq!(
+                current.generations.layout_style_generation,
+                before.generations.layout_style_generation
+            );
+            assert_eq!(
+                current.generations.paint_style_generation,
+                before.generations.paint_style_generation + 1
+            );
+        }
+        let artifact = tab.page.retained_paint_artifact().unwrap();
+        let painted = *outline(artifact.tree().root()).unwrap();
+        assert_eq!(painted.width, expected);
+        assert_eq!(painted.outer_rect.width, 80. + 2. * expected);
+        assert_eq!(painted.outer_rect.height, 20. + 2. * expected);
+        let _ = aq5_frame(&mut tab, &ctx, aq2_input(800., height, 1.));
+        let repeated = tab.page.retained_render_state_debug_snapshot();
+        assert_eq!(
+            repeated.style_artifacts.stats.reuse_count,
+            current.style_artifacts.stats.reuse_count + 1
+        );
+        assert_eq!(
+            repeated.layout_artifacts.stats.reuse_count,
+            current.layout_artifacts.stats.reuse_count + 1
+        );
+        assert_eq!(
+            repeated.paint_artifacts.stats.reuse_count,
+            current.paint_artifacts.stats.reuse_count + 1
+        );
+        assert_eq!(
+            outline(tab.page.retained_paint_artifact().unwrap().tree().root()),
+            Some(&painted)
+        );
+    }
+}
+
+fn aq5_atlas_input(side: usize) -> egui::RawInput {
+    let mut input = aq2_input(800., 600., 3.);
+    input.max_texture_side = Some(side);
+    input
+}
+
+#[test]
+fn aq5_atlas_only_changes_remeasure_and_repaint_with_compatible_css() {
+    use gfx::paint::{PaintNode, PaintPrimitive, PaintText};
+
+    fn text_run(node: &PaintNode) -> Option<&PaintText> {
+        node.primitives()
+            .iter()
+            .find_map(|primitive| match primitive {
+                PaintPrimitive::Text(text) if text.text == "W" => Some(text),
+                _ => None,
+            })
+            .or_else(|| node.children().iter().find_map(text_run))
+    }
+
+    let mut tab = tab_with_render_document("<!doctype html><div style='font-size:25vw'>W</div>");
+    let ctx = Context::default();
+    let mut widths = Vec::new();
+    for side in [4096, 2048, 4096] {
+        let before = tab.page.retained_render_state_debug_snapshot();
+        let output = aq5_frame(&mut tab, &ctx, aq5_atlas_input(side));
+        let after = tab.page.retained_render_state_debug_snapshot();
+        if before.environment.is_some() {
+            assert_eq!(before.environment, after.environment);
+            assert_eq!(
+                after.style_artifacts.stats.reuse_count,
+                before.style_artifacts.stats.reuse_count + 1
+            );
+            assert_eq!(
+                after.generations.text_measurement_generation,
+                before.generations.text_measurement_generation + 1
+            );
+        }
+        assert_eq!(
+            after.layout_artifacts.stats.recompute_count,
+            before.layout_artifacts.stats.recompute_count + 1
+        );
+        assert_eq!(
+            after.paint_artifacts.stats.recompute_count,
+            before.paint_artifacts.stats.recompute_count + 1
+        );
+        let run = text_run(tab.page.retained_paint_artifact().unwrap().tree().root()).unwrap();
+        assert_eq!(run.font_size_px, 200.);
+        let galley = output
+            .shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(t) if t.galley.text() == "W" => Some(&t.galley),
+                _ => None,
+            })
+            .unwrap();
+        let actual = galley.job.sections.first().unwrap().format.font_id.size;
+        if side == 2048 {
+            assert!((170.0..=170.34).contains(&actual));
+        } else {
+            assert_eq!(actual, 200.);
+        }
+        assert_eq!(run.rect.width, galley.rect.width());
+        widths.push(run.rect.width);
+        let replay = aq5_frame(&mut tab, &ctx, aq5_atlas_input(side));
+        let repeated = tab.page.retained_render_state_debug_snapshot();
+        assert_eq!(repeated.generations, after.generations);
+        assert_eq!(
+            repeated.style_artifacts.stats.reuse_count,
+            after.style_artifacts.stats.reuse_count + 1
+        );
+        assert_eq!(
+            repeated.layout_artifacts.stats.reuse_count,
+            after.layout_artifacts.stats.reuse_count + 1
+        );
+        assert_eq!(
+            repeated.paint_artifacts.stats.reuse_count,
+            after.paint_artifacts.stats.reuse_count + 1
+        );
+        assert!(replay.shapes.iter().any(|shape| {
+            let egui::Shape::Text(t) = &shape.shape else {
+                return false;
+            };
+            t.galley.text() == "W"
+                && t.galley.rect == galley.rect
+                && t.galley.job.sections.first().unwrap().format.font_id.size == actual
+        }));
+    }
+    assert!(widths[1] < widths[0]);
+    assert_eq!(widths[0], widths[2]);
+}
+
+#[test]
+fn aq5_focused_viewport_font_navigation_tracks_atlas_capacity() {
+    use egui::Key::{ArrowDown, ArrowUp};
+    let text = "éé\ni\néé";
+    let focused = || {
+        let (mut tab, id) = aq5_focused_with_style(
+            "textarea",
+            text,
+            "width:300px;height:280px;font-size:25vw",
+            360,
+        );
+        tab.document_input.input_values.set_caret(id, 2, false);
+        (tab, id)
+    };
+    let (mut tab, id) = focused();
+    let ctx = Context::default();
+    for side in [4096, 2048, 4096] {
+        let check_frame = |tab: &Tab, output: &egui::FullOutput, byte| {
+            let rect = tab.document_input.interaction.focused_input_rect.unwrap();
+            assert_eq!((rect.width, rect.height), (300., 280.));
+            let (mut cold, cold_id) = focused();
+            if byte != 2 {
+                cold.document_input
+                    .input_values
+                    .set_caret(cold_id, byte, true);
+            }
+            let reference = aq5_frame(&mut cold, &Context::default(), aq5_atlas_input(side));
+            let shapes = aq5_control_shapes(output);
+            assert_eq!(shapes, aq5_control_shapes(&reference));
+            let current = tab.document_input.input_values.get_state(id).unwrap();
+            assert_eq!(
+                Some(current),
+                cold.document_input.input_values.get_state(cold_id)
+            );
+            assert_eq!((current.0, current.1), (text, byte));
+            assert_eq!(
+                current.2.map(|s| (s.start, s.end)),
+                (byte != 2).then_some((2, byte))
+            );
+            assert_eq!(current.4 > 0., byte == 9);
+            let (_, caret, clip) = shapes.iter().find(|(kind, _, _)| kind == "caret").unwrap();
+            let galley = reference
+                .shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Text(t) if t.galley.text() == "éé" => Some(&t.galley),
+                    _ => None,
+                })
+                .unwrap();
+            let expected_size = if side == 2048 { 511.0 / 3.0 } else { 200. };
+            assert_eq!(
+                galley.job.sections.first().unwrap().format.font_id.size,
+                expected_size
+            );
+            assert_eq!(
+                caret.min.x,
+                (clip.min.x + galley.rows[0].x_offset(1)).round()
+            );
+        };
+        let first = aq5_frame(&mut tab, &ctx, aq5_atlas_input(side));
+        check_frame(&tab, &first, 2);
+        // Keep the visual column through the short middle line in both directions.
+        for (key, byte) in [(ArrowDown, 6), (ArrowDown, 9), (ArrowUp, 6), (ArrowUp, 2)] {
+            let mut input = aq5_atlas_input(side);
+            input.events.extend(aq5_keys(key, true));
+            let _ = aq5_frame(&mut tab, &ctx, input);
+            assert_eq!(tab.document_input.interaction.focused_node_id, Some(id));
+            assert_eq!(tab.document_input.input_values.caret(id), Some(byte));
+            assert!(text.is_char_boundary(byte));
+            assert!(!tab.pending_render_work.is_empty());
+            let next = aq5_frame(&mut tab, &ctx, aq5_atlas_input(side));
+            if byte != 6 {
+                check_frame(&tab, &next, byte);
+            } else {
+                aq5_control_shapes(&next);
+            }
+        }
+    }
+}

@@ -1,6 +1,6 @@
 use crate::EguiTextMeasurer;
-use css::{ComputedStyle, Length};
-use egui::{Color32, FontId};
+use css::ComputedStyle;
+use egui::Color32;
 use html::internal::Id;
 use layout::{
     Rectangle,
@@ -27,6 +27,7 @@ pub struct TextareaLayoutCache {
     pub input_id: Id,
     pub available_text_w: f32,
     pub font_px: f32,
+    pub(crate) measurement: crate::text_measurer::FontMeasurement,
     pub value_rev: u64,
     pub lines: Vec<TextareaCachedLine>,
 }
@@ -62,8 +63,9 @@ pub(crate) fn build_textarea_fragment_hit_map(
 
     let (r, g, b, a) = style.color();
     let color = Color32::from_rgba_unmultiplied(r, g, b, a);
-    let Length::Px(font_px) = style.font_size();
-    let font_id = FontId::proportional(font_px);
+    let Some(font_id) = measurer.measurement(style).font_id() else {
+        return (Vec::new(), Vec::new());
+    };
 
     let galley = measurer
         .context()

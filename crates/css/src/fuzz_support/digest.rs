@@ -61,6 +61,10 @@ pub(crate) fn digest_snapshot(seed: u64, snapshots: &[String]) -> u64 {
     let mut digest = mix_u64(0, seed);
 
     for snapshot in snapshots {
+        #[cfg(all(test, feature = "css-fuzzing"))]
+        let reconstructed = aj8_snapshot_audit::pre_aq5_snapshot(snapshot);
+        #[cfg(all(test, feature = "css-fuzzing"))]
+        let snapshot = reconstructed.as_deref().unwrap_or(snapshot);
         #[cfg(test)]
         if AJ8_LEGACY_GRAMMAR_AUDIT.with(|flag| flag.get()) {
             digest = mix_str(digest, &aj8_legacy_grammar(snapshot));

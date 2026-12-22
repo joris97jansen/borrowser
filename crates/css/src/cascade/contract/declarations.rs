@@ -135,6 +135,10 @@ impl CascadeSpecifiedValue {
         }
     }
 
+    pub(crate) fn viewport_length(&self) -> Option<&crate::values::CssLengthValue> {
+        self.parsed()?.value().viewport_length()
+    }
+
     pub fn parsed(&self) -> Option<&SpecifiedPropertyValue> {
         match &self.value {
             CascadeSpecifiedValueRepr::Parsed(value) => Some(value),
@@ -206,7 +210,7 @@ fn write_specified_value(
         SpecifiedLengthPercentageOrAuto, SpecifiedLengthPercentageOrNone, SpecifiedValue,
         SpecifiedZIndexValue,
     };
-    use crate::values::{CssColorSyntax, CssLengthUnit};
+    use crate::values::CssColorSyntax;
 
     match value {
         SpecifiedValue::BorderStyle(value) => writer.write_str(value.to_css_text()),
@@ -228,10 +232,7 @@ fn write_specified_value(
         },
         SpecifiedValue::Length(value) => {
             writer.write_str(value.number())?;
-            if value.unit() == CssLengthUnit::Px {
-                writer.write_str("px")?;
-            }
-            Ok(())
+            writer.write_str(value.unit().suffix())
         }
         SpecifiedValue::LengthPercentageOrAuto(value) => match value {
             SpecifiedLengthPercentageOrAuto::LengthPercentage(value) => {
@@ -252,15 +253,12 @@ fn write_length_percentage(
     writer: &mut impl Write,
     value: &crate::values::CssLengthPercentageValue,
 ) -> fmt::Result {
-    use crate::values::{CssLengthPercentageValue, CssLengthUnit};
+    use crate::values::CssLengthPercentageValue;
 
     match value {
         CssLengthPercentageValue::Length(value) => {
             writer.write_str(value.number())?;
-            if value.unit() == CssLengthUnit::Px {
-                writer.write_str("px")?;
-            }
-            Ok(())
+            writer.write_str(value.unit().suffix())
         }
         CssLengthPercentageValue::Percentage(value) => {
             writer.write_str(value.number())?;

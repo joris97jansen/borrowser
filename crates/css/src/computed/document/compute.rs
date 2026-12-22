@@ -83,6 +83,7 @@ pub(super) fn compute_document_styles_from_resolved_styles_pass(
 
     if let Some(previous_computed) = previous_computed
         && (previous_computed.media != resolved_styles.media
+            || previous_computed.viewport != resolved_styles.viewport
             || resolved_styles.entries().len() != index.len()
             || previous_computed.entries().len() != index.len()
             || reused_prefix_len > index.len())
@@ -92,11 +93,15 @@ pub(super) fn compute_document_styles_from_resolved_styles_pass(
 
     let mut computed_by_element = BTreeMap::new();
     let mut entries = Vec::with_capacity(index.len());
-    let mut reuse_cache = ComputedStyleReuseCache::default();
+    let basis = resolved_styles.viewport.basis();
+    let mut reuse_cache = ComputedStyleReuseCache::new(basis);
+    let mut observations = super::debug::ViewportObservations::default();
 
     for (element_index, element) in index.elements().enumerate() {
         let resolved = resolved_styles
-            .get(element)
+            .entries()
+            .get(element_index)
+            .filter(|entry| entry.selector_element_id() == element)
             .ok_or(ComputedStyleResolutionError::MissingResolvedElement { element })?;
         let expected_namespace = context.element_namespace(element);
         let expected_name = context.element_local_name(element);
@@ -125,7 +130,7 @@ pub(super) fn compute_document_styles_from_resolved_styles_pass(
                 None => None,
             };
 
-        if element_index < reused_prefix_len {
+        let style = if element_index < reused_prefix_len {
             let previous = previous_computed
                 .and_then(|computed| computed.entries().get(element_index))
                 .expect("validated previous computed prefix");
@@ -137,12 +142,17 @@ pub(super) fn compute_document_styles_from_resolved_styles_pass(
             }
 
             reuse_cache.seed(resolved.style(), parent_style, *previous.style());
-            computed_by_element.insert(element, *previous.style());
-            entries.push(previous.clone());
-            continue;
-        }
-
-        let style = reuse_cache.lookup_or_compute(resolved.style(), parent_style)?;
+            *previous.style()
+        } else {
+            reuse_cache.lookup_or_compute(resolved.style(), parent_style)?
+        };
+        observations.observe(
+            element,
+            context.parent_element(element),
+            resolved.style(),
+            &style,
+            basis,
+        );
 
         computed_by_element.insert(element, style);
         entries.push(ComputedElementStyle::new(
@@ -154,7 +164,13 @@ pub(super) fn compute_document_styles_from_resolved_styles_pass(
     }
 
     Ok(Some(ComputedDocumentStyleWithStats {
-        computed: ComputedDocumentStyle::new(matching_environment, resolved_styles.media, entries),
+        computed: ComputedDocumentStyle::new(
+            matching_environment,
+            resolved_styles.media,
+            resolved_styles.viewport,
+            observations,
+            entries,
+        ),
         reuse_stats: reuse_cache.stats(),
     }))
 }

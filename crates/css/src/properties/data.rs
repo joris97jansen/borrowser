@@ -42,7 +42,7 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; 35] = [
         "border-bottom-width",
         PropertyMetadata::not_inherited(
             InitialStyleValue::ZeroPx,
-            PropertySpecifiedValueKind::AbsoluteLength,
+            PropertySpecifiedValueKind::Length,
             PropertyComputedValueKind::AbsoluteLength,
             PropertyInvalidationImpact::layout_and_paint(),
         ),
@@ -72,7 +72,7 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; 35] = [
         "border-left-width",
         PropertyMetadata::not_inherited(
             InitialStyleValue::ZeroPx,
-            PropertySpecifiedValueKind::AbsoluteLength,
+            PropertySpecifiedValueKind::Length,
             PropertyComputedValueKind::AbsoluteLength,
             PropertyInvalidationImpact::layout_and_paint(),
         ),
@@ -102,7 +102,7 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; 35] = [
         "border-right-width",
         PropertyMetadata::not_inherited(
             InitialStyleValue::ZeroPx,
-            PropertySpecifiedValueKind::AbsoluteLength,
+            PropertySpecifiedValueKind::Length,
             PropertyComputedValueKind::AbsoluteLength,
             PropertyInvalidationImpact::layout_and_paint(),
         ),
@@ -132,7 +132,7 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; 35] = [
         "border-top-width",
         PropertyMetadata::not_inherited(
             InitialStyleValue::ZeroPx,
-            PropertySpecifiedValueKind::AbsoluteLength,
+            PropertySpecifiedValueKind::Length,
             PropertyComputedValueKind::AbsoluteLength,
             PropertyInvalidationImpact::layout_and_paint(),
         ),
@@ -162,7 +162,7 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; 35] = [
         "font-size",
         PropertyMetadata::inherited(
             InitialStyleValue::FontSizePx16,
-            PropertySpecifiedValueKind::AbsoluteLength,
+            PropertySpecifiedValueKind::Length,
             PropertyComputedValueKind::AbsoluteLength,
             PropertyInvalidationImpact::inherited_text_metrics_layout_paint(),
         ),
@@ -182,7 +182,7 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; 35] = [
         "margin-bottom",
         PropertyMetadata::not_inherited(
             InitialStyleValue::ZeroPx,
-            PropertySpecifiedValueKind::AbsoluteLength,
+            PropertySpecifiedValueKind::Length,
             PropertyComputedValueKind::AbsoluteLength,
             PropertyInvalidationImpact::layout_and_paint(),
         )
@@ -193,7 +193,7 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; 35] = [
         "margin-left",
         PropertyMetadata::not_inherited(
             InitialStyleValue::ZeroPx,
-            PropertySpecifiedValueKind::AbsoluteLength,
+            PropertySpecifiedValueKind::Length,
             PropertyComputedValueKind::AbsoluteLength,
             PropertyInvalidationImpact::layout_and_paint(),
         )
@@ -204,7 +204,7 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; 35] = [
         "margin-right",
         PropertyMetadata::not_inherited(
             InitialStyleValue::ZeroPx,
-            PropertySpecifiedValueKind::AbsoluteLength,
+            PropertySpecifiedValueKind::Length,
             PropertyComputedValueKind::AbsoluteLength,
             PropertyInvalidationImpact::layout_and_paint(),
         )
@@ -215,7 +215,7 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; 35] = [
         "margin-top",
         PropertyMetadata::not_inherited(
             InitialStyleValue::ZeroPx,
-            PropertySpecifiedValueKind::AbsoluteLength,
+            PropertySpecifiedValueKind::Length,
             PropertyComputedValueKind::AbsoluteLength,
             PropertyInvalidationImpact::layout_and_paint(),
         )
@@ -276,7 +276,7 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; 35] = [
         "outline-width",
         PropertyMetadata::not_inherited(
             InitialStyleValue::ZeroPx,
-            PropertySpecifiedValueKind::AbsoluteLength,
+            PropertySpecifiedValueKind::Length,
             PropertyComputedValueKind::AbsoluteLength,
             PropertyInvalidationImpact::paint_only(),
         ),
@@ -286,7 +286,7 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; 35] = [
         "padding-bottom",
         PropertyMetadata::not_inherited(
             InitialStyleValue::ZeroPx,
-            PropertySpecifiedValueKind::AbsoluteLength,
+            PropertySpecifiedValueKind::Length,
             PropertyComputedValueKind::AbsoluteLength,
             PropertyInvalidationImpact::layout_and_paint(),
         ),
@@ -296,7 +296,7 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; 35] = [
         "padding-left",
         PropertyMetadata::not_inherited(
             InitialStyleValue::ZeroPx,
-            PropertySpecifiedValueKind::AbsoluteLength,
+            PropertySpecifiedValueKind::Length,
             PropertyComputedValueKind::AbsoluteLength,
             PropertyInvalidationImpact::layout_and_paint(),
         ),
@@ -306,7 +306,7 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; 35] = [
         "padding-right",
         PropertyMetadata::not_inherited(
             InitialStyleValue::ZeroPx,
-            PropertySpecifiedValueKind::AbsoluteLength,
+            PropertySpecifiedValueKind::Length,
             PropertyComputedValueKind::AbsoluteLength,
             PropertyInvalidationImpact::layout_and_paint(),
         ),
@@ -316,7 +316,7 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; 35] = [
         "padding-top",
         PropertyMetadata::not_inherited(
             InitialStyleValue::ZeroPx,
-            PropertySpecifiedValueKind::AbsoluteLength,
+            PropertySpecifiedValueKind::Length,
             PropertyComputedValueKind::AbsoluteLength,
             PropertyInvalidationImpact::layout_and_paint(),
         ),

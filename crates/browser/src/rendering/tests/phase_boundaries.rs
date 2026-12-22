@@ -642,3 +642,64 @@ fn layout_to_paint_handoff_wraps_layout_phase_output_without_reinterpretation() 
         layout_output.root().node_id()
     );
 }
+
+#[test]
+fn aq5_actual_layout_and_visible_outline_use_finite_screen_pixels() {
+    use environment::{CssViewportSize, DevicePixelRatio, RenderingEnvironment, RenderingTarget};
+    for (width, css, expected_width, expected_outline) in [
+        (800., "width:10vw;outline:solid red 1vh", 80., 6.),
+        (600., "width:10vw;outline:solid red 1vh", 60., 6.),
+        (
+            100.,
+            "width:20px;padding-left:2e38vw;padding-right:2e38vw;margin-left:-2e38vw;margin-right:2e38vw;outline:solid red 2e38vw",
+            33554452.,
+            16777216.,
+        ),
+    ] {
+        let mut page = page_with_dom(&format!(
+            "<!doctype html><style>div{{display:block;height:20px;{css}}}</style><div></div>"
+        ));
+        page.update_environment(RenderingEnvironment {
+            viewport: CssViewportSize::new(width, 600.).unwrap(),
+            dpr: DevicePixelRatio::new(2.).unwrap(),
+            target: RenderingTarget::Screen,
+            color_bits: None,
+        })
+        .unwrap();
+        let style = style_output_for_test(&mut page);
+        let measurer = FixedTextMeasurer;
+        let output = layout_document(LayoutPhaseInput::from_style_output(
+            &style, 320., &measurer, None,
+        ));
+        let layout = find_layout_box_by_element_name(output.root(), "div").unwrap();
+        assert_eq!(layout.rect.width, expected_width);
+        let source = PaintSource {
+            box_id: layout.box_id().index(),
+            node_id: layout.node_id(),
+            anonymous: layout.is_anonymous(),
+        };
+        let artifact = PaintArtifact::from_phase_input(PaintPhaseInput::new(&output), &measurer);
+        let node = artifact.tree().node_for_source(source).unwrap();
+        let outline = node
+            .post_primitives()
+            .iter()
+            .find_map(|p| match p {
+                PaintPrimitive::Outline(o) => Some(o),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(outline.width, expected_outline);
+        assert_eq!(outline.source, source);
+        assert_eq!(
+            outline.outer_rect.width,
+            layout.rect.width + 2. * expected_outline
+        );
+        for r in [layout.rect, outline.outer_rect, outline.border_rect] {
+            assert!(
+                [r.x, r.y, r.width, r.height, r.x + r.width, r.y + r.height]
+                    .into_iter()
+                    .all(f32::is_finite)
+            );
+        }
+    }
+}

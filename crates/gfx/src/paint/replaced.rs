@@ -1,5 +1,5 @@
-use css::{ComputedStyle, Length};
-use egui::{Align2, Color32, FontId, Pos2, Rect, Stroke, StrokeKind, Vec2};
+use css::ComputedStyle;
+use egui::{Align2, Color32, Pos2, Rect, Stroke, StrokeKind, Vec2};
 use layout::inline::button_label_from_layout;
 use layout::{HitKind, LayoutBox, ReplacedKind};
 
@@ -35,7 +35,6 @@ pub(super) fn paint_replaced_fragment(
 
     match kind {
         ReplacedKind::Button => {
-            let font_id = font_id_from_style(style);
             let text_color = text_color_from_style(style);
 
             let id = layout.map(layout::LayoutBox::node_id);
@@ -77,6 +76,9 @@ pub(super) fn paint_replaced_fragment(
                 text_color.gamma_multiply(0.9)
             } else {
                 text_color
+            };
+            let Some(font_id) = ctx.measurer.measurement(style).font_id() else {
+                return;
             };
             painter.text(
                 rect.center() + offset,
@@ -194,7 +196,9 @@ pub(super) fn paint_replaced_fragment(
             | ReplacedKind::InputRadio
             | ReplacedKind::Img
     ) {
-        let font_id = font_id_from_style(style);
+        let Some(font_id) = ctx.measurer.measurement(style).font_id() else {
+            return;
+        };
         let text_color = text_color_from_style(style);
 
         let label = format!("{kind:?}").to_uppercase();
@@ -206,12 +210,6 @@ pub(super) fn paint_replaced_fragment(
             font_id,
             text_color,
         );
-    }
-}
-
-fn font_id_from_style(style: &ComputedStyle) -> FontId {
-    match style.font_size() {
-        Length::Px(px) => FontId::proportional(px),
     }
 }
 

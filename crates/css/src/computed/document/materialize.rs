@@ -7,11 +7,7 @@ use crate::{
 };
 
 use super::{
-    super::{
-        builder::ComputedStyleBuilder,
-        style::ComputedStyle,
-        value::{ComputedValue, normalize_specified_value},
-    },
+    super::{builder::ComputedStyleBuilder, style::ComputedStyle, value::ComputedValue},
     error::ComputedStyleResolutionError,
 };
 
@@ -24,13 +20,33 @@ pub fn compute_style_from_resolved_style(
     resolved_style: &ResolvedStyle,
     parent_style: Option<&ComputedStyle>,
 ) -> Result<ComputedStyle, ComputedStyleResolutionError> {
+    compute_with_basis(resolved_style, parent_style, Default::default())
+}
+
+pub(super) fn compute_with_basis(
+    resolved_style: &ResolvedStyle,
+    parent_style: Option<&ComputedStyle>,
+    basis: crate::values::ViewportBasis,
+) -> Result<ComputedStyle, ComputedStyleResolutionError> {
     let mut builder = ComputedStyleBuilder::new();
 
     for property in property_registry().ids() {
         let entry = resolved_style
             .get(property)
             .ok_or(ComputedStyleResolutionError::MissingResolvedProperty { property })?;
-        let value = computed_value_from_resolved_source(property, entry.source(), parent_style)?;
+        let value =
+            computed_value_from_resolved_source(property, entry.source(), parent_style, basis)?;
+        let dependent = match entry.source() {
+            ResolvedValueSource::Winner(winner) => winner.value.viewport_length().is_some(),
+            ResolvedValueSource::Inherited
+            | ResolvedValueSource::CssWideKeyword(CssWideResolvedSource::Inherited { .. }) => {
+                parent_style.is_some_and(|parent| parent.depends_on_viewport(property))
+            }
+            _ => false,
+        };
+        if dependent {
+            builder.mark_viewport(property);
+        }
         let value = if property == PropertyId::Display && resolved_style.no_ui_audio {
             ComputedValue::Display(crate::Display::None)
         } else {
@@ -57,6 +73,7 @@ fn computed_value_from_resolved_source(
     property: PropertyId,
     source: &ResolvedValueSource,
     parent_style: Option<&ComputedStyle>,
+    basis: crate::values::ViewportBasis,
 ) -> Result<ComputedValue, ComputedStyleResolutionError> {
     match source {
         ResolvedValueSource::ImageDimensionHint(px) => {
@@ -76,7 +93,7 @@ fn computed_value_from_resolved_source(
                 });
             }
 
-            normalize_specified_value(specified)
+            ComputedValue::from_specified_with_basis(specified, basis)
                 .map_err(ComputedStyleResolutionError::Normalization)
         }
         ResolvedValueSource::Inherited => {

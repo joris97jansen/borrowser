@@ -5,6 +5,8 @@ use super::super::contract::{
 use super::super::contract::{DeclarationOrder, DeclarationSourceIndex, SourceCoordinateError};
 use crate::model::{self, PropertyNameKind};
 use crate::specified::{ShorthandExpansionError, ShorthandExpansionErrorKind};
+use crate::specified::{SpecifiedValueParseError, SpecifiedValueParseErrorKind};
+use crate::values::ViewportBasis;
 use crate::{
     PropertyId, PropertyInvalidValuePolicy, ShorthandId, expand_shorthand_declaration,
     property_registry, shorthand_registry,
@@ -28,6 +30,7 @@ pub(crate) fn declaration_classification_count() -> usize {
 pub(super) fn inline_style_declaration_inputs_from_model(
     inline_style: InlineStyleRuleRef,
     declarations: &[model::Declaration],
+    basis: ViewportBasis,
 ) -> Result<Vec<CascadeDeclarationInput>, SourceCoordinateError> {
     let mut inputs = Vec::new();
     for (index, declaration) in declarations.iter().enumerate() {
@@ -40,6 +43,7 @@ pub(super) fn inline_style_declaration_inputs_from_model(
             )),
             declaration_order,
             declaration,
+            basis,
         ));
     }
     Ok(inputs)
@@ -49,6 +53,7 @@ pub(super) fn declaration_inputs_from_model(
     source: CascadeDeclarationSource,
     declaration_order: DeclarationOrder,
     declaration: &model::Declaration,
+    basis: ViewportBasis,
 ) -> Vec<CascadeDeclarationInput> {
     #[cfg(test)]
     DECLARATION_CLASSIFICATION_COUNT.with(|count| count.set(count.get() + 1));
@@ -76,6 +81,7 @@ pub(super) fn declaration_inputs_from_model(
                     importance,
                     property,
                     &declaration.value,
+                    basis,
                 )]
             } else if let Some(shorthand) = shorthand_registry().lookup_id(property_name) {
                 shorthand_declaration_inputs(
@@ -84,6 +90,7 @@ pub(super) fn declaration_inputs_from_model(
                     importance,
                     shorthand,
                     &declaration.value,
+                    basis,
                 )
             } else {
                 vec![CascadeDeclarationInput::unsupported_property(
@@ -128,8 +135,20 @@ fn longhand_declaration_input(
     importance: CascadeImportance,
     property: PropertyId,
     value: &model::DeclarationValue,
+    basis: ViewportBasis,
 ) -> CascadeDeclarationInput {
-    match CascadeSpecifiedValue::parse(property, value) {
+    let candidate = CascadeSpecifiedValue::parse(property, value).and_then(|parsed| {
+        if let Some(reason) = basis.unavailable()
+            && parsed.viewport_length().is_some()
+        {
+            return Err(SpecifiedValueParseError::new(
+                property,
+                SpecifiedValueParseErrorKind::ViewportUnavailable(reason),
+            ));
+        }
+        Ok(parsed)
+    });
+    match candidate {
         Ok(value) => CascadeDeclarationInput::supported(
             source,
             declaration_order,
@@ -164,6 +183,7 @@ fn shorthand_declaration_inputs(
     importance: CascadeImportance,
     shorthand: ShorthandId,
     value: &model::DeclarationValue,
+    basis: ViewportBasis,
 ) -> Vec<CascadeDeclarationInput> {
     let expansion = match expand_shorthand_declaration(shorthand, value) {
         Ok(expansion) => expansion,
@@ -205,6 +225,24 @@ fn shorthand_declaration_inputs(
         }
     }
 
+    if let Some(reason) = basis.unavailable()
+        && parsed_longhands
+            .iter()
+            .any(|(_, _, value)| value.viewport_length().is_some())
+    {
+        return vec![CascadeDeclarationInput::invalid_shorthand_value(
+            source,
+            declaration_order,
+            importance,
+            shorthand,
+            ShorthandExpansionError::new(
+                shorthand,
+                ShorthandExpansionErrorKind::ViewportUnavailable(reason),
+            ),
+            CascadeSpecifiedValue::preserved(value),
+        )];
+    }
+
     parsed_longhands
         .into_iter()
         .map(|(property, expansion_order, parsed_value)| {
@@ -218,4 +256,20 @@ fn shorthand_declaration_inputs(
             )
         })
         .collect()
+}
+
+pub(super) fn uses_viewport(input: &CascadeDeclarationInput) -> bool {
+    input.value().viewport_length().is_some()
+        || input.invalid_value_error().is_some_and(|e| {
+            matches!(
+                e.kind(),
+                SpecifiedValueParseErrorKind::ViewportUnavailable(_)
+            )
+        })
+        || input.invalid_shorthand_error().is_some_and(|e| {
+            matches!(
+                e.kind(),
+                ShorthandExpansionErrorKind::ViewportUnavailable(_)
+            )
+        })
 }

@@ -9,6 +9,7 @@ pub struct ResolvedElementStyle {
     element_namespace: html::ElementNamespace,
     element_name: String,
     style: ResolvedStyle,
+    viewport_inline: bool,
 }
 
 impl ResolvedElementStyle {
@@ -17,6 +18,7 @@ impl ResolvedElementStyle {
         element_namespace: html::ElementNamespace,
         element_name: String,
         mut style: ResolvedStyle,
+        viewport_inline: bool,
     ) -> Self {
         style.no_ui_audio = element_namespace == html::ElementNamespace::Html
             && element_name.eq_ignore_ascii_case("audio");
@@ -25,6 +27,7 @@ impl ResolvedElementStyle {
             element_namespace,
             element_name,
             style,
+            viewport_inline,
         }
     }
 
@@ -57,6 +60,7 @@ impl ResolvedElementStyle {
 /// cannot cross document-mode semantics.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResolvedDocumentStyle {
+    pub(crate) viewport: crate::values::ViewportBinding,
     pub(crate) media: crate::media::MediaCompatibility,
     matching_environment: SelectorMatchingEnvironment,
     entries: Vec<ResolvedElementStyle>,
@@ -66,9 +70,31 @@ impl ResolvedDocumentStyle {
     pub(super) fn new(
         matching_environment: SelectorMatchingEnvironment,
         media: crate::media::MediaCompatibility,
+        basis: crate::values::ViewportBasis,
         entries: Vec<ResolvedElementStyle>,
     ) -> Self {
+        use crate::values::ViewportBinding;
+        let mut viewport = match media {
+            crate::media::MediaCompatibility::ViewportEligibility(reason) => {
+                ViewportBinding::Eligibility(reason)
+            }
+            _ => ViewportBinding::Independent,
+        };
+        for element in &entries {
+            if element.style.entries().iter().any(|entry| {
+                entry
+                    .winner()
+                    .is_some_and(|w| w.value.viewport_length().is_some())
+            }) {
+                viewport = ViewportBinding::Exact(basis);
+                break;
+            }
+            if element.viewport_inline {
+                viewport = ViewportBinding::Eligibility(basis.unavailable());
+            }
+        }
         Self {
+            viewport,
             matching_environment,
             media,
             entries,
@@ -76,7 +102,7 @@ impl ResolvedDocumentStyle {
     }
 
     pub fn matches_media(&self, facts: Option<crate::MediaEnvironment>) -> bool {
-        self.media.accepts(facts)
+        self.media.accepts(facts) && self.viewport.accepts(facts.into())
     }
 
     pub fn matching_environment(&self) -> SelectorMatchingEnvironment {

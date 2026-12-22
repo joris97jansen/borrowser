@@ -105,7 +105,7 @@ AF6 diagnostics receive the same facts. Passive at-rule labels describe syntax.
 
 HTML sheet media attributes retain [AJ8 eligibility](../platform/aj8-ordered-static-stylesheet-set.md).
 Nonblank values including explicit `all` remain deferred. Other at-rules,
-broader AQ3 grammar, CSS nesting in style rules, viewport units, general
+broader AQ3 grammar, CSS nesting in style rules, viewport units in queries, general
 responsive scheduling, image reselection, pagination and JavaScript media
 APIs remain outside this subset. Print is a supplied target, with no print UI.
 
@@ -116,3 +116,7 @@ Conditional Rules 3 (15 August 2024, §§2, 3 and 5) and Cascade 5 (13 January
 2022, §§5 and 6.1). The unknown-measurement and 0×0 policies are local
 fallbacks. The [AQ3 verification limits](aq3-media-query-parser.md#specification-references-and-verification-limit)
 still apply. No complete grammar or cross-engine equivalence is claimed.
+
+[Viewport declarations](aq5-viewport-units.md) have a separate eligibility
+check even in an unconditional sheet or an inline-only document. Eligible
+media groups retain their full environment check, including inactive groups.

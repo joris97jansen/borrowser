@@ -97,8 +97,11 @@ pub(crate) fn content(
 
     // Observe the whole page region after chrome and before the scroll area.
     // GFX will still determine the actual client width for Layout.
-    let update = screen_environment(ctx.available_rect(), ctx.pixels_per_point())
-        .and_then(|facts| page.update_environment(facts));
+    let update =
+        screen_environment(ctx.available_rect(), ctx.pixels_per_point()).and_then(|facts| {
+            let atlas_width = ctx.fonts(|fonts| fonts.font_image_size()[0]);
+            page.update_frame_environment(facts, atlas_width)
+        });
     match update {
         Ok(Some(request)) => {
             pending_work.push(request);

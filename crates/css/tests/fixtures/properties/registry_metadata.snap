@@ -28,7 +28,7 @@ property[2]: border-bottom-style
 property[3]: border-bottom-width
   inheritance: not-inherited
   initial: 0px
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   invalid-value-policy: reject-declaration
   length-sign: non-negative
@@ -52,7 +52,7 @@ property[5]: border-left-style
 property[6]: border-left-width
   inheritance: not-inherited
   initial: 0px
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   invalid-value-policy: reject-declaration
   length-sign: non-negative
@@ -76,7 +76,7 @@ property[8]: border-right-style
 property[9]: border-right-width
   inheritance: not-inherited
   initial: 0px
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   invalid-value-policy: reject-declaration
   length-sign: non-negative
@@ -100,7 +100,7 @@ property[11]: border-top-style
 property[12]: border-top-width
   inheritance: not-inherited
   initial: 0px
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   invalid-value-policy: reject-declaration
   length-sign: non-negative
@@ -124,7 +124,7 @@ property[14]: display
 property[15]: font-size
   inheritance: inherited
   initial: 16px
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   invalid-value-policy: reject-declaration
   length-sign: non-negative
@@ -140,7 +140,7 @@ property[16]: height
 property[17]: margin-bottom
   inheritance: not-inherited
   initial: 0px
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   invalid-value-policy: reject-declaration
   length-sign: allow-negative
@@ -148,7 +148,7 @@ property[17]: margin-bottom
 property[18]: margin-left
   inheritance: not-inherited
   initial: 0px
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   invalid-value-policy: reject-declaration
   length-sign: allow-negative
@@ -156,7 +156,7 @@ property[18]: margin-left
 property[19]: margin-right
   inheritance: not-inherited
   initial: 0px
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   invalid-value-policy: reject-declaration
   length-sign: allow-negative
@@ -164,7 +164,7 @@ property[19]: margin-right
 property[20]: margin-top
   inheritance: not-inherited
   initial: 0px
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   invalid-value-policy: reject-declaration
   length-sign: allow-negative
@@ -212,7 +212,7 @@ property[25]: outline-style
 property[26]: outline-width
   inheritance: not-inherited
   initial: 0px
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   invalid-value-policy: reject-declaration
   length-sign: non-negative
@@ -220,7 +220,7 @@ property[26]: outline-width
 property[27]: padding-bottom
   inheritance: not-inherited
   initial: 0px
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   invalid-value-policy: reject-declaration
   length-sign: non-negative
@@ -228,7 +228,7 @@ property[27]: padding-bottom
 property[28]: padding-left
   inheritance: not-inherited
   initial: 0px
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   invalid-value-policy: reject-declaration
   length-sign: non-negative
@@ -236,7 +236,7 @@ property[28]: padding-left
 property[29]: padding-right
   inheritance: not-inherited
   initial: 0px
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   invalid-value-policy: reject-declaration
   length-sign: non-negative
@@ -244,7 +244,7 @@ property[29]: padding-right
 property[30]: padding-top
   inheritance: not-inherited
   initial: 0px
-  specified-value: absolute-length
+  specified-value: length
   computed-value: absolute-length
   invalid-value-policy: reject-declaration
   length-sign: non-negative

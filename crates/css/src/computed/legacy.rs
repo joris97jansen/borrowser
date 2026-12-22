@@ -55,7 +55,12 @@ fn legacy_base_computed_style(parent: Option<&ComputedStyle>) -> ComputedStyle {
 
     for property in property_registry().ids() {
         let value = match (property.metadata().inheritance, parent) {
-            (PropertyInheritance::Inherited, Some(parent)) => parent.get(property).value(),
+            (PropertyInheritance::Inherited, Some(parent)) => {
+                if parent.depends_on_viewport(property) {
+                    builder.mark_viewport(property);
+                }
+                parent.get(property).value()
+            }
             _ => ComputedValue::from_initial(property),
         };
         builder.record(property, value).unwrap_or_else(|error| {

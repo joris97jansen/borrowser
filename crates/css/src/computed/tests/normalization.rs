@@ -209,7 +209,7 @@ fn computed_value_normalization_preserves_ad5_representative_boundaries() {
             PropertyId::FontSize,
             "font-size: 20px",
             PropertyComputedValueKind::AbsoluteLength,
-            SpecifiedToComputedConversionRule::AbsoluteLengthToCssPx,
+            SpecifiedToComputedConversionRule::LengthToCssPx,
             ComputedValue::Length(Length::Px(20.0)),
         ),
         (
@@ -339,4 +339,19 @@ fn computed_value_normalization_reports_metadata_value_kind_mismatch() {
             actual: ComputedValueDiscriminant::Color,
         }
     );
+}
+
+#[test]
+fn viewport_length_requires_a_basis_even_for_zero() {
+    for (property, declaration) in [
+        (PropertyId::Width, "width:0vw"),
+        (PropertyId::MaxWidth, "max-width:1vmin"),
+        (PropertyId::FontSize, "font-size:2vh"),
+    ] {
+        let value = specified_value(property, declaration);
+        assert_eq!(
+            normalize_specified_value(&value).unwrap_err().kind(),
+            ComputedValueNormalizationErrorKind::ViewportBasisUnavailable
+        );
+    }
 }

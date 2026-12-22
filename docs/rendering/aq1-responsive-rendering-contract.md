@@ -26,7 +26,7 @@ When the viewport returns both retained results, Browser completes the Paint
 key from the returned Layout key via `for_layout_key`.
 The renderer uses [pixels per point](../../crates/gfx/src/lib.rs) for backend output.
 
-Broader media evaluation, viewport-unit computation, live responsive image
+Broader media evaluation, live responsive image
 acquisition and paged output remain gaps. The
 [feature tracker](../engine-feature-gap-tracker.md) records current support.
 [AQ4](../css/aq4-media-query-evaluation.md) defines the implemented conditional subset.
@@ -167,7 +167,7 @@ viewport width with a 625 px client width, `(min-width: 640px)` matches.
 Neither client width nor scrollable content extent determines this test.
 
 **Computed lengths.** [Current CSS lengths](../../crates/css/src/values.rs)
-exclude viewport units. Under [CSS Values 4 §6.1.2](https://www.w3.org/TR/css-values-4/#viewport-relative-lengths),
+include [classic screen viewport units](../css/aq5-viewport-units.md). Under [CSS Values 4 §6.1.2](https://www.w3.org/TR/css-values-4/#viewport-relative-lengths),
 `vw` and `vh` each represent one percent of the applicable width and height,
 respectively. `vmin` uses the smaller basis and `vmax` the larger. Apply the
 default large viewport basis and the specification's scrollbar rules.

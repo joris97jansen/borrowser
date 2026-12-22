@@ -219,7 +219,7 @@ const fn default_length_sign_policy(
         | PropertySpecifiedValueKind::OverflowKeyword
         | PropertySpecifiedValueKind::PositionKeyword
         | PropertySpecifiedValueKind::ZIndex => PropertyLengthSignPolicy::NotLength,
-        PropertySpecifiedValueKind::AbsoluteLength
+        PropertySpecifiedValueKind::Length
         | PropertySpecifiedValueKind::LengthPercentageOrAuto
         | PropertySpecifiedValueKind::LengthPercentageOrNone => {
             PropertyLengthSignPolicy::NonNegative
@@ -258,7 +258,7 @@ pub enum PropertySpecifiedValueKind {
     OverflowKeyword,
     PositionKeyword,
     ZIndex,
-    AbsoluteLength,
+    Length,
     LengthPercentageOrAuto,
     LengthPercentageOrNone,
 }
@@ -274,7 +274,7 @@ impl PropertySpecifiedValueKind {
             Self::OverflowKeyword => "overflow-keyword",
             Self::PositionKeyword => "position-keyword",
             Self::ZIndex => "z-index",
-            Self::AbsoluteLength => "absolute-length",
+            Self::Length => "length",
             Self::LengthPercentageOrAuto => "length-percentage-or-auto",
             Self::LengthPercentageOrNone => "length-percentage-or-none",
         }
