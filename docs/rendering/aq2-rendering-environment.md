@@ -56,22 +56,32 @@ once. Same-document publication and pending navigation preserve the current
 facts. Navigation reset and full document replacement clear them. The retained
 identity domain and document stamps remain necessary across these boundaries.
 
-Before style preparation, a transition advances the environment generation,
-retained render epoch and aggregate `layout_input_generation` together.
-Other retained changes can advance the latter two independently. Browser
-merges a single `ViewportChanged` request with pending and retained reasons.
-Layout runs conservatively and Paint follows the actual Layout result.
-A document repaint still takes precedence. CSS marks a media-dependent
-collection with its applicable facts. A changed projection makes incompatible
-artifacts stale even when the typed Style dirty summary is false. Fixed styles
-remain reusable. Both frame traces use the successful Style artifact action.
+Before Style preparation, Browser compares both retained CSS artifacts with
+the incoming projection. A rejected projection marks Style dirty. CSS owns
+the compatibility checks and can conservatively bind a media-dependent
+collection to all projected facts. Fixing an incompatible environment before
+a successful restyle can restore compatibility with the cached pair. Its
+environment reason clears independently of pending DOM and stylesheet work.
 
-For example, 639.875 and 640.125 CSS pixels share the same quantized
-[AC6 width key](ac6-retained-layout-artifact-foundation.md). The aggregate
-generation distinguishes them. A height, DPR, medium, page box or color
-change at fixed width gets the same protection. An observed frame must also
-carry the current environment generation and pass the existing artifact,
-document, settlement and output checks.
+Viewport size changes mark viewport Layout and downstream Paint. The aggregate
+Layout input generation distinguishes 639.875 and 640.125 CSS pixels even
+when they share the same quantized [AC6 width key](ac6-retained-layout-artifact-foundation.md).
+Medium and page-box changes conservatively request document Layout and Paint.
+A supplied print box can change active CSS and the resulting ordinary shared
+Layout. Page-area constraints remain unavailable, so viewport declarations
+retain their print fallback. On DPR and atlas-capacity changes, document Layout
+remeasures text and Paint refreshes the output. These changes advance the
+text-measurement generation once per update. Atlas-only changes preserve the
+CSS environment generation. A color change triggers downstream work according
+to CSS compatibility and computed impact. Independent dirty reasons survive
+Style settlement.
+
+Browser plans and hands off artifact reuse using the same stored-key checks.
+GFX still measures the actual client width and Paint replay requires actual
+Layout reuse. The settled document repaint takes precedence over viewport
+repaint. Paired frame recording validates the current environment generation
+and both keys. A recorded observation also passes the document, settlement
+and accepted-output checks.
 
 Invalid dimensions, invalid DPR and exhausted counters reject the update
 before committing any part. The view reports follow-up required without
@@ -99,11 +109,18 @@ environment: generation=2
   changed: height
 ```
 
-The first establishment records `initial`. Later changes list only affected
-fields in width, height, DPR, medium, page-box and color order. Reading the
-snapshot is passive. Only one fixed-size transition record is retained.
-Use the adjacent dirty reasons, keys and counters to check reuse. The
-execution trace, work-plan and assembly formats retain their own versions.
+The first establishment records `initial`. Later changes list width, height,
+DPR, medium, page box, color, continuous viewport orientation and media
+orientation in that order, omitting unchanged fields. A print box can change
+media orientation at an unchanged continuous viewport.
+
+The work plan and frame trace report whether the update changed inputs,
+preserved pending work for retry, or was a clean no-op. The pending summary
+merges a fixed set of causes until paired recording, including atlas capacity.
+The frame trace gives the planned downstream actions, actual artifact actions
+and executed repaint scope. The retained snapshot keeps the last effective CSS
+transition. All three diagnostics are passive and bounded. Existing assembly
+observations retain their structured fields.
 
 ## Deferred consumers
 

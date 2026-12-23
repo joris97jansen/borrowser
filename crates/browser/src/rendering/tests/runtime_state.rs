@@ -2048,12 +2048,17 @@ fn aq2_target_changes_are_atomic_and_feed_real_work_plans() {
         page_box: Some(CssViewportSize::new(800.0, 600.0).unwrap()),
     };
     let mut pending = PendingRenderWork::default();
-    for (target, color_bits, changed) in [
-        (print, None, "medium"),
-        (paged, None, "page-box"),
-        (paged, Some(0), "color"),
-        (paged, Some(8), "color"),
-        (RenderingTarget::Screen, None, "medium page-box color"),
+    for (target, color_bits, changed, layout_changed) in [
+        (print, None, "medium media-orientation", true),
+        (paged, None, "page-box media-orientation", true),
+        (paged, Some(0), "color", false),
+        (paged, Some(8), "color", false),
+        (
+            RenderingTarget::Screen,
+            None,
+            "medium page-box color media-orientation",
+            true,
+        ),
     ] {
         let facts = RenderingEnvironment {
             target,
@@ -2061,13 +2066,7 @@ fn aq2_target_changes_are_atomic_and_feed_real_work_plans() {
             ..screen
         };
         let before = page.retained_render_state_debug_snapshot();
-        let request = page.update_environment(facts).unwrap().unwrap();
-        assert_eq!(
-            request.entry_point(),
-            RenderInvalidationEntryPoint::ViewportChanged
-        );
-        pending.push(request);
-        assert_eq!(pending.requests().len(), 1);
+        assert_eq!(page.update_environment(facts), Ok(None));
         let after = page.retained_render_state_debug_snapshot();
         assert_eq!(
             after.environment.unwrap().generation.0,
@@ -2076,7 +2075,7 @@ fn aq2_target_changes_are_atomic_and_feed_real_work_plans() {
         assert_eq!(after.render_epoch, before.render_epoch.next());
         assert_eq!(
             after.generations.layout_input_generation,
-            before.generations.layout_input_generation + 1
+            before.generations.layout_input_generation + u64::from(layout_changed)
         );
         assert_eq!(after.style_artifacts, initial.style_artifacts);
         assert_eq!(
@@ -2101,14 +2100,12 @@ fn aq2_target_changes_are_atomic_and_feed_real_work_plans() {
             plan.restyle.decision,
             RenderWorkDecision::ReuseRetainedStyle
         );
-        assert!(matches!(
-            plan.relayout_execution,
-            RelayoutExecution::ConservativeDocumentFallback {
-                requested_scope: DirtyScope::Viewport,
-                ..
-            }
-        ));
-        assert_eq!(plan.repaint_execution, RepaintExecution::Viewport);
+        assert_eq!(plan.relayout_execution, RelayoutExecution::FullDocument);
+        assert_eq!(plan.repaint_execution, RepaintExecution::FullDocument);
+        assert!(
+            plan.to_debug_snapshot()
+                .contains("environment-work: update=retry")
+        );
     }
     for source in [
         IntrinsicRenderInvalidationSource::ResourceStateChanged,
@@ -2121,7 +2118,7 @@ fn aq2_target_changes_are_atomic_and_feed_real_work_plans() {
     assert_eq!(plan.relayout.scope, DirtyScope::Document);
     assert_eq!(plan.repaint.scope, DirtyScope::Document);
     for reason in [
-        DirtyReason::ViewportChanged,
+        DirtyReason::PageTargetChanged,
         DirtyReason::RuntimeInputState,
         DirtyReason::ResourceStateChanged,
     ] {
@@ -2259,7 +2256,7 @@ fn aq4_same_document_switches_media_and_restores_winners() {
         ),
         (screen, (255, 0, 0, 255)),
     ] {
-        page.update_environment(facts).unwrap().unwrap();
+        page.update_environment(facts).unwrap();
         assert_eq!(color(&mut page), expected);
         let after = page.retained_render_state_debug_snapshot().style_artifacts;
         assert_eq!(after.key, original);
@@ -2318,13 +2315,14 @@ fn aq4_phase_boundary_trace_uses_actual_style_action_on_clean_crossings() {
             .unwrap();
         assert!(!request.requests_style_work());
         let stale = page.render_pipeline_debug_snapshot();
-        assert!(!stale.style_dirty);
-        assert!(
-            stale
-                .dirty_state
-                .entries
-                .iter()
-                .all(|e| e.phase != DirtyPhase::Style)
+        assert_eq!(stale.style_dirty, dependent);
+        assert_eq!(
+            stale.dirty_state.entries.contains(&DirtyEntry::new(
+                DirtyPhase::Style,
+                DirtyReason::StyleEnvironmentChanged,
+                DirtyScope::Document,
+            )),
+            dependent,
         );
         assert_eq!(
             stale.computed_styles == RenderArtifactState::RetainedStale,
@@ -2547,7 +2545,9 @@ fn aq4_failed_switch_retries_without_publishing_a_stale_pair() {
     drop(style_output_for_test(&mut page));
     let initial = page.render_pipeline_debug_snapshot().style_artifacts;
     page.update_environment(aq4_facts(650.0)).unwrap().unwrap();
+    assert!(page.environment_work().unwrap().style_requested);
     page.update_environment(aq4_facts(600.0)).unwrap().unwrap();
+    assert!(!page.environment_work().unwrap().style_requested);
     drop(style_output_for_test(&mut page));
     assert_eq!(
         page.render_pipeline_debug_snapshot()
@@ -2568,6 +2568,10 @@ fn aq4_failed_switch_retries_without_publishing_a_stale_pair() {
             initial.stats.recompute_count
         );
         assert!(page.style_dependency_debug_snapshot().is_none());
+        assert_eq!(page.update_environment(aq4_facts(650.0)), Ok(None));
+        let work = page.environment_work().unwrap();
+        assert!(!work.updated && work.style_requested);
+        assert!(work.pending.contains(environment::EnvironmentChange::Width));
     }
     page.update_environment(aq4_facts(600.0)).unwrap().unwrap();
     assert_eq!(
@@ -2604,7 +2608,7 @@ fn aq5_retained_resize_eligibility_and_failure_recovery() {
             ),
             (screen, "screen"),
         ] {
-            page.update_environment(facts).unwrap().unwrap();
+            page.update_environment(facts).unwrap();
             assert!(page.viewport_resolution_debug_snapshot().is_none());
             drop(style_output_for_test(&mut page));
             let debug = page.viewport_resolution_debug_snapshot().unwrap().unwrap();
@@ -2726,16 +2730,16 @@ fn aq5_atlas_change_advances_measurement_without_changing_css_environment() {
     page.update_frame_environment(facts, 2048).unwrap();
     drop(style_output_for_test(&mut page));
     let before = page.retained_render_state_debug_snapshot();
-    assert!(
-        page.update_frame_environment(facts, 4096)
-            .unwrap()
-            .is_some()
-    );
-    assert!(
-        page.update_frame_environment(facts, 4096)
-            .unwrap()
-            .is_none()
-    );
+    assert_eq!(page.update_frame_environment(facts, 4096), Ok(None));
+    let plan = page.derive_render_work_plan(&PendingRenderWork::default());
+    assert_eq!(plan.relayout_execution, RelayoutExecution::FullDocument);
+    assert_eq!(plan.repaint_execution, RepaintExecution::FullDocument);
+    assert!(plan.dirty_state.entries().contains(&DirtyEntry::new(
+        DirtyPhase::Layout,
+        DirtyReason::TextMeasurementChanged,
+        DirtyScope::Document,
+    )));
+    assert_eq!(page.update_frame_environment(facts, 4096), Ok(None));
     drop(style_output_for_test(&mut page));
     let after = page.retained_render_state_debug_snapshot();
     assert_eq!(before.environment, after.environment);

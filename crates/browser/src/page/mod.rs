@@ -35,13 +35,16 @@ use crate::rendering::{
 };
 use crate::tab::image_intrinsic::{ImageChanges, ImageInputs};
 use gfx::input::InputValueStore;
+#[cfg(any(test, feature = "conformance-observation"))]
 use gfx::paint::PaintArtifact;
 use html::{
     Node,
     dom_utils::outline_from_dom,
     head::{HeadMetadata, extract_head_metadata},
 };
-use layout::{RetainedLayoutArtifact, RetainedLayoutFrameResult, RetainedLayoutKeySeed};
+#[cfg(test)]
+use layout::RetainedLayoutArtifact;
+use layout::{RetainedLayoutFrameResult, RetainedLayoutKeySeed};
 
 /// Read-only status of AF metadata for later invalidation. The current style
 /// artifact is validated independently of this index.
@@ -299,7 +302,6 @@ impl PageState {
         self.rendering.update_environment(facts, None)
     }
 
-    #[cfg(feature = "conformance-observation")]
     pub(crate) fn environment_generation(
         &self,
     ) -> Option<crate::rendering::environment::EnvironmentGeneration> {
@@ -318,16 +320,29 @@ impl PageState {
             retained_dirty_state: self.rendering.dirty_state(),
             pending_work,
         })
+        .with_environment_work(self.environment_work())
+    }
+
+    pub(crate) fn environment_work(
+        &self,
+    ) -> Option<crate::rendering::environment::EnvironmentWork> {
+        self.rendering.environment_work()
+    }
+
+    pub(crate) fn finish_environment_work(&mut self) {
+        self.rendering.finish_environment_work();
     }
 
     pub(crate) fn retained_layout_key_seed(&self) -> RetainedLayoutKeySeed {
         self.rendering.retained_layout_key_seed()
     }
 
+    #[cfg(test)]
     pub(crate) fn retained_layout_artifact(&self) -> Option<&RetainedLayoutArtifact> {
         self.rendering.retained_layout_artifact()
     }
 
+    #[cfg(any(test, feature = "conformance-observation"))]
     pub(crate) fn retained_paint_artifact(&self) -> Option<&PaintArtifact> {
         self.rendering.retained_paint_artifact()
     }

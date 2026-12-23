@@ -1,6 +1,7 @@
 use crate::document_style::DocumentStyleSet;
 use crate::rendering::environment::{
-    EnvironmentUpdateError, RenderingEnvironment, RetainedEnvironment,
+    EnvironmentChange, EnvironmentChanges, EnvironmentUpdateError, EnvironmentWork,
+    RenderingEnvironment, RetainedEnvironment,
 };
 use crate::rendering::{
     DirtyEntry, DirtyPhase, DirtyReason, DirtyScope, DirtyStateDebugSnapshot,
@@ -59,6 +60,8 @@ pub(super) struct RetainedRenderState {
     pub(super) render_epoch: RenderEpoch,
     pub(super) environment: Option<RetainedEnvironment>,
     atlas_width: Option<usize>,
+    pending_environment: EnvironmentChanges,
+    environment_updated: bool,
     pub(super) document_styles: DocumentStyleSet,
     pub(super) generations: PageStyleGenerations,
     pub(super) style_cache: Option<PageStyleCache>,
@@ -92,6 +95,8 @@ impl RetainedRenderState {
             render_epoch: RenderEpoch::initial(),
             environment: None,
             atlas_width: None,
+            pending_environment: EnvironmentChanges::default(),
+            environment_updated: false,
             document_styles: DocumentStyleSet::default(),
             generations: PageStyleGenerations::default(),
             style_cache: None,
@@ -121,6 +126,7 @@ impl RetainedRenderState {
         self.render_epoch = RenderEpoch::initial();
         self.environment = None;
         self.atlas_width = None;
+        self.finish_environment_work();
         self.document_styles.clear();
         self.generations = PageStyleGenerations::default();
         self.style_cache = None;
@@ -145,50 +151,125 @@ impl RetainedRenderState {
         self.identities.reset_for_navigation();
     }
 
+    /// Installs the facts and retains phase work. The returned request is the
+    /// existing viewport notification for establishment or a size change.
     pub(super) fn update_environment(
         &mut self,
         facts: RenderingEnvironment,
         atlas_width: Option<usize>,
     ) -> Result<Option<RenderInvalidationRequest>, EnvironmentUpdateError> {
+        use EnvironmentChange::*;
+
         let next = RetainedEnvironment::transition(self.environment, facts)?;
-        let measurement_changed = self
-            .atlas_width
-            .zip(atlas_width)
-            .is_some_and(|(old, new)| old != new)
-            || self
-                .environment
-                .is_some_and(|old| old.facts.dpr != facts.dpr);
+        let mut changes = next.map_or_else(EnvironmentChanges::default, |state| state.changes);
         let width = atlas_width.or(self.atlas_width);
-        if next.is_none() && !measurement_changed {
-            self.atlas_width = width;
+        if self.environment.is_some() && self.atlas_width != width {
+            changes.insert(Atlas);
+        }
+        if changes.is_empty() {
+            self.environment_updated = false;
             return Ok(None);
         }
+
+        let viewport_changed =
+            changes.contains(Initial) || changes.contains(Width) || changes.contains(Height);
+        let target_changed = changes.contains(Medium) || changes.contains(PageBox);
+        let dpr_changed = changes.contains(Dpr);
+        let measurement_changed = dpr_changed || changes.contains(Atlas);
+
+        // Reserve all identities before installing facts or marking work.
         let measurement = self
             .generations
             .text_measurement
             .checked_add(u64::from(measurement_changed))
             .ok_or(EnvironmentUpdateError::GenerationExhausted)?;
-        // Reserve every version before changing any retained state. The aggregate
-        // layout key also protects Paint when the rounded width stays unchanged.
         let layout_inputs = self
             .generations
             .layout_inputs
-            .checked_add(1)
+            .checked_add(u64::from(viewport_changed || target_changed))
             .ok_or(EnvironmentUpdateError::GenerationExhausted)?;
         let epoch = self
             .render_epoch
             .checked_next()
             .ok_or(EnvironmentUpdateError::GenerationExhausted)?;
-        let request = render_intrinsic_invalidation_request(
-            IntrinsicRenderInvalidationSource::ViewportChanged,
-        );
+
         self.environment = next.or(self.environment);
         self.atlas_width = width;
         self.generations.text_measurement = measurement;
         self.generations.layout_inputs = layout_inputs;
         self.render_epoch = epoch;
-        self.mark_dirty_for_request(request);
-        Ok(Some(request))
+        self.pending_environment.merge(changes);
+        self.environment_updated = true;
+
+        if next.is_some() {
+            self.dirty_state
+                .remove_phase_reason(DirtyPhase::Style, DirtyReason::StyleEnvironmentChanged);
+            let media = Some(facts.media_environment());
+            if self
+                .style_cache
+                .as_ref()
+                .is_some_and(|cache| !style_accepts_media(cache, media))
+            {
+                self.dirty_state.push(DirtyEntry::new(
+                    DirtyPhase::Style,
+                    DirtyReason::StyleEnvironmentChanged,
+                    DirtyScope::Document,
+                ));
+            }
+        }
+        if target_changed {
+            self.dirty_state.extend([
+                DirtyEntry::new(
+                    DirtyPhase::Layout,
+                    DirtyReason::PageTargetChanged,
+                    DirtyScope::Document,
+                ),
+                DirtyEntry::new(
+                    DirtyPhase::Paint,
+                    DirtyReason::PageTargetChanged,
+                    DirtyScope::Document,
+                ),
+            ]);
+        }
+        if measurement_changed {
+            let paint_reason = if dpr_changed {
+                DirtyReason::DevicePixelRatioChanged
+            } else {
+                DirtyReason::TextMeasurementChanged
+            };
+            self.dirty_state.extend([
+                DirtyEntry::new(
+                    DirtyPhase::Layout,
+                    DirtyReason::TextMeasurementChanged,
+                    DirtyScope::Document,
+                ),
+                DirtyEntry::new(DirtyPhase::Paint, paint_reason, DirtyScope::Document),
+            ]);
+        }
+
+        Ok(viewport_changed.then(|| {
+            let request = render_intrinsic_invalidation_request(
+                IntrinsicRenderInvalidationSource::ViewportChanged,
+            );
+            self.mark_dirty_for_request(request);
+            request
+        }))
+    }
+
+    pub(super) fn environment_work(&self) -> Option<EnvironmentWork> {
+        self.environment.map(|_| EnvironmentWork {
+            pending: self.pending_environment,
+            updated: self.environment_updated,
+            style_requested: self.dirty_state.entries().iter().any(|entry| {
+                entry.phase == DirtyPhase::Style
+                    && entry.reason == DirtyReason::StyleEnvironmentChanged
+            }),
+        })
+    }
+
+    pub(super) fn finish_environment_work(&mut self) {
+        self.pending_environment = EnvironmentChanges::default();
+        self.environment_updated = false;
     }
 
     pub(super) fn advance_render_epoch(&mut self) {
@@ -248,19 +329,42 @@ impl RetainedRenderState {
     }
 
     pub(super) fn retained_layout_artifact_state(&self) -> RetainedLayoutArtifactState {
-        match (&self.layout_cache, self.layout_dirty()) {
-            (None, _) => RetainedLayoutArtifactState::Absent,
-            (Some(_), true) => RetainedLayoutArtifactState::Stale,
-            (Some(_), false) => RetainedLayoutArtifactState::Fresh,
+        if self.reusable_layout_artifact().is_some() {
+            RetainedLayoutArtifactState::Fresh
+        } else if self.layout_cache.is_some() {
+            RetainedLayoutArtifactState::Stale
+        } else {
+            RetainedLayoutArtifactState::Absent
         }
     }
 
+    pub(super) fn reusable_layout_artifact(&self) -> Option<&RetainedLayoutArtifact> {
+        self.layout_cache.as_ref().filter(|artifact| {
+            let width = artifact.source_viewport_width();
+            !self.layout_dirty()
+                && width.is_finite()
+                && width >= 0.0
+                && artifact.key() == self.retained_layout_key_seed().for_viewport_width(width)
+        })
+    }
+
     pub(super) fn retained_paint_artifact_state(&self) -> RetainedPaintArtifactState {
-        match (&self.paint_cache, self.paint_dirty()) {
-            (None, _) => RetainedPaintArtifactState::Absent,
-            (Some(_), true) => RetainedPaintArtifactState::Stale,
-            (Some(_), false) => RetainedPaintArtifactState::Fresh,
+        if self.reusable_paint_artifact().is_some() {
+            RetainedPaintArtifactState::Fresh
+        } else if self.paint_cache.is_some() {
+            RetainedPaintArtifactState::Stale
+        } else {
+            RetainedPaintArtifactState::Absent
         }
+    }
+
+    pub(super) fn reusable_paint_artifact(&self) -> Option<&PaintArtifact> {
+        let layout = self.reusable_layout_artifact()?;
+        let expected = self.retained_paint_key_seed().for_layout_key(layout.key());
+        self.paint_cache
+            .as_ref()
+            .filter(|entry| !self.paint_dirty() && entry.key == expected)
+            .map(|entry| &entry.artifact)
     }
 
     pub(super) fn retained_layout_key_seed(&self) -> RetainedLayoutKeySeed {
@@ -273,10 +377,12 @@ impl RetainedRenderState {
         }
     }
 
+    #[cfg(any(test, feature = "conformance-observation"))]
     pub(super) fn retained_layout_artifact(&self) -> Option<&RetainedLayoutArtifact> {
         self.layout_cache.as_ref()
     }
 
+    #[cfg(any(test, feature = "conformance-observation"))]
     pub(super) fn retained_paint_artifact(&self) -> Option<&PaintArtifact> {
         self.paint_cache.as_ref().map(|entry| &entry.artifact)
     }
@@ -300,9 +406,7 @@ impl RetainedRenderState {
     pub(super) fn style_cache_matches_current_key(&self) -> bool {
         self.style_cache.as_ref().is_some_and(|cache| {
             let media = self.media_environment();
-            cache.key == self.current_style_artifact_key()
-                && cache.resolved.matches_media(media)
-                && cache.computed.matches_media(media)
+            cache.key == self.current_style_artifact_key() && style_accepts_media(cache, media)
         })
     }
 
@@ -570,15 +674,15 @@ impl RetainedRenderState {
         let (styled_tree, layout_tree, paint_output) = if has_dom {
             (
                 RenderArtifactState::BorrowBackedRebuiltOnDemand,
-                match (&self.layout_cache, self.layout_dirty()) {
-                    (None, _) => RenderArtifactState::Absent,
-                    (Some(_), true) => RenderArtifactState::RetainedStale,
-                    (Some(_), false) => RenderArtifactState::RetainedFresh,
+                match self.retained_layout_artifact_state() {
+                    RetainedLayoutArtifactState::Absent => RenderArtifactState::Absent,
+                    RetainedLayoutArtifactState::Stale => RenderArtifactState::RetainedStale,
+                    RetainedLayoutArtifactState::Fresh => RenderArtifactState::RetainedFresh,
                 },
-                match (&self.paint_cache, self.paint_dirty()) {
-                    (None, _) => RenderArtifactState::Absent,
-                    (Some(_), true) => RenderArtifactState::RetainedStale,
-                    (Some(_), false) => RenderArtifactState::RetainedFresh,
+                match self.retained_paint_artifact_state() {
+                    RetainedPaintArtifactState::Absent => RenderArtifactState::Absent,
+                    RetainedPaintArtifactState::Stale => RenderArtifactState::RetainedStale,
+                    RetainedPaintArtifactState::Fresh => RenderArtifactState::RetainedFresh,
                 },
             )
         } else {
@@ -651,6 +755,7 @@ impl RetainedRenderState {
         self.identities.reset_for_document_replacement();
         self.environment = None;
         self.atlas_width = None;
+        self.finish_environment_work();
         self.style_dependency_cache = None;
     }
 
@@ -821,6 +926,10 @@ impl RetainedRenderState {
     }
 }
 
+fn style_accepts_media(cache: &PageStyleCache, media: Option<css::MediaEnvironment>) -> bool {
+    cache.resolved.matches_media(media) && cache.computed.matches_media(media)
+}
+
 impl Default for RetainedRenderState {
     fn default() -> Self {
         Self::new()
@@ -831,15 +940,8 @@ impl Default for RetainedRenderState {
 mod tests {
     use super::*;
 
-    #[test]
-    fn aq2_exhaustion_preserves_environment_artifacts_and_pending_work() {
-        use crate::page::PageState;
-        use crate::rendering::PendingRenderWork;
-        use crate::rendering::environment::DevicePixelRatio;
-        use crate::tab::PageFrameStatus;
-
-        let ctx = egui::Context::default();
-        let mut page = PageState::new();
+    fn render_page() -> crate::page::PageState {
+        let mut page = crate::page::PageState::new();
         let parsed = html::parse_document(
             "<!doctype html><p>test</p>",
             html::HtmlParseOptions::default(),
@@ -850,70 +952,176 @@ mod tests {
             Box::new(parsed.document),
             crate::page::DomMutationFacts::document_replaced_for_tests(),
         );
-        let mut pending = PendingRenderWork::default();
-        let mut input = crate::input_state::DocumentInputState::new();
-        let resources = crate::resources::ResourceManager::new();
-        let mut frame = |page: &mut PageState, pending: &mut PendingRenderWork, width| {
-            ctx.begin_pass(egui::RawInput {
+        page
+    }
+
+    struct FrameHarness {
+        ctx: egui::Context,
+        input: crate::input_state::DocumentInputState,
+        resources: crate::resources::ResourceManager,
+        pending: crate::rendering::PendingRenderWork,
+    }
+
+    impl FrameHarness {
+        fn new() -> Self {
+            Self {
+                ctx: egui::Context::default(),
+                input: crate::input_state::DocumentInputState::new(),
+                resources: crate::resources::ResourceManager::new(),
+                pending: crate::rendering::PendingRenderWork::default(),
+            }
+        }
+
+        fn frame(
+            &mut self,
+            page: &mut crate::page::PageState,
+            width: f32,
+            dpr: f32,
+        ) -> crate::view::ViewContentOutcome {
+            let mut raw = egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
                     egui::vec2(width, 480.0),
                 )),
                 ..Default::default()
-            });
+            };
+            raw.viewports
+                .get_mut(&egui::ViewportId::ROOT)
+                .unwrap()
+                .native_pixels_per_point = Some(dpr);
+            self.ctx.begin_pass(raw);
             let result = crate::view::content(
-                &ctx,
+                &self.ctx,
                 page,
-                &mut input,
-                &resources,
+                &mut self.input,
+                &self.resources,
                 None,
                 false,
-                pending,
+                &mut self.pending,
                 #[cfg(feature = "conformance-observation")]
                 None,
             )
             .unwrap();
-            let _ = ctx.end_pass();
+            let _ = self.ctx.end_pass();
             result
-        };
+        }
+    }
+
+    #[test]
+    fn aq6_stale_paint_key_recomputes_paint_with_compatible_layout() {
+        use crate::rendering::{RelayoutExecution, RepaintExecution};
+        use crate::tab::PageFrameStatus;
+
+        let mut harness = FrameHarness::new();
+        let mut page = render_page();
         assert_eq!(
-            frame(&mut page, &mut pending, 640.0).status,
+            harness.frame(&mut page, 640.0, 1.0).status,
             PageFrameStatus::Rendered
         );
-        pending.push(render_intrinsic_invalidation_request(
+        let original = page.retained_render_state_debug_snapshot();
+        page.rendering
+            .paint_cache
+            .as_mut()
+            .unwrap()
+            .key
+            .paint_input_generation += 1;
+        assert!(page.rendering.dirty_state.is_empty());
+        assert_eq!(
+            page.rendering.retained_layout_artifact_state(),
+            RetainedLayoutArtifactState::Fresh
+        );
+        assert_eq!(
+            page.rendering.retained_paint_artifact_state(),
+            RetainedPaintArtifactState::Stale
+        );
+
+        let prepared = page
+            .prepare_style_phase_for_frame(&harness.pending)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            prepared.work_plan.relayout_execution,
+            RelayoutExecution::ReuseRetained
+        );
+        assert_eq!(
+            prepared.work_plan.repaint_execution,
+            RepaintExecution::FullDocument
+        );
+        assert!(prepared.retained_layout_artifact.is_some());
+        assert!(prepared.retained_paint_artifact.is_none());
+        drop(prepared);
+
+        let result = harness.frame(&mut page, 640.0, 1.0);
+        assert_eq!(result.status, PageFrameStatus::Rendered);
+        let execution = result.trace.unwrap().environment.unwrap();
+        assert_eq!(execution.layout, Some(RetainedLayoutFrameAction::Reused));
+        assert_eq!(execution.paint, Some(RetainedPaintFrameAction::Recomputed));
+        let repaired = page.retained_render_state_debug_snapshot();
+        assert_eq!(repaired.environment, original.environment);
+        assert_eq!(repaired.layout_artifacts.key, original.layout_artifacts.key);
+        assert_eq!(repaired.paint_artifacts.key, original.paint_artifacts.key);
+        assert_eq!(
+            repaired.paint_artifacts.state,
+            RenderArtifactState::RetainedFresh
+        );
+        let repeat = harness.frame(&mut page, 640.0, 1.0);
+        assert_eq!(repeat.status, PageFrameStatus::Rendered);
+        assert_eq!(
+            repeat.trace.unwrap().environment.unwrap().paint,
+            Some(RetainedPaintFrameAction::Reused)
+        );
+    }
+
+    #[test]
+    fn aq2_exhaustion_preserves_environment_artifacts_and_pending_work() {
+        use crate::rendering::environment::DevicePixelRatio;
+        use crate::tab::PageFrameStatus;
+
+        let mut page = render_page();
+        let mut harness = FrameHarness::new();
+        assert_eq!(
+            harness.frame(&mut page, 640.0, 1.0).status,
+            PageFrameStatus::Rendered
+        );
+        harness.pending.push(render_intrinsic_invalidation_request(
             IntrinsicRenderInvalidationSource::InputStateChanged,
         ));
-        let original = pending.clone();
+        let original = harness.pending.clone();
         let baseline = page.retained_render_state_debug_snapshot();
         assert!(baseline.layout_artifacts.key.is_some() && baseline.paint_artifacts.key.is_some());
-        for counter in 0..3 {
+        for counter in 0..4 {
             match counter {
                 0 => page.rendering.environment.as_mut().unwrap().generation.0 = u64::MAX,
                 1 => page.rendering.generations.layout_inputs = u64::MAX,
+                2 => page.rendering.generations.text_measurement = u64::MAX,
                 _ => page.rendering.render_epoch = RenderEpoch::MAX,
             }
             let before = page.retained_render_state_debug_snapshot();
             let mut facts = before.environment.unwrap().facts;
             assert_eq!(page.update_environment(facts), Ok(None));
             facts.dpr = DevicePixelRatio::new(2.0).unwrap();
+            facts.viewport =
+                crate::rendering::environment::CssViewportSize::new(800.0, 480.0).unwrap();
             assert_eq!(
                 page.update_environment(facts),
                 Err(EnvironmentUpdateError::GenerationExhausted)
             );
-            let rejected = frame(&mut page, &mut pending, 800.0);
+            let rejected = harness.frame(&mut page, 800.0, 2.0);
             assert_eq!(rejected.status, PageFrameStatus::FollowupRequired);
             assert!(rejected.trace.is_none() && rejected.followup_render_request.is_none());
-            assert_eq!(pending, original);
+            assert_eq!(harness.pending, original);
             assert_eq!(page.retained_render_state_debug_snapshot(), before);
             page.rendering.environment = baseline.environment;
             page.rendering.generations.layout_inputs = baseline.generations.layout_input_generation;
+            page.rendering.generations.text_measurement =
+                baseline.generations.text_measurement_generation;
             page.rendering.render_epoch = baseline.render_epoch;
         }
         assert_eq!(
-            frame(&mut page, &mut pending, 800.0).status,
+            harness.frame(&mut page, 800.0, 1.0).status,
             PageFrameStatus::Rendered
         );
-        assert!(pending.is_empty());
+        assert!(harness.pending.is_empty());
     }
 
     #[test]

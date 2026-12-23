@@ -137,11 +137,98 @@ impl RenderingEnvironment {
 pub(crate) struct EnvironmentGeneration(pub(crate) u64);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum EnvironmentChange {
+    Initial,
+    Width,
+    Height,
+    Dpr,
+    Medium,
+    PageBox,
+    Color,
+    ViewportOrientation,
+    MediaOrientation,
+    Atlas,
+}
+
+impl EnvironmentChange {
+    const ALL: [(Self, &'static str); 10] = [
+        (Self::Initial, "initial"),
+        (Self::Width, "width"),
+        (Self::Height, "height"),
+        (Self::Dpr, "dpr"),
+        (Self::Medium, "medium"),
+        (Self::PageBox, "page-box"),
+        (Self::Color, "color"),
+        (Self::ViewportOrientation, "viewport-orientation"),
+        (Self::MediaOrientation, "media-orientation"),
+        (Self::Atlas, "atlas"),
+    ];
+
+    const fn mask(self) -> u16 {
+        1 << (self as u16)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct EnvironmentChanges(u16);
+
+impl EnvironmentChanges {
+    pub(crate) fn insert(&mut self, change: EnvironmentChange) {
+        self.0 |= change.mask();
+    }
+
+    pub(crate) fn contains(self, change: EnvironmentChange) -> bool {
+        self.0 & change.mask() != 0
+    }
+
+    pub(crate) fn merge(&mut self, other: Self) {
+        self.0 |= other.0;
+    }
+
+    pub(crate) fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    pub(crate) fn write_labels(self, out: &mut String) -> fmt::Result {
+        for (change, label) in EnvironmentChange::ALL {
+            if self.contains(change) {
+                write!(out, " {label}")?;
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct EnvironmentWork {
+    pub(crate) pending: EnvironmentChanges,
+    pub(crate) updated: bool,
+    pub(crate) style_requested: bool,
+}
+
+impl EnvironmentWork {
+    pub(crate) fn write_snapshot(self, out: &mut String) -> fmt::Result {
+        let status = if self.updated {
+            "changed"
+        } else if self.pending.is_empty() {
+            "no-op"
+        } else {
+            "retry"
+        };
+        write!(out, "environment-work: update={status} pending:")?;
+        if self.pending.is_empty() {
+            write!(out, " none")?;
+        }
+        self.pending.write_labels(out)?;
+        writeln!(out, " style-requested={}", self.style_requested)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct RetainedEnvironment {
     pub(crate) generation: EnvironmentGeneration,
     pub(crate) facts: RenderingEnvironment,
-    // Keep only the last effective transition. None denotes initial establishment.
-    changes: Option<[bool; 6]>,
+    pub(crate) changes: EnvironmentChanges,
 }
 
 impl RetainedEnvironment {
@@ -149,30 +236,48 @@ impl RetainedEnvironment {
         previous: Option<Self>,
         facts: RenderingEnvironment,
     ) -> Result<Option<Self>, EnvironmentUpdateError> {
-        let mut generation = EnvironmentGeneration::default();
-        let changes = if let Some(old) = previous {
-            if old.facts == facts {
+        use EnvironmentChange::*;
+
+        let mut changes = EnvironmentChanges::default();
+        let generation = if let Some(old) = previous {
+            let before = old.facts;
+            if before == facts {
                 return Ok(None);
             }
-            generation = old.generation;
-            let before = old.facts;
-            Some([
-                before.viewport.width != facts.viewport.width,
-                before.viewport.height != facts.viewport.height,
-                before.dpr != facts.dpr,
-                std::mem::discriminant(&before.target) != std::mem::discriminant(&facts.target),
-                before.target.page_box() != facts.target.page_box(),
-                before.color_bits != facts.color_bits,
-            ])
+            for (change, changed) in [
+                (Width, before.viewport.width != facts.viewport.width),
+                (Height, before.viewport.height != facts.viewport.height),
+                (Dpr, before.dpr != facts.dpr),
+                (
+                    Medium,
+                    std::mem::discriminant(&before.target) != std::mem::discriminant(&facts.target),
+                ),
+                (PageBox, before.target.page_box() != facts.target.page_box()),
+                (Color, before.color_bits != facts.color_bits),
+                (
+                    ViewportOrientation,
+                    before.viewport.orientation() != facts.viewport.orientation(),
+                ),
+                (
+                    MediaOrientation,
+                    before.media_size().map(CssViewportSize::orientation)
+                        != facts.media_size().map(CssViewportSize::orientation),
+                ),
+            ] {
+                if changed {
+                    changes.insert(change);
+                }
+            }
+            old.generation
+                .0
+                .checked_add(1)
+                .ok_or(EnvironmentUpdateError::GenerationExhausted)?
         } else {
-            None
+            changes.insert(Initial);
+            1
         };
-        generation.0 = generation
-            .0
-            .checked_add(1)
-            .ok_or(EnvironmentUpdateError::GenerationExhausted)?;
         Ok(Some(Self {
-            generation,
+            generation: EnvironmentGeneration(generation),
             facts,
             changes,
         }))
@@ -214,16 +319,7 @@ impl RetainedEnvironment {
             None => writeln!(out, "  color-bits: unavailable")?,
         }
         write!(out, "  changed:")?;
-        if let Some(changes) = self.changes {
-            let names = ["width", "height", "dpr", "medium", "page-box", "color"];
-            for (changed, name) in changes.into_iter().zip(names) {
-                if changed {
-                    write!(out, " {name}")?;
-                }
-            }
-        } else {
-            write!(out, " initial")?;
-        }
+        self.changes.write_labels(out)?;
         writeln!(out)
     }
 }
@@ -334,7 +430,7 @@ mod tests {
                 "  page-box-css-px: 600x800\n",
                 "  resolution-dppx: unavailable\n",
                 "  color-bits: 0\n",
-                "  changed: width medium page-box color\n",
+                "  changed: width medium page-box color media-orientation\n",
             )
         );
     }

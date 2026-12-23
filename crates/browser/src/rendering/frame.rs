@@ -14,19 +14,21 @@ use gfx::viewport::{
 use layout::{RetainedLayoutArtifact, RetainedLayoutFrameResult, RetainedLayoutKeySeed};
 
 use super::debug::{
-    RenderFrameExecutionTrace, RenderPhaseExecutionKind, RenderPhaseExecutionTrace,
+    EnvironmentExecution, RenderFrameExecutionTrace, RenderPhaseExecutionKind,
+    RenderPhaseExecutionTrace,
 };
 use super::invalidation::{
     IntrinsicRenderInvalidationSource, PendingRenderWork, PhaseRerunSource,
     RenderInvalidationRequest, render_intrinsic_invalidation_request,
 };
 use super::page_background::find_page_background_color;
-use super::types::{PaintInvalidationScope, RepaintExecutionPlan, RepaintExecutionScope};
 use super::types::{RenderRebuildTrigger, RenderingPhase};
+use super::types::{RepaintExecutionPlan, RepaintExecutionScope};
 use super::work_plan::{RenderWorkPlan, RepaintExecution};
 use super::{RetainedPaintArtifactKeySeed, RetainedPaintFrameAction, RetainedPaintFrameResult};
 
 pub(crate) struct OrchestratedFrameOutcome {
+    pub(crate) environment_generation: Option<super::environment::EnvironmentGeneration>,
     pub(crate) action: Option<PageAction>,
     pub(crate) followup_render_request: Option<RenderInvalidationRequest>,
     pub(crate) trace: RenderFrameExecutionTrace,
@@ -35,7 +37,6 @@ pub(crate) struct OrchestratedFrameOutcome {
 }
 
 pub(crate) struct PreparedPageFrame<'a> {
-    #[cfg(feature = "conformance-observation")]
     environment_generation: Option<super::environment::EnvironmentGeneration>,
     #[cfg(feature = "conformance-observation")]
     style_key: super::RetainedStyleArtifactKey,
@@ -78,7 +79,6 @@ pub(crate) fn prepare_page_frame(
     page: &mut PageState,
     pending_work: PendingRenderWork,
 ) -> Result<Option<PreparedPageFrame<'_>>, ComputedStyleResolutionError> {
-    #[cfg(feature = "conformance-observation")]
     let environment_generation = page.environment_generation();
     let form_controls = page.form_controls.clone();
 
@@ -89,7 +89,6 @@ pub(crate) fn prepare_page_frame(
     let page_background = find_page_background_color(&prepared_style.style_output);
 
     Ok(Some(PreparedPageFrame {
-        #[cfg(feature = "conformance-observation")]
         environment_generation,
         #[cfg(feature = "conformance-observation")]
         style_key: prepared_style.style_key,
@@ -186,7 +185,6 @@ pub(crate) fn execute_prepared_page_frame(
     >,
 ) -> OrchestratedFrameOutcome {
     let PreparedPageFrame {
-        #[cfg(feature = "conformance-observation")]
         environment_generation,
         #[cfg(feature = "conformance-observation")]
         style_key,
@@ -207,7 +205,7 @@ pub(crate) fn execute_prepared_page_frame(
         image_sources,
         image_inputs,
     };
-    let repaint_policy = viewport_repaint_policy(&pending_work);
+    let repaint_policy = viewport_repaint_policy(work_plan.repaint_execution);
     let images = FrameImages {
         info: &replaced_info,
         resources,
@@ -278,7 +276,7 @@ pub(crate) fn execute_prepared_page_frame(
         _ => None,
     };
 
-    let trace = build_render_frame_execution_trace(
+    let mut trace = build_render_frame_execution_trace(
         &pending_work,
         style_action != super::RetainedStyleArtifactAction::Reused,
         viewport_result.viewport_changed,
@@ -292,10 +290,18 @@ pub(crate) fn execute_prepared_page_frame(
             .as_ref()
             .is_some_and(|result| matches!(result.action, RetainedPaintFrameAction::Reused)),
     );
-    debug_assert_eq!(
-        trace.repaint_execution.scope,
-        repaint_execution_scope_from_viewport(viewport_result.repaint_scope)
-    );
+    trace.repaint_execution.scope =
+        repaint_execution_scope_from_viewport(viewport_result.repaint_scope);
+    trace.environment = work_plan.environment.map(|work| EnvironmentExecution {
+        work,
+        planned: Some((work_plan.relayout_execution, work_plan.repaint_execution)),
+        style: style_action,
+        layout: viewport_result
+            .retained_layout_result
+            .as_ref()
+            .map(|result| result.action),
+        paint: retained_paint_result.as_ref().map(|result| result.action),
+    });
     let followup_render_request = viewport_result.requested_followup_render.then(|| {
         render_intrinsic_invalidation_request(IntrinsicRenderInvalidationSource::InputStateChanged)
     });
@@ -326,6 +332,7 @@ pub(crate) fn execute_prepared_page_frame(
         };
     }
     OrchestratedFrameOutcome {
+        environment_generation,
         action: viewport_result.action,
         followup_render_request,
         trace,
@@ -402,6 +409,7 @@ pub(crate) fn build_render_frame_execution_trace(
     };
 
     RenderFrameExecutionTrace {
+        environment: None,
         triggered_entry_points,
         style: phase_trace(RenderingPhase::Style, style, style_fallback),
         layout: phase_trace(RenderingPhase::Layout, layout, layout_fallback),
@@ -446,19 +454,17 @@ fn push_unique<T: Copy + PartialEq>(items: &mut Vec<T>, item: T) {
     }
 }
 
-fn viewport_repaint_policy(pending_work: &PendingRenderWork) -> ViewportRepaintPolicy {
-    let paint = pending_work.paint_invalidations();
-    let pending_scope = paint
-        .effective_scope()
-        .map(viewport_repaint_scope_from_paint);
-    ViewportRepaintPolicy::from_pending_scope(pending_scope)
-}
-
-fn viewport_repaint_scope_from_paint(scope: PaintInvalidationScope) -> ViewportRepaintScope {
-    match scope {
-        PaintInvalidationScope::Viewport => ViewportRepaintScope::Viewport,
-        PaintInvalidationScope::Document => ViewportRepaintScope::Document,
-    }
+fn viewport_repaint_policy(execution: RepaintExecution) -> ViewportRepaintPolicy {
+    let scope = match execution {
+        RepaintExecution::None | RepaintExecution::ReuseRetained => None,
+        RepaintExecution::Viewport | RepaintExecution::ConservativeViewportFallback { .. } => {
+            Some(ViewportRepaintScope::Viewport)
+        }
+        RepaintExecution::FullDocument | RepaintExecution::ConservativeDocumentFallback { .. } => {
+            Some(ViewportRepaintScope::Document)
+        }
+    };
+    ViewportRepaintPolicy::from_pending_scope(scope)
 }
 
 fn repaint_execution_scope_from_viewport(scope: ViewportRepaintScope) -> RepaintExecutionScope {

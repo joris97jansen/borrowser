@@ -102,6 +102,7 @@ pub enum RepaintExecution {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RenderWorkPlan {
+    pub(crate) environment: Option<super::environment::EnvironmentWork>,
     pub entry_points: Vec<RenderInvalidationEntryPoint>,
     pub dirty_state: RenderDirtyState,
     pub restyle: PlannedRenderWork,
@@ -133,6 +134,7 @@ impl RenderWorkPlan {
             .collect::<Vec<_>>();
 
         Self {
+            environment: None,
             entry_points,
             restyle: plan_restyle(
                 input.has_dom,
@@ -171,6 +173,25 @@ impl RenderWorkPlan {
         }
     }
 
+    pub(crate) fn with_environment_work(
+        mut self,
+        environment: Option<super::environment::EnvironmentWork>,
+    ) -> Self {
+        self.environment = environment;
+        if environment.is_some_and(|work| work.style_requested) {
+            self.restyle.scope = DirtyScope::Document;
+            if self.restyle.decision == RenderWorkDecision::ReuseRetainedStyle {
+                self.restyle.decision = RenderWorkDecision::Restyle;
+                self.restyle.reasons.clear();
+            }
+            let reason = RenderWorkPlanReason::Dirty(DirtyReason::StyleEnvironmentChanged);
+            if !self.restyle.reasons.contains(&reason) {
+                self.restyle.reasons.push(reason);
+            }
+        }
+        self
+    }
+
     pub fn to_debug_snapshot(&self) -> String {
         let mut out = String::new();
         writeln!(&mut out, "version: 1").expect("write render work plan snapshot");
@@ -188,6 +209,11 @@ impl RenderWorkPlan {
         append_planned_work_snapshot(&mut out, "repaint", &self.repaint);
         append_repaint_execution_snapshot(&mut out, self.repaint_execution);
         append_fallback_snapshot(&mut out, self.conservative_fallback);
+        if let Some(environment) = self.environment {
+            environment
+                .write_snapshot(&mut out)
+                .expect("write environment work");
+        }
         out
     }
 }

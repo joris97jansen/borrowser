@@ -71,16 +71,10 @@ and [retained rendering contract](ac10-retained-rendering-runtime-closeout.md).
 
 ## Environment changes
 
-**Today** a [viewport invalidation](../../crates/browser/src/rendering/invalidation.rs)
-requests Layout and consequent Paint work. It leaves Style clean unless
-another input has dirtied it. The
-[retained style key](../../crates/browser/src/rendering/lifecycle.rs) uses
-the identity domain and style-input and stylesheet generations.
-[SelectorMatchingEnvironment](../../crates/css/src/selectors/matching/environment.rs)
-carries the parser's document mode. Reuse requires clean style, a matching
-key and a compatible matching environment.
-
-**AQ requires the following sequence.**
+[AQ6 environment invalidation](aq2-rendering-environment.md#generation-and-invalidation)
+integrates environment transitions with AC. The [retained Style key](../../crates/browser/src/rendering/lifecycle.rs)
+still uses identity and style-input and stylesheet generations. Style validity
+also requires document-mode and CSS projection compatibility.
 
 1. Browser establishes a coherent set of target facts **before** checking
    dependent style reuse, computing values or selecting resources. Measuring
@@ -117,8 +111,8 @@ key and a compatible matching environment.
 For example, moving from 639.9 to 640.1 CSS px crosses a 640 px breakpoint
 while staying inside GFX's 0.5 px change threshold and the same
 [rounded Layout width key](../../crates/layout/src/retained.rs). CSS must
-see the crossing. Height alone can affect `vh`, DPR alone can affect image
-selection, and switching to print can change active rules at identical
+see the crossing. Height alone can affect `vh`, DPR alone can affect screen
+resolution and actual glyph measurement, and switching to print can change active rules at identical
 dimensions. Conversely, a fixed style with no relevant dependency remains
 eligible for reuse across resizes. See the existing
 [resize guard](../../crates/browser/src/rendering/tests/perf_guards.rs)

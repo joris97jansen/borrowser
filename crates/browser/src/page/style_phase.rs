@@ -6,7 +6,10 @@ use gfx::paint::PaintArtifact;
 use layout::{RetainedLayoutArtifact, RetainedLayoutKeySeed};
 
 use crate::rendering::RetainedPaintArtifactKeySeed;
-use crate::rendering::{PendingRenderWork, RenderWorkPlan, RetainedStyleArtifactAction};
+use crate::rendering::{
+    PendingRenderWork, RelayoutExecution, RenderWorkPlan, RepaintExecution,
+    RetainedStyleArtifactAction,
+};
 
 use super::PageState;
 use super::style_cache::{StyleRecalcKind, StyleRecomputeState, recompute_styles};
@@ -70,15 +73,28 @@ impl PageState {
         &mut self,
         pending_work: &PendingRenderWork,
     ) -> Result<Option<PreparedStylePhaseForFrame<'_>>, ComputedStyleResolutionError> {
+        let environment = self.environment_work();
         let Some(action) = self.ensure_retained_style_artifacts()? else {
             return Ok(None);
         };
 
-        let work_plan = self.derive_render_work_plan(pending_work);
+        let work_plan = self
+            .derive_render_work_plan(pending_work)
+            .with_environment_work(environment);
         let retained_layout_key_seed = self.retained_layout_key_seed();
-        let retained_layout_artifact = self.retained_layout_artifact().cloned();
+        let retained_layout_artifact =
+            if work_plan.relayout_execution == RelayoutExecution::ReuseRetained {
+                self.rendering.reusable_layout_artifact().cloned()
+            } else {
+                None
+            };
         let retained_paint_key_seed = self.retained_paint_key_seed();
-        let retained_paint_artifact = self.retained_paint_artifact().cloned();
+        let retained_paint_artifact =
+            if work_plan.repaint_execution == RepaintExecution::ReuseRetained {
+                self.rendering.reusable_paint_artifact().cloned()
+            } else {
+                None
+            };
 
         let Some(dom) = self.dom.as_deref() else {
             return Ok(None);
