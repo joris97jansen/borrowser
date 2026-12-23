@@ -1,0 +1,102 @@
+images v1
+## discovery
+/doc/page.html base=/doc/page.html css=[]
+ImageDiscovery {
+  img[0] picture=None source-prefix=0 src=present/resolved/Image/Supported srcset=missing sizes=missing width=missing height=missing alt=missing
+  img[1] picture=None source-prefix=0 src=missing/inapplicable srcset=present sizes=missing width=missing height=missing alt=missing
+    occurrence[1] candidate[0] descriptor=density address=resolved/Image/Supported
+    occurrence[1] candidate[1] descriptor=density address=resolved/Image/Supported
+    occurrence[1] candidate[2] descriptor=width-deferred address=resolved/Image/Supported
+  source[2] picture=7 source-order=0 srcset=present sizes=missing width=missing height=missing media=missing type=present/deferred
+    occurrence[2] candidate[0] descriptor=omitted address=resolved/Image/Supported
+  source[3] picture=7 source-order=1 srcset=present sizes=missing width=missing height=missing media=present/deferred type=missing
+    occurrence[3] candidate[0] descriptor=omitted address=resolved/Image/Supported
+  source[4] picture=7 source-order=2 srcset=present sizes=missing width=present height=missing media=missing type=present/deferred
+    occurrence[4] candidate[0] descriptor=density address=resolved/Image/Supported
+  source[5] picture=7 source-order=3 srcset=present sizes=missing width=missing height=missing media=missing type=missing
+    occurrence[5] candidate[0] descriptor=omitted address=resolved/Image/Supported
+  img[6] picture=Some(7) source-prefix=4 src=present/resolved/Image/Supported srcset=missing sizes=missing width=missing height=present alt=missing
+  availability=committed semantic-complete=true formatting-complete=true
+  rows=14/14 diagnostics=0/0 syntax-total=0 ah-total=0
+  structural-omission=None diagnostic-limit=false
+}
+0 direct alt=Missing
+1 density alt=Missing
+2 picture alt=Missing
+## selection
+sources=["width-deferred", "mime-ineligible", "media-deferred", "eligible", "unconsidered-after-earlier-source"]
+ImageSelection v1 {
+  img[0] picture=None source-prefix=0 src=Present/Selected/resolved/Image/Supported srcset=missing sizes=missing width=missing height=missing outcome=selected source=ImgSrc/0 candidate=None density=one address=resolved/Image/Supported ah-events=0
+  img[1] picture=None source-prefix=0 src=Missing/Missing/inapplicable srcset=present sizes=missing width=missing height=missing outcome=selected source=ImgSrcset/1 candidate=Some(0) density=above-one address=resolved/Image/Supported ah-events=0
+    occurrence[1] candidate[0] decision=Selected descriptor=density address=resolved/Image/Supported
+    occurrence[1] candidate[1] decision=DensityRejected descriptor=density address=resolved/Image/Supported
+    occurrence[1] candidate[2] decision=WidthDeferred descriptor=width-deferred address=resolved/Image/Supported
+  source[2] picture=7 source-order=0 srcset=present sizes=missing width=missing height=missing outcome=mime-ineligible media=Some(Missing) type=Some(Unsupported)
+    occurrence[2] candidate[0] decision=Unconsidered descriptor=omitted address=resolved/Image/Supported
+  source[3] picture=7 source-order=1 srcset=present sizes=missing width=missing height=missing outcome=media-deferred media=Some(Deferred) type=None
+    occurrence[3] candidate[0] decision=Unconsidered descriptor=omitted address=resolved/Image/Supported
+  source[4] picture=7 source-order=2 srcset=present sizes=missing width=present height=missing outcome=eligible media=Some(Missing) type=Some(Png)
+    occurrence[4] candidate[0] decision=Selected descriptor=density address=resolved/Image/Supported
+  source[5] picture=7 source-order=3 srcset=present sizes=missing width=missing height=missing outcome=unconsidered-after-earlier-source media=None type=None
+    occurrence[5] candidate[0] decision=Unconsidered descriptor=omitted address=resolved/Image/Supported
+  img[6] picture=Some(7) source-prefix=4 src=Present/Unconsidered/resolved/Image/Supported srcset=missing sizes=missing width=missing height=present outcome=selected source=PictureSource/4 candidate=Some(0) density=above-one address=resolved/Image/Supported ah-events=0
+  availability=committed semantic-complete=true formatting-complete=true
+  base=fallback owners=3 unissued-jobs=3 sources-evaluated=3 entries-inspected=6 fallback-inspections=2 ranks=6 rank-visits=4
+  rows=14/14 diagnostics=0/0 structural-omission=None diagnostic-omission=false
+}
+ImgSrc[0] None 1x presents=true operation=0 visible=true
+ImgSrcset[1] Some(0) 2x presents=false operation=0 visible=true
+PictureSource[4] Some(0) 2x presents=false operation=2 visible=false
+## fetch
+owner=0 source=Some(ImgSrc) occurrence=Some(0) candidate=None density=1.0 operation=0 phase=Acquired response=Selected status=Some(200) http-error=Some(false) hops=Some(0) mime=Some(Png) observed=78 delivered=Some(78) retained=78 transport=None omission=None
+owner=1 source=Some(ImgSrcset) occurrence=Some(1) candidate=Some(0) density=2.0 operation=0 phase=Acquired response=Selected status=Some(200) http-error=Some(false) hops=Some(0) mime=Some(Png) observed=78 delivered=Some(78) retained=78 transport=None omission=None
+owner=2 source=Some(PictureSource) occurrence=Some(4) candidate=Some(0) density=2.0 operation=2 phase=Acquired response=Selected status=Some(200) http-error=Some(false) hops=Some(0) mime=Some(Png) observed=74 delivered=Some(74) retained=74 transport=None omission=None
+owners=3 omitted=0 reason=None
+/shared.png [] -> /shared.png 200 image/png 78/78 Complete
+/shared.png [] -> /shared.png 200 image/png 78/78 Complete
+/winner.png [] -> /winner.png 200 image/png 74/74 Complete
+## decoder
+Png -> Png attempts=1
+Png -> Png attempts=1
+- -> - attempts=0
+## decode
+owner=0 operation=0 presents=true acquisition=Acquired entitled=true attempt=1 decoded=3x1 declared=Png signature=Some(Png) selected=Some(Png) mismatch=Some(false) result=ready size=3x1
+owner=1 operation=0 presents=false acquisition=Acquired entitled=true attempt=1 decoded=3x1 declared=Png signature=Some(Png) selected=Some(Png) mismatch=Some(false) result=ready size=3x1
+owner=2 operation=2 presents=false acquisition=Acquired entitled=false attempt=0 declared=Png result=unissued
+owners=3 omitted=0 reason=None
+Ready Some([3, 1])
+Ready Some([3, 1])
+Unissued None
+## intrinsic
+owner=0 selected=Some((ImgSrc, 0, None)) presents=true density=Some(1.0) dims=Img[0] w=Missing h=Missing hint=None alt=Missing state=Ok(ImageIntrinsicEvidence { phase: Acquired, visible: true, disposition: Validated { pixels: [3, 1], presentation: Ready } }) ratio=Some(AspectRatio(3, 1)) natural=Ok([3.0, 1.0]) default=None
+owner=1 selected=Some((ImgSrcset, 1, Some(0))) presents=false density=Some(2.0) dims=Img[1] w=Missing h=Missing hint=None alt=Missing state=Ok(ImageIntrinsicEvidence { phase: Acquired, visible: true, disposition: Validated { pixels: [3, 1], presentation: Ready } }) ratio=Some(AspectRatio(3, 1)) natural=Ok([1.5, 0.5]) default=None
+owner=2 selected=Some((PictureSource, 4, Some(0))) presents=false density=Some(2.0) dims=Picture[4] w=Pixels(40) h=Missing hint=None alt=Missing state=Ok(ImageIntrinsicEvidence { phase: Acquired, visible: false, disposition: Dormant }) ratio=None natural=Err(NoRaster) default=None
+owners=3 omitted=0 reason=None
+Img Missing Missing natural=Some([3.0, 1.0])
+Img Missing Missing natural=Some([1.5, 0.5])
+Picture Pixels(40) Missing natural=None
+## layout
+pending=[]
+version: 1
+image-sizing
+image[0] mode=Block input=Some(Natural { css_px: [3.0, 1.0], ratio: [3, 1] }) fallback=None hints=[false, false] ratio=Some((Natural, [3, 1])) transfer=[false, false] basis=[Definite(CssPx(500.0)), Indefinite] preferred=3.0x1.0 reasons=intrinsic-preferred-size/intrinsic-preferred-size constraint=none bounded=false unavailable=false content=3.0x1.0 border=3.0x1.0
+image[1] mode=Block input=Some(Natural { css_px: [1.5, 0.5], ratio: [3, 1] }) fallback=None hints=[false, false] ratio=Some((Natural, [3, 1])) transfer=[false, false] basis=[Definite(CssPx(500.0)), Indefinite] preferred=1.5x0.5 reasons=intrinsic-preferred-size/intrinsic-preferred-size constraint=none bounded=false unavailable=false content=1.5x0.5 border=1.5x0.5
+image[2] mode=Block input=Some(Unavailable(Dormant)) fallback=Some(Dormant) hints=[true, false] ratio=None transfer=[false, false] basis=[Definite(CssPx(500.0)), Indefinite] preferred=40.0x150.0 reasons=definite-length/auto-content-based constraint=none bounded=false unavailable=false content=40.0x150.0 border=40.0x150.0
+images=3 omitted=0 limit=none
+[None, None] hints=[false, false] -> [0.0, 0.0, 3.0, 1.0]
+[None, None] hints=[false, false] -> [0.0, 1.0, 1.5, 0.5]
+[Some(40.0), None] hints=[true, false] -> [0.0, 1.5, 40.0, 150.0]
+## paint
+image-paint v1 viewport-points
+image[0] owner=Some(0) box Drawn alt=Absent raster=Some([3, 1]) destination=[0.000,0.000,3.000,1.000] clip=[0.000,0.000,3.000,1.000]
+image[1] owner=Some(1) box Suppressed alt=Absent raster=None destination=[0.000,1.000,1.500,1.500] clip=[0.000,1.000,1.500,1.500]
+image[2] owner=Some(2) box Suppressed alt=Absent raster=None destination=[0.000,1.500,40.000,151.500] clip=[0.000,1.500,40.000,151.500]
+seen=3 written=3 omitted=0 unplaced=0 unavailable=false
+drawn [0.0, 0.0, 3.0, 1.0] clip=[0.0, 0.0, 3.0, 1.0]
+suppressed [0.0, 0.0, 1.5, 0.5] clip=[0.0, 0.0, 1.5, 0.5]
+suppressed [0.0, 0.0, 40.0, 150.0] clip=[0.0, 0.0, 40.0, 150.0]
+## media
+records=0
+media=0 omitted=0 diagnostics-omitted=0 reason=None inventory-refusal=None deferred-refusal=None
+## posters
+attachments=0

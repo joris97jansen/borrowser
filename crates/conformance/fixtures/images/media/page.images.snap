@@ -1,0 +1,83 @@
+images v1
+## discovery
+/doc/page.html base=/doc/page.html css=[]
+ImageDiscovery {
+  availability=committed semantic-complete=true formatting-complete=true
+  rows=0/0 diagnostics=0/0 syntax-total=0 ah-total=0
+  structural-omission=None diagnostic-limit=false
+}
+0 poster alt=Missing
+1 broken alt=Missing
+## selection
+sources=[]
+ImageSelection v1 {
+  availability=committed semantic-complete=true formatting-complete=true
+  base=fallback owners=0 unissued-jobs=0 sources-evaluated=0 entries-inspected=0 fallback-inspections=0 ranks=0 rank-visits=0
+  rows=0/0 diagnostics=0/0 structural-omission=None diagnostic-omission=false
+}
+VideoPoster[0] None 1x presents=true operation=0 visible=true
+VideoPoster[3] None 1x presents=true operation=1 visible=true
+## fetch
+owner=0 source=Some(VideoPoster) occurrence=Some(0) candidate=None density=1.0 operation=0 phase=Acquired response=Selected status=Some(200) http-error=Some(false) hops=Some(0) mime=Some(Png) observed=74 delivered=Some(74) retained=74 transport=None omission=None
+owner=1 source=Some(VideoPoster) occurrence=Some(3) candidate=None density=1.0 operation=1 phase=Acquired response=Selected status=Some(200) http-error=Some(false) hops=Some(0) mime=Some(Png) observed=8 delivered=Some(8) retained=8 transport=None omission=None
+owners=2 omitted=0 reason=None
+/cover.png [] -> /cover.png 200 image/png 74/74 Complete
+/bad.png [] -> /bad.png 200 image/png 8/8 Complete
+## decoder
+Png -> Png attempts=1
+Png -> Png attempts=1
+## decode
+owner=0 operation=0 presents=true acquisition=Acquired entitled=true attempt=1 decoded=2x1 declared=Png signature=Some(Png) selected=Some(Png) mismatch=Some(false) result=ready size=2x1
+owner=1 operation=1 presents=true acquisition=Acquired entitled=true attempt=1 declared=Png signature=Some(Png) selected=Some(Png) mismatch=Some(false) result=failed reason=CorruptStructure
+owners=2 omitted=0 reason=None
+Ready Some([2, 1])
+CorruptStructure None
+## intrinsic
+owner=0 selected=Some((VideoPoster, 0, None)) presents=true density=Some(1.0) dims=Video[0] w=Pixels(100) h=Pixels(100) hint=Some(AspectRatio(100, 100)) alt=Missing state=Ok(ImageIntrinsicEvidence { phase: Acquired, visible: true, disposition: Validated { pixels: [2, 1], presentation: Ready } }) ratio=Some(AspectRatio(2, 1)) natural=Ok([2.0, 1.0]) default=None
+owner=1 selected=Some((VideoPoster, 3, None)) presents=true density=Some(1.0) dims=Video[3] w=Pixels(100) h=Pixels(100) hint=Some(AspectRatio(100, 100)) alt=Missing state=Ok(ImageIntrinsicEvidence { phase: Acquired, visible: true, disposition: Malformed }) ratio=None natural=Err(NoRaster) default=None
+owners=2 omitted=0 reason=None
+Video Pixels(100) Pixels(100) natural=Some([2.0, 1.0])
+Video Pixels(100) Pixels(100) natural=None
+## layout
+pending=[]
+version: 1
+image-sizing
+image[0] mode=Block input=Some(Natural { css_px: [2.0, 1.0], ratio: [2, 1] }) fallback=None hints=[true, true] ratio=Some((Natural, [2, 1])) transfer=[false, false] basis=[Definite(CssPx(500.0)), Indefinite] preferred=100.0x100.0 reasons=definite-length/definite-length constraint=none bounded=false unavailable=false content=100.0x100.0 border=100.0x100.0
+image[1] mode=Block input=Some(Unavailable(Failed)) fallback=Some(Failed) hints=[true, true] ratio=Some((Hint, [100, 100])) transfer=[false, false] basis=[Definite(CssPx(500.0)), Indefinite] preferred=100.0x100.0 reasons=definite-length/definite-length constraint=none bounded=false unavailable=false content=100.0x100.0 border=100.0x100.0
+images=2 omitted=0 limit=none
+[Some(100.0), Some(100.0)] hints=[true, true] -> [0.0, 0.0, 100.0, 100.0]
+[Some(100.0), Some(100.0)] hints=[true, true] -> [0.0, 100.0, 100.0, 100.0]
+## paint
+image-paint v1 viewport-points
+poster[0] owner=Some(0) box Drawn alt=Absent raster=Some([2, 1]) destination=[0.000,25.000,100.000,75.000] clip=[0.000,25.000,100.000,75.000]
+poster[1] owner=Some(1) box transparent Failed(Malformed) alt=Absent raster=None destination=[0.000,100.000,100.000,200.000] clip=[0.000,100.000,100.000,200.000]
+seen=2 written=2 omitted=0 unplaced=0 unavailable=false
+drawn [0.0, 25.0, 100.0, 50.0] clip=[0.0, 25.0, 100.0, 50.0]
+transparent [0.0, 0.0, 100.0, 100.0] clip=[0.0, 0.0, 100.0, 100.0]
+## media
+records=10
+media[0] Video parent=None deferred-src=Present/Some(Ok(Supported)) shadowed=false type=Missing media=Missing current-poster=Present/Some(Ok(Supported)) attachment=Some(0) frozen-base-differs=false phase=Acquired acquisition=Acquired entitled=true attempt=1 decoded=2x1 declared=Png signature=Some(Png) selected=Some(Png) mismatch=Some(false) result=ready size=2x1
+media[1] Source parent=Some(0) deferred-src=Present/Some(Ok(Supported)) shadowed=true type=Unsupported media=Present
+media[2] Track parent=Some(0) deferred-src=Present/Some(Ok(Supported)) shadowed=false type=Missing media=Missing
+media[3] Video parent=None deferred-src=Missing/None shadowed=false type=Missing media=Missing current-poster=Present/Some(Ok(Supported)) attachment=Some(1) frozen-base-differs=false phase=Acquired acquisition=Acquired entitled=true attempt=1 declared=Png signature=Some(Png) selected=Some(Png) mismatch=Some(false) result=failed reason=CorruptStructure
+media[4] Audio parent=None deferred-src=Empty/None shadowed=false type=Missing media=Missing
+media[5] Source parent=Some(4) deferred-src=Present/Some(Ok(Supported)) shadowed=true type=Missing media=Missing
+media[6] Audio parent=None deferred-src=Missing/None shadowed=false type=Missing media=Missing
+media[7] Source parent=Some(6) deferred-src=Present/Some(Ok(Supported)) shadowed=false type=Missing media=Missing
+media[8] Source parent=Some(6) deferred-src=Present/Some(Ok(Supported)) shadowed=false type=Missing media=Missing
+media[9] Audio parent=None deferred-src=Present/Some(Ok(Supported)) shadowed=false type=Missing media=Missing
+media=10 omitted=0 diagnostics-omitted=0 reason=None inventory-refusal=None deferred-refusal=None
+Video parent=None src=Present/Some(Ok(Supported)) shadowed=false type=Missing media=Missing poster=Some(0)
+Source parent=Some(0) src=Present/Some(Ok(Supported)) shadowed=true type=Unsupported media=Present poster=None
+Track parent=Some(0) src=Present/Some(Ok(Supported)) shadowed=false type=Missing media=Missing poster=None
+Video parent=None src=Missing/None shadowed=false type=Missing media=Missing poster=Some(1)
+Audio parent=None src=Empty/None shadowed=false type=Missing media=Missing poster=None
+Source parent=Some(4) src=Present/Some(Ok(Supported)) shadowed=true type=Missing media=Missing poster=None
+Audio parent=None src=Missing/None shadowed=false type=Missing media=Missing poster=None
+Source parent=Some(6) src=Present/Some(Ok(Supported)) shadowed=false type=Missing media=Missing poster=None
+Source parent=Some(6) src=Present/Some(Ok(Supported)) shadowed=false type=Missing media=Missing poster=None
+Audio parent=None src=Present/Some(Ok(Supported)) shadowed=false type=Missing media=Missing poster=None
+## posters
+attachments=2
+poster Ready drawn
+broken CorruptStructure transparent

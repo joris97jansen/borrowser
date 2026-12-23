@@ -187,6 +187,7 @@ pub(super) struct Case {
 #[serde(untagged)]
 enum IndependentReport {
     Phases(Value),
+    Images(Box<crate::report::ImagesExpectationReport>),
     Assembly(Box<crate::report::AssemblyExpectationReport>),
     Networking {
         expected: crate::networking::observations::NetworkingObservation,
@@ -200,12 +201,14 @@ enum IndependentReport {
 #[serde(untagged)]
 enum LocalObservations {
     Networking(crate::networking::observations::NetworkingObservation),
+    Images(Box<crate::images::Execution>),
     Assembly(Box<crate::assembly::AssemblyExecution>),
 }
 
 impl IndependentReport {
     fn status(&self) -> Option<&str> {
         match self {
+            Self::Images(v) => Some(v.status),
             Self::Assembly(v) => Some(v.status),
             Self::Phases(v) => v["status"].as_str(),
             Self::Networking { status, .. } => Some(status),
@@ -216,6 +219,7 @@ fn family(fixture: &Fixture) -> &'static str {
     match fixture.input {
         crate::model::FixtureInput::Networking(_) => "networking/fetch",
         crate::model::FixtureInput::Addressing(_) => "addressing",
+        crate::model::FixtureInput::Images(_) => crate::images::FAMILY,
         crate::model::FixtureInput::Assembly(_) => crate::assembly::FAMILY,
         _ => "phases",
     }
@@ -376,6 +380,21 @@ impl Case {
         });
         Ok(case)
     }
+    pub(super) fn images(fixture: &Fixture, execution: Execution) -> Result<Self, HarnessError> {
+        crate::assembly::require_retirement(&execution)?;
+        let evaluation = crate::report::evaluate(fixture, execution);
+        let storage = evaluation.assembly_storage();
+        let (actual, expected) = evaluation.into_images()?;
+        let reason = crate::images::CHROMIUM_UNSUPPORTED;
+        let mut case = Self::unsupported(fixture, reason);
+        case.borrowser_status = expected.status;
+        case.coverage = json!({"chromium":{"state":"unsupported","reason":reason}});
+        case.local_observations = Some(LocalObservations::Images(actual));
+        case.borrowser_expectation = Some(IndependentReport::Images(Box::new(expected)));
+        case.assembly_storage = storage;
+        Ok(case)
+    }
+
     pub(super) fn assembly(fixture: &Fixture, execution: Execution) -> Result<Self, HarnessError> {
         crate::assembly::require_retirement(&execution)?;
         let evaluation = crate::report::evaluate(fixture, execution);
@@ -568,7 +587,10 @@ impl Report {
         let mut s = Summary::default();
         for case in &cases {
             s.borrowser_cases.record(case.borrowser_status);
-            if matches!(case.family, "networking/fetch" | crate::assembly::FAMILY) {
+            if matches!(
+                case.family,
+                "networking/fetch" | crate::assembly::FAMILY | crate::images::FAMILY
+            ) {
                 s.groups
                     .entry(case.family)
                     .or_default()

@@ -1,6 +1,11 @@
 #[allow(dead_code)]
 #[path = "../src/assembly/input.rs"]
 mod assembly_input;
+#[allow(dead_code)]
+#[path = "../src/images/input.rs"]
+mod images_input;
+use assembly_input as http;
+use images_input::{ImageRoute, Images};
 // AG6 build input only. Execution consumes the generated existing Fixture model.
 #[path = "../src/addressing/input.rs"]
 mod addressing_input;
@@ -28,6 +33,7 @@ struct FixtureMetadata {
     addressing: Option<addressing_input::AddressingCase>,
     networking: Option<networking_input::NetworkingCase>,
     assembly: Option<AssemblyMetadata>,
+    images: Option<Images>,
     expectation: Option<ExpectationMetadata>,
     expected: Option<ExpectedMetadata>,
     provenance: Option<external::Provenance>,
@@ -58,6 +64,7 @@ enum ExpectedMetadata {
     Addressing { path: String },
     Networking { path: String },
     Assembly { path: String },
+    Images { path: String },
 }
 
 #[derive(Deserialize)]
@@ -323,7 +330,10 @@ pub fn generate(manifest_dir: &Path) -> Result<String, String> {
     for path in declarations {
         let compile = || -> Result<(String, String, Vec<String>), String> {
             let is_assembly = path.starts_with("assembly/");
-            let limit = if is_assembly {
+            let is_images = path.starts_with("images/");
+            let limit = if is_images {
+                images_input::DECLARATION
+            } else if is_assembly {
                 assembly_input::DECLARATION
             } else {
                 bounds::DECLARATION
@@ -342,6 +352,14 @@ pub fn generate(manifest_dir: &Path) -> Result<String, String> {
             }
             if is_assembly != metadata.assembly.is_some() {
                 return Err("assembly declarations must use the assembly fixture root".into());
+            }
+            if is_images != metadata.images.is_some()
+                || is_images != metadata.id.starts_with("images/")
+            {
+                return Err("images root mismatch".into());
+            }
+            if let Some(case) = &metadata.images {
+                return compile_images(&root, path, &metadata, case, &files, &bytes);
             }
             if let Some(case) = &metadata.assembly {
                 return compile_assembly(&root, path, &metadata, case, &files, &bytes);
@@ -519,6 +537,7 @@ pub fn generate(manifest_dir: &Path) -> Result<String, String> {
                             let expected = match expected {
                                 ExpectedMetadata::Addressing { .. }
                                 | ExpectedMetadata::Networking { .. }
+                                | ExpectedMetadata::Images { .. }
                                 | ExpectedMetadata::Assembly { .. } => {
                                     return Err(
                                         "addressing expectation requires addressing input".into()
@@ -612,7 +631,8 @@ pub fn generate(manifest_dir: &Path) -> Result<String, String> {
         if (path.ends_with(".html")
             || path.ends_with(".css")
             || path.ends_with(".expected.json")
-            || path.ends_with(".assembly.snap"))
+            || path.ends_with(".assembly.snap")
+            || (path.starts_with("images/") && !path.ends_with(".fixture.json")))
             && !referenced.contains(path)
         {
             return Err(format!("fixtures/{path}: orphan fixture input/expectation"));
@@ -935,7 +955,7 @@ fn compile_assembly(
                 purpose,
                 status: status @ (302 | 307),
                 location,
-            } if aj::location(location) => {
+            } if *purpose != aj::Purpose::Image && aj::location(location) => {
                 redirects += 1;
                 let label = if *status == 302 {
                     "Found"
@@ -1010,4 +1030,160 @@ fn compile_assembly(
         ),
         referenced,
     ))
+}
+
+fn compile_images(
+    root: &Path,
+    path: &str,
+    metadata: &FixtureMetadata,
+    case: &Images,
+    files: &BTreeSet<String>,
+    declaration: &[u8],
+) -> Result<(String, String, Vec<String>), String> {
+    use assembly_input as aj;
+    let id = &metadata.id;
+    if !images_input::IDS.contains(&id.as_str())
+        || path != format!("{id}/page.fixture.json")
+        || case.version != 1
+        || metadata.input.is_some()
+        || metadata.observations.is_some()
+        || metadata.addressing.is_some()
+        || metadata.networking.is_some()
+        || metadata.provenance.is_some()
+        || metadata.upstream_assertion.is_some()
+        || metadata.relationship.is_some()
+        || metadata.requires_javascript
+        || !matches!(metadata.classification, ClassificationMetadata::Runnable {})
+        || !matches!(metadata.expectation, Some(ExpectationMetadata::Match {}))
+        || !(1..=aj::ROUTES).contains(&case.routes.len())
+    {
+        return Err("invalid images identity, classification or declaration".into());
+    }
+    let Some(ExpectedMetadata::Images { path: expected }) = &metadata.expected else {
+        return Err("images expectation required".into());
+    };
+    if expected != "page.expected.json"
+        || case.html != "page.html"
+        || case.snapshot != "page.images.snap"
+        || !aj::wire_path(&case.entry)
+        || case.gate != (id == "images/simple-png")
+        || !(1..=8).contains(&case.targets.len())
+        || case.targets.iter().collect::<BTreeSet<_>>().len() != case.targets.len()
+        || case.targets.iter().any(|t| !aj::fragment(t))
+    {
+        return Err("invalid image assets or targets".into());
+    }
+    let embed = |path: &str, bytes: &[u8], text: bool| {
+        format!(
+            "crate::assembly::input::Embedded {{ source: {}, sha256: {}, content: {} }}",
+            literal(&format!("fixtures/{path}")),
+            literal(&external::sha256(bytes)),
+            embedded(path, text)
+        )
+    };
+    let mut referenced = Vec::new();
+    let mut asset = |name: &str, suffix: &str, max: usize, text: bool| {
+        let source = reference(path, name, files)?;
+        if !source.ends_with(suffix) || !aj::valid_source(id, &format!("fixtures/{source}")) {
+            return Err(format!("invalid images asset {name:?}"));
+        }
+        let bytes = bounds::read(&root.join(&source), max)?;
+        std::str::from_utf8(&bytes).map_err(|_| "images asset is not UTF-8")?;
+        let embedded = embed(&source, &bytes, text);
+        referenced.push(source);
+        Ok::<_, String>((embedded, bytes.len()))
+    };
+    let (expected, _) = asset(expected, ".expected.json", aj::EXPECTATION, true)?;
+    let (snapshot, _) = asset(&case.snapshot, ".images.snap", images_input::SNAPSHOT, true)?;
+    let (html, mut total) = asset(&case.html, ".html", aj::BODY, false)?;
+    let mut routes = vec![format!(
+        "Route{{path:{:?},reply:Reply::Html({html})}}",
+        case.entry
+    )];
+    let mut paths = BTreeSet::from([&case.entry]);
+    let mut redirects = 0;
+    for route in &case.routes {
+        let (path, reply) = match route {
+            ImageRoute::Body {
+                path,
+                status,
+                mime,
+                bytes,
+                short,
+            } if matches!(status, 200 | 404)
+                && matches!(mime.as_str(), "image/png" | "image/jpeg" | "image/gif")
+                && (1..=aj::BODY).contains(&bytes.len())
+                && (!short || (*status == 200 && id == "images/fetch-failure")) =>
+            {
+                total = total
+                    .checked_add(bytes.len())
+                    .ok_or("image budget overflow")?;
+                (
+                    path,
+                    format!(
+                        "Reply::Image{{status:{status},mime:{mime:?},bytes:&{bytes:?},short:{short}}}"
+                    ),
+                )
+            }
+            ImageRoute::Redirect {
+                path,
+                status,
+                location,
+            } if matches!(status, 302 | 307) && aj::location(location) => {
+                redirects += 1;
+                let label = if *status == 302 {
+                    "Found"
+                } else {
+                    "TemporaryRedirect"
+                };
+                let target = location.split('#').next().unwrap();
+                let resolved = if target.starts_with('/') {
+                    target.to_owned()
+                } else {
+                    format!(
+                        "{}/{target}",
+                        path.rsplit_once('/').ok_or("image redirect path")?.0
+                    )
+                };
+                if !case
+                    .routes
+                    .iter()
+                    .any(|r| matches!(r,ImageRoute::Body{path,short:false,..} if path==&resolved))
+                {
+                    return Err("missing image redirect target".into());
+                }
+                (
+                    path,
+                    format!(
+                        "Reply::Redirect{{purpose:Purpose::Image,status:RedirectStatus::{label},location:{location:?}}}"
+                    ),
+                )
+            }
+            _ => return Err("invalid image response".into()),
+        };
+        if !aj::wire_path(path) || !paths.insert(path) {
+            return Err("invalid or duplicate image path".into());
+        }
+        routes.push(format!("Route{{path:{path:?},reply:{reply}}}"));
+    }
+    if redirects > 1
+        || routes.len() > aj::ROUTES
+        || routes.len() - redirects > 3
+        || total > aj::BODY_TOTAL
+    {
+        return Err("image budget exceeded".into());
+    }
+    let declaration = embed(path, declaration, true);
+    let entry = &case.entry;
+    let targets = &case.targets;
+    let gate = case.gate;
+    let routes = routes.join(",");
+    Ok((id.clone(),format!(
+        "Fixture {{ id: TestId({id:?}), input: {{ use crate::assembly::input::*;
+        crate::model::FixtureInput::Images(crate::images::Input{{targets:&{targets:?},gate:{gate}, http:AssemblyInput {{ entry:{entry:?},routes:&[{routes}],
+        opposed_completion: None, declaration: {declaration}, snapshot: {snapshot} }} }}) }},
+        upstream: None, metadata_source: {}, requires_javascript: false,
+        kind: FixtureKind::Runnable {{ checks: Checks::Independent(IndependentExpectation {{
+        expected: Expected::Images({expected}), disposition: Expectation::Match }}) }} }}",
+        literal(&format!("fixtures/{path}"))),referenced))
 }

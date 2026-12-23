@@ -1,0 +1,70 @@
+{
+  "id": "images/unsupported",
+  "requires_javascript": false,
+  "classification": {
+    "kind": "runnable"
+  },
+  "images": {
+    "version": 1,
+    "entry": "/doc/page.html",
+    "html": "page.html",
+    "targets": [
+      "unknown"
+    ],
+    "gate": false,
+    "routes": [
+      {
+        "kind": "body",
+        "path": "/still.gif",
+        "status": 200,
+        "mime": "image/gif",
+        "bytes": [
+          71,
+          73,
+          70,
+          56,
+          57,
+          97,
+          1,
+          0,
+          1,
+          0,
+          128,
+          0,
+          0,
+          0,
+          0,
+          0,
+          255,
+          255,
+          255,
+          44,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          2,
+          2,
+          68,
+          1,
+          0,
+          59
+        ],
+        "short": false
+      }
+    ],
+    "snapshot": "page.images.snap"
+  },
+  "expectation": {
+    "kind": "match"
+  },
+  "expected": {
+    "kind": "images",
+    "path": "page.expected.json"
+  }
+}

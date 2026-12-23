@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "document": "/doc/page.html",
+  "base": "/doc/page.html",
+  "css_urls": [],
+  "pending": [],
+  "sources": [],
+  "owners": [
+    {
+      "target": "damaged",
+      "selection": "ImgSrc[0] None",
+      "density": 1.0,
+      "presents": true,
+      "operation": 0,
+      "visible": true,
+      "original": "/bad.png",
+      "redirects": [],
+      "response": "/bad.png",
+      "status": 200,
+      "http_error": false,
+      "mime": "image/png",
+      "delivered": 8,
+      "retained": 8,
+      "transport": "Complete",
+      "attempts": 1,
+      "signature": "Png",
+      "decoder": "Png",
+      "result": "CorruptStructure",
+      "pixels": null,
+      "natural": null,
+      "hints": "Img Missing Missing",
+      "alt": "Missing",
+      "computed": [
+        null,
+        null
+      ],
+      "layout": [
+        0.0,
+        0.0,
+        300.0,
+        150.0
+      ],
+      "paint": "placeholder",
+      "destination": [
+        0.0,
+        0.0,
+        300.0,
+        150.0
+      ],
+      "hint_axes": [
+        false,
+        false
+      ],
+      "clip": [
+        0.0,
+        0.0,
+        300.0,
+        150.0
+      ]
+    }
+  ],
+  "media": []
+}

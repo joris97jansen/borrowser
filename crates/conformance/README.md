@@ -1063,3 +1063,14 @@ and exit 3. Capture-only assembly selection has no eligible descriptor.
 An independent failure is visible in both local and mixed comparison reports.
 See the [Milestone AJ closeout](../../docs/platform/aj10-static-page-assembly-closeout.md)
 for the corpus boundaries and qualification.
+
+## AK10 static image and media evidence
+
+Run `borrowser-conformance --suite images` for the eight fixed
+[AK10 cases](../../docs/platform/ak10-image-media-conformance-closeout.md).
+Append an exact ID such as `images/media` to select one. The embedded
+v1 declarations, HTML pages, independent JSON and debug goldens use
+bounded localhost routes. Execution requires local sockets and workers.
+Eight local passes exit 0. With `--compare`, unsupported Chromium coverage
+leaves eight incomplete cases and exit 3. Mismatches exit 1 and harness
+errors exit 2. Unverified retirement stops further execution and reporting.

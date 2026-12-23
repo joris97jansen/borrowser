@@ -261,3 +261,20 @@ mismatch contributes an expectation failure and exit 1. A matching assembly-only
 comparison exits 3 for incomplete comparison coverage. Unresolved local
 producer ownership aborts either invocation with exit 2 before completed
 report publication. See the [AJ closeout](../platform/aj10-static-page-assembly-closeout.md).
+
+## AK10 images suite
+
+The [AK10 inventory](../platform/ak10-image-media-conformance-closeout.md)
+runs eight sorted IDs once each under `--suite images`. The group is
+`images/static-media`. Compare the independent JSON and ten-section
+debug golden after terminal settlement and retained replay. Preserve
+owner and redirect order, and compare the unordered wire inventory with
+multiplicity. Local success exits 0. Unsupported reference coverage exits
+3 in comparison with zero captured documents. Capture alone exits 2.
+Mismatch exits 1 and harness errors take precedence with exit 2.
+
+The versioned local payload uses 128 KiB per execution, 192 KiB combined
+with expectations and the shared 4 MiB resource budget. Retire the owned
+listener, dispatchers and opted-in decoder and account for every terminal.
+Unresolved ownership prevents completed report publication. Existing CI,
+extended, addressing, networking and assembly suites retain their members.

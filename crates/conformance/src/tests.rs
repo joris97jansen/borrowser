@@ -129,12 +129,23 @@ fn every_discovered_fixture_uses_the_production_execution_and_expectation_path()
     .unwrap();
     assert_eq!(reports.len(), selected.len());
 
+    let mut image_ids = Vec::new();
     let mut assembly_ids = Vec::new();
     let mut expected_headers = Vec::new();
     for (fixture, report) in selected.iter().zip(&reports) {
         let status = report.status();
         assert!(ACCEPTED.contains(&status), "{}: {}", fixture.id.0, status);
         expected_headers.push(format!("{status} {}", fixture.id.0));
+        if matches!(fixture.input, FixtureInput::Images(_)) {
+            assert_eq!(
+                report.independent_status(),
+                Some("PASS"),
+                "{}",
+                fixture.id.0
+            );
+            assert!(report.assembly_storage() > 0);
+            image_ids.push(fixture.id.0);
+        }
         if matches!(fixture.input, FixtureInput::Assembly(_)) {
             assert_eq!(
                 report.independent_status(),
@@ -146,6 +157,7 @@ fn every_discovered_fixture_uses_the_production_execution_and_expectation_path()
             assembly_ids.push(fixture.id.0);
         }
     }
+    assert_eq!(image_ids, crate::images::input::IDS);
     assert_eq!(assembly_ids, crate::assembly::input::IDS);
 
     let mut output = Vec::new();

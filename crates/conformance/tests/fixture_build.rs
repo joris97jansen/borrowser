@@ -1300,3 +1300,110 @@ fn aj10_asset_changes_affect_embedded_hashes_and_dependencies() {
             .contains("orphan")
     );
 }
+
+#[test]
+fn ak10_closed_metadata_and_embedded_assets() {
+    let temp = tempfile::tempdir().unwrap();
+    let id = "images/base-redirect";
+    let dir = temp.path().join("fixtures").join(id);
+    copy_fixture_tree(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("fixtures")
+            .join(id),
+        &dir,
+    );
+    let generate = || fixture_build::generate(temp.path());
+    let original = generate().unwrap();
+    for (name, limit) in [
+        ("page.html", 4096),
+        ("page.fixture.json", 16384),
+        ("page.expected.json", 32768),
+        ("page.images.snap", 65536),
+    ] {
+        let path = dir.join(name);
+        let saved = fs::read(&path).unwrap();
+        fs::write(&path, [saved.as_slice(), b"\n"].concat()).unwrap();
+        assert_ne!(original, generate().unwrap());
+        fs::write(&path, vec![b' '; limit + 1]).unwrap();
+        assert!(generate().is_err());
+        fs::write(&path, saved).unwrap();
+    }
+    let path = dir.join("page.fixture.json");
+    let original = fs::read_to_string(&path).unwrap();
+    // Two terminal image routes and one redirect, plus the document.
+    let mut at_limit: Value = serde_json::from_str(&original).unwrap();
+    let spec = &mut at_limit["images"];
+    spec["targets"] = serde_json::json!(["a", "b", "c", "d", "e", "f", "g", "h"]);
+    spec["routes"][1]["bytes"] = serde_json::json!(vec![0; 4096]);
+    spec["routes"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({
+            "kind":"body", "path":"/extra.png", "status":200, "mime":"image/png",
+            "short":false, "bytes":[1]
+        }));
+    fs::write(&path, at_limit.to_string()).unwrap();
+    generate().unwrap();
+    for field in ["targets", "routes", "bytes"] {
+        let mut oversized = at_limit.clone();
+        let spec = &mut oversized["images"];
+        let sequence = if field == "bytes" {
+            &mut spec["routes"][1][field]
+        } else {
+            &mut spec[field]
+        };
+        let values = sequence.as_array_mut().unwrap();
+        values.push(values[0].clone());
+        fs::write(&path, oversized.to_string()).unwrap();
+        assert!(
+            generate().unwrap_err().contains("image collection limit"),
+            "{field}"
+        );
+    }
+    for key in [
+        "version",
+        "mixed",
+        "mime",
+        "location",
+        "target",
+        "duplicate",
+        "value",
+        "budget",
+        "escape",
+        "status",
+        "unknown",
+        "missing",
+        "identity",
+        "javascript",
+        "kind",
+    ] {
+        let mut m: Value = serde_json::from_str(&original).unwrap();
+        let spec = &mut m["images"];
+        match key {
+            "version" => spec["version"] = 2.into(),
+            "mixed" => m["input"] = "page.html".into(),
+            "mime" => spec["routes"][1]["mime"] = "image/png\r\nx".into(),
+            "location" => spec["routes"][0]["location"] = "//foreign/".into(),
+            "target" => spec["targets"] = serde_json::json!(["dup", "dup"]),
+            "duplicate" => spec["routes"][1]["path"] = "/assets/start.png".into(),
+            "value" => spec["routes"][1]["bytes"][0] = 256.into(),
+            "budget" => spec["routes"][1]["bytes"] = serde_json::json!(vec![0; 4097]),
+            "escape" => spec["html"] = "../page.html".into(),
+            "status" => spec["routes"][1]["status"] = 206.into(),
+            "missing" => {
+                spec.as_object_mut().unwrap().remove("entry");
+            }
+            "identity" => m["id"] = "images/other".into(),
+            "javascript" => m["requires_javascript"] = true.into(),
+            "kind" => m["expected"]["kind"] = "assembly".into(),
+            _ => spec["extra"] = true.into(),
+        }
+        fs::write(&path, m.to_string()).unwrap();
+        assert!(generate().is_err(), "{key}");
+    }
+    fs::write(&path, original.replacen('{', "{\"id\":\"duplicate\",", 1)).unwrap();
+    assert!(generate().is_err());
+    fs::write(&path, original).unwrap();
+    fs::write(dir.join("orphan.bin"), b"extra").unwrap();
+    assert!(generate().is_err());
+}

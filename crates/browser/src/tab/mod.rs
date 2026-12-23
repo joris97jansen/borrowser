@@ -117,3 +117,8 @@ pub use observation::{
     AssemblyEvidence, AssemblyObservationError, CompletedPageFrame, FrameElementStyle,
     FrameObservationError, StaticPageAssemblyObservation,
 };
+
+#[cfg(feature = "conformance-observation")]
+pub use crate::resources::ObservedDecoder;
+#[cfg(feature = "conformance-observation")]
+pub use observation::images::{ObservedImage, ObservedImages, ObservedMedia};

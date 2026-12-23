@@ -1,0 +1,50 @@
+images v1
+## discovery
+/doc/page.html base=/doc/page.html css=[]
+ImageDiscovery {
+  img[0] picture=None source-prefix=0 src=present/resolved/Image/Supported srcset=missing sizes=missing width=present height=present alt=missing
+  availability=committed semantic-complete=true formatting-complete=true
+  rows=1/1 diagnostics=0/0 syntax-total=0 ah-total=0
+  structural-omission=None diagnostic-limit=false
+}
+0 photo alt=Missing
+## selection
+sources=[]
+ImageSelection v1 {
+  img[0] picture=None source-prefix=0 src=Present/Selected/resolved/Image/Supported srcset=missing sizes=missing width=present height=present outcome=selected source=ImgSrc/0 candidate=None density=one address=resolved/Image/Supported ah-events=0
+  availability=committed semantic-complete=true formatting-complete=true
+  base=fallback owners=1 unissued-jobs=1 sources-evaluated=0 entries-inspected=0 fallback-inspections=1 ranks=1 rank-visits=1
+  rows=1/1 diagnostics=0/0 structural-omission=None diagnostic-omission=false
+}
+ImgSrc[0] None 1x presents=true operation=0 visible=true
+## fetch
+owner=0 source=Some(ImgSrc) occurrence=Some(0) candidate=None density=1.0 operation=0 phase=Acquired response=Selected status=Some(404) http-error=Some(true) hops=Some(0) mime=Some(Jpeg) observed=137 delivered=Some(137) retained=137 transport=None omission=None
+owners=1 omitted=0 reason=None
+/photo.jpg [] -> /photo.jpg 404 image/jpeg 137/137 Complete
+## decoder
+Jpeg -> Jpeg attempts=1
+## decode
+owner=0 operation=0 presents=true acquisition=Acquired entitled=true attempt=1 decoded=7x3 declared=Jpeg signature=Some(Jpeg) selected=Some(Jpeg) mismatch=Some(false) result=ready size=7x3
+owners=1 omitted=0 reason=None
+Ready Some([7, 3])
+## intrinsic
+owner=0 selected=Some((ImgSrc, 0, None)) presents=true density=Some(1.0) dims=Img[0] w=Pixels(70) h=Pixels(45) hint=Some(AspectRatio(70, 45)) alt=Missing state=Ok(ImageIntrinsicEvidence { phase: Acquired, visible: true, disposition: Validated { pixels: [7, 3], presentation: Ready } }) ratio=Some(AspectRatio(7, 3)) natural=Ok([7.0, 3.0]) default=None
+owners=1 omitted=0 reason=None
+Img Pixels(70) Pixels(45) natural=Some([7.0, 3.0])
+## layout
+pending=[]
+version: 1
+image-sizing
+image[0] mode=Block input=Some(Natural { css_px: [7.0, 3.0], ratio: [7, 3] }) fallback=None hints=[true, true] ratio=Some((Natural, [7, 3])) transfer=[false, false] basis=[Definite(CssPx(500.0)), Indefinite] preferred=70.0x45.0 reasons=definite-length/definite-length constraint=none bounded=false unavailable=false content=70.0x45.0 border=70.0x45.0
+images=1 omitted=0 limit=none
+[Some(70.0), Some(45.0)] hints=[true, true] -> [0.0, 0.0, 70.0, 45.0]
+## paint
+image-paint v1 viewport-points
+image[0] owner=Some(0) box Drawn alt=Absent raster=Some([7, 3]) destination=[0.000,0.000,70.000,45.000] clip=[0.000,0.000,70.000,45.000]
+seen=1 written=1 omitted=0 unplaced=0 unavailable=false
+drawn [0.0, 0.0, 70.0, 45.0] clip=[0.0, 0.0, 70.0, 45.0]
+## media
+records=0
+media=0 omitted=0 diagnostics-omitted=0 reason=None inventory-refusal=None deferred-refusal=None
+## posters
+attachments=0

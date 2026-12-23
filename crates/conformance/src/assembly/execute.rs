@@ -174,7 +174,9 @@ impl TerminalEvidence {
 }
 
 #[derive(Debug, Serialize)]
-pub(super) struct Cleanup {
+pub(crate) struct Cleanup {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    decoder_joined: Option<bool>,
     cancellations: usize,
     css_aborts: usize,
     #[serde(skip)]
@@ -187,12 +189,12 @@ pub(super) struct Cleanup {
     server_and_connections_retired: bool,
 }
 
-struct Owner {
-    tab: Option<Tab>,
-    server: Server,
+pub(crate) struct Owner {
+    pub(crate) tab: Option<Tab>,
+    pub(crate) server: Server,
     commands: Receiver<CoreCommand>,
     frame_command: Option<CoreCommand>,
-    events: Receiver<CoreEvent>,
+    pub(crate) events: Receiver<CoreEvent>,
     network: Option<Sender<CoreCommand>>,
     parser: Option<Sender<CoreCommand>>,
     css: Option<Sender<CoreCommand>>,
@@ -215,7 +217,7 @@ pub(super) fn budget(counter: &mut usize) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn owned_url(url: &BrowserUrl, address: SocketAddrV4) -> bool {
+pub(crate) fn owned_url(url: &BrowserUrl, address: SocketAddrV4) -> bool {
     url.scheme() == "http"
         && url.host() == Some(UrlHost::Ipv4(Ipv4Addr::LOCALHOST))
         && url.port() == Some(address.port())
@@ -247,7 +249,7 @@ fn validate_request(
     let purpose = match kind {
         ResourceKind::Html => Purpose::Html,
         ResourceKind::Css => Purpose::Css,
-        _ => return Err(transport("unexpected resource purpose")),
+        ResourceKind::Image => Purpose::Image,
     };
     let url = request.current_url();
     if request.method() != net::RequestMethod::Get
@@ -267,12 +269,15 @@ fn validate_request(
 
 impl Owner {
     fn index(&self, id: Identity) -> Result<usize> {
-        self.issued.iter().position(|r| r.id == id).ok_or_else(|| {
-            error(
-                "assembly.transport",
-                format!("unknown request identity: {id:?}"),
-            )
-        })
+        self.issued
+            .iter()
+            .position(|r| r.id == id && r.kind != ResourceKind::Image)
+            .ok_or_else(|| {
+                error(
+                    "assembly.transport",
+                    format!("unknown request identity: {id:?}"),
+                )
+            })
     }
 
     fn generation(&self, tab: TabId, generation: RequestId) -> Result<()> {
@@ -284,7 +289,7 @@ impl Owner {
         .map(|_| ())
     }
 
-    fn route(&mut self, input: AssemblyInput) -> Result<()> {
+    pub(crate) fn route(&mut self, input: AssemblyInput) -> Result<()> {
         while let Ok(command) = self.commands.try_recv() {
             self.route_command(input, command)?;
         }
@@ -313,12 +318,32 @@ impl Owner {
                     slot: *stylesheet_slot_id,
                 };
                 let tab = self.tab.as_ref().ok_or_else(|| transport("missing Tab"))?;
+                if *kind == ResourceKind::Image {
+                    let parsed = tab.observe_parsed_document();
+                    let origin = parsed
+                        .origin()
+                        .ok_or_else(|| transport("image without document origin"))?;
+                    if request.initiator_url() != parsed.document_url()
+                        || !request
+                            .requesting_origin()
+                            .is_some_and(|o| o.is_same_origin(origin))
+                        || request
+                            .original_url()
+                            .fragment()
+                            .is_some_and(|s| !super::input::fragment(s))
+                    {
+                        return Err(transport("unexpected image initiator or key"));
+                    }
+                }
                 if id.tab != tab.tab_id
                     || self.issued.len() >= 3
-                    || self.issued.iter().any(|r| r.id == id || r.path == path)
+                    || self.issued.iter().any(|r| {
+                        (r.id == id && r.kind == *kind) && *kind != ResourceKind::Image
+                            || r.path == path
+                    })
                     || (*kind == ResourceKind::Html
                         && (!self.issued.is_empty() || path != input.entry))
-                    || (*kind == ResourceKind::Css
+                    || (matches!(*kind, ResourceKind::Css | ResourceKind::Image)
                         && Some(id.generation) != tab.active_document_request_id())
                 {
                     return Err(transport("incorrect fetch identity or dispatch count"));
@@ -479,7 +504,7 @@ impl Owner {
         }
     }
 
-    fn check_frame_commands(&mut self, stage: &'static str) -> Result<()> {
+    pub(crate) fn check_frame_commands(&mut self, stage: &'static str) -> Result<()> {
         // Preserve the message for identity-aware retirement. The Tab is the
         // only command producer. The caller handles the command before close.
         match self.commands.try_recv() {
@@ -506,6 +531,8 @@ impl Owner {
     ) -> Result<Vec<String>> {
         let purpose = if row.kind == ResourceKind::Html {
             Purpose::Html
+        } else if row.kind == ResourceKind::Image {
+            Purpose::Image
         } else {
             Purpose::Css
         };
@@ -517,6 +544,7 @@ impl Owner {
         let resource = match purpose {
             Purpose::Html => addressing::ResourceKind::Document,
             Purpose::Css => addressing::ResourceKind::Stylesheet,
+            Purpose::Image => addressing::ResourceKind::Image,
         };
         if response.resource_kind() != resource
             || response.original_url() != &row.original
@@ -534,7 +562,8 @@ impl Owner {
                 || !input.routes.iter().any(|r| {
                     r.path == current.path()
                         && r.reply.purpose() == purpose
-                        && matches!(r.reply, Reply::Redirect { .. })
+                        && matches!(r.reply, Reply::Redirect {location,..}
+                            if purpose!=Purpose::Image || current.resolve(location).is_ok_and(|t|&t.url==hop.target_url()))
                         && r.reply.status() == hop.status().code()
                 })
             {
@@ -548,7 +577,7 @@ impl Owner {
             || !input.routes.iter().any(|r| {
                 r.path == final_url.path()
                     && r.reply.purpose() == purpose
-                    && r.reply.body().is_some()
+                    && !matches!(r.reply, Reply::Redirect { .. })
                     && response.status_code() == Some(r.reply.status())
             })
         {
@@ -558,6 +587,21 @@ impl Owner {
         Ok(paths)
     }
 
+    fn network_index(
+        &self,
+        id: Identity,
+        kind: ResourceKind,
+        matches: impl Fn(&Issued) -> bool,
+    ) -> Result<usize> {
+        // Preserve the existing HTML and stylesheet identity diagnostics.
+        if kind != ResourceKind::Image {
+            return self.index(id);
+        }
+        self.issued
+            .iter()
+            .position(|r| r.id == id && r.kind == kind && matches(r))
+            .ok_or_else(|| transport("unmatched network route"))
+    }
     fn observe_event(&mut self, input: AssemblyInput, event: &CoreEvent) -> Result<()> {
         budget(&mut self.events_seen)?;
         match event {
@@ -576,11 +620,15 @@ impl Owner {
                 response,
                 ..
             } => {
-                let i = self.index(Identity {
-                    tab: *tab_id,
-                    generation: *request_id,
-                    slot: *stylesheet_slot_id,
-                })?;
+                let i = self.network_index(
+                    Identity {
+                        tab: *tab_id,
+                        generation: *request_id,
+                        slot: *stylesheet_slot_id,
+                    },
+                    *kind,
+                    |r| response.original_url() == &r.original,
+                )?;
                 let row = &self.issued[i];
                 if row.kind != *kind || row.terminal.is_some() {
                     return Err(error(
@@ -600,6 +648,12 @@ impl Owner {
                         return Err(transport(
                             "network terminal missing matching start or bounded body",
                         ));
+                    }
+                    if *kind == ResourceKind::Image && !input.routes.iter().any(|route|{
+                        paths.last().is_some_and(|p|p==route.path) &&
+                        matches!(route.reply, Reply::Image{short:false,bytes,..} if row.delivered==bytes.len())
+                    }) {
+                        return Err(transport("incorrect image completion"));
                     }
                     if *kind == ResourceKind::Css {
                         self.network_order.push(row.path.to_owned());
@@ -630,11 +684,15 @@ impl Owner {
                 url,
                 bytes,
             } => {
-                let i = self.index(Identity {
-                    tab: *tab_id,
-                    generation: *request_id,
-                    slot: *stylesheet_slot_id,
-                })?;
+                let i = self.network_index(
+                    Identity {
+                        tab: *tab_id,
+                        generation: *request_id,
+                        slot: *stylesheet_slot_id,
+                    },
+                    *kind,
+                    |r| r.url == *url,
+                )?;
                 let row = &mut self.issued[i];
                 if row.kind != *kind
                     || row.url != *url
@@ -643,6 +701,31 @@ impl Owner {
                     || bytes.len() > super::input::BODY - row.delivered
                 {
                     return Err(transport("unexpected network body event"));
+                }
+                if *kind == ResourceKind::Image {
+                    let final_url = &row
+                        .started
+                        .as_ref()
+                        .and_then(|response| response.response_url())
+                        .and_then(|url| url.as_ref().ok())
+                        .ok_or_else(|| transport("image chunk without final URL"))?
+                        .url;
+                    let reply = input
+                        .routes
+                        .iter()
+                        .find(|r| r.path == final_url.path())
+                        .map(|r| r.reply);
+                    let Some(Reply::Image {
+                        bytes: expected, ..
+                    }) = reply
+                    else {
+                        return Err(transport("unexpected image byte route"));
+                    };
+                    if expected.get(row.delivered..row.delivered + bytes.len())
+                        != Some(bytes.as_slice())
+                    {
+                        return Err(transport("image chunk differs from declared route"));
+                    }
                 }
                 row.delivered += bytes.len();
             }
@@ -735,14 +818,19 @@ impl Owner {
                 body,
                 ..
             } => {
-                let i = self.index(Identity {
-                    tab: *tab_id,
-                    generation: *request_id,
-                    slot: *stylesheet_slot_id,
-                })?;
+                let i = self.network_index(
+                    Identity {
+                        tab: *tab_id,
+                        generation: *request_id,
+                        slot: *stylesheet_slot_id,
+                    },
+                    *kind,
+                    |r| r.url == *url,
+                )?;
                 let row = &mut self.issued[i];
                 let resource = match row.kind {
                     ResourceKind::Html => addressing::ResourceKind::Document,
+                    ResourceKind::Image => addressing::ResourceKind::Image,
                     _ => addressing::ResourceKind::Stylesheet,
                 };
                 if row.kind != *kind
@@ -752,6 +840,7 @@ impl Owner {
                         .started
                         .as_ref()
                         .is_some_and(|start| Some(start) != response.as_ref())
+                    || (*kind == ResourceKind::Image && row.started.is_some() && body.is_none())
                     || (body.is_some() && response.is_none())
                     || body.is_some_and(|b| {
                         !b.matches_route(*kind) || b.delivered_bytes() != row.delivered
@@ -769,6 +858,13 @@ impl Owner {
                             row.id, row.kind, row.path
                         ),
                     ));
+                }
+                if *kind==ResourceKind::Image && *error_kind==net::NetworkErrorKind::MalformedResponse
+                    && row.started.is_some() && body.is_some()
+                    && input.routes.iter().any(|r| {
+                        r.path==row.path && matches!(r.reply, Reply::Image{short:true,bytes,..} if row.delivered==bytes.len())
+                    }) {
+                    row.redirects.push(row.path.to_owned());
                 }
                 row.terminal = Some(NetworkTerminal::Error {
                     kind: *error_kind,
@@ -807,14 +903,26 @@ impl Owner {
         Ok(())
     }
 
-    fn received(&mut self, input: AssemblyInput, event: CoreEvent) -> Result<()> {
+    pub(crate) fn received(&mut self, input: AssemblyInput, event: CoreEvent) -> Result<()> {
         self.observe_event(input, &event)?;
-        let failed = matches!(
-            event,
-            CoreEvent::NetworkError { .. }
-                | CoreEvent::CssRuntimeFailed { .. }
-                | CoreEvent::HtmlParseFinished { result: Err(_), .. }
-        );
+        let expected_short = match &event {
+            CoreEvent::NetworkError {
+                kind: ResourceKind::Image,
+                url,
+                ..
+            } => self
+                .issued
+                .iter()
+                .any(|r| r.kind == ResourceKind::Image && r.url == *url && !r.redirects.is_empty()),
+            _ => false,
+        };
+        let failed = !expected_short
+            && matches!(
+                event,
+                CoreEvent::NetworkError { .. }
+                    | CoreEvent::CssRuntimeFailed { .. }
+                    | CoreEvent::HtmlParseFinished { result: Err(_), .. }
+            );
         self.tab
             .as_mut()
             .ok_or_else(|| transport("Tab unavailable"))?
@@ -826,12 +934,21 @@ impl Owner {
         Ok(())
     }
 
-    fn finished(&self) -> bool {
+    pub(crate) fn finished(&self) -> bool {
         self.parser_terminal
             .as_ref()
             .is_some_and(|p| matches!(p, ParserTerminal::Done(_)))
             && self.issued.iter().all(|r| {
-                matches!(r.terminal, Some(NetworkTerminal::Done { .. }))
+                (matches!(r.terminal, Some(NetworkTerminal::Done { .. }))
+                    || (r.kind == ResourceKind::Image
+                        && !r.redirects.is_empty()
+                        && matches!(
+                            r.terminal,
+                            Some(NetworkTerminal::Error {
+                                kind: net::NetworkErrorKind::MalformedResponse,
+                                ..
+                            })
+                        )))
                     && (!r.buffer || matches!(r.css_terminal, Some(CssTerminal::Done)))
             })
     }
@@ -856,7 +973,7 @@ impl Owner {
         self.drive_started(input, gate, deadline, ctx)
     }
 
-    fn navigate(&mut self, input: AssemblyInput) -> Result<()> {
+    pub(crate) fn navigate(&mut self, input: AssemblyInput) -> Result<()> {
         self.tab
             .as_mut()
             .ok_or_else(|| transport("Tab unavailable"))?
@@ -997,6 +1114,7 @@ impl Owner {
         successful: bool,
     ) -> (Cleanup, Vec<String>, Vec<crate::model::HarnessError>, bool) {
         let mut cleanup = Cleanup {
+            decoder_joined: None,
             cancellations: 0,
             css_aborts: 0,
             browser_cancel_seen: false,
@@ -1045,7 +1163,24 @@ impl Owner {
             }
         }
         self.server.stop();
-        self.tab.take();
+        if let Some(tab) = self.tab.take()
+            && let Some((valid, handle)) = tab.retire_observed_images()
+        {
+            cleanup.decoder_joined = Some(false);
+            if !valid {
+                errors.push(transport("decoder lifetime mismatch"));
+                unresolved = true;
+            }
+            if let Some(handle) = handle {
+                match join_owned(handle, deadline, "decoder") {
+                    Ok(()) => cleanup.decoder_joined = Some(true),
+                    Err(e) => {
+                        errors.push(e);
+                        unresolved = true;
+                    }
+                }
+            }
+        }
         self.network.take();
         self.parser.take();
         self.css.take();
@@ -1133,7 +1268,7 @@ impl Owner {
     }
 }
 
-fn frame_input() -> egui::RawInput {
+pub(crate) fn frame_input() -> egui::RawInput {
     let mut input = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(
             egui::Pos2::ZERO,
@@ -1173,6 +1308,46 @@ fn run_with(
     invocation_deadline: Instant,
     drive: impl FnOnce(&mut Owner, &Sender<CoreEvent>, Instant) -> Result<(AssemblyFacts, String, bool)>,
 ) -> std::result::Result<(AssemblyFacts, Scenario), AssemblyFailure> {
+    run_owned(
+        input,
+        kind,
+        gate.map(|(_, held)| held),
+        invocation_deadline,
+        drive,
+        SCENARIO_STORAGE,
+    )
+}
+
+pub(crate) fn run_images<T: Serialize>(
+    input: AssemblyInput,
+    held: Option<&'static str>,
+    deadline: Instant,
+    drive: impl FnOnce(&mut Owner, Instant) -> Result<(T, String, bool)>,
+) -> std::result::Result<(T, Cleanup, Vec<String>, String), AssemblyFailure> {
+    let (value, scenario) = run_owned(
+        input,
+        ScheduleKind::Single,
+        held,
+        deadline,
+        |owner, _, deadline| drive(owner, deadline),
+        128 * 1024,
+    )?;
+    Ok((
+        value,
+        scenario.cleanup,
+        scenario.schedule.http_routes,
+        scenario.snapshot,
+    ))
+}
+
+fn run_owned<T: Serialize>(
+    input: AssemblyInput,
+    kind: ScheduleKind,
+    held: Option<&'static str>,
+    invocation_deadline: Instant,
+    drive: impl FnOnce(&mut Owner, &Sender<CoreEvent>, Instant) -> Result<(T, String, bool)>,
+    storage_limit: usize,
+) -> std::result::Result<(T, Scenario), AssemblyFailure> {
     let now = Instant::now();
     if invocation_deadline <= now + CLEANUP {
         return Err(error("assembly.timeout", "invocation deadline").into());
@@ -1186,12 +1361,7 @@ fn run_with(
     let (events_tx, events) = mpsc::channel();
     let mut owner = Owner {
         tab: None,
-        server: Server::start(
-            input.routes,
-            gate.map(|(_, held)| held),
-            deadline,
-            cleanup_deadline,
-        )?,
+        server: Server::start(input.routes, held, deadline, cleanup_deadline)?,
         commands,
         frame_command: None,
         events,
@@ -1272,7 +1442,7 @@ fn run_with(
         cleanup,
         snapshot,
     };
-    let mut buffer = crate::networking::bounds::Buffer::new(SCENARIO_STORAGE);
+    let mut buffer = crate::networking::bounds::Buffer::new(storage_limit);
     if serde_json::to_writer(&mut buffer, &(&semantic, &scenario)).is_err() {
         return Err(AssemblyFailure {
             primary: Some(error(
@@ -1641,4 +1811,270 @@ pub(super) fn unresolved_witness(input: AssemblyInput) -> AssemblyFailure {
     assert!(!retirement.event_channel_disconnected);
     assert!(retirement.listener_refused && retirement.server_and_connections_retired);
     failure
+}
+
+#[cfg(test)]
+#[test]
+fn ak10_same_generation_images_require_exact_keys_and_terminals() {
+    let fixture = crate::fixtures::fixture("images/fetch-failure");
+    let crate::model::FixtureInput::Images(images) = fixture.input else {
+        unreachable!()
+    };
+    let input = images.http;
+    let failure = run_images::<()>(
+        input,
+        None,
+        Instant::now() + super::INVOCATION,
+        |owner, deadline| {
+            assert!(owner.tab.as_mut().unwrap().track_image_decoder());
+            owner.navigate(input)?;
+            let mut starts = 0;
+            let mut terminals = 0;
+            while terminals < 2 {
+                owner.route(input)?;
+                let event = next_event(owner, deadline);
+                match &event {
+                    CoreEvent::NetworkStart {
+                        tab_id,
+                        request_id,
+                        kind: ResourceKind::Image,
+                        response,
+                        ..
+                    } => {
+                        starts += 1;
+                        let tab = *tab_id;
+                        let generation = *request_id;
+                        let response = response.clone();
+                        let key = response.original_url().as_str();
+                        let bytes = input
+                            .routes
+                            .iter()
+                            .find_map(|r| match r.reply {
+                                Reply::Image { bytes, .. }
+                                    if r.path == response.original_url().path() =>
+                                {
+                                    Some(bytes)
+                                }
+                                _ => None,
+                            })
+                            .unwrap();
+                        let chunk = |kind, request_id, url, bytes| CoreEvent::NetworkChunk {
+                            tab_id: tab,
+                            request_id,
+                            stylesheet_slot_id: None,
+                            kind,
+                            url,
+                            bytes,
+                        };
+                        let valid = chunk(
+                            ResourceKind::Image,
+                            generation,
+                            key.to_owned(),
+                            bytes.to_vec(),
+                        );
+                        assert!(owner.observe_event(input, &valid).is_err());
+                        owner.received(input, event)?;
+                        let mut damaged = bytes.to_vec();
+                        damaged[0] ^= 1;
+                        for bad in [
+                            chunk(
+                                ResourceKind::Html,
+                                generation,
+                                key.to_owned(),
+                                bytes.to_vec(),
+                            ),
+                            chunk(
+                                ResourceKind::Image,
+                                generation + 1,
+                                key.to_owned(),
+                                bytes.to_vec(),
+                            ),
+                            chunk(
+                                ResourceKind::Image,
+                                generation,
+                                format!("{key}#different"),
+                                bytes.to_vec(),
+                            ),
+                            chunk(ResourceKind::Image, generation, key.to_owned(), damaged),
+                            CoreEvent::NetworkStart {
+                                tab_id: tab,
+                                request_id: generation,
+                                stylesheet_slot_id: None,
+                                kind: ResourceKind::Image,
+                                response: response.clone(),
+                            },
+                        ] {
+                            assert!(owner.observe_event(input, &bad).is_err());
+                        }
+                        // Zero delivery still requires explicit progress after Start.
+                        let missing = CoreEvent::NetworkError {
+                            tab_id: tab,
+                            request_id: generation,
+                            stylesheet_slot_id: None,
+                            kind: ResourceKind::Image,
+                            url: key.to_owned(),
+                            error_kind: net::NetworkErrorKind::Cancelled,
+                            response: Some(response.clone()),
+                            body: None,
+                            error: String::new(),
+                        };
+                        assert!(owner.observe_event(input, &missing).is_err());
+                        continue;
+                    }
+                    CoreEvent::NetworkError {
+                        tab_id,
+                        request_id,
+                        kind: ResourceKind::Image,
+                        response: Some(response),
+                        body: Some(progress),
+                        ..
+                    } => {
+                        let done = CoreEvent::NetworkDone {
+                            tab_id: *tab_id,
+                            request_id: *request_id,
+                            stylesheet_slot_id: None,
+                            kind: ResourceKind::Image,
+                            response: response.clone(),
+                            body: *progress,
+                        };
+                        assert!(owner.observe_event(input, &done).is_err());
+                        let duplicate = CoreEvent::NetworkError {
+                            tab_id: *tab_id,
+                            request_id: *request_id,
+                            stylesheet_slot_id: None,
+                            kind: ResourceKind::Image,
+                            url: response.original_url().as_str().to_owned(),
+                            error_kind: net::NetworkErrorKind::MalformedResponse,
+                            response: Some(response.clone()),
+                            body: Some(*progress),
+                            error: String::new(),
+                        };
+                        owner.received(input, event)?;
+                        assert!(owner.observe_event(input, &duplicate).is_err());
+                        assert!(owner.observe_event(input, &done).is_err());
+                        terminals += 1;
+                        continue;
+                    }
+                    CoreEvent::NetworkDone {
+                        kind: ResourceKind::Image,
+                        tab_id,
+                        request_id,
+                        response,
+                        body,
+                        ..
+                    } => {
+                        let duplicate = CoreEvent::NetworkDone {
+                            tab_id: *tab_id,
+                            request_id: *request_id,
+                            stylesheet_slot_id: None,
+                            kind: ResourceKind::Image,
+                            response: response.clone(),
+                            body: *body,
+                        };
+                        owner.received(input, event)?;
+                        assert!(owner.observe_event(input, &duplicate).is_err());
+                        terminals += 1;
+                        continue;
+                    }
+                    _ => {}
+                }
+                owner.received(input, event)?;
+            }
+            assert_eq!(starts, 2);
+            assert_eq!(owner.issued.len(), 3);
+            Err(transport("controlled image ledger witness"))
+        },
+    )
+    .unwrap_err();
+    assert_eq!(
+        failure.primary.as_ref().unwrap().detail,
+        "controlled image ledger witness"
+    );
+    // Exit before the first frame pump. The successful sibling has started
+    // the decoder, whose handle must survive this controlled failure.
+    assert!(failure.cleanup.is_empty(), "{}", failure.detail());
+    let receipt = failure.retirement.as_ref().unwrap();
+    assert_eq!(receipt.decoder_joined, Some(true));
+    assert_eq!(receipt.dispatchers_joined, 3);
+    assert!(receipt.event_channel_disconnected && receipt.server_and_connections_retired);
+    assert!(!failure.unresolved, "{}", failure.detail());
+}
+
+#[cfg(test)]
+#[test]
+fn ak10_retirement_requires_post_start_image_progress() {
+    let crate::model::FixtureInput::Images(images) =
+        crate::fixtures::fixture("images/fetch-failure").input
+    else {
+        unreachable!()
+    };
+    let input = images.http;
+    for progress in [
+        None,
+        Some(net::BodyProgress::try_new(ResourceKind::Image, 0).unwrap()),
+        Some(net::BodyProgress::try_new(ResourceKind::Html, 1).unwrap()),
+    ] {
+        let failure = run_owned::<()>(
+            input,
+            ScheduleKind::Single,
+            None,
+            Instant::now() + super::INVOCATION,
+            |owner, tx, deadline| {
+                assert!(owner.tab.as_mut().unwrap().track_image_decoder());
+                owner.navigate(input)?;
+                let mut late = None;
+                let mut sibling = false;
+                while late.is_none() || !sibling {
+                    owner.route(input)?;
+                    let mut event = next_event(owner, deadline);
+                    if let CoreEvent::NetworkError {
+                        kind: ResourceKind::Image,
+                        body,
+                        ..
+                    } = &mut event
+                    {
+                        assert!(body.is_some_and(|p| p.delivered_bytes() > 0));
+                        *body = progress;
+                        late = Some(event);
+                        continue;
+                    }
+                    sibling |= matches!(
+                        event,
+                        CoreEvent::NetworkDone {
+                            kind: ResourceKind::Image,
+                            ..
+                        }
+                    );
+                    owner.received(input, event)?;
+                }
+                tx.send(late.unwrap()).unwrap();
+                Err(transport("controlled late image event"))
+            },
+            128 * 1024,
+        )
+        .unwrap_err();
+        assert_eq!(
+            failure.primary.as_ref().unwrap().detail,
+            "controlled late image event"
+        );
+        assert!(
+            failure
+                .cleanup
+                .iter()
+                .any(|e| e.detail.contains("unmatched network failure"))
+        );
+        assert!(
+            failure
+                .cleanup
+                .iter()
+                .any(|e| e.detail.contains("network terminal unobserved"))
+        );
+        assert!(
+            failure
+                .retirement
+                .as_ref()
+                .unwrap()
+                .event_channel_disconnected
+        );
+    }
 }

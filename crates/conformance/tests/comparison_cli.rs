@@ -778,3 +778,38 @@ fn aj10_comparison_invalid_selection_publishes_nothing() {
             .contains("case_results=not_published")
     );
 }
+
+#[test]
+fn ak10_images_comparison_reports_unsupported_chromium() {
+    let authored = ag7::declarations(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/images"),
+    );
+    let result = command()
+        .args(["--suite", "images"])
+        .env_remove("BORROWSER_CHROMIUM_EXECUTABLE")
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(3));
+    let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(report["schema"], "borrowser.cross-engine-phases.v4");
+    assert_eq!(
+        report["summary"]["groups"]["images/static-media"]["passed"],
+        8
+    );
+    assert_eq!(report["summary"]["executed_documents"], 0);
+    assert_eq!(report["summary"]["incomplete_cases"], 8);
+    ag7::assert_structural_fetch_diagnostics(&result.stderr);
+    let cases = report["cases"].as_array().unwrap();
+    assert_eq!(authored.len(), 8);
+    assert!(
+        cases
+            .iter()
+            .map(|case| case["test_id"].as_str().unwrap())
+            .eq(authored.keys().map(String::as_str)),
+        "exact image fixture order"
+    );
+    for (case, fixture) in cases.iter().zip(authored.values()) {
+        ag7::assert_images_case(case, &fixture["authored_expected"]);
+        assert!(case.get("captures").is_none());
+    }
+}

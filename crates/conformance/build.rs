@@ -5,6 +5,7 @@ fn main() {
     println!("cargo:rerun-if-changed=fixtures");
     println!("cargo:rerun-if-changed=build_support");
     println!("cargo:rerun-if-changed=src/addressing/input.rs");
+    println!("cargo:rerun-if-changed=src/images/input.rs");
     println!("cargo:rerun-if-changed=src/assembly/input.rs");
     println!("cargo:rerun-if-changed=src/networking/input.rs");
     println!("cargo:rerun-if-changed=src/networking/bounds.rs");

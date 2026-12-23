@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "document": "/doc/page.html",
+  "base": "/doc/page.html",
+  "css_urls": [],
+  "pending": [],
+  "sources": [],
+  "owners": [
+    {
+      "target": "unknown",
+      "selection": "ImgSrc[0] None",
+      "density": 1.0,
+      "presents": true,
+      "operation": 0,
+      "visible": true,
+      "original": "/still.gif",
+      "redirects": [],
+      "response": "/still.gif",
+      "status": 200,
+      "http_error": false,
+      "mime": "image/gif",
+      "delivered": 35,
+      "retained": 35,
+      "transport": "Complete",
+      "attempts": 1,
+      "signature": "Gif",
+      "decoder": "-",
+      "result": "UnsupportedFormat",
+      "pixels": null,
+      "natural": null,
+      "hints": "Img Missing Missing",
+      "alt": "Nonempty",
+      "computed": [
+        null,
+        null
+      ],
+      "layout": [
+        0.0,
+        0.0,
+        300.0,
+        150.0
+      ],
+      "paint": "placeholder",
+      "destination": [
+        0.0,
+        0.0,
+        300.0,
+        150.0
+      ],
+      "hint_axes": [
+        false,
+        false
+      ],
+      "clip": [
+        0.0,
+        0.0,
+        300.0,
+        150.0
+      ]
+    }
+  ],
+  "media": []
+}

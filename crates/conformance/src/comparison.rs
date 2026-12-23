@@ -177,6 +177,11 @@ fn compare_captured_with(
     for fixture in fixtures {
         let case = match fixture.kind {
             FixtureKind::Runnable { .. }
+                if matches!(fixture.input, crate::model::FixtureInput::Images(_)) =>
+            {
+                report::Case::images(fixture, execute_local(fixture, deadline))?
+            }
+            FixtureKind::Runnable { .. }
                 if matches!(fixture.input, crate::model::FixtureInput::Assembly(_)) =>
             {
                 report::Case::assembly(fixture, execute_local(fixture, deadline))?

@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "document": "/doc/page.html",
+  "base": "/assets/",
+  "css_urls": [],
+  "pending": [],
+  "sources": [],
+  "owners": [
+    {
+      "target": "logo",
+      "selection": "ImgSrc[0] None",
+      "density": 1.0,
+      "presents": true,
+      "operation": 0,
+      "visible": true,
+      "original": "/assets/start.png",
+      "redirects": [
+        [
+          302,
+          "/assets/final.png#result"
+        ]
+      ],
+      "response": "/assets/final.png#result",
+      "status": 200,
+      "http_error": false,
+      "mime": "image/png",
+      "delivered": 78,
+      "retained": 78,
+      "transport": "Complete",
+      "attempts": 1,
+      "signature": "Png",
+      "decoder": "Png",
+      "result": "Ready",
+      "pixels": [
+        3,
+        1
+      ],
+      "natural": [
+        3.0,
+        1.0
+      ],
+      "hints": "Img Missing Missing",
+      "alt": "Missing",
+      "computed": [
+        null,
+        null
+      ],
+      "layout": [
+        0.0,
+        0.0,
+        3.0,
+        1.0
+      ],
+      "paint": "drawn",
+      "destination": [
+        0.0,
+        0.0,
+        3.0,
+        1.0
+      ],
+      "hint_axes": [
+        false,
+        false
+      ],
+      "clip": [
+        0.0,
+        0.0,
+        3.0,
+        1.0
+      ]
+    }
+  ],
+  "media": []
+}

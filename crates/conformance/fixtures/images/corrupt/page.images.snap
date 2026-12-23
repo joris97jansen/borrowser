@@ -1,0 +1,50 @@
+images v1
+## discovery
+/doc/page.html base=/doc/page.html css=[]
+ImageDiscovery {
+  img[0] picture=None source-prefix=0 src=present/resolved/Image/Supported srcset=missing sizes=missing width=missing height=missing alt=missing
+  availability=committed semantic-complete=true formatting-complete=true
+  rows=1/1 diagnostics=0/0 syntax-total=0 ah-total=0
+  structural-omission=None diagnostic-limit=false
+}
+0 damaged alt=Missing
+## selection
+sources=[]
+ImageSelection v1 {
+  img[0] picture=None source-prefix=0 src=Present/Selected/resolved/Image/Supported srcset=missing sizes=missing width=missing height=missing outcome=selected source=ImgSrc/0 candidate=None density=one address=resolved/Image/Supported ah-events=0
+  availability=committed semantic-complete=true formatting-complete=true
+  base=fallback owners=1 unissued-jobs=1 sources-evaluated=0 entries-inspected=0 fallback-inspections=1 ranks=1 rank-visits=1
+  rows=1/1 diagnostics=0/0 structural-omission=None diagnostic-omission=false
+}
+ImgSrc[0] None 1x presents=true operation=0 visible=true
+## fetch
+owner=0 source=Some(ImgSrc) occurrence=Some(0) candidate=None density=1.0 operation=0 phase=Acquired response=Selected status=Some(200) http-error=Some(false) hops=Some(0) mime=Some(Png) observed=8 delivered=Some(8) retained=8 transport=None omission=None
+owners=1 omitted=0 reason=None
+/bad.png [] -> /bad.png 200 image/png 8/8 Complete
+## decoder
+Png -> Png attempts=1
+## decode
+owner=0 operation=0 presents=true acquisition=Acquired entitled=true attempt=1 declared=Png signature=Some(Png) selected=Some(Png) mismatch=Some(false) result=failed reason=CorruptStructure
+owners=1 omitted=0 reason=None
+CorruptStructure None
+## intrinsic
+owner=0 selected=Some((ImgSrc, 0, None)) presents=true density=Some(1.0) dims=Img[0] w=Missing h=Missing hint=None alt=Missing state=Ok(ImageIntrinsicEvidence { phase: Acquired, visible: true, disposition: Malformed }) ratio=None natural=Err(NoRaster) default=None
+owners=1 omitted=0 reason=None
+Img Missing Missing natural=None
+## layout
+pending=[]
+version: 1
+image-sizing
+image[0] mode=Block input=Some(Unavailable(Failed)) fallback=Some(Failed) hints=[false, false] ratio=None transfer=[false, false] basis=[Definite(CssPx(500.0)), Indefinite] preferred=300.0x150.0 reasons=auto-content-based/auto-content-based constraint=none bounded=false unavailable=false content=300.0x150.0 border=300.0x150.0
+images=1 omitted=0 limit=none
+[None, None] hints=[false, false] -> [0.0, 0.0, 300.0, 150.0]
+## paint
+image-paint v1 viewport-points
+image[0] owner=Some(0) box Failed(Malformed) alt=Absent raster=None destination=[0.000,0.000,300.000,150.000] clip=[0.000,0.000,300.000,150.000]
+seen=1 written=1 omitted=0 unplaced=0 unavailable=false
+placeholder [0.0, 0.0, 300.0, 150.0] clip=[0.0, 0.0, 300.0, 150.0]
+## media
+records=0
+media=0 omitted=0 diagnostics-omitted=0 reason=None inventory-refusal=None deferred-refusal=None
+## posters
+attachments=0
