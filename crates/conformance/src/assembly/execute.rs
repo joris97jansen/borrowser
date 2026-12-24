@@ -296,6 +296,127 @@ impl Owner {
         Ok(())
     }
 
+    fn prepare_fetch(
+        &self,
+        input: AssemblyInput,
+        tab_id: TabId,
+        kind: ResourceKind,
+        stylesheet_slot_id: Option<StylesheetSlotId>,
+        request: &net::FetchRequest,
+    ) -> Result<Issued> {
+        let path = validate_request(
+            input,
+            self.server.address,
+            kind,
+            stylesheet_slot_id,
+            request,
+        )?;
+        let id = Identity {
+            tab: tab_id,
+            generation: request.request_id(),
+            slot: stylesheet_slot_id,
+        };
+        let tab = self.tab.as_ref().ok_or_else(|| transport("missing Tab"))?;
+        if kind == ResourceKind::Image {
+            let parsed = tab.observe_parsed_document();
+            let origin = parsed
+                .origin()
+                .ok_or_else(|| transport("image without document origin"))?;
+            if request.initiator_url() != parsed.document_url()
+                || !request
+                    .requesting_origin()
+                    .is_some_and(|o| o.is_same_origin(origin))
+                || request
+                    .original_url()
+                    .fragment()
+                    .is_some_and(|s| !super::input::fragment(s))
+            {
+                return Err(transport("unexpected image initiator or key"));
+            }
+        }
+        if id.tab != tab.tab_id
+            || self.issued.len() >= 3
+            || self.issued.iter().any(|r| {
+                (r.id == id && r.kind == kind) && kind != ResourceKind::Image || r.path == path
+            })
+            || (kind == ResourceKind::Html && (!self.issued.is_empty() || path != input.entry))
+            || (matches!(kind, ResourceKind::Css | ResourceKind::Image)
+                && Some(id.generation) != tab.active_document_request_id())
+        {
+            return Err(transport("incorrect fetch identity or dispatch count"));
+        }
+        Ok(Issued {
+            id,
+            kind,
+            path,
+            original: request.original_url().clone(),
+            url: request
+                .legacy_issued_url(kind)
+                .map_err(|_| transport("issued URL unavailable"))?,
+            started: None,
+            delivered: 0,
+            terminal: None,
+            redirects: vec![],
+            buffer: false,
+            done_sent: false,
+            abort_sent: false,
+            css_terminal: None,
+            css_decoded: false,
+        })
+    }
+
+    fn admit_frame_image(
+        &mut self,
+        input: AssemblyInput,
+        command: CoreCommand,
+        first_frame: bool,
+    ) -> Result<()> {
+        let row = match &command {
+            CoreCommand::FetchStream {
+                tab_id,
+                stylesheet_slot_id,
+                kind: ResourceKind::Image,
+                request,
+            } if first_frame => self.prepare_fetch(
+                input,
+                *tab_id,
+                ResourceKind::Image,
+                *stylesheet_slot_id,
+                request,
+            ),
+            _ => Err(transport("unexpected command during image frame")),
+        };
+        let row = match row.and_then(|row| {
+            budget(&mut self.commands_seen)?;
+            Ok(row)
+        }) {
+            Ok(row) => row,
+            Err(error) => {
+                self.frame_command = Some(command);
+                return Err(error);
+            }
+        };
+        send(&self.network, command)?;
+        self.issued.push(row);
+        Ok(())
+    }
+
+    pub(crate) fn route_image_frame_commands(
+        &mut self,
+        input: AssemblyInput,
+        first_frame: bool,
+    ) -> Result<()> {
+        loop {
+            match self.commands.try_recv() {
+                Ok(command) => self.admit_frame_image(input, command, first_frame)?,
+                Err(TryRecvError::Empty) => return Ok(()),
+                Err(TryRecvError::Disconnected) => {
+                    return Err(transport("Tab command channel disconnected at image frame"));
+                }
+            }
+        }
+    }
+
     fn route_command(&mut self, input: AssemblyInput, command: CoreCommand) -> Result<()> {
         budget(&mut self.commands_seen)?;
         match &command {
@@ -305,67 +426,8 @@ impl Owner {
                 kind,
                 request,
             } => {
-                let path = validate_request(
-                    input,
-                    self.server.address,
-                    *kind,
-                    *stylesheet_slot_id,
-                    request,
-                )?;
-                let id = Identity {
-                    tab: *tab_id,
-                    generation: request.request_id(),
-                    slot: *stylesheet_slot_id,
-                };
-                let tab = self.tab.as_ref().ok_or_else(|| transport("missing Tab"))?;
-                if *kind == ResourceKind::Image {
-                    let parsed = tab.observe_parsed_document();
-                    let origin = parsed
-                        .origin()
-                        .ok_or_else(|| transport("image without document origin"))?;
-                    if request.initiator_url() != parsed.document_url()
-                        || !request
-                            .requesting_origin()
-                            .is_some_and(|o| o.is_same_origin(origin))
-                        || request
-                            .original_url()
-                            .fragment()
-                            .is_some_and(|s| !super::input::fragment(s))
-                    {
-                        return Err(transport("unexpected image initiator or key"));
-                    }
-                }
-                if id.tab != tab.tab_id
-                    || self.issued.len() >= 3
-                    || self.issued.iter().any(|r| {
-                        (r.id == id && r.kind == *kind) && *kind != ResourceKind::Image
-                            || r.path == path
-                    })
-                    || (*kind == ResourceKind::Html
-                        && (!self.issued.is_empty() || path != input.entry))
-                    || (matches!(*kind, ResourceKind::Css | ResourceKind::Image)
-                        && Some(id.generation) != tab.active_document_request_id())
-                {
-                    return Err(transport("incorrect fetch identity or dispatch count"));
-                }
-                let row = Issued {
-                    id,
-                    kind: *kind,
-                    path,
-                    original: request.original_url().clone(),
-                    url: request
-                        .legacy_issued_url(*kind)
-                        .map_err(|_| transport("issued URL unavailable"))?,
-                    started: None,
-                    delivered: 0,
-                    terminal: None,
-                    redirects: vec![],
-                    buffer: false,
-                    done_sent: false,
-                    abort_sent: false,
-                    css_terminal: None,
-                    css_decoded: false,
-                };
+                let row =
+                    self.prepare_fetch(input, *tab_id, *kind, *stylesheet_slot_id, request)?;
                 send(&self.network, command)?;
                 self.issued.push(row);
             }
@@ -2076,5 +2138,142 @@ fn ak10_retirement_requires_post_start_image_progress() {
                 .unwrap()
                 .event_channel_disconnected
         );
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn aq7_first_frame_image_admission_rejects_bad_commands_and_retires() {
+    let crate::model::FixtureInput::Images(images) =
+        crate::fixtures::fixture("images/responsive").input
+    else {
+        unreachable!()
+    };
+    let input = images.http;
+    let held = "/shared.png";
+    for (first_frame, path, detail) in [
+        (true, None, "unexpected command during image frame"),
+        (
+            true,
+            Some("/undeclared.png"),
+            "undeclared issued route or purpose",
+        ),
+        (
+            true,
+            Some(held),
+            "incorrect fetch identity or dispatch count",
+        ),
+        (
+            false,
+            Some("/winner.png"),
+            "unexpected command during image frame",
+        ),
+    ] {
+        let failure = run_images::<()>(
+            input,
+            Some(held),
+            Instant::now() + super::INVOCATION,
+            |owner, deadline| {
+                assert!(owner.tab.as_mut().unwrap().track_image_decoder());
+                owner.navigate(input)?;
+                let (tab_id, generation) = 'admitted: loop {
+                    while let Ok(command) = owner.commands.try_recv() {
+                        if let CoreCommand::FetchStream {
+                            tab_id,
+                            kind: ResourceKind::Image,
+                            request,
+                            ..
+                        } = &command
+                        {
+                            assert_eq!(request.original_url().path(), held);
+                            let identity = (*tab_id, request.request_id());
+                            owner.admit_frame_image(input, command, true)?;
+                            break 'admitted identity;
+                        }
+                        owner.route_command(input, command)?;
+                    }
+                    let event = next_event(owner, deadline);
+                    owner.received(input, event)?;
+                };
+                while owner.parser_terminal.is_none() {
+                    owner.route(input)?;
+                    let event = next_event(owner, deadline);
+                    owner.received(input, event)?;
+                }
+                owner.route(input)?;
+                while !owner.server.saw(held) {
+                    assert!(
+                        Instant::now() < deadline,
+                        "admitted request did not reach listener"
+                    );
+                    std::thread::park_timeout(Duration::from_millis(1));
+                }
+                assert_eq!(owner.issued.len(), 2);
+                assert!(owner.issued[1].terminal.is_none());
+                let command = if let Some(path) = path {
+                    let parsed = owner.tab.as_ref().unwrap().observe_parsed_document();
+                    let initiator = parsed.document_url().unwrap();
+                    let candidate = initiator.resolve(path).unwrap().url;
+                    let request = net::FetchRequest::try_new(
+                        generation,
+                        addressing::ResourceAddress::new(
+                            candidate,
+                            addressing::ResourceKind::Image,
+                        ),
+                        net::RequestMethod::Get,
+                        net::HttpHeaders::new(),
+                        Some(initiator.clone()),
+                        parsed.origin().cloned(),
+                    )
+                    .unwrap();
+                    if !first_frame {
+                        assert!(
+                            owner
+                                .prepare_fetch(input, tab_id, ResourceKind::Image, None, &request)
+                                .is_ok()
+                        );
+                    }
+                    CoreCommand::try_fetch_stream(tab_id, None, ResourceKind::Image, request)
+                        .unwrap()
+                } else {
+                    CoreCommand::ParseHtmlStart {
+                        tab_id,
+                        request_id: generation,
+                    }
+                };
+                owner.admit_frame_image(input, command, first_frame)?;
+                panic!("unexpected frame command was issued");
+            },
+        )
+        .unwrap_err();
+        assert_eq!(failure.primary.as_ref().unwrap().detail, detail);
+        assert!(!failure.unresolved, "{}", failure.detail());
+        assert_eq!(failure.cleanup.len(), 1, "{}", failure.detail());
+        assert!(
+            failure.cleanup[0]
+                .detail
+                .contains("unexpected command while retiring")
+        );
+        let retired = failure.retirement.as_ref().unwrap();
+        assert_eq!(retired.dispatchers_joined, 3);
+        assert!(
+            retired.event_channel_disconnected
+                && retired.listener_refused
+                && retired.server_and_connections_retired
+        );
+        // Tracking was enabled, but the held response never started decoding.
+        assert_eq!(retired.decoder_joined, Some(false));
+        let terminals = failure.terminals.as_ref().unwrap();
+        assert_eq!(terminals.requests.len(), 2);
+        assert_eq!(
+            terminals.requests[1].identity,
+            terminals.requests[0].identity
+        );
+        assert_eq!(terminals.requests[1].kind, ResourceKind::Image);
+        assert_eq!(terminals.requests[1].path, held);
+        assert!(matches!(
+            terminals.requests[1].network,
+            Some(NetworkTerminal::Error { .. })
+        ));
     }
 }

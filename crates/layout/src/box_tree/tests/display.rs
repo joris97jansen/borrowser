@@ -575,3 +575,56 @@ fn list_marker_assignment_uses_display_box_behavior() {
     assert_eq!(item.display_behavior(), DisplayBoxBehavior::ListItem);
     assert_eq!(item.list_marker(), Some(ListMarker::Unordered));
 }
+
+#[test]
+fn aq7_replaced_image_can_use_an_owner_selection_without_src() {
+    struct SelectedProvider;
+
+    impl crate::ReplacedElementInfoProvider for SelectedProvider {
+        fn resolve_image_source(&self, _: Id, source: &str) -> Option<String> {
+            Some(source.to_owned())
+        }
+
+        fn selected_image_source(&self, owner: Id, authored: Option<&str>) -> Option<String> {
+            if owner == Id(4) {
+                assert_eq!(authored, None);
+                Some("https://example.test/selected.png".into())
+            } else {
+                authored.and_then(|source| self.resolve_image_source(owner, source))
+            }
+        }
+
+        fn intrinsic_for_img(&self, _: Id) -> Option<crate::replaced::intrinsic::IntrinsicSize> {
+            None
+        }
+    }
+
+    let dom = doc_with_body(vec![
+        element_with_attributes(
+            4,
+            html::ElementNamespace::Html,
+            "img",
+            vec![("srcset", "selected.png 2x")],
+            Vec::new(),
+            Vec::new(),
+        ),
+        element_with_attributes(
+            5,
+            html::ElementNamespace::Html,
+            "img",
+            vec![("src", " exact.png ")],
+            Vec::new(),
+            Vec::new(),
+        ),
+    ]);
+    let styled = css::build_style_tree(&dom, None);
+    let tree = BoxTree::generate(&styled, Some(&SelectedProvider));
+    for (owner, expected) in [(4, "https://example.test/selected.png"), (5, " exact.png ")] {
+        let image = box_by_node_id(&tree, Id(owner));
+        let Some(crate::ReplacedElementPresentation::Image(image)) = image.replaced_presentation()
+        else {
+            panic!("expected image presentation for {owner}");
+        };
+        assert_eq!(image.resolved_source(), Some(expected));
+    }
+}

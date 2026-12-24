@@ -47,6 +47,7 @@ fn drive(
     let mut uploads = Uploads::default();
     let mut pending = (Vec::new(), String::new());
     let mut terminal = None;
+    let mut admit_first_frame = !input.gate;
     loop {
         owner.route(input.http)?;
         let remaining = deadline.saturating_duration_since(Instant::now());
@@ -85,6 +86,14 @@ fn drive(
             if held.is_some() {
                 return Err(invalid("gate bypassed"));
             }
+            if admit_first_frame {
+                drop(frame);
+                owner.route_image_frame_commands(input.http, true)?;
+                admit_first_frame = false;
+                // Re-read the ledger on the next iteration. The pre-frame
+                // terminal decision predates any newly issued requests.
+                continue;
+            }
             if !frame.image_work_pending() {
                 if terminal.is_some() {
                     use browser::rendering::RenderPhaseExecutionKind::MaterializedFromRetainedArtifacts as Reused;
@@ -102,7 +111,7 @@ fn drive(
                     return Err(invalid("passive image read changed"));
                 }
                 drop(frame);
-                owner.check_frame_commands("accepted image frame")?;
+                owner.route_image_frame_commands(input.http, false)?;
                 if Instant::now() >= deadline {
                     return Err(invalid("accepted image deadline"));
                 }
@@ -118,7 +127,7 @@ fn drive(
                 continue;
             }
             drop(frame);
-            owner.check_frame_commands("decoding image frame")?;
+            owner.route_image_frame_commands(input.http, false)?;
         }
         match owner
             .events

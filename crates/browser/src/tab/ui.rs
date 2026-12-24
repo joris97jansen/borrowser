@@ -1,5 +1,5 @@
 use super::Tab;
-use crate::view::content;
+use crate::view::{content, prepare_screen_environment};
 use egui::Context;
 
 /// Outcome of the current production page-frame attempt, without render internals.
@@ -30,6 +30,11 @@ impl Tab {
         >,
     ) -> Result<PageFrameStatus, css::ComputedStyleResolutionError> {
         self.last_render_trace = None;
+        match prepare_screen_environment(ctx, &mut self.page, &mut self.pending_render_work) {
+            Ok(true) => self.reconcile_environment_images(),
+            Ok(false) => {}
+            Err(_) => return Ok(PageFrameStatus::FollowupRequired),
+        }
         // Drain completed decode jobs and upload textures before painting.
         let consumed = self.resources.pump(ctx);
         self.dispatch_images_after_pump(consumed);

@@ -12,9 +12,9 @@ natural aspect ratio of 3:1. Even when the first owner specifies
 metadata to Browser. The [selection evidence](../../crates/browser/src/page/image_discovery/selection.rs)
 identifies the image owner and the winning element, declaration occurrence,
 candidate ordinal and selected density. [AK3](ak3-static-image-candidate-selection.md)
-uses fixed DPR 1 and its existing static media and MIME subset. Selection
-already normalizes an omitted descriptor and a winning img src to 1x.
-Width descriptors and source sizes remain deferred.
+uses [AQ7 environment facts](../rendering/aq7-responsive-images.md). Selection
+normalizes omitted descriptors and a winning img src to 1x and resolves
+eligible width descriptors against the supported source-size subset.
 
 [Publication](../../crates/browser/src/tab/image/bindings.rs) refreshes the
 dimension facts and alternative-text presence on every accepted inventory,
@@ -92,7 +92,7 @@ AK8 owns drawing, AK9 media and AK10 dedicated conformance fixtures.
 
 ## Decode and presentation
 
-Only a winning img src grants presentation. Operation visibility means
+Ordinary images, established responsive winners and eligible posters can grant presentation. Operation visibility means
 at least one such owner is present. A responsive-only fetch can finish
 without starting a decoder. Attached owners can share the validated facts
 of a compatible operation without gaining display rights.

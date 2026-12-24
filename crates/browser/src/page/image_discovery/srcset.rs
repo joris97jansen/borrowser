@@ -26,13 +26,7 @@ pub(super) enum ImageDescriptor<'dom> {
 
 // The exact width is retained for later source-size processing. The current
 // observation exposes only its category in the public debug projection.
-pub(super) struct PositiveDecimal<'dom>(
-    #[allow(
-        dead_code,
-        reason = "AK2 retains exact decimal width for the semantic discovery contract"
-    )]
-    &'dom str,
-);
+pub(super) struct PositiveDecimal<'dom>(&'dom str);
 
 impl<'dom> PositiveDecimal<'dom> {
     fn new(digits: &'dom str) -> Option<Self> {
@@ -43,9 +37,17 @@ impl<'dom> PositiveDecimal<'dom> {
         (!canonical.is_empty()).then_some(Self(canonical))
     }
 
-    #[cfg(test)]
     pub(super) fn digits(&self) -> &'dom str {
         self.0
+    }
+
+    pub(super) fn supported_width(&self) -> Option<u32> {
+        let digits = self.digits();
+        // Canonical digits have no leading zeroes. A u32 has at most ten.
+        if digits.len() > 10 {
+            return None;
+        }
+        digits.parse().ok()
     }
 }
 

@@ -14,7 +14,10 @@ mod tests;
 
 use crate::syntax::{CssInput, CssSpan};
 
-pub use parser::{parse_media_query_list, parse_media_query_list_with_options};
+pub use parser::{
+    SourceSize, SourceSizeBasis, SourceSizeSkips, evaluate_source_size, parse_media_query_list,
+    parse_media_query_list_with_options,
+};
 
 /// A finite, nonnegative CSS media number. The bits preserve `Eq` for the AST.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

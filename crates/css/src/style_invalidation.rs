@@ -310,6 +310,16 @@ struct DependencyHitSummary {
 }
 
 impl StyleInvalidationDecision {
+    /// A selected picture source can change an owner's presentational hints.
+    pub fn image_dimensions_changed() -> Self {
+        decision(
+            Some(StyleInvalidationPlan::full_document()),
+            StyleInvalidationReason::ImageDimensionsChanged,
+            DependencyHitSummary::default(),
+            false,
+        )
+    }
+
     #[cfg(test)]
     pub(crate) fn plan(&self) -> Option<&StyleInvalidationPlan> {
         self.plan.as_ref()

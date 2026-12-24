@@ -316,7 +316,11 @@ impl Tab {
     pub(crate) fn plan_image_fetches(
         &self,
     ) -> Result<Option<ImageSelectionBatch<'_>>, ImageSelectionError> {
-        select_images(self, &SelectionLimits::default())
+        select_images(
+            self,
+            self.page.image_environment(),
+            &SelectionLimits::default(),
+        )
     }
 
     #[cfg(test)]
@@ -324,7 +328,7 @@ impl Tab {
         &self,
         limits: &SelectionLimits,
     ) -> Result<Option<ImageSelectionBatch<'_>>, ImageSelectionError> {
-        select_images(self, limits)
+        select_images(self, self.page.image_environment(), limits)
     }
 
     pub(crate) fn admitted_image_inputs(

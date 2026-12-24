@@ -138,6 +138,22 @@ impl layout::ReplacedElementInfoProvider for BrowserReplacedElementInfo<'_> {
         crate::page::selected_image_source(self.image_sources, node_id, source)
     }
 
+    fn selected_image_source(
+        &self,
+        owner: html::internal::Id,
+        authored: Option<&str>,
+    ) -> Option<String> {
+        let binding = self.image_sources.get(&owner)?;
+        if binding.responsive {
+            binding
+                .resolved_url
+                .as_ref()
+                .map(|url| url.as_str().to_owned())
+        } else {
+            authored.and_then(|source| self.resolve_image_source(owner, source))
+        }
+    }
+
     fn intrinsic_for_img(
         &self,
         owner: html::internal::Id,

@@ -18,14 +18,18 @@ use core_types::{DomHandle, DomVersion, RequestId, TabId};
 use html::internal::Id;
 use std::{collections::HashMap, sync::Arc};
 
-type Stamp = (TabId, RequestId, DomHandle, DomVersion);
+pub(super) type Stamp = (TabId, RequestId, DomHandle, DomVersion);
 pub(crate) const STORAGE: usize = 16 * 1024 * 1024;
 pub(crate) const WORK: usize = 64 * 1024 * 1024;
 const OWNERS: usize = 4096;
+// Fixed owner proof payload is separate from the variable token and URL budget.
+const _: () = assert!(std::mem::size_of::<AuthoredImageFacts>() <= 64);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Unissued {
     NoCandidate,
+    PendingEnvironment,
+    ResponsiveRefused(InventoryError),
     Address(UrlFailureKind),
     Capability(ResourceCapability),
     Whitespace,
@@ -47,6 +51,9 @@ pub(crate) enum InventoryError {
 pub(crate) struct Attachment {
     pub(crate) owner: Id,
     pub(crate) authored: AuthoredImageFacts,
+    own_facts: AuthoredImageFacts,
+    pub(super) sensitive: bool,
+    responsive_ready: bool,
     pub(crate) source: Option<SelectedSource>,
     pub(crate) density: f64,
     token: Arc<str>,
@@ -58,7 +65,7 @@ pub(crate) struct Attachment {
 impl Attachment {
     fn fresh(
         owner: Id,
-        authored: AuthoredImageFacts,
+        owner_facts: OwnerFacts,
         winner: &SelectedImage<'_>,
         base: &Arc<BrowserUrl>,
         accepted: Stamp,
@@ -74,7 +81,10 @@ impl Attachment {
         };
         Self {
             owner,
-            authored,
+            authored: owner_facts.authored,
+            own_facts: owner_facts.own,
+            sensitive: owner_facts.sensitive,
+            responsive_ready: owner_facts.responsive_ready,
             source: Some(winner.source()),
             density: winner.density(),
             token: Arc::from(winner.token()),
@@ -90,7 +100,30 @@ impl Attachment {
     }
 
     pub(crate) fn presents(&self) -> bool {
-        self.source.is_some_and(|s| s.kind().presents())
+        self.source.is_some_and(|s| {
+            s.kind().presents() || (self.responsive_ready && s.kind().is_responsive())
+        })
+    }
+    pub(super) fn needs_environment_reconciliation(&self) -> bool {
+        self.sensitive
+            || (!self.responsive_ready && self.source.is_some_and(|s| s.kind().is_responsive()))
+    }
+
+    pub(super) fn entitlement(&self) -> Option<(ImageId, bool, &str)> {
+        Some((
+            self.operation.ok()?,
+            self.presents(),
+            self.url.as_ref()?.as_str(),
+        ))
+    }
+
+    pub(super) fn revoke(&mut self, failure: InventoryError) {
+        self.authored = self.own_facts;
+        self.source = None;
+        self.density = 0.0;
+        self.url = None;
+        self.operation = Err(Unissued::ResponsiveRefused(failure));
+        self.responsive_ready = false;
     }
 }
 
@@ -102,7 +135,23 @@ pub(crate) struct Bindings {
     pub(crate) media: media::Evidence,
     index: HashMap<Id, usize>,
     pub(crate) failure: Option<InventoryError>,
+    pub(super) environment_refusal:
+        Option<(Stamp, crate::rendering::environment::EnvironmentGeneration)>,
 }
+#[derive(Clone, Copy)]
+pub(super) enum ReconcileCause {
+    Dom,
+    Environment,
+}
+
+#[derive(Clone, Copy)]
+struct OwnerFacts {
+    authored: AuthoredImageFacts,
+    own: AuthoredImageFacts,
+    sensitive: bool,
+    responsive_ready: bool,
+}
+
 pub(super) struct Publication {
     pub(super) bindings: Bindings,
     pub(super) sources: HashMap<Id, ImageSourceBinding>,
@@ -116,7 +165,7 @@ enum StagedRow<'a> {
     Bound(Attachment),
     New {
         owner: Id,
-        authored: AuthoredImageFacts,
+        owner_facts: OwnerFacts,
         winner: SelectedImage<'a>,
         input: Preparation<'a>,
     },
@@ -147,7 +196,11 @@ impl Bindings {
     pub(super) fn current(&self, tab: TabId, generation: RequestId) -> bool {
         self.stamp.is_some_and(|s| s.0 == tab && s.1 == generation)
     }
-    pub(super) fn stage(tab: &Tab, epoch: u64) -> Result<Publication, InventoryError> {
+    pub(super) fn stage(
+        tab: &Tab,
+        epoch: u64,
+        cause: ReconcileCause,
+    ) -> Result<Publication, InventoryError> {
         use InventoryError::*;
         let mut batch = tab
             .plan_image_fetches()
@@ -222,11 +275,13 @@ impl Bindings {
         let mut jobs = batch.jobs();
         let old = &tab.image_bindings;
         let mut fresh_responsive = false;
+        let responsive_ready = tab.page.image_environment().is_some();
+        let same_inputs = matches!(cause, ReconcileCause::Environment) && old.stamp == Some(stamp);
         let mut images = batch.selections();
         let mut videos = inventory.videos.iter().peekable();
         let mut preceding = 0;
         for _ in 0..count {
-            let (mut authored, outcome, whitespace) =
+            let (mut authored, outcome, whitespace, sensitive) =
                 if let Some(video) = videos.next_if(|v| v.before == preceding) {
                     if next
                         .media
@@ -248,6 +303,7 @@ impl Bindings {
                         },
                         SelectedImage::poster(video),
                         false,
+                        false,
                     )
                 } else {
                     let row = images.next().ok_or(Unavailable)?;
@@ -266,8 +322,10 @@ impl Bindings {
                         },
                         row.outcome(),
                         row.fallback().input == FallbackInput::AsciiWhitespace,
+                        row.environment_sensitive(),
                     )
                 };
+            let own = authored;
             let owner = authored.element;
             if next.index.insert(owner, staged.len()).is_some() {
                 return Err(Unavailable);
@@ -276,13 +334,22 @@ impl Bindings {
                 staged.push(StagedRow::Bound(Attachment {
                     owner,
                     authored,
+                    own_facts: own,
+                    sensitive,
+                    responsive_ready,
                     source: None,
                     density: 0.,
                     token: Arc::from(""),
                     url: None,
                     base: base.clone(),
                     accepted: stamp,
-                    operation: Err(Unissued::NoCandidate),
+                    operation: Err(
+                        if matches!(outcome, ImageSelectionOutcome::PendingEnvironment) {
+                            Unissued::PendingEnvironment
+                        } else {
+                            Unissued::NoCandidate
+                        },
+                    ),
                 }));
                 continue;
             };
@@ -341,11 +408,18 @@ impl Bindings {
                             && s.element() == source.element()
                             && s.candidate_ordinal() == source.candidate_ordinal()
                     })
-                    && a.density == density
+                    && (a.density == density || same_inputs)
                     && a.token.as_ref() == token
             });
-            // Responsive tokens are absent from the presentation map. A new
-            // winner can share the previous operation or rejection reason.
+            let owner_facts = OwnerFacts {
+                authored,
+                own,
+                sensitive,
+                responsive_ready,
+            };
+            let presents =
+                source.kind().presents() || (responsive_ready && source.kind().is_responsive());
+            // A new winner can share the previous operation or rejection reason.
             fresh_responsive |= source.kind().is_responsive() && previous.is_none();
             // A retained association keeps its original resolution, including failures.
             let frozen_base = previous.map_or(&base, |a| &a.base);
@@ -354,7 +428,7 @@ impl Bindings {
                 None => address.map(|a| a.url()),
             };
             let url_len = url.map_or(0, |u| u.as_str().len());
-            let copies = if source.kind().presents() { 2 } else { 1 };
+            let copies = if presents { 2 } else { 1 };
             let cost = token
                 .len()
                 .checked_add(url_len.checked_mul(copies).ok_or(Storage)?)
@@ -365,7 +439,7 @@ impl Bindings {
                 debit(&mut storage, frozen_base.as_str().len(), Storage)?;
             }
             debit(&mut work, cost, Work)?;
-            if source.kind().presents() {
+            if presents {
                 // Tab compares the projected source map before replacing it.
                 debit(&mut work, token.len(), Work)?;
                 debit(&mut work, url_len, Work)?;
@@ -374,6 +448,9 @@ impl Bindings {
                 Attachment {
                     owner,
                     authored,
+                    own_facts: own,
+                    sensitive,
+                    responsive_ready,
                     source: Some(source),
                     density,
                     token: a.token.clone(),
@@ -423,7 +500,7 @@ impl Bindings {
                             Ok(None) => {
                                 staged.push(StagedRow::New {
                                     owner,
-                                    authored,
+                                    owner_facts,
                                     winner,
                                     input,
                                 });
@@ -434,7 +511,7 @@ impl Bindings {
                 } else {
                     Err(disposition.ok_or(Unavailable)?)
                 };
-                Attachment::fresh(owner, authored, &winner, &base, stamp, operation)
+                Attachment::fresh(owner, owner_facts, &winner, &base, stamp, operation)
             };
             if let Ok(id) = attachment.operation {
                 operations.retained.insert(id);
@@ -451,7 +528,7 @@ impl Bindings {
                 StagedRow::Bound(attachment) => attachment,
                 StagedRow::New {
                     owner,
-                    authored,
+                    owner_facts,
                     winner,
                     input,
                 } => {
@@ -473,19 +550,22 @@ impl Bindings {
                             input,
                         )
                         .map_err(Unissued::Rejected);
-                    Attachment::fresh(owner, authored, &winner, &base, stamp, operation)
+                    Attachment::fresh(owner, owner_facts, &winner, &base, stamp, operation)
                 }
             };
             if attachment.presents() {
                 let resolved_url = attachment
                     .operation
                     .ok()
-                    .and_then(|_| attachment.url.as_deref().cloned());
+                    .and_then(|_| attachment.url.clone());
                 sources.insert(
                     attachment.owner,
                     ImageSourceBinding {
                         authored_source: attachment.token.clone(),
                         resolved_url,
+                        responsive: attachment
+                            .source
+                            .is_some_and(|source| source.kind().is_responsive()),
                     },
                 );
             }

@@ -78,6 +78,209 @@ pub fn parse_media_query_list_with_options(source: &str, options: &ParseOptions)
     MediaParse { input, list }
 }
 
+/// Result of evaluating one HTML source-size list, in CSS pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SourceSize {
+    pub css_px: Option<f64>,
+    pub basis: SourceSizeBasis,
+    pub skipped: SourceSizeSkips,
+}
+
+/// Bounded, redacted counts for rejected arms before the accepted size.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SourceSizeSkips {
+    pub malformed: u16,
+    pub unsupported: u16,
+    pub unknown_condition: u16,
+    pub nonmatching_condition: u16,
+    pub zero_length: u16,
+    pub invalid_length: u16,
+}
+
+impl SourceSizeSkips {
+    pub fn total(self) -> usize {
+        [
+            self.malformed,
+            self.unsupported,
+            self.unknown_condition,
+            self.nonmatching_condition,
+            self.zero_length,
+            self.invalid_length,
+        ]
+        .into_iter()
+        .map(usize::from)
+        .sum()
+    }
+}
+
+enum SourceSizeLengthError {
+    Unsupported,
+    Zero,
+    Invalid,
+}
+
+fn count_skip(counter: &mut u16) {
+    *counter = counter.saturating_add(1);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SourceSizeBasis {
+    Arm(usize),
+    ViewportDefault,
+    UnavailableViewport,
+    ZeroViewport,
+}
+
+pub fn evaluate_source_size(
+    source: &str,
+    facts: Option<super::MediaEnvironment>,
+    remaining: &mut usize,
+) -> Result<SourceSize, super::MediaEvaluationError> {
+    use super::MediaEvaluationError::{Incomplete, WorkLimit};
+    use crate::values::{CssLengthUnit, ViewportBasis};
+
+    let options = ParseOptions::stylesheet();
+    let syntax::StructuredMediaPreludeParse {
+        input,
+        values,
+        stats,
+        ..
+    } = syntax::parse_media_prelude_structured(source, &options);
+    if stats.hit_limit || stats.had_invariant_violation {
+        return Err(Incomplete);
+    }
+    let viewport = ViewportBasis::from(facts);
+    let mut parser = Parser {
+        input: &input,
+        limits: &options.limits,
+        collect_diagnostics: false,
+        diagnostics: Vec::new(),
+        emitted: 0,
+        nodes: 0,
+        incomplete: false,
+    };
+    let mut winner = None;
+    let mut skipped = SourceSizeSkips::default();
+    for (index, arm) in values.split(is_comma).enumerate() {
+        *remaining = remaining.checked_sub(1).ok_or(WorkLimit)?;
+        if let Err(failure) = check_children(arm, 0) {
+            if matches!(failure, ParseFailure::Limit) {
+                return Err(Incomplete);
+            }
+            if winner.is_none() {
+                count_skip(&mut skipped.malformed);
+            }
+            continue;
+        }
+        let components = significant(arm);
+        let Some((length, condition)) = components.split_last() else {
+            if !source.is_empty() && winner.is_none() {
+                count_skip(&mut skipped.malformed);
+            }
+            continue;
+        };
+        let condition_failure = if condition.is_empty() {
+            None
+        } else {
+            use super::MediaResult;
+            match parser.parse_condition(condition, 0) {
+                Ok(expr) => {
+                    match super::evaluation::evaluate_expr(&expr, facts, remaining, 0)?.result {
+                        MediaResult::True => None,
+                        MediaResult::False => Some(&mut skipped.nonmatching_condition),
+                        MediaResult::Unknown => Some(&mut skipped.unknown_condition),
+                    }
+                }
+                Err(ParseFailure::Limit) => return Err(Incomplete),
+                Err(ParseFailure::Deferred) => Some(&mut skipped.unsupported),
+                Err(_) => Some(&mut skipped.malformed),
+            }
+        };
+        if winner.is_some() {
+            continue;
+        }
+        if let Some(counter) = condition_failure {
+            count_skip(counter);
+            continue;
+        }
+        match source_size_length(&input, length, viewport) {
+            Ok(css_px) => winner = Some((index, css_px)),
+            Err(SourceSizeLengthError::Unsupported) => count_skip(&mut skipped.unsupported),
+            Err(SourceSizeLengthError::Zero) => count_skip(&mut skipped.zero_length),
+            Err(SourceSizeLengthError::Invalid) => count_skip(&mut skipped.invalid_length),
+        }
+    }
+    let (css_px, basis) = if let Some((index, css_px)) = winner {
+        (Some(css_px), SourceSizeBasis::Arm(index))
+    } else {
+        match viewport.axis(CssLengthUnit::Vw) {
+            Some(width) if width > 0.0 => {
+                (Some(f64::from(width)), SourceSizeBasis::ViewportDefault)
+            }
+            Some(_) => (None, SourceSizeBasis::ZeroViewport),
+            None => (None, SourceSizeBasis::UnavailableViewport),
+        }
+    };
+    Ok(SourceSize {
+        css_px,
+        basis,
+        skipped,
+    })
+}
+
+fn source_size_length(
+    input: &CssInput,
+    value: &CssComponentValue,
+    viewport: crate::values::ViewportBasis,
+) -> Result<f64, SourceSizeLengthError> {
+    use crate::values::CssLengthUnit::{Px, Vh, Vmax, Vmin, Vw};
+    use SourceSizeLengthError::{Invalid, Unsupported, Zero};
+    let CssComponentValue::PreservedToken(token) = value else {
+        return Err(Unsupported);
+    };
+    let dimension = match &token.kind {
+        CssTokenKind::Dimension(dimension) => dimension,
+        CssTokenKind::Number(number)
+            if resolve(input, &number.repr).and_then(|value| value.parse::<f64>().ok())
+                == Some(0.0) =>
+        {
+            return Err(Zero);
+        }
+        _ => return Err(Unsupported),
+    };
+    let unit = match resolve(input, &dimension.unit)
+        .ok_or(Invalid)?
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "px" => Px,
+        "vw" => Vw,
+        "vh" => Vh,
+        "vmin" => Vmin,
+        "vmax" => Vmax,
+        _ => return Err(Unsupported),
+    };
+    let value = resolve(input, &dimension.number.repr)
+        .and_then(|value| value.parse::<f64>().ok())
+        .filter(|value| value.is_finite() && *value >= 0.0)
+        .ok_or(Invalid)?;
+    if value == 0.0 {
+        return Err(Zero);
+    }
+    let pixels = if unit == Px {
+        value
+    } else {
+        value * (f64::from(viewport.axis(unit).ok_or(Unsupported)?) / 100.0)
+    };
+    if pixels == 0.0 {
+        Err(Zero)
+    } else if pixels.is_finite() {
+        Ok(pixels)
+    } else {
+        Err(Invalid)
+    }
+}
+
 pub(crate) fn parse_attached(
     input: &CssInput,
     values: &[CssComponentValue],
@@ -239,17 +442,25 @@ impl Parser<'_> {
                     expr
                 });
             }
-            if modifier && first == "not" {
-                if values.len() == 2 {
-                    return Ok(MediaExpr::Not(Box::new(
-                        self.parse_condition_term(values[1], depth + 1)?,
-                    )));
-                }
-                return Err(ParseFailure::Malformed);
-            }
-            return Err(ParseFailure::Malformed);
+            return self.parse_condition(values, depth);
         }
         self.parse_condition_chain(values, depth + 1)
+    }
+
+    fn parse_condition(
+        &mut self,
+        values: &[&CssComponentValue],
+        depth: usize,
+    ) -> Result<MediaExpr, ParseFailure> {
+        if let Some(first) = values.first().and_then(|value| ident(self.input, value)) {
+            return match (first.as_str(), values) {
+                ("not", [_, term]) => Ok(MediaExpr::Not(Box::new(
+                    self.parse_condition_term(term, depth + 1)?,
+                ))),
+                _ => Err(ParseFailure::Malformed),
+            };
+        }
+        self.parse_condition_chain(values, depth)
     }
 
     fn parse_condition_chain(

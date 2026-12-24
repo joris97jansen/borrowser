@@ -187,7 +187,8 @@ wait for earlier settlement. Charge actual successful costs. A result too
 large for the remaining capacity fails terminally. Newly entitled responsive
 resources change the contender set and cannot evict ready siblings.
 
-Only a winning img src grants presentation. Sharing, rejoining before
+Ordinary img src, established [AQ7 responsive winners](../rendering/aq7-responsive-images.md)
+and eligible posters can independently grant presentation. Sharing, rejoining before
 consumption, stale identity checks, private hidden textures and cancellation
 follow AK4. Discard a valid invisible result without invalidation. Permit
 one restart from the sealed bytes, then exhaust the attempt budget on a

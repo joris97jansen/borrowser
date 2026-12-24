@@ -151,6 +151,15 @@ impl MediaQueryList {
         self.evaluate_bounded(facts, &mut budget, |_| {})
     }
 
+    /// Evaluate this attribute against a budget shared by the caller's batch.
+    pub fn evaluate_with_budget(
+        &self,
+        facts: Option<MediaEnvironment>,
+        remaining: &mut usize,
+    ) -> Result<MediaEvaluation, MediaEvaluationError> {
+        self.evaluate_bounded(facts, remaining, |_| {})
+    }
+
     pub(crate) fn evaluate_bounded(
         &self,
         facts: Option<MediaEnvironment>,
@@ -184,7 +193,7 @@ fn charge(remaining: &mut usize) -> Result<(), MediaEvaluationError> {
     Ok(())
 }
 
-fn evaluate_expr(
+pub(super) fn evaluate_expr(
     expr: &MediaExpr,
     facts: Option<MediaEnvironment>,
     remaining: &mut usize,

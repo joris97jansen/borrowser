@@ -3,14 +3,13 @@
 ## From a selected attachment to a draw
 
 Browser supplies a read-only provider for the current frame. The accepted
-inventory binds a document-local owner to a selection and operation. Only
-a winning HTML `img[src]` can present. Layout obtains the resolved source
-through Browser's exact authored-source check. At drawing time Browser
-checks the current binding, owner, operation, generation, epoch, complete
-resource key, attachment, visibility and validated ready presentation.
-A responsive-only owner can share an acquisition and natural dimensions
-without acquiring permission to draw. Missing or inconsistent associations
-cannot select another owner's resource.
+inventory binds a document-local owner to a selection and operation.
+Ordinary images and posters keep the exact authored-source check. Layout
+can also obtain an established [AQ7 responsive selection](../rendering/aq7-responsive-images.md)
+by owner. At drawing time Browser checks the current binding, owner, operation,
+generation, epoch, complete resource key, attachment, visibility and validated
+ready presentation. Missing or inconsistent associations cannot select
+another owner's resource.
 
 Managed texture IDs are local to the egui texture manager that installed
 the image. Browser checks that manager on every pass, including retained
@@ -146,6 +145,6 @@ Regression fixtures in
 [Browser](../../crates/browser/src/tab/tests/image_fetch/paint.rs)
 compare structural output, actual clipped shapes, uploads and retained
 replay. This evidence does not establish GPU rasterization or general
-cross-engine parity. Additional codecs, responsive presentation, posters,
-CSS image painting, playback, caching and compositor work remain outside
-AK8.
+cross-engine parity. AQ7 covers bounded responsive presentation and AK9 covers
+eligible static posters. Additional codecs, playback, general image caching and
+compositor work remain outside this contract.

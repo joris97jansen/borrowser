@@ -179,13 +179,8 @@ that a condition failed to match.
 
 ## Responsive images
 
-**Today** [AK3 selection](../platform/ak3-static-image-candidate-selection.md)
-uses fixed DPR 1.0, bounded density candidates and unconditional media only.
-Width-based selection, `sizes` evaluation and general media matching remain
-deferred. The [selector](../../crates/browser/src/page/image_discovery/selection.rs)
-produces unissued jobs. The live path still
-[binds img sources](../../crates/browser/src/page/image_sources.rs) and
-[requests images](../../crates/browser/src/tab/discovery.rs) from `img[src]`.
+[AQ7](aq7-responsive-images.md) integrates effective DPR, bounded source sizes
+and CSS media checks with live image selection and the AK resource pipeline.
 
 **AQ handoff.** Start with the committed document, current owner, base and
 ordered candidate inventory. Within `picture`, consider preceding sources

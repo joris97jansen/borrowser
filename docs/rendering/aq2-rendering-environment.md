@@ -127,8 +127,8 @@ observations retain their structured fields.
 CSS owns query parsing, internal rule activation and dependency classification.
 [Classic viewport lengths](../css/aq5-viewport-units.md) use the outer screen
 size. Font atlas capacity affects measurement identity separately from CSS
-environment identity. Nonblank HTML stylesheet media attributes remain deferred. Image
-selection still uses its existing fixed DPR and AK4 acquisition and
-presentation rules. Responsive reselection, page constraints beyond the
-page box, fragmentation, print rendering, device emulation and independent
-visual viewports remain outside this foundation.
+environment identity. Nonblank HTML stylesheet media attributes remain deferred.
+[AQ7](aq7-responsive-images.md) uses the validated environment for responsive
+image reselection before Style preparation. Page constraints beyond the page
+box, fragmentation, print rendering, device emulation and independent visual
+viewports remain outside this foundation.

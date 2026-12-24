@@ -21,7 +21,15 @@ fn frame(tab: &mut Tab, ctx: &Context) -> FullOutput {
 }
 
 fn frame_at_scale(tab: &mut Tab, ctx: &Context, scale: f32) -> FullOutput {
+    frame_at(tab, ctx, 640.0, scale)
+}
+
+fn frame_at(tab: &mut Tab, ctx: &Context, width: f32, scale: f32) -> FullOutput {
     let mut input = frame_input();
+    input.screen_rect = Some(egui::Rect::from_min_size(
+        egui::Pos2::ZERO,
+        egui::vec2(width, 480.0),
+    ));
     input
         .viewports
         .get_mut(&egui::ViewportId::ROOT)
@@ -97,70 +105,440 @@ fn image_anchor(node: &gfx::paint::PaintNode, owner: html::internal::Id) -> Opti
         .find_map(|child| image_anchor(child, owner))
 }
 
+fn assert_draw_at_owner(tab: &Tab, draw: &Mesh, owner: &str, size: egui::Vec2) {
+    let root = tab.page.retained_paint_artifact().unwrap().tree().root();
+    let dom = tab.page.dom.as_deref().unwrap();
+    let anchor = image_anchor(root, element_id(dom, owner)).unwrap();
+    assert_eq!(
+        draw.calc_bounds(),
+        egui::Rect::from_min_size(anchor, size),
+        "{owner}"
+    );
+}
+
 #[test]
-fn aq6_dpr_does_not_reselect_or_reacquire_images() {
+fn aq7_dpr_reselects_and_keeps_compatible_images() {
     let (mut tab, rx) = addressing_tab(concat!(
-        "<!doctype html><img id=responsive srcset='small 1x, large 2x' width=10 height=10>",
+        "<!doctype html><img id=responsive srcset='small 1x, large 2x'>",
         "<img id=drawn src=small width=20 height=10>",
     ));
+    let ctx = Context::default();
+    let small = take(&rx).pop().unwrap();
+    assert!(small.original_url().path().ends_with("/small"));
+    assert_eq!(
+        tab.image_bindings.rows[0].operation,
+        Err(Unissued::PendingEnvironment)
+    );
+    let keeper = tab.image_bindings.rows[1].operation;
+    deliver(&mut tab, small, 200, pixels());
+    tab.resources.hold_completion(false, false);
+    let at_one = frame(&mut tab, &ctx);
+    assert_eq!(tab.image_bindings.rows[0].operation, keeper);
+    assert_eq!(tab.image_bindings.rows[0].density, 1.0);
+    assert_eq!(meshes(&at_one).len(), 2);
+    let texture = meshes(&at_one)[1].texture_id;
+
+    let pending = frame_at_scale(&mut tab, &ctx, 2.0);
+    assert_eq!(tab.image_bindings.rows[0].density, 2.0);
+    assert_eq!(meshes(&pending).len(), 1);
+    assert_eq!(meshes(&pending)[0].texture_id, texture);
+    let large = take(&rx).pop().unwrap();
+    assert!(large.original_url().path().ends_with("/large"));
+    deliver(&mut tab, large, 200, ak5_fixture_png(8));
+    tab.resources.hold_completion(false, false);
+    let at_two = frame_at_scale(&mut tab, &ctx, 2.0);
+    assert_eq!(meshes(&at_two).len(), 2);
+    assert_eq!(
+        meshes(&at_two)[0].calc_bounds().size(),
+        egui::vec2(4.0, 0.5)
+    );
+    assert_eq!(meshes(&at_two)[1].texture_id, texture);
+    assert_eq!(tab.image_bindings.rows[1].operation, keeper);
+    assert_eq!(tab.resources.attempts(keeper.unwrap()), 1);
+    assert!(
+        at_two
+            .textures_delta
+            .set
+            .iter()
+            .all(|(id, _)| *id != texture)
+    );
+
+    let settled = frame_at_scale(&mut tab, &ctx, 2.0);
+    assert_eq!(meshes(&settled), meshes(&at_two));
+    assert!(take(&rx).is_empty());
+    assert_eq!(
+        tab.last_render_trace.as_ref().unwrap().paint.kind,
+        crate::rendering::RenderPhaseExecutionKind::MaterializedFromRetainedArtifacts,
+    );
+
+    let (mut initial, rx) = addressing_tab("<!doctype html><img srcset='small 1x, large 2x'>");
+    assert!(take(&rx).is_empty());
+    frame_at_scale(&mut initial, &Context::default(), 2.0);
     let requests = take(&rx);
     assert_eq!(requests.len(), 1);
-    assert!(requests[0].original_url().as_str().ends_with("/small"));
+    assert!(requests[0].original_url().path().ends_with("/large"));
+}
 
-    let bindings = |tab: &Tab| {
-        let dom = tab.page.dom.as_deref().unwrap();
-        ["responsive", "drawn"].map(|id| {
-            let owner = element_id(dom, id);
-            let row = tab
-                .image_bindings
-                .rows
-                .iter()
-                .find(|row| row.owner == owner)
-                .unwrap();
-            (row.owner, row.source, row.density, row.operation)
-        })
+#[test]
+fn aq7_rejected_first_frame_waits_for_valid_selection_facts() {
+    let (mut tab, rx) = addressing_tab("<!doctype html><img srcset='small 1x, large 2x'>");
+    let ctx = Context::default();
+    let mut invalid = frame_input();
+    invalid.screen_rect = Some(egui::Rect::from_min_max(
+        egui::pos2(-f32::MAX, 0.),
+        egui::pos2(f32::MAX, 480.),
+    ));
+    assert!(take(&rx).is_empty());
+    ctx.begin_pass(invalid);
+    assert_eq!(
+        tab.ui_content(&ctx).unwrap(),
+        crate::tab::PageFrameStatus::FollowupRequired,
+    );
+    assert!(meshes(&ctx.end_pass()).is_empty());
+    assert!(tab.page.environment_generation().is_none());
+    assert_eq!(
+        tab.image_bindings.rows[0].operation,
+        Err(Unissued::PendingEnvironment)
+    );
+    assert!(take(&rx).is_empty());
+
+    frame_at_scale(&mut tab, &ctx, 2.0);
+    assert!(tab.page.environment_generation().is_some());
+    let requests = take(&rx);
+    assert_eq!(requests.len(), 1);
+    assert!(requests[0].original_url().path().ends_with("/large"));
+}
+
+#[test]
+fn aq7_replacement_establishes_its_own_environment_at_equal_viewport_and_dpr() {
+    const HTML: &str = "<!doctype html><img srcset='small 1x, large 2x'>";
+    let (mut tab, rx) = addressing_tab(HTML);
+    let ctx = Context::default();
+    frame_at_scale(&mut tab, &ctx, 2.0);
+    let first = take(&rx).pop().unwrap();
+    assert!(first.original_url().path().ends_with("/large"));
+    let first_document = first.request_id();
+    deliver(&mut tab, first, 200, pixels());
+    tab.resources.hold_completion(false, false);
+    assert_eq!(meshes(&frame_at_scale(&mut tab, &ctx, 2.0)).len(), 1);
+
+    let request_id = admit_document(&mut tab, "https://example.test/next/page");
+    let output = html::parse_document(HTML, Default::default()).unwrap();
+    tab.on_core_event(CoreEvent::DomPatchUpdate {
+        tab_id: 1,
+        request_id,
+        publication: no_quirks_patch_publication_from_output(output),
+    })
+    .unwrap();
+    assert_ne!(request_id, first_document);
+    assert!(tab.page.environment_generation().is_none());
+    assert_eq!(
+        tab.image_bindings.rows[0].operation,
+        Err(Unissued::PendingEnvironment)
+    );
+    assert!(take(&rx).is_empty());
+
+    assert!(meshes(&frame_at_scale(&mut tab, &ctx, 2.0)).is_empty());
+    let mut requests = take(&rx);
+    assert_eq!(requests.len(), 1);
+    let winner = requests.pop().unwrap();
+    assert_eq!(winner.request_id(), request_id);
+    assert_eq!(winner.original_url().path(), "/next/large");
+}
+
+#[test]
+fn aq7_width_normalization_after_base_edit_reuses_frozen_image() {
+    let (mut tab, rx) =
+        addressing_tab("<!doctype html><base id=b href='/old/'><img srcset='s 2w' sizes='0.5vw'>");
+    let ctx = Context::default();
+    assert!(take(&rx).is_empty());
+    frame_at(&mut tab, &ctx, 400.0, 1.0);
+    let request = take(&rx).pop().unwrap();
+    assert_eq!(request.original_url().path(), "/old/s");
+    let operation = tab.image_bindings.rows[0].operation.unwrap();
+    deliver(&mut tab, request, 200, pixels());
+    tab.resources.hold_completion(false, false);
+    let old = frame_at(&mut tab, &ctx, 400.0, 1.0);
+    let mesh = meshes(&old)[0];
+    assert_eq!(mesh.calc_bounds().size(), egui::vec2(2.0, 1.0));
+    change(&mut tab, "b", &[("id", "b"), ("href", "/new/")]);
+    let before = tab.page.style_generations();
+    assert!(take(&rx).is_empty());
+    let wide = frame_at(&mut tab, &ctx, 800.0, 1.0);
+    let draw = meshes(&wide)[0];
+    assert_eq!(draw.calc_bounds().size(), egui::vec2(4.0, 2.0));
+    assert_eq!(draw.texture_id, mesh.texture_id);
+    assert_eq!(tab.image_bindings.rows[0].density, 0.5);
+    assert_eq!(tab.image_bindings.rows[0].operation, Ok(operation));
+    assert_eq!(tab.resources.attempts(operation), 1);
+    assert!(
+        wide.textures_delta
+            .set
+            .iter()
+            .all(|(id, _)| *id != mesh.texture_id)
+    );
+    assert!(take(&rx).is_empty());
+    assert!(tab.page.style_generations().replaced_metadata > before.replaced_metadata);
+    assert_eq!(
+        load(&tab, 0)
+            .request
+            .as_ref()
+            .unwrap()
+            .original_url()
+            .path(),
+        "/old/s"
+    );
+}
+
+#[test]
+fn aq7_picture_hint_change_preserves_cascade_and_shared_raster() {
+    let (mut tab, rx) = addressing_tab(concat!(
+        "<!doctype html><picture>",
+        "<source media='(max-width: 500px)' srcset=winner width=12 height=6>",
+        "<source srcset=winner width=24 height=12>",
+        "<img id=image src=loser style='height:5px'></picture>",
+    ));
+    let ctx = Context::default();
+    assert!(take(&rx).is_empty());
+    frame_at(&mut tab, &ctx, 400.0, 1.0);
+    let mut requests = take(&rx);
+    assert_eq!(requests.len(), 1);
+    let request = requests.pop().unwrap();
+    assert!(request.original_url().path().ends_with("/winner"));
+    deliver(&mut tab, request, 200, pixels());
+    tab.resources.hold_completion(false, false);
+    let first = frame_at(&mut tab, &ctx, 400.0, 1.0);
+    let first_draw = meshes(&first)[0];
+    assert_draw_at_owner(&tab, first_draw, "image", egui::vec2(12., 5.));
+    let operation = tab.image_bindings.rows[0].operation.unwrap();
+    let first_source = tab.image_bindings.rows[0].authored.element;
+    let before = tab.page.style_generations();
+
+    let wide = frame_at(&mut tab, &ctx, 600.0, 1.0);
+    let wide_draw = meshes(&wide)[0];
+    assert_draw_at_owner(&tab, wide_draw, "image", egui::vec2(24., 5.));
+    assert_ne!(tab.image_bindings.rows[0].authored.element, first_source);
+    let after = tab.page.style_generations();
+    assert_eq!(after.style_inputs, before.style_inputs + 1);
+    assert_eq!(after.stylesheets, before.stylesheets);
+    assert_eq!(tab.image_bindings.rows[0].operation, Ok(operation));
+    assert_eq!(wide_draw.texture_id, first_draw.texture_id);
+
+    let wider = frame_at(&mut tab, &ctx, 800.0, 1.0);
+    let wider_draw = meshes(&wider)[0];
+    assert_draw_at_owner(&tab, wider_draw, "image", egui::vec2(24., 5.));
+    assert_eq!(wider_draw.texture_id, wide_draw.texture_id);
+    assert_eq!(
+        tab.page.style_generations().replaced_metadata,
+        after.replaced_metadata
+    );
+    assert_eq!(tab.resources.attempts(operation), 1);
+    assert!(take(&rx).is_empty());
+}
+
+#[test]
+fn aq7_picture_switch_repaints_even_at_equal_intrinsic_size() {
+    let (mut tab, rx) = addressing_tab(concat!(
+        "<!doctype html><picture>",
+        "<source media='(max-width: 500px)' srcset=first>",
+        "<source srcset=next><img src=loser></picture>",
+    ));
+    let ctx = Context::default();
+    frame_at(&mut tab, &ctx, 400.0, 1.0);
+    let first = take(&rx).pop().unwrap();
+    assert!(first.original_url().path().ends_with("/first"));
+    deliver(&mut tab, first, 200, pixels());
+    tab.resources.hold_completion(false, false);
+    let ready = frame_at(&mut tab, &ctx, 400.0, 1.0);
+    let first_draw = meshes(&ready)[0];
+    let before = tab.page.style_generations();
+
+    let pending = frame_at(&mut tab, &ctx, 600.0, 1.0);
+    assert!(meshes(&pending).is_empty());
+    let mut requests = take(&rx);
+    assert_eq!(requests.len(), 1);
+    let next = requests.pop().unwrap();
+    assert!(next.original_url().path().ends_with("/next"));
+    deliver(&mut tab, next, 200, pixels_with_alpha(255));
+    tab.resources.hold_completion(false, false);
+    let ready = frame_at(&mut tab, &ctx, 600.0, 1.0);
+    let next_draw = meshes(&ready)[0];
+    assert_eq!(
+        next_draw.calc_bounds().size(),
+        first_draw.calc_bounds().size()
+    );
+    assert_ne!(next_draw.texture_id, first_draw.texture_id);
+    assert_upload(&ready, next_draw.texture_id, 255);
+    assert!(tab.page.style_generations().replaced_metadata > before.replaced_metadata);
+    assert!(take(&rx).is_empty());
+}
+
+#[test]
+fn aq7_environment_refusal_preserves_verified_attachments_and_retries_on_change() {
+    let (mut tab, rx) = addressing_tab(concat!(
+        "<!doctype html><img id=ordinary src=shared>",
+        "<video id=poster poster=poster width=20 height=10></video>",
+        "<img id=invariant srcset='invariant 2x'>",
+        "<picture><source media=print type=image/gif srcset=unsupported>",
+        "<img id=verified src=verified></picture>",
+        "<picture><source media='(max-width: 500px)' srcset=shared width=30>",
+        "<source media='(min-width: 750px)' srcset=wide width=40><img id=responsive width=8></picture>",
+    ));
+    let ctx = Context::default();
+    let initial = take(&rx);
+    assert_eq!(initial.len(), 4);
+    assert!(
+        initial
+            .iter()
+            .any(|request| request.original_url().path().ends_with("/verified"))
+    );
+    for request in initial {
+        deliver(&mut tab, request, 200, pixels());
+        tab.resources.hold_completion(false, false);
+        frame_at(&mut tab, &ctx, 400.0, 1.0);
+    }
+    let ready = frame_at(&mut tab, &ctx, 400.0, 1.0);
+    let initial_draws = meshes(&ready);
+    assert_eq!(initial_draws.len(), 5);
+    let ordinary = tab.image_bindings.rows[0].operation;
+    assert_eq!(tab.image_bindings.rows[4].operation, ordinary);
+    let survivors = [
+        ("ordinary", egui::vec2(2., 1.)),
+        ("poster", egui::vec2(20., 10.)),
+        ("invariant", egui::vec2(1., 0.5)),
+        ("verified", egui::vec2(2., 1.)),
+    ];
+    let assert_survivors = |tab: &Tab, output: &FullOutput, operations: &[_]| {
+        let draws = meshes(output);
+        for (index, (owner, size)) in survivors.into_iter().enumerate() {
+            assert_draw_at_owner(tab, draws[index], owner, size);
+            assert_eq!(draws[index].texture_id, initial_draws[index].texture_id);
+            assert_eq!(
+                tab.image_bindings.rows[index].operation,
+                Ok(operations[index])
+            );
+            assert_eq!(tab.resources.attempts(operations[index]), 1);
+        }
     };
-    let original = bindings(&tab);
-    assert_eq!(original[0].2, 1.0);
-    assert_eq!(original[0].3, original[1].3);
-    let operation = original[0].3.unwrap();
-    let epoch = tab.image_bindings.epoch;
+    let operations = tab.image_bindings.rows[..survivors.len()]
+        .iter()
+        .map(|row| row.operation.unwrap())
+        .collect::<Vec<_>>();
+    assert_survivors(&tab, &ready, &operations);
+    assert!(take(&rx).is_empty());
+    bindings::REFUSE_STAGING.with(|flag| flag.set(true));
+    let refused = frame_at(&mut tab, &ctx, 600.0, 1.0);
+    bindings::REFUSE_STAGING.with(|flag| flag.set(false));
+    assert_eq!(meshes(&refused).len(), survivors.len());
+    assert_survivors(&tab, &refused, &operations);
+    assert!(
+        refused
+            .textures_delta
+            .set
+            .iter()
+            .all(|(id, _)| *id == TextureId::default())
+    );
+    assert!(matches!(
+        tab.image_bindings.rows[4].operation,
+        Err(Unissued::ResponsiveRefused(_))
+    ));
+    assert_eq!(
+        tab.image_bindings.rows[4].authored.source,
+        crate::tab::image_intrinsic::DimensionSource::Img
+    );
+    assert_eq!(
+        tab.image_bindings.rows[4].authored.dimensions.width,
+        crate::tab::image_intrinsic::AuthoredDimension::Pixels(8)
+    );
+    let generation = tab.page.style_generations().replaced_metadata;
+    let equal = frame_at(&mut tab, &ctx, 600.0, 1.0);
+    assert_eq!(meshes(&equal), meshes(&refused));
+    assert!(
+        equal
+            .textures_delta
+            .set
+            .iter()
+            .all(|(id, _)| *id == TextureId::default())
+    );
+    assert_eq!(tab.page.style_generations().replaced_metadata, generation);
+    assert!(take(&rx).is_empty());
+    assert!(matches!(
+        tab.image_bindings.rows[4].operation,
+        Err(Unissued::ResponsiveRefused(_))
+    ));
+
+    frame_at(&mut tab, &ctx, 800.0, 1.0);
+    let requests = take(&rx);
+    assert_eq!(requests.len(), 1);
+    assert!(requests[0].original_url().path().ends_with("/wide"));
     deliver(&mut tab, requests[0].clone(), 200, pixels());
     tab.resources.hold_completion(false, false);
-    let ctx = Context::default();
-    let initial = frame(&mut tab, &ctx);
-    let draws = meshes(&initial);
-    assert_eq!(draws.len(), 1);
-    let texture = draws[0].texture_id;
-    assert_upload(&initial, texture, 128);
+    let recovered = frame_at(&mut tab, &ctx, 800.0, 1.0);
+    let draws = meshes(&recovered);
+    assert_eq!(draws.len(), 5);
+    assert_draw_at_owner(&tab, draws[4], "responsive", egui::vec2(40., 20.));
+    assert_survivors(&tab, &recovered, &operations);
+}
 
-    for (scale, reused) in [(2.0, false), (2.0, true), (1.0, false)] {
-        let output = frame_at_scale(&mut tab, &ctx, scale);
-        assert_eq!(output.pixels_per_point, scale);
-        assert_eq!(bindings(&tab), original);
-        assert_eq!(tab.image_bindings.epoch, epoch);
-        assert_eq!(tab.resources.attempts(operation), 1);
+#[test]
+fn aq7_returning_winner_reattaches_before_start_or_respects_issued_tombstone() {
+    for late_start in [false, true] {
+        let (mut tab, rx) = addressing_tab("<!doctype html><img srcset='small 1x, large 2x'>");
+        let ctx = Context::default();
+        frame(&mut tab, &ctx);
+        let small = take(&rx).pop().unwrap();
+        let initial = tab.image_bindings.rows[0].operation;
+        frame_at_scale(&mut tab, &ctx, 2.0);
+        let large = take(&rx).pop().unwrap();
+        assert!(large.original_url().path().ends_with("/large"));
+        if late_start {
+            start(&mut tab, &small);
+        }
+        let output = frame(&mut tab, &ctx);
         assert!(take(&rx).is_empty());
-        let draws = meshes(&output);
-        assert_eq!(draws.len(), 1);
-        assert_eq!(draws[0].texture_id, texture);
-        assert!(
-            output
-                .textures_delta
-                .set
-                .iter()
-                .all(|(id, _)| *id != texture)
-        );
-        let execution = tab.last_render_trace.as_ref().unwrap().environment.unwrap();
-        assert_eq!(
-            execution.style,
-            crate::rendering::RetainedStyleArtifactAction::Reused
-        );
-        assert_eq!(
-            execution.paint == Some(crate::rendering::RetainedPaintFrameAction::Reused),
-            reused
-        );
+        assert_eq!(tab.image_bindings.rows[0].density, 1.0);
+        if late_start {
+            assert_eq!(
+                tab.image_bindings.rows[0].operation,
+                Err(Unissued::Rejected(Failure::Retired))
+            );
+            // The late terminal drains without publishing any old raster.
+            fail(&mut tab, &small, Error::Cancelled);
+            assert!(meshes(&output).is_empty());
+        } else {
+            assert_eq!(tab.image_bindings.rows[0].operation, initial);
+            deliver(&mut tab, small, 200, pixels());
+            tab.resources.hold_completion(false, false);
+            assert_eq!(meshes(&frame(&mut tab, &ctx)).len(), 1);
+        }
+        fail(&mut tab, &large, Error::Cancelled);
+        assert!(take(&rx).is_empty());
     }
+}
+
+#[test]
+fn aq7_never_issued_winner_can_return_to_the_queue() {
+    let (mut tab, rx) = addressing_tab(concat!(
+        "<!doctype html><img src=a><img src=b><img src=c><img src=d>",
+        "<img srcset='small 1x, large 2x'>",
+    ));
+    let ctx = Context::default();
+    let occupied = take(&rx);
+    assert_eq!(occupied.len(), 4);
+    frame(&mut tab, &ctx);
+    let small = tab.image_bindings.rows[4].operation.unwrap();
+    assert_eq!(load(&tab, 4).phase, Phase::Queued);
+    frame_at_scale(&mut tab, &ctx, 2.0);
+    assert!(tab.resources.load(small).is_none());
+    frame(&mut tab, &ctx);
+    let readmitted = tab.image_bindings.rows[4].operation.unwrap();
+    assert_ne!(small, readmitted);
+    assert_eq!(load(&tab, 4).phase, Phase::Queued);
+    assert!(take(&rx).is_empty());
+    fail(&mut tab, &occupied[0], Error::Cancelled);
+    let issued = take(&rx);
+    assert_eq!(issued.len(), 1);
+    assert!(issued[0].original_url().path().ends_with("/small"));
 }
 
 #[test]
@@ -179,7 +557,7 @@ fn ak8_shared_late_image_draws_only_for_current_owners_and_reuses_texture() {
     tab.resources.hold_completion(false, false);
     let ready = frame(&mut tab, &ctx);
     let draws = meshes(&ready);
-    assert_eq!(draws.len(), 2);
+    assert_eq!(draws.len(), 3);
     let texture = draws[0].texture_id;
     assert_upload(&ready, texture, 128);
     let generation = tab.active_document_request_id().unwrap();
@@ -199,11 +577,11 @@ fn ak8_shared_late_image_draws_only_for_current_owners_and_reuses_texture() {
     }
     let root = tab.page.retained_paint_artifact().unwrap().tree().root();
     let dom = tab.page.dom.as_deref().unwrap();
-    for ((mesh, owner), size) in draws
-        .iter()
-        .zip(["a", "b"])
-        .zip([egui::vec2(40., 7.), egui::vec2(20., 10.)])
-    {
+    for ((mesh, owner), size) in draws.iter().zip(["a", "b", "c"]).zip([
+        egui::vec2(40., 7.),
+        egui::vec2(20., 10.),
+        egui::vec2(10., 10.),
+    ]) {
         assert_eq!(mesh.texture_id, texture);
         // Subtracting the fractional anchor back out of a rounded endpoint
         // need not recover the authored extent. Check both corners exactly.
@@ -245,10 +623,10 @@ fn ak8_shared_late_image_draws_only_for_current_owners_and_reuses_texture() {
     change(&mut tab, "a", &[("id", "a"), ("src", "replacement")]);
     let replacement = take(&rx).pop().unwrap();
     let one = frame(&mut tab, &ctx);
-    assert_eq!(meshes(&one).len(), 1);
+    assert_eq!(meshes(&one).len(), 2);
     assert_eq!(meshes(&one)[0].texture_id, texture);
     change(&mut tab, "b", &[("id", "b"), ("srcset", "s 1x")]);
-    assert!(meshes(&frame(&mut tab, &ctx)).is_empty());
+    assert_eq!(meshes(&frame(&mut tab, &ctx)).len(), 2);
     assert_eq!(tab.resources.retained_bytes(), 8);
     deliver(&mut tab, replacement, 200, pixels());
     tab.resources.hold_completion(false, false);
@@ -260,7 +638,7 @@ fn ak8_shared_late_image_draws_only_for_current_owners_and_reuses_texture() {
         }],
     )
     .unwrap();
-    assert!(meshes(&frame(&mut tab, &ctx)).is_empty());
+    assert_eq!(meshes(&frame(&mut tab, &ctx)).len(), 2);
     change(&mut tab, "b", &[("id", "b")]);
     change(&mut tab, "c", &[("id", "c")]);
     let retired = frame(&mut tab, &ctx);
@@ -552,14 +930,14 @@ fn ak8_observation_matches_the_same_pass_and_survives_retained_replay() {
         let trace = frame.image_paint_snapshot().unwrap();
         assert_eq!(trace, frame.image_paint_snapshot().unwrap());
         assert!(trace.contains("image[0] owner=Some(0) inline Drawn"));
-        assert!(trace.contains("image[1] owner=Some(1) inline Suppressed"));
+        assert!(trace.contains("image[1] owner=Some(1) inline Drawn"));
         assert!(
             !trace.contains("PRIVATE") && !trace.contains("SECRET") && !trace.contains("Texture")
         );
-        assert_eq!(trace.matches("Drawn").count(), 1);
+        assert_eq!(trace.matches("Drawn").count(), 2);
         let output = frame.output();
         let draws = meshes(output);
-        assert_eq!(draws.len(), 1);
+        assert_eq!(draws.len(), 2);
         let rect = draws[0].calc_bounds();
         assert!(trace.contains(&format!(
             "destination=[{:.3},{:.3},{:.3},{:.3}]",
@@ -889,9 +1267,13 @@ fn ak9_poster_and_image_share_only_authorized_draws() {
         tab.resources.hold_completion(false, false);
         let output = frame(&mut tab, &ctx);
         let draws = meshes(&output);
-        assert_eq!(draws.len(), 2);
-        let poster = draws[usize::from(reversed)];
-        assert_eq!(poster.texture_id, draws[usize::from(!reversed)].texture_id);
+        assert_eq!(draws.len(), 3);
+        let poster = draws[if reversed { 2 } else { 0 }];
+        assert!(
+            draws
+                .iter()
+                .all(|draw| draw.texture_id == poster.texture_id)
+        );
         assert_upload(&output, poster.texture_id, 128);
         let root = tab.page.retained_paint_artifact().unwrap().tree().root();
         let owner = element_id(tab.page.dom.as_deref().unwrap(), "v");
@@ -900,9 +1282,9 @@ fn ak9_poster_and_image_share_only_authorized_draws() {
         assert_eq!(poster.calc_bounds().max, anchor + egui::vec2(100., 75.));
         assert_eq!(tab.resources.attempts(id), 1);
         assert!(meshes(&frame(&mut tab, &Context::default())).is_empty());
-        assert_eq!(meshes(&frame(&mut tab, &ctx)).len(), 2);
+        assert_eq!(meshes(&frame(&mut tab, &ctx)).len(), 3);
         change(&mut tab, "v", &[("id", "v"), ("poster", "other")]);
-        assert_eq!(meshes(&frame(&mut tab, &ctx)).len(), 1);
+        assert_eq!(meshes(&frame(&mut tab, &ctx)).len(), 2);
         assert_eq!(take(&rx).len(), 1);
     }
 }

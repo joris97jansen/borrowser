@@ -791,9 +791,6 @@ pub(super) fn read(
                     .to_owned(),
             );
         }
-        if line.contains("descriptor=width-deferred") {
-            sources.push("width-deferred".into());
-        }
     }
     if !images.media.is_empty() {
         for name in ["silent", "alternatives", "sound", "fallback"] {

@@ -242,7 +242,7 @@ fn fail(tab: &mut Tab, r: &FetchRequest, kind: Error) {
 #[test]
 fn ak4_selected_jobs() {
     let (tab, rx) = addressing_tab(
-        "<!doctype html><base href='/f/'><picture><source srcset='chosen 2x'><img src=loser></picture><img srcset='only 1x'><img src=normal srcset='large 2x'><img src='  '>",
+        "<!doctype html><base href='/f/'><picture><source srcset='chosen 2x'><img src=loser></picture><img srcset='only 1x'><img src=normal srcset='large 0x'><img src='  '>",
     );
     let requests = take(&rx);
     let batch = tab.plan_image_fetches().unwrap().unwrap();
@@ -2168,14 +2168,30 @@ fn initial_tab_decoder_wake(png: &[u8]) {
     );
     assert_eq!(sent.headers(), frozen.headers());
     assert_eq!(sent.redirect_policy(), frozen.redirect_policy());
+    assert_eq!(tab.resources.attempts(next), 0);
     deliver(tab, sent, 200, vec![1, 2, 3]);
     assert_eq!(load(tab, 0).phase, Phase::Acquired);
     assert_eq!(load(tab, 0).bytes().unwrap(), [1, 2, 3]);
-    assert_eq!(tab.resources.attempts(next), 0);
+    assert_eq!(tab.resources.attempts(next), 1);
     assert_eq!(tab.resources.flights(), 0);
     assert_eq!(tab.resources.charged_bytes(), 3);
     assert!(take(&commands).is_empty());
+
+    let wake = wakes
+        .recv_timeout(WAKE_TIMEOUT)
+        .expect("replacement decoder repaint");
+    let WorkerWake::Immediate(caller, resume) = wake else {
+        panic!("expected immediate replacement decoder repaint");
+    };
+    assert_eq!(caller, worker);
     tab.retire_and_cancel_requests();
+    assert_eq!(tab.resources.charged_bytes(), 3);
+    resume.send(()).unwrap();
+    assert!(matches!(
+        wakes.recv_timeout(WAKE_TIMEOUT).unwrap(),
+        WorkerWake::Resumed
+    ));
+    assert!(!tab.resources.pump(&ctx));
     assert_eq!(tab.resources.charged_bytes(), 0);
 }
 

@@ -71,6 +71,15 @@ pub trait ReplacedElementInfoProvider {
     /// layout and paint never select a new base or repair the association.
     fn resolve_image_source(&self, _node_id: html::internal::Id, source: &str) -> Option<String>;
 
+    /// The host can supply an accepted responsive selection even without a src.
+    fn selected_image_source(
+        &self,
+        owner: html::internal::Id,
+        authored: Option<&str>,
+    ) -> Option<String> {
+        authored.and_then(|source| self.resolve_image_source(owner, source))
+    }
+
     /// Query by document-local owner even when the image has no drawable URL.
     fn intrinsic_for_img(&self, owner: html::internal::Id) -> Option<IntrinsicSize>;
 }
@@ -91,11 +100,9 @@ pub(crate) fn replaced_element_presentation(
     match kind {
         ReplacedKind::Img => {
             let poster = matches!(node, Node::Element { element } if element.expanded_name().is_html("video"));
-            let resolved_source = exact_html_attribute(node, if poster { "poster" } else { "src" })
-                .and_then(|source| {
-                    replaced_info
-                        .and_then(|provider| provider.resolve_image_source(node.id(), source))
-                });
+            let authored = exact_html_attribute(node, if poster { "poster" } else { "src" });
+            let resolved_source = replaced_info
+                .and_then(|provider| provider.selected_image_source(node.id(), authored));
             Some(ReplacedElementPresentation::Image(ImagePresentation {
                 resolved_source,
                 role: if poster {

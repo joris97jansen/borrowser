@@ -16,15 +16,11 @@ base wins in the fixture. Current discovery can change while an existing
 attachment retains its frozen request. Replacement and navigation invalidate
 stale ownership.
 
-[AK3 selection](ak3-static-image-candidate-selection.md) uses DPR 1 and
-keeps the first equal density. It prefers the lowest eligible density at or
-above the target, otherwise the largest. An eligible src can participate as
-a 1x fallback. Only preceding picture sources participate, with a restricted
-PNG/JPEG type gate and unconditional media. A selected address failure gives
-no general retry permission. A responsive-only winner can acquire bytes.
-Only a direct img src winner or eligible video poster independently enables
-decode and drawing. Compatible sharing can provide density-corrected natural
-dimensions to a suppressed owner.
+[AQ7 selection](../rendering/aq7-responsive-images.md) supplies the fixed
+fixture viewport and DPR to responsive candidates. Established responsive
+owners can decode and present, including when sharing an operation with
+an ordinary image. The decoded raster supplies density-corrected natural
+sizes and the chosen picture source supplies dimension hints.
 
 [AK4 Fetch](ak4-image-fetch-results.md) preserves the issued URL, entered
 redirects, selected final response, HTTP status, progress and terminal
@@ -67,7 +63,7 @@ and ten-section internal debug golden. The checks use real workers.
 | [fetch-failure](../../crates/conformance/fixtures/images/fetch-failure/page.fixture.json) | Short fixed-length prefix, malformed response, zero retained bytes, 80 × 150 fallback and drawn sibling |
 | [jpeg-http-error](../../crates/conformance/fixtures/images/jpeg-http-error/page.fixture.json) | Complete 404 JPEG, 7 × 3 raster and 70 × 45 fill |
 | [media](../../crates/conformance/fixtures/images/media/page.fixture.json) | 100 × 50 contained poster at y offset 25, transparent failed poster, shadowing and deferred media |
-| [responsive](../../crates/conformance/fixtures/images/responsive/page.fixture.json) | Shared srcset winner at 2x, 1.5 × 0.5 natural size, picture gates, width hint and dormant acquisition |
+| [responsive](../../crates/conformance/fixtures/images/responsive/page.fixture.json) | Shared srcset winner at 2x, 1.5 × 0.5 natural size, picture media and type gates, first-frame width selection and decoded draw |
 | [simple-png](../../crates/conformance/fixtures/images/simple-png/page.fixture.json) | Relative src, shared PNG, HTML hints, CSS override from 90 × 45 pending to 90 × 30 ready, clip and authored CSS URL |
 | [unsupported](../../crates/conformance/fixtures/images/unsupported/page.fixture.json) | GIF signature, unsupported format, alt presence and independent fallback |
 
@@ -132,8 +128,8 @@ The [gap tracker](../engine-feature-gap-tracker.md) retains these boundaries.
 - AP owns paint fidelity, full object-fit and object-position, background-image
   painting, gradients, image-set and cross-fade. Broader codecs, SVG image
   rendering and animated image playback remain open.
-- AQ owns full responsive srcset, width descriptors, sizes and media-query
-  evaluation for picture.
+- AQ7 covers bounded static responsive selection. The remaining source-size
+  and media gaps are documented in the AQ7 contract.
 - AT owns general image cache and network hardening. Lazy loading, a preload
   scanner and decode priority and scheduling remain open.
 - AV owns display lists, GPU texture upload and compositor integration.

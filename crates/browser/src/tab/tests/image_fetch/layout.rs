@@ -49,7 +49,7 @@ fn frame(tab: &mut Tab, ctx: &egui::Context) -> (Vec<Image>, String) {
 }
 
 #[test]
-fn ak7_late_shared_png_is_owner_specific_without_granting_presentation() {
+fn ak7_late_shared_png_is_owner_specific() {
     let (mut tab, rx) = addressing_tab(concat!(
         "<!doctype html><img src=s><img srcset='s 2x'>",
         "<img srcset='s 0x'><img srcset='s 5e-324x'>",
@@ -77,7 +77,7 @@ fn ak7_late_shared_png_is_owner_specific_without_granting_presentation() {
         [(3., 1.), (1.5, 0.5), (300., 100.), (300., 100.), (90., 30.)]
     );
     assert!(ready[0].source.is_some());
-    assert!(ready[1..4].iter().all(|row| row.source.is_none()));
+    assert!(ready[1..4].iter().all(|row| row.source.is_some()));
     for label in [
         "ZeroDensity",
         "ScaleOutOfRange",
@@ -268,7 +268,7 @@ fn ak7_same_operation_density_and_exact_alt_transitions() {
         change(&mut tab, "i", &attrs);
         let image = &frame(&mut tab, &ctx).0[1];
         assert_eq!(image.alt.as_deref(), alt);
-        assert!(image.source.is_none());
+        assert!(image.source.is_some());
         assert_eq!(image.size, (3., 1.));
         assert_eq!(tab.image_bindings.rows[1].operation, Ok(id));
         let after = tab.page.style_generations();
@@ -305,7 +305,11 @@ fn ak7_unissued_responsive_winner_invalidates_only_on_selection_change() {
     ] {
         assert_responsive_update(&mut tab, &ctx, 0, "file:///b", false, patches);
     }
-    assert!(tab.page.image_sources.is_empty());
+    assert_eq!(
+        tab.image_bindings.rows[0].operation,
+        Err(Unissued::ResponsiveFile)
+    );
+    assert!(tab.page.image_sources[&owner].resolved_url.is_none());
     assert_eq!(tab.resources.charged_bytes(), 0);
     assert_eq!(tab.resources.retained_bytes(), 0);
     assert!(
@@ -343,11 +347,11 @@ fn ak7_responsive_alias_invalidates_without_restarting_shared_decode() {
         assert_eq!(row.density, 2.);
         assert_eq!(row.operation, Ok(id));
         assert_eq!(initial[index].size, (1.5, 0.5));
-        assert!(initial[index].source.is_none());
+        assert!(initial[index].source.is_some());
         let patch = attributes(target, &[("id", name), ("srcset", "./s 2x")]);
         assert_responsive_update(&mut tab, &ctx, index, "./s", true, vec![patch]);
         assert_eq!(tab.resources.attempts(id), 1);
-        assert_eq!(tab.page.image_sources.len(), 1);
+        assert_eq!(tab.page.image_sources.len(), 3);
         assert!(take(&rx).is_empty());
     }
 }
@@ -390,8 +394,11 @@ fn assert_responsive_update(
     assert_eq!(row.source, source);
     assert_eq!(row.density, density);
     assert_eq!(row.operation, operation);
-    assert!(!row.presents());
-    assert!(!tab.page.image_sources.contains_key(&owner));
+    assert!(row.presents());
+    assert_eq!(
+        tab.page.image_sources[&owner].resolved_url.is_some(),
+        operation.is_ok()
+    );
     assert_eq!(tab.resources.flights(), 0);
     let batch = tab.plan_image_fetches().unwrap().unwrap();
     let selection = batch.selections().nth(index).unwrap();
@@ -591,27 +598,25 @@ fn ak7_texture_refusal_preserves_natural_size_and_unrelated_paint_reuses_layout(
 }
 
 #[test]
-fn ak7_responsive_owner_is_passive_until_a_drawable_owner_joins() {
+fn aq7_responsive_owner_acquires_before_environment_and_decodes_after_it() {
     let (mut tab, rx) = addressing_tab("<!doctype html><img srcset='s 2x'><img id=a>");
     let ctx = egui::Context::default();
     let id = tab.image_bindings.rows[0].operation.unwrap();
     deliver(&mut tab, take(&rx).pop().unwrap(), 200, ak5_fixture_png(3));
+    assert_eq!(tab.resources.attempts(id), 0);
+    assert!(!tab.image_bindings.rows[0].presents());
     let (initial, debug) = frame(&mut tab, &ctx);
     assert_eq!(initial[0].size, (300., 150.));
-    assert!(debug.contains("Dormant"));
-    assert_eq!(tab.resources.attempts(id), 0);
-    change(&mut tab, "a", &[("id", "a"), ("src", "s")]);
+    assert!(debug.contains("Pending"));
     tab.resources.hold_completion(false, false);
+    let responsive = frame(&mut tab, &ctx).0;
+    assert_eq!(responsive[0].size, (1.5, 0.5));
+    assert!(responsive[0].source.is_some());
+    change(&mut tab, "a", &[("id", "a"), ("src", "s")]);
     let joined = frame(&mut tab, &ctx).0;
-    assert_eq!(joined[0].size, (1.5, 0.5));
-    assert!(joined[0].source.is_none());
+    assert_eq!(joined[0], responsive[0]);
     assert_eq!(joined[1].size, (3., 1.));
     assert!(joined[1].source.is_some());
-    change(&mut tab, "a", &[("id", "a")]);
-    let hidden = frame(&mut tab, &ctx).0;
-    assert_eq!(hidden[0], joined[0]);
-    assert!(hidden[1].source.is_none());
-    assert_eq!(hidden[1].size, (300., 150.));
     assert_eq!(tab.resources.attempts(id), 1);
     assert!(take(&rx).is_empty());
 }

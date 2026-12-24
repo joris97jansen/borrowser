@@ -5,7 +5,6 @@
   "css_urls": [],
   "pending": [],
   "sources": [
-    "width-deferred",
     "mime-ineligible",
     "media-deferred",
     "eligible",
@@ -74,7 +73,7 @@
       "target": "density",
       "selection": "ImgSrcset[1] Some(0)",
       "density": 2.0,
-      "presents": false,
+      "presents": true,
       "operation": 0,
       "visible": true,
       "original": "/shared.png",
@@ -110,7 +109,7 @@
         1.5,
         0.5
       ],
-      "paint": "suppressed",
+      "paint": "drawn",
       "destination": [
         0.0,
         0.0,
@@ -131,10 +130,10 @@
     {
       "target": "picture",
       "selection": "PictureSource[4] Some(0)",
-      "density": 2.0,
-      "presents": false,
+      "density": 1.0,
+      "presents": true,
       "operation": 2,
-      "visible": false,
+      "visible": true,
       "original": "/winner.png",
       "redirects": [],
       "response": "/winner.png",
@@ -144,12 +143,18 @@
       "delivered": 74,
       "retained": 74,
       "transport": "Complete",
-      "attempts": 0,
-      "signature": "-",
-      "decoder": "-",
-      "result": "Unissued",
-      "pixels": null,
-      "natural": null,
+      "attempts": 1,
+      "signature": "Png",
+      "decoder": "Png",
+      "result": "Ready",
+      "pixels": [
+        2,
+        1
+      ],
+      "natural": [
+        2.0,
+        1.0
+      ],
       "hints": "Picture Pixels(40) Missing",
       "alt": "Missing",
       "computed": [
@@ -160,14 +165,14 @@
         0.0,
         1.5,
         40.0,
-        150.0
+        20.0
       ],
-      "paint": "suppressed",
+      "paint": "drawn",
       "destination": [
         0.0,
         0.0,
         40.0,
-        150.0
+        20.0
       ],
       "hint_axes": [
         true,
@@ -177,7 +182,7 @@
         0.0,
         0.0,
         40.0,
-        150.0
+        20.0
       ]
     }
   ],

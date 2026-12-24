@@ -179,7 +179,7 @@ fn ak2_publication_observation_purity() {
 #[test]
 fn ak2_publication_base_change_preserves_bindings() {
     let (mut tab, commands) = addressing_tab(concat!(
-        "<!doctype html><body id=body><img id=owner src=fallback.png srcset='responsive 2x'>",
+        "<!doctype html><body id=body><img id=owner src=fallback.png srcset='responsive 0x'>",
         "<base id=base href='/first/'>",
     ));
     let request = tab.active_document_request_id().unwrap();
@@ -447,7 +447,6 @@ fn ak2_publication_stream_partitions() {
         let mut parser = html::HtmlParser::new(Default::default()).unwrap();
         let mut pending = Vec::new();
         let mut from = DomVersion::INITIAL;
-        let mut issued = 0;
         let mut publish = |pending: &mut Vec<DomPatch>, mode| {
             if pending.is_empty() {
                 return;
@@ -467,15 +466,10 @@ fn ak2_publication_stream_partitions() {
             })
             .unwrap();
             from = from.next();
-            let expected = "https://example.test/caf%C3%A9/caf%C3%A9.png";
-            for command in requests(&commands) {
-                assert_eq!(command, (ResourceKind::Image, id, expected.into()));
-                assert_eq!(
-                    issued, 0,
-                    "selected winner issues at most one command across previews"
-                );
-                issued += 1;
-            }
+            assert!(
+                requests(&commands).is_empty(),
+                "a DPR-dependent selection cannot issue during publication"
+            );
             tab.image_discovery_debug_snapshot().unwrap();
             assert!(commands.try_recv().is_err());
         };
@@ -493,7 +487,17 @@ fn ak2_publication_stream_partitions() {
             &mut pending,
             parser.selected_document_mode().unwrap().unwrap(),
         );
-        assert_eq!(issued, 1);
+        assert!(tab.page.environment_generation().is_none());
+        render_ak3_fixture(&mut tab);
+        assert_eq!(tab.page.image_environment().unwrap().dpr.value(), 1.0);
+        assert_eq!(
+            requests(&commands),
+            [(
+                ResourceKind::Image,
+                id,
+                "https://example.test/caf%C3%A9/caf%C3%A9.png".into()
+            )],
+        );
         let exact = urls(&tab);
         assert_eq!(exact.0, ["https://example.test/caf%C3%A9/a&b.png"]);
         assert_eq!(
@@ -516,7 +520,7 @@ fn ak2_publication_stream_partitions() {
 
 #[test]
 fn ak2_publication_failure_isolation() {
-    const MARKUP: &str = "<!doctype html><img id=owner src=normal.png srcset='responsive 2x'>";
+    const MARKUP: &str = "<!doctype html><img id=owner src=normal.png srcset='responsive 0x'>";
     const IMAGE: &str = "https://example.test/dir/normal.png";
     let (mut tab, commands) = addressing_tab(MARKUP);
     let (mut control, control_commands) = addressing_tab(MARKUP);
@@ -1014,17 +1018,22 @@ fn ak3_publication_repeated_selection_and_snapshot_are_pure() {
     assert_eq!(pending_id(&tab), generation + 1);
     assert_eq!(requests(&commands), requests(&control_commands));
 
-    let (typed, typed_commands) = addressing_tab(concat!(
+    let (mut typed, typed_commands) = addressing_tab(concat!(
         "<!doctype html><picture>",
-        "<source id=rejected media=all type=bad sizes srcset=', bad 2x 3x 4h, comma,, later 2x'>",
+        "<source id=rejected media='(unknown-feature)' type=image/png sizes srcset=', bad 2x 3x 4h, comma,, later 2x'>",
         "<img id=early srcset='early 1x'>",
-        "<source id=winner sizes='100vw' srcset='chosen 2x, rejected%zz 3x, wide 000120w'>",
+        "<source id=winner sizes='100vw' srcset='chosen 2x, rejected%zz 3x, wide 4294967296w'>",
         "<source id=bypassed srcset='unreached%zz 1x'>",
         "<img id=late src='http://[' srcset='own%zz 1x'></picture>",
     ));
+    let mut issued = requests(&typed_commands);
+    finish_ak3_fixture(&mut typed);
+    drain_ak3_lifecycle_commands(&typed_commands);
+    render_ak3_fixture(&mut typed);
+    issued.extend(requests(&typed_commands));
     let id = typed.active_document_request_id().unwrap();
     assert_eq!(
-        requests(&typed_commands),
+        issued,
         [
             (
                 ResourceKind::Image,
@@ -1062,7 +1071,13 @@ fn ak3_publication_repeated_selection_and_snapshot_are_pure() {
     assert_eq!(early_source.precedence, SourcePrecedence::Rejected);
     assert_eq!(rejected.precedence, SourcePrecedence::Rejected);
     assert_eq!(rejected.declaration.element(), element_id(doc, "rejected"));
-    assert_eq!(rejected.eligibility.media, Some(MediaEligibility::Deferred));
+    assert_eq!(
+        rejected.eligibility.media,
+        Some(MediaEligibility::Evaluated(css::media::MediaEvaluation {
+            result: css::media::MediaResult::Unknown,
+            reason: Some(css::media::MediaReason::UnknownFeature),
+        })),
+    );
     assert!(matches!(
         rejected.eligibility.outcome,
         SourceOutcome::MediaDeferred
@@ -1130,7 +1145,7 @@ fn ak3_publication_repeated_selection_and_snapshot_are_pure() {
     } if address.url().as_str() == "https://example.test/dir/rejected%zz"
         && diagnostics.contains(&addressing::UrlDiagnostic::InvalidPercentEncoding)));
     let width = entries.next().unwrap();
-    assert_eq!(width.disposition, CandidateDecision::WidthDeferred);
+    assert_eq!(width.disposition, CandidateDecision::WidthOutOfRange);
     assert!(matches!(
         width.syntax,
         EntrySyntax::Candidate {

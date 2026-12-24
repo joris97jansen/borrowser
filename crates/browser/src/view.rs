@@ -23,7 +23,7 @@ pub(crate) struct ViewContentOutcome {
 }
 
 impl ViewContentOutcome {
-    fn incomplete() -> Self {
+    pub(crate) fn incomplete() -> Self {
         Self {
             status: PageFrameStatus::FollowupRequired,
             action: None,
@@ -48,6 +48,24 @@ fn screen_environment(
         target: RenderingTarget::Screen,
         color_bits: None,
     })
+}
+
+/// Sample the outer document region after chrome and before the scroll area.
+pub(crate) fn prepare_screen_environment(
+    ctx: &Context,
+    page: &mut PageState,
+    pending_work: &mut PendingRenderWork,
+) -> Result<bool, EnvironmentUpdateError> {
+    if page.dom.is_none() {
+        return Ok(false);
+    }
+    let previous = page.environment_generation();
+    let facts = screen_environment(ctx.available_rect(), ctx.pixels_per_point())?;
+    let atlas_width = ctx.fonts(|fonts| fonts.font_image_size()[0]);
+    if let Some(request) = page.update_frame_environment(facts, atlas_width)? {
+        pending_work.push(request);
+    }
+    Ok(previous != page.environment_generation())
 }
 
 // The feature adds only a call-local sink to the existing seven-argument
@@ -95,20 +113,6 @@ pub(crate) fn content(
         });
     }
 
-    // Observe the whole page region after chrome and before the scroll area.
-    // GFX will still determine the actual client width for Layout.
-    let update =
-        screen_environment(ctx.available_rect(), ctx.pixels_per_point()).and_then(|facts| {
-            let atlas_width = ctx.fonts(|fonts| fonts.font_image_size()[0]);
-            page.update_frame_environment(facts, atlas_width)
-        });
-    match update {
-        Ok(Some(request)) => {
-            pending_work.push(request);
-        }
-        Ok(None) => {}
-        Err(_) => return Ok(ViewContentOutcome::incomplete()),
-    }
     // Requests are deduplicated over a finite set. Keep them through fallible
     // preparation and consume them only after recording both retained results.
     let prepared_frame = match prepare_page_frame(page, pending_work.clone()) {

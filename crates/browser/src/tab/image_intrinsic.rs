@@ -181,7 +181,14 @@ impl<'a> ImageIntrinsicMetadata<'a> {
         generation: core_types::RequestId,
     ) -> Result<Self, IntrinsicError> {
         let density = row.source.map(|_| row.density);
-        if density.is_none() != matches!(row.operation, Err(Unissued::NoCandidate)) {
+        if density.is_none()
+            != matches!(
+                row.operation,
+                Err(Unissued::NoCandidate
+                    | Unissued::PendingEnvironment
+                    | Unissued::ResponsiveRefused(_))
+            )
+        {
             return Err(IntrinsicError::InconsistentOperation);
         }
         if density.is_some_and(|d| !d.is_finite() || d < 0.0) {
@@ -334,6 +341,28 @@ impl ImageInputs {
             .is_some_and(|row| row.provenance.0 != DimensionSource::Video)
     }
 
+    pub(super) fn revoke_responsive_owner(&mut self, row: &Attachment, changes: &mut ImageChanges) {
+        let Some(input) = self.owners.get_mut(&row.owner) else {
+            return;
+        };
+        let authored = row.authored;
+        let hints = ImageDimensions {
+            width: authored.dimensions.width.pixels(),
+            height: authored.dimensions.height.pixels(),
+        };
+        let provenance = (authored.source, authored.element, authored.occurrence);
+        changes.hints |= input.hints != hints || input.provenance != provenance;
+        changes.resource |=
+            input.presents || input.selection.is_some() || input.operation != row.operation;
+        input.hints = hints;
+        input.provenance = provenance;
+        input.selection = None;
+        input.density = 0.0;
+        input.operation = row.operation;
+        input.presents = false;
+        input.intrinsic = IntrinsicSize::Unavailable(ImageFallback::Unissued);
+    }
+
     pub(super) fn changes(&self, previous: &Self) -> ImageChanges {
         let mut changes = ImageChanges::default();
         for (id, row) in &self.owners {
@@ -447,6 +476,7 @@ impl ImageIntrinsicMetadata<'_> {
         }
         IntrinsicSize::Unavailable(match self.availability {
             Err(Unissued::NoCandidate) => F::Missing,
+            Err(Unissued::PendingEnvironment) => F::Pending,
             Err(_) => F::Unissued,
             Ok(evidence) => match evidence.disposition {
                 D::NotAcquired => match evidence.phase {
