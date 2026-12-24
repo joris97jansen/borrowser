@@ -231,3 +231,66 @@ fn projection_required_family_states_and_expectations_are_validated() {
         );
     }
 }
+
+#[test]
+fn al2_canvas_respects_suppression_in_the_same_accepted_frame_as_layout() {
+    let request = ObservationRequest {
+        layout: Request::Compare(&["root", "body"]),
+        canvas: Request::Compare(()),
+        ..ObservationRequest::NONE
+    };
+    for (root_style, body_style, color, root_hidden, body_hidden) in [
+        (
+            "display:none;background-color:#123456",
+            "",
+            [255; 3],
+            true,
+            true,
+        ),
+        (
+            "display:none",
+            "background-color:#2468ac",
+            [255; 3],
+            true,
+            true,
+        ),
+        (
+            "",
+            "display:none;background-color:#2468ac",
+            [255; 3],
+            false,
+            true,
+        ),
+        (
+            "background-color:#123456",
+            "display:none;background-color:#2468ac",
+            [18, 52, 86],
+            false,
+            true,
+        ),
+        ("background-color:#123456", "", [18, 52, 86], false, false),
+        ("", "background-color:#2468ac", [36, 104, 172], false, false),
+    ] {
+        let html = format!(
+            "<!doctype html><html id=root style='{root_style}'>\
+             <head><style>html,body{{margin:0;padding:0;border:0;height:0}}</style></head>\
+             <body id=body style='{body_style}'></body></html>"
+        );
+        let result = observe(&html, request);
+        assert_eq!(
+            result.observations.canvas,
+            Observation::Observed(CanvasColor(color)),
+            "{root_style} / {body_style}"
+        );
+        let Observation::Observed(boxes) = result.observations.layout else {
+            panic!("same accepted frame must provide retained rectangles");
+        };
+        assert_eq!(boxes.len(), 2);
+        for (entry, hidden) in boxes.iter().zip([root_hidden, body_hidden]) {
+            let TargetValue::Present(rects) = &entry.value else {
+                panic!("both target IDs must resolve in the DOM");
+            };
+            assert_eq!(rects.is_empty(), hidden, "{root_style} / {body_style}");
+        }
+    }
+}

@@ -628,3 +628,122 @@ fn aq7_replaced_image_can_use_an_owner_selection_without_src() {
         assert_eq!(image.resolved_source(), Some(expected));
     }
 }
+
+#[test]
+fn al2_generates_nested_principal_boxes_from_computed_display() {
+    let dom = doc_with_body(vec![element(
+        10,
+        "article",
+        Vec::new(),
+        vec![element(
+            11,
+            "section",
+            Vec::new(),
+            vec![element(
+                12,
+                "div",
+                Vec::new(),
+                vec![element(13, "p", Vec::new(), vec![text(14, "inline")])],
+            )],
+        )],
+    )]);
+    let sheet = css::parse_stylesheet_with_options(
+        "article, section { display: block } div, p { display: inline }",
+        &css::ParseOptions::stylesheet(),
+    );
+    let styled = css::build_style_tree_with_stylesheets(
+        &dom,
+        css::SelectorMatchingEnvironment::new(html::DocumentMode::NoQuirks),
+        &[sheet],
+    )
+    .unwrap();
+    let tree = BoxTree::generate(&styled, None);
+    let mut source = &styled.children[0].children[0];
+    let mut parent = box_by_node_id(&tree, Id(90_001));
+    for (id, display, kind, behavior) in [
+        (
+            10,
+            Display::Block,
+            BoxKind::Block,
+            DisplayBoxBehavior::Block,
+        ),
+        (
+            11,
+            Display::Block,
+            BoxKind::Block,
+            DisplayBoxBehavior::Block,
+        ),
+        (
+            12,
+            Display::Inline,
+            BoxKind::Inline,
+            DisplayBoxBehavior::Inline,
+        ),
+        (
+            13,
+            Display::Inline,
+            BoxKind::Inline,
+            DisplayBoxBehavior::Inline,
+        ),
+    ] {
+        source = &source.children[0];
+        let node = box_by_node_id(&tree, Id(id));
+        assert_eq!(source.style.display(), display);
+        assert_eq!(node.display(), display);
+        assert_eq!(node.kind(), kind);
+        assert_eq!(node.display_behavior(), behavior);
+        assert_eq!(node.role(), BoxGenerationRole::OrdinaryElement);
+        assert_eq!(node.parent(), Some(parent.id()));
+        assert_eq!(parent.children(), &[node.id()]);
+        assert!(std::ptr::eq(
+            node.source().direct_styled_node().unwrap(),
+            source
+        ));
+        assert_eq!(source.node.id(), Id(id));
+        parent = node;
+    }
+    let text = box_by_node_id(&tree, Id(14));
+    assert_eq!(text.role(), BoxGenerationRole::TextRun);
+    assert_eq!(text.parent(), Some(parent.id()));
+    assert_eq!(parent.children(), &[text.id()]);
+}
+
+#[test]
+fn al2_deferred_display_uses_cascade_winner_or_effective_default() {
+    for value in ["contents", "flow-root", "grid", "table", "inline flow"] {
+        let dom = doc_with_body(vec![
+            element(10, "article", Vec::new(), Vec::new()),
+            element(11, "span", Vec::new(), Vec::new()),
+            element(12, "aside", Vec::new(), vec![text(13, "hidden")]),
+        ]);
+        let sheet = css::parse_stylesheet_with_options(
+            &format!(
+                "article {{ display: inline-block; display: {value} }} \
+                 span {{ display: {value} }} \
+                 aside {{ display: none; display: {value} }}"
+            ),
+            &css::ParseOptions::stylesheet(),
+        );
+        let styled = css::build_style_tree_with_stylesheets(
+            &dom,
+            css::SelectorMatchingEnvironment::new(html::DocumentMode::NoQuirks),
+            &[sheet],
+        )
+        .unwrap();
+        let children = &styled.children[0].children[0].children;
+        let tree = BoxTree::generate(&styled, None);
+        for (index, display, behavior) in [
+            (0, Display::InlineBlock, DisplayBoxBehavior::InlineBlock),
+            (1, Display::Inline, DisplayBoxBehavior::Inline),
+        ] {
+            let source = &children[index];
+            let node = box_by_node_id(&tree, source.node_id);
+            assert_eq!(source.style.display(), display, "{value}");
+            assert_eq!(node.display_behavior(), behavior, "{value}");
+        }
+        assert_eq!(children[2].style.display(), Display::None, "{value}");
+        let ids = source_ids(&tree);
+        assert!(!ids.contains(&Some(Id(12))), "{value}");
+        assert!(!ids.contains(&Some(Id(13))), "{value}");
+    }
+}

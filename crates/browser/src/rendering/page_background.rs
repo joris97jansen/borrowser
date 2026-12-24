@@ -1,6 +1,6 @@
 //! Viewport canvas background derivation from styled document nodes.
 
-use css::{StylePhaseOutput, StyledNode};
+use css::{Display, StylePhaseOutput, StyledNode};
 use html::Node;
 
 pub(crate) fn find_page_background_color(
@@ -17,7 +17,8 @@ pub(crate) fn find_page_background_color(
         match node.node {
             Node::Element { element }
                 if element.namespace() == html::ElementNamespace::Html
-                    && element.name() == want =>
+                    && element.name() == want
+                    && node.style.display() != Display::None =>
             {
                 let rgba = node.style.background_color();
                 if is_non_transparent_rgba(rgba) {
@@ -34,6 +35,10 @@ pub(crate) fn find_page_background_color(
     let mut body_bg = None;
 
     for child in &root.children {
+        if child.style.display() == Display::None {
+            continue;
+        }
+
         if html_bg.is_none() {
             html_bg = from_elem(child, "html");
         }

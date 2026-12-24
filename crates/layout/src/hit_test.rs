@@ -1,5 +1,5 @@
 use crate::{
-    BoxKind, LayoutBox, Rectangle, ReplacedKind, TextMeasurer,
+    BoxKind, BoxSource, LayoutBox, Rectangle, ReplacedKind, TextMeasurer,
     inline::{InlineAction, InlineActionKind, InlineFragment, layout_inline_for_paint},
 };
 use css::Display;
@@ -46,7 +46,7 @@ fn hit_test_box<'style_tree, 'dom>(
     point: (f32, f32),
     measurer: &dyn TextMeasurer,
 ) -> Option<HitResult> {
-    if !point_in_rect(point, node.rect) {
+    if matches!(node.source, BoxSource::EmptyRoot) || !point_in_rect(point, node.rect) {
         return None;
     }
 

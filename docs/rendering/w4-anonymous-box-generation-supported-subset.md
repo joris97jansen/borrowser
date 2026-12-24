@@ -1,13 +1,14 @@
 # W4: Anonymous Box Generation For The Supported Subset
 
-Last updated: 2026-05-04  
+Last updated: 2026-12-25
+
 Status: implemented anonymous block generation for Milestone W issue 4
 
 This document defines the anonymous box generation rules currently supported by
 Borrowser's layout-owned `BoxTree` generation step.
 
 Related code:
-- `crates/layout/src/box_tree.rs`
+- `crates/layout/src/box_tree/builder.rs`
 - `crates/layout/src/lib.rs`
 - `crates/layout/src/inline/refine.rs`
 - `crates/layout/src/inline/tokens.rs`
@@ -46,19 +47,21 @@ StyledNode
 ## Supported Rule
 
 For the current supported subset, Borrowser generates anonymous block boxes for
-mixed block-level and inline-level direct children of a block container.
+mixed in-flow block-level and inline-level direct children of a block container.
 
 The rule is:
 
-- If a supported block container has at least one block-level generated direct
-  child and at least one inline-level generated direct child, each contiguous
-  inline-level child run is wrapped in an anonymous block box.
-- If all generated direct children are inline-level, no anonymous block is
-  generated yet; the existing inline formatting path owns that content.
-- If all generated direct children are block-level, no anonymous block is
-  generated.
-- Suppressed children, such as comments and `display: none` subtrees, do not
-  force runs to split because they do not generate boxes.
+- A supported block container with both in-flow categories wraps each in-flow
+  inline run. An in-flow inline child opens a wrapper and an in-flow block
+  child closes it.
+- A container with only one in-flow category needs no wrapper. An all-inline
+  group uses the existing direct inline formatting path.
+- Suppressed children generate no boxes and do not affect either lookahead.
+- Absolute and fixed children still generate boxes. During mixed-run routing
+  they join the current wrapper while it is open and stay under the original
+  container otherwise. They never open or close a wrapper. The static wrapper
+  leaves the Y6 positioned containing-block rules in force. List marker
+  ordinals follow the original styled list parent and generated source order.
 
 Inline-level children for this rule are:
 
@@ -67,8 +70,8 @@ Inline-level children for this rule are:
 - `DisplayBoxBehavior::ReplacedInline`
 - `DisplayBoxBehavior::TextRun`
 
-Block-level children are generated principal boxes whose display behavior does
-not participate inline under the current subset.
+Block-level children for this rule are in-flow principal boxes with block-level
+display behavior in the supported subset.
 
 ## Representation
 
@@ -100,17 +103,21 @@ projection.
 Anonymous boxes use the anchor style for inherited text/style data, but their
 own box metrics are neutral in geometry and hit-testing. This prevents parent
 margin and padding from being applied a second time. Paint also skips anonymous
-box backgrounds and list markers; children and inline content remain paintable.
+box backgrounds and list markers. Children and inline content remain paintable.
+Inline intrinsic measurement and token collection both skip positioned children
+without clearing a pending collapsed separator. Trimming at the end of a run
+and real in-flow boundaries still applies.
 
 ## Determinism
 
 Anonymous boxes are inserted deterministically during child generation:
 
-- `BoxId`s are still assigned in preorder.
+- `BoxId`s are assigned in dense preorder, including the positioned boxes that
+  the Y6 registry visits in the same order.
 - Child order is preserved.
 - Each inline run receives exactly one anonymous block wrapper.
-- Parent/child links point to the generated anonymous wrapper, not directly to
-  the original block container.
+- Wrapped children and their generated wrapper carry reciprocal parent/child
+  links, including positioned children routed into the wrapper.
 
 `BoxTree::to_debug_snapshot()` exposes anonymous boxes with `source-id=none`,
 the anchor source label, role `anonymous-block`, kind `block`, display `block`,
@@ -140,5 +147,6 @@ The layout crate tests cover:
 - all-block children not generating anonymous block wrappers
 - deterministic parent/child links through anonymous wrappers
 - `LayoutBox` projection accepting anonymous boxes as layout participants
-- inline whitespace-boundary behavior across anonymous wrappers and block
-  children
+- mixed runs with interleaved positioned children and retained Paint replay
+- collapsed separators through positioned children and trimming at in-flow
+  boundaries

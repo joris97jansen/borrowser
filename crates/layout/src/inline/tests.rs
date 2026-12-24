@@ -731,3 +731,98 @@ fn ak8_run_owner_survives_split_prefixes_and_continuations() {
         assert_eq!(text, expected);
     }
 }
+
+#[test]
+fn al2_positioned_children_preserve_separator_for_intrinsic_and_line_layout() {
+    let measure = |separator, position| {
+        let mut children = vec![Node::Text {
+            id: Id(2),
+            text: if separator { "A " } else { "A" }.to_owned(),
+        }];
+        if let Some(position) = position {
+            children.push(html::internal::node_element_from_parts(
+                Id(3),
+                html::internal::html_name("div"),
+                Vec::new(),
+                vec![
+                    ("display".into(), "block".into()),
+                    ("position".into(), String::from(position)),
+                ],
+                Vec::new(),
+            ));
+        }
+        children.push(Node::Text {
+            id: Id(4),
+            text: "B ".to_owned(),
+        });
+        children.push(html::internal::node_element_from_parts(
+            Id(5),
+            html::internal::html_name("div"),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        ));
+        let dom = html::internal::node_element_from_parts(
+            Id(1),
+            html::internal::html_name("div"),
+            Vec::new(),
+            Vec::new(),
+            children,
+        );
+        let styled = css::build_style_tree(&dom, None);
+        let layout = crate::layout_block_tree(&styled, 500.0, &SpaceWidthMeasurer, None);
+        assert_eq!(layout.children.len(), 2);
+        let wrapper = &layout.children[0];
+        assert!(wrapper.is_anonymous());
+        let (sizes, _) =
+            super::intrinsic::intrinsic_sizes_for_layout_box(&SpaceWidthMeasurer, wrapper);
+        let tokens = super::tokens::collect_inline_tokens_for_block_layout(wrapper);
+        let spaces: Vec<_> = tokens
+            .iter()
+            .filter_map(|token| match token {
+                InlineToken::Space { style, .. } => Some(*style),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(spaces.len(), usize::from(separator));
+        if let [space_style] = spaces.as_slice() {
+            assert!(std::ptr::eq(*space_style, wrapper.children[0].style));
+        }
+        let lines = super::layout_inline_for_paint(&SpaceWidthMeasurer, wrapper.rect, wrapper);
+        let [line] = lines.as_slice() else {
+            panic!("expected one line in the anonymous run");
+        };
+        let fragments: Vec<_> = line
+            .fragments
+            .iter()
+            .map(|fragment| {
+                let InlineFragment::Text { text, .. } = &fragment.kind else {
+                    panic!("expected only visible text");
+                };
+                (text.clone(), fragment.paint_rect.rect())
+            })
+            .collect();
+        (sizes, line.rect, fragments)
+    };
+
+    let control = measure(true, None);
+    assert_eq!(control.0.min_content_inline_size().get(), 10.0);
+    assert_eq!(control.0.max_content_inline_size().get(), 25.0);
+    let [a, separator, b] = control.2.as_slice() else {
+        panic!("one separator must survive and trailing space must trim");
+    };
+    assert_eq!(
+        (a.0.as_str(), separator.0.as_str(), b.0.as_str()),
+        ("A", " ", "B")
+    );
+    assert_approx_eq(separator.1.width, 5.0);
+    assert_approx_eq(b.1.x - a.1.x, 15.0);
+    for position in ["absolute", "fixed"] {
+        assert_eq!(measure(true, Some(position)), control, "{position}");
+    }
+
+    let unspaced = measure(false, None);
+    assert_eq!(unspaced.0.max_content_inline_size().get(), 20.0);
+    assert_eq!(unspaced.2.len(), 2);
+    assert_approx_eq(unspaced.2[1].1.x - unspaced.2[0].1.x, 10.0);
+}

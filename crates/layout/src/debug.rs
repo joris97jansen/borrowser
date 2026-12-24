@@ -587,6 +587,7 @@ fn bool_debug_label(value: bool) -> &'static str {
 
 fn layout_box_source_debug_label(source: BoxSource<'_, '_>) -> String {
     match source {
+        BoxSource::EmptyRoot => "empty-root".to_string(),
         BoxSource::DomNode(node) => format!("dom({})", node.node_id.0),
         BoxSource::Anonymous { parent, kind } => {
             format!(

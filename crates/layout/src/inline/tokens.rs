@@ -291,8 +291,8 @@ fn collect_inline_tokens_from_layout_box<'style_tree, 'dom>(
     has_emitted_content: &mut bool,
     ctx: InlineContext,
 ) {
+    // Skipping a positioned child must preserve pending space between text runs.
     if !layout.flow_participation().contributes_to_parent_flow() {
-        reset_pending_space(pending_space);
         return;
     }
 

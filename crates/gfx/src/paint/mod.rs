@@ -1173,6 +1173,51 @@ mod tests {
         .shapes
     }
 
+    #[test]
+    fn al2_suppressed_standalone_root_emits_no_paint_shapes() {
+        let fixture = |display: &str| {
+            html::internal::node_element_from_parts(
+                Id(10),
+                html::internal::html_name("div"),
+                Vec::new(),
+                [
+                    ("display", display),
+                    ("width", "80px"),
+                    ("height", "50px"),
+                    ("background-color", "#123456"),
+                    ("outline-style", "solid"),
+                    ("outline-width", "2px"),
+                    ("outline-color", "red"),
+                ]
+                .into_iter()
+                .map(|(property, value)| (property.to_owned(), value.to_owned()))
+                .collect(),
+                vec![Node::Text {
+                    id: Id(11),
+                    text: "visible".to_owned(),
+                }],
+            )
+        };
+        let hidden = fixture("none");
+        let styled = css::build_style_tree(&hidden, None);
+        let layout =
+            layout::layout_document(LayoutPhaseInput::new(&styled, 500.0, &TestMeasurer, None));
+        let paint = PaintArtifact::from_phase_input(PaintPhaseInput::new(&layout), &TestMeasurer);
+        assert!(paint.tree().root().primitives().is_empty());
+        assert!(paint.tree().root().children().is_empty());
+        assert!(paint_shapes_for_dom(&hidden).is_empty());
+
+        let visible = paint_shapes_for_dom(&fixture("block"));
+        assert!(visible.iter().any(|shape| matches!(
+            &shape.shape,
+            egui::Shape::Rect(rect) if rect.fill == Color32::from_rgb(18, 52, 86)
+        )));
+        assert!(visible.iter().any(|shape| matches!(
+            &shape.shape,
+            egui::Shape::Text(text) if text.galley.text() == "visible"
+        )));
+    }
+
     fn paint_order_snapshot_for_dom(dom: &Node) -> String {
         let styled = css::build_style_tree(dom, None);
         let layout =

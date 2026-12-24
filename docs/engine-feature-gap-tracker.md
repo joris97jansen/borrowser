@@ -2357,3 +2357,19 @@ retaining verified independent attachments. Zero source-size normalization,
 layout-dependent auto sizes, broader size expressions, and cache-preferential
 selection remain deferred. A reselected retired URL uses the typed AK4
 fallback within the current navigation generation.
+
+## AL2 box generation (#1153)
+
+[Display-driven box generation](rendering/w3-display-to-box-generation-behavior.md)
+uses computed display and a shared subtree-suppression decision. Suppressed
+standalone roots expose empty structural geometry without a source hit or Paint
+output. A directly or ancestrally suppressed canvas contributor supplies no
+author color. The viewport uses its white fallback when no eligible color
+remains. [Anonymous runs](rendering/w4-anonymous-box-generation-supported-subset.md)
+ignore positioned children during parent-flow grouping and preserve collapsed
+separators, generated order and positioned metadata. Ordinary flex, inline-block,
+list-item and the current replaced-element subset remain supported. Unsupported
+`contents`, standalone `flow-root`, grid, table display and multi-keyword
+syntax use the supported cascade winner or effective default. Final positioned
+placement, contextual blockification, expanded anonymous fix-up and broader
+canvas propagation remain deferred.

@@ -2806,3 +2806,361 @@ fn flex_layout_debug_snapshot_pins_retained_main_and_cross_axis_metadata() {
         )
     );
 }
+
+#[test]
+fn al2_positioned_inline_children_do_not_separate_block_sibling_margins() {
+    for position in [None, Some("absolute"), Some("fixed")] {
+        let mut children = vec![element(
+            11,
+            "div",
+            vec![("height", "10px"), ("margin-bottom", "30px")],
+            Vec::new(),
+        )];
+        if let Some(position) = position {
+            children.push(element(
+                12,
+                "span",
+                vec![("position", position), ("display", "inline")],
+                Vec::new(),
+            ));
+        }
+        children.push(element(
+            13,
+            "div",
+            vec![("height", "1px"), ("margin-top", "20px")],
+            Vec::new(),
+        ));
+        let dom = element(10, "div", Vec::new(), children);
+        let styled = css::build_style_tree(&dom, None);
+        let output = crate::layout_document(crate::LayoutPhaseInput::new(
+            &styled,
+            500.0,
+            &TestMeasurer,
+            None,
+        ));
+        let root = output.root();
+        assert_eq!(root.children.len(), if position.is_some() { 3 } else { 2 });
+        assert!(root.children.iter().all(|child| !child.is_anonymous()));
+        let following = find_layout_by_direct_node_id(root, Id(13)).unwrap();
+        assert_eq!(following.rect.y - root.content_y(), 40.0, "{position:?}");
+
+        let participants = output.out_of_flow_participants();
+        if position.is_some() {
+            let positioned = find_layout_by_direct_node_id(root, Id(12)).unwrap();
+            assert_eq!(participants.len(), 1);
+            assert_eq!(participants[0].box_id(), positioned.box_id());
+            assert!(positioned.inline_formatting_context().is_none());
+        } else {
+            assert!(participants.is_empty());
+        }
+    }
+}
+
+#[test]
+fn al2_direct_inline_context_ignores_suppressed_and_positioned_block_children() {
+    use crate::inline::{InlineFragment, layout_inline_for_paint};
+
+    for display in ["block", "inline-block"] {
+        let mut control = None;
+        for extra in ["none", "foreign", "positioned"] {
+            let mut children = vec![text(11, "survives")];
+            match extra {
+                "foreign" => children.push(namespaced_element(
+                    12,
+                    html::ElementNamespace::Svg,
+                    "svg",
+                    vec![("display", "block")],
+                    vec![text(13, "foreign")],
+                )),
+                "positioned" => children.push(element(
+                    12,
+                    "div",
+                    vec![("display", "block"), ("position", "absolute")],
+                    vec![element(
+                        14,
+                        "span",
+                        Vec::new(),
+                        vec![text(15, "positioned")],
+                    )],
+                )),
+                _ => {}
+            }
+            let dom = element(10, "div", vec![("display", display)], children);
+            let styled = css::build_style_tree(&dom, None);
+            let output = crate::layout_document(crate::LayoutPhaseInput::new(
+                &styled,
+                500.0,
+                &TestMeasurer,
+                None,
+            ));
+            let root = output.root();
+            assert!(
+                root.establishes_inline_formatting_context(),
+                "{display} {extra}"
+            );
+            assert!(root.children.iter().all(|child| !child.is_anonymous()));
+            assert_eq!(
+                root.children[0]
+                    .inline_formatting_context()
+                    .map(InlineFormattingContextId::box_id),
+                Some(root.box_id())
+            );
+            let lines = layout_inline_for_paint(&TestMeasurer, root.rect, root);
+            let [line] = lines.as_slice() else {
+                panic!("expected one visible line for {display} {extra}");
+            };
+            let [fragment] = line.fragments.as_slice() else {
+                panic!("expected one visible fragment for {display} {extra}");
+            };
+            assert!(
+                matches!(&fragment.kind, InlineFragment::Text { text, .. } if text == "survives")
+            );
+            let geometry = (root.rect, line.rect, fragment.paint_rect.rect());
+            if let Some(expected) = control {
+                assert_eq!(geometry, expected, "{display} {extra}");
+            } else {
+                assert!(root.rect.height > 0.0);
+                control = Some(geometry);
+            }
+            let participants = output.out_of_flow_participants();
+            if extra == "positioned" {
+                assert_eq!(participants.len(), 1);
+                let positioned = &root.children[1];
+                assert_eq!(participants[0].box_id(), positioned.box_id());
+                assert!(positioned.establishes_inline_formatting_context());
+                assert_eq!(
+                    positioned.children[0]
+                        .inline_formatting_context()
+                        .map(InlineFormattingContextId::box_id),
+                    Some(positioned.box_id())
+                );
+            } else {
+                assert!(participants.is_empty());
+                assert!(find_layout_by_direct_node_id(root, Id(12)).is_none());
+                assert!(find_layout_by_direct_node_id(root, Id(13)).is_none());
+            }
+        }
+    }
+}
+
+#[test]
+fn al2_mixed_run_keeps_positioned_registry_order_and_exact_targets() {
+    let dom = doc_with_body(vec![element(
+        10,
+        "div",
+        vec![("position", "relative")],
+        vec![
+            text(11, "A "),
+            element(12, "div", vec![("position", "absolute")], Vec::new()),
+            text(13, "B"),
+            element(14, "div", vec![("position", "fixed")], Vec::new()),
+            element(15, "div", Vec::new(), Vec::new()),
+        ],
+    )]);
+    let styled = css::build_style_tree(&dom, None);
+    let output = crate::layout_document(crate::LayoutPhaseInput::new(
+        &styled,
+        500.0,
+        &TestMeasurer,
+        None,
+    ));
+    let root = output.root();
+    let parent = find_layout_by_direct_node_id(root, Id(10)).unwrap();
+    let wrapper = &parent.children[0];
+    assert!(wrapper.is_anonymous());
+    assert_eq!(wrapper.children[1].direct_node_id(), Some(Id(12)));
+    assert_eq!(wrapper.children[3].direct_node_id(), Some(Id(14)));
+
+    let participants = output.out_of_flow_participants();
+    assert_eq!(participants.len(), 2);
+    for (participant, child, kind, target) in [
+        (
+            &participants[0],
+            &wrapper.children[1],
+            OutOfFlowKind::AbsolutelyPositioned,
+            parent,
+        ),
+        (
+            &participants[1],
+            &wrapper.children[3],
+            OutOfFlowKind::FixedPositioned,
+            root,
+        ),
+    ] {
+        assert_eq!(participant.box_id(), child.box_id());
+        assert_eq!(participant.kind(), kind);
+        assert_eq!(
+            participant.positioned_containing_block().box_id(),
+            target.box_id()
+        );
+        assert!(child.inline_formatting_context().is_none());
+    }
+}
+
+#[test]
+fn al2_text_runs_remain_in_flow_inside_positioned_blocks() {
+    use crate::inline::{InlineFragment, layout_inline_for_paint};
+
+    for (position, kind) in [
+        ("absolute", OutOfFlowKind::AbsolutelyPositioned),
+        ("fixed", OutOfFlowKind::FixedPositioned),
+    ] {
+        for mixed in [false, true] {
+            let mut children = vec![text(13, "inside")];
+            if mixed {
+                children.push(element(14, "div", Vec::new(), Vec::new()));
+            }
+            let dom = doc_with_body(vec![element(
+                10,
+                "main",
+                Vec::new(),
+                vec![
+                    text(11, "outside"),
+                    element(12, "section", Vec::new(), children),
+                ],
+            )]);
+            let sheet = css::parse_stylesheet_with_options(
+                &format!(
+                    "html, body, main, section, div {{ display: block }} \
+                     main {{ position: relative }} \
+                     section {{ position: {position}; font-size: 20px }}"
+                ),
+                &css::ParseOptions::stylesheet(),
+            );
+            let styled = css::build_style_tree_with_stylesheets(
+                &dom,
+                css::SelectorMatchingEnvironment::new(html::DocumentMode::NoQuirks),
+                &[sheet],
+            )
+            .unwrap();
+            let output = crate::layout_document(crate::LayoutPhaseInput::new(
+                &styled,
+                500.0,
+                &TestMeasurer,
+                None,
+            ));
+            let root = output.root();
+            let parent = find_layout_by_direct_node_id(root, Id(10)).unwrap();
+            assert!(parent.establishes_inline_formatting_context());
+            let positioned = &parent.children[1];
+            assert_eq!(positioned.direct_node_id(), Some(Id(12)));
+            assert_eq!(
+                positioned.flow_participation(),
+                FlowParticipation::OutOfFlow(kind)
+            );
+            assert!(positioned.inline_formatting_context().is_none());
+            let [participant] = output.out_of_flow_participants() else {
+                panic!("{position}, mixed={mixed}: only the element should be positioned");
+            };
+            assert_eq!(participant.box_id(), positioned.box_id());
+            assert_eq!(participant.kind(), kind);
+            let target = if position == "absolute" { parent } else { root };
+            assert_eq!(
+                participant.positioned_containing_block().box_id(),
+                target.box_id()
+            );
+
+            let inline_owner = if mixed {
+                assert!(!positioned.establishes_inline_formatting_context());
+                let [wrapper, block] = positioned.children.as_slice() else {
+                    panic!("expected an anonymous wrapper and an in-flow block sibling");
+                };
+                assert!(wrapper.is_anonymous());
+                assert_eq!(block.direct_node_id(), Some(Id(14)));
+                wrapper
+            } else {
+                positioned
+            };
+            assert!(inline_owner.establishes_inline_formatting_context());
+            let [run] = inline_owner.children.as_slice() else {
+                panic!("expected one direct text run in the inline context");
+            };
+            assert_eq!(run.direct_node_id(), Some(Id(13)));
+            assert_eq!(run.positioning_scheme(), PositioningScheme::Static);
+            assert_eq!(run.flow_participation(), FlowParticipation::InFlow);
+            assert!(!run.establishes_positioned_containing_block());
+            assert_eq!(
+                run.inline_formatting_context()
+                    .map(InlineFormattingContextId::box_id),
+                Some(inline_owner.box_id())
+            );
+            assert_eq!(
+                run.containing_block().map(ContainingBlockId::box_id),
+                Some(inline_owner.box_id())
+            );
+            let source = &styled.children[0].children[0].children[0].children[1].children[0];
+            assert!(std::ptr::eq(run.source_node().unwrap(), source));
+
+            // Replay within a local content rectangle. Final positioned geometry
+            // is outside this stage of layout.
+            let local_rect = crate::Rectangle {
+                x: 0.0,
+                y: 0.0,
+                width: 240.0,
+                height: 100.0,
+            };
+            let lines = layout_inline_for_paint(&TestMeasurer, local_rect, inline_owner);
+            let [line] = lines.as_slice() else {
+                panic!("expected one local line");
+            };
+            let [fragment] = line.fragments.as_slice() else {
+                panic!("expected one local text fragment");
+            };
+            let InlineFragment::Text { text, style, .. } = &fragment.kind else {
+                panic!("expected direct text in the local line");
+            };
+            assert_eq!(text, "inside");
+            assert_eq!(style.font_size(), css::Length::Px(20.0));
+            assert_eq!(fragment.paint_rect.rect().width, 60.0);
+        }
+    }
+}
+
+#[test]
+fn al2_suppressed_standalone_root_has_no_authored_geometry_or_hit() {
+    for display in ["none", "block"] {
+        let dom = element(
+            10,
+            "div",
+            vec![
+                ("display", display),
+                ("width", "80px"),
+                ("height", "50px"),
+                ("background-color", "#123456"),
+            ],
+            vec![text(11, "authored")],
+        );
+        let styled = css::build_style_tree(&dom, None);
+        let output = crate::layout_document(crate::LayoutPhaseInput::new(
+            &styled,
+            320.0,
+            &TestMeasurer,
+            None,
+        ));
+        let root = output.root();
+        if display == "none" {
+            assert!(matches!(root.source, BoxSource::EmptyRoot));
+            assert_eq!(root.direct_node_id(), None);
+            assert_eq!(root.node_id(), Id::INVALID);
+            assert!(root.children.is_empty());
+            assert_eq!(root.rect.width, 320.0);
+            assert_eq!(root.rect.height, 0.0);
+            assert_eq!(root.content_height(), 0.0);
+            assert_eq!(root.style.background_color().3, 0);
+            assert!(output.to_debug_snapshot().contains("empty-root"));
+            assert!(crate::hit_test(root, (0.0, 0.0), &TestMeasurer).is_none());
+            assert!(crate::hit_test(root, (30.0, 40.0), &TestMeasurer).is_none());
+        } else {
+            assert_eq!(root.direct_node_id(), Some(Id(10)));
+            assert_eq!(root.children.len(), 1);
+            assert_eq!(root.rect.width, 80.0);
+            assert_eq!(root.rect.height, 50.0);
+            assert_eq!(
+                crate::hit_test(root, (30.0, 40.0), &TestMeasurer)
+                    .unwrap()
+                    .node_id,
+                Id(10)
+            );
+        }
+    }
+}

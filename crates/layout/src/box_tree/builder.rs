@@ -2,23 +2,20 @@
 
 use crate::{
     BoxKind, FlowParticipation, ListMarker, PositionedContainingBlockStrategy, PositioningScheme,
-    ReplacedElementInfoProvider, ReplacedElementPresentation, ReplacedKind, classify_replaced_kind,
-    replaced_element_presentation,
+    ReplacedElementInfoProvider, ReplacedElementPresentation, replaced_element_presentation,
 };
 use css::{Display, StyledNode};
 use html::Node;
 
 use super::display::{
-    AnonymousBoxKind, BoxGenerationDecision, BoxGenerationRole, DisplayBoxBehavior,
-    DisplayBoxGeneration, PrincipalBox, display_box_generation, namespace_box_generation_decision,
-    principal_participates_inline,
+    AnonymousBoxKind, BoxGenerationRole, DisplayBoxBehavior, DisplayBoxGeneration, ParentFlow,
+    PrincipalBox, display_box_generation,
 };
 use super::formatting::{
     BlockFormattingParticipation, FlexFormattingParticipation, FormattingContextKind,
     InlineFormattingParticipation, principal_block_formatting_participation,
     principal_establishes_containing_block, principal_establishes_formatting_context,
     principal_establishes_inline_formatting_context, principal_inline_formatting_participation,
-    principal_participates_in_inline_formatting_context,
 };
 use super::ids::{
     BoxId, ContainingBlockId, FormattingContextId, InlineFormattingContextId,
@@ -32,9 +29,7 @@ pub(super) fn generate_box_tree<'style_tree, 'dom>(
     replaced_info: Option<&dyn ReplacedElementInfoProvider>,
 ) -> BoxTree<'style_tree, 'dom> {
     let mut builder = BoxTreeBuilder { nodes: Vec::new() };
-    let root = builder
-        .build_styled_subtree(root, None, replaced_info)
-        .unwrap_or_else(|| builder.push_fallback_root(root));
+    let root = builder.build_root(root, replaced_info);
 
     BoxTree::new(root, builder.nodes)
 }
@@ -47,31 +42,28 @@ struct BoxTreeBuilder<'style_tree, 'dom> {
     nodes: Vec<BoxNode<'style_tree, 'dom>>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum AnonymousChildClass {
-    InlineLevel,
-    BlockLevel,
-}
-
 impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
+    fn build_root(
+        &mut self,
+        styled: &'style_tree StyledNode<'dom>,
+        replaced_info: Option<&dyn ReplacedElementInfoProvider>,
+    ) -> BoxId {
+        match display_box_generation(styled, None) {
+            DisplayBoxGeneration::GeneratePrincipalBox(principal) => {
+                self.build_styled_subtree(styled, None, principal, replaced_info)
+            }
+            DisplayBoxGeneration::SuppressSubtree(_) => self.push_empty_root(),
+        }
+    }
+
     fn build_styled_subtree(
         &mut self,
         styled: &'style_tree StyledNode<'dom>,
         parent: Option<BoxId>,
+        principal: PrincipalBox,
         replaced_info: Option<&dyn ReplacedElementInfoProvider>,
-    ) -> Option<BoxId> {
-        if let BoxGenerationDecision::SuppressSubtree(_) = namespace_box_generation_decision(styled)
-        {
-            return None;
-        }
-        let replaced_kind = classify_replaced_kind(styled.node);
-        let generation =
-            display_box_generation(styled, parent.map(|id| self.node(id).role()), replaced_kind);
-        let principal = match generation {
-            DisplayBoxGeneration::SuppressSubtree(_) => return None,
-            DisplayBoxGeneration::GeneratePrincipalBox(principal) => principal,
-        };
-        let id = self.push_dom_backed_box(styled, parent, principal, replaced_kind, replaced_info);
+    ) -> BoxId {
+        let id = self.push_dom_backed_box(styled, parent, principal, replaced_info);
 
         if matches!(styled.node, Node::Document { .. } | Node::Element { .. })
             && !is_video(self.node(id).replaced_presentation())
@@ -79,7 +71,7 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
             self.build_generated_children(id, styled, replaced_info);
         }
 
-        Some(id)
+        id
     }
 
     fn build_generated_children(
@@ -93,33 +85,33 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
         let wrap_inline_runs = self.requires_anonymous_block_wrapping(parent_id, styled);
         let mut current_anonymous_block: Option<BoxId> = None;
 
+        let parent_role = Some(self.node(parent_id).role());
         for child in &styled.children {
-            let child_class = if wrap_inline_runs {
-                self.anonymous_child_class(child, parent_id)
-            } else {
-                None
-            };
-
-            let target_parent = match child_class {
-                Some(AnonymousChildClass::InlineLevel) => *current_anonymous_block
-                    .get_or_insert_with(|| self.push_anonymous_block_box(parent_id, styled)),
-                Some(AnonymousChildClass::BlockLevel) => {
-                    current_anonymous_block = None;
-                    parent_id
-                }
-                None => parent_id,
-            };
-
-            let Some(child_id) =
-                self.build_styled_subtree(child, Some(target_parent), replaced_info)
+            let DisplayBoxGeneration::GeneratePrincipalBox(principal) =
+                display_box_generation(child, parent_role)
             else {
                 continue;
             };
 
-            if target_parent == parent_id
-                && matches!(child.node, Node::Element { .. })
-                && self.node(child_id).display_behavior() == DisplayBoxBehavior::ListItem
-            {
+            let target_parent = if wrap_inline_runs {
+                match principal.parent_flow() {
+                    ParentFlow::Inline => *current_anonymous_block
+                        .get_or_insert_with(|| self.push_anonymous_block_box(parent_id, styled)),
+                    ParentFlow::Block => {
+                        current_anonymous_block = None;
+                        parent_id
+                    }
+                    // Keep interleaved positioned boxes in preorder without splitting the run.
+                    ParentFlow::OutOfFlow => current_anonymous_block.unwrap_or(parent_id),
+                }
+            } else {
+                parent_id
+            };
+
+            let child_id =
+                self.build_styled_subtree(child, Some(target_parent), principal, replaced_info);
+
+            if principal.behavior() == DisplayBoxBehavior::ListItem {
                 if is_ul {
                     self.node_mut(child_id).list_marker = Some(ListMarker::Unordered);
                 } else if is_ol {
@@ -144,11 +136,17 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
         let mut has_inline_level = false;
         let mut has_block_level = false;
 
+        let parent_role = Some(self.node(parent_id).role());
         for child in &styled.children {
-            match self.anonymous_child_class(child, parent_id) {
-                Some(AnonymousChildClass::InlineLevel) => has_inline_level = true,
-                Some(AnonymousChildClass::BlockLevel) => has_block_level = true,
-                None => {}
+            let DisplayBoxGeneration::GeneratePrincipalBox(principal) =
+                display_box_generation(child, parent_role)
+            else {
+                continue;
+            };
+            match principal.parent_flow() {
+                ParentFlow::Inline => has_inline_level = true,
+                ParentFlow::Block => has_block_level = true,
+                ParentFlow::OutOfFlow => {}
             }
 
             if has_inline_level && has_block_level {
@@ -159,40 +157,16 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
         false
     }
 
-    fn anonymous_child_class(
-        &self,
-        child: &'style_tree StyledNode<'dom>,
-        parent_id: BoxId,
-    ) -> Option<AnonymousChildClass> {
-        if let BoxGenerationDecision::SuppressSubtree(_) = namespace_box_generation_decision(child)
-        {
-            return None;
-        }
-        let replaced_kind = classify_replaced_kind(child.node);
-        let generation =
-            display_box_generation(child, Some(self.node(parent_id).role()), replaced_kind);
-        let principal = match generation {
-            DisplayBoxGeneration::SuppressSubtree(_) => return None,
-            DisplayBoxGeneration::GeneratePrincipalBox(principal) => principal,
-        };
-
-        if principal_participates_inline(principal) {
-            Some(AnonymousChildClass::InlineLevel)
-        } else {
-            Some(AnonymousChildClass::BlockLevel)
-        }
-    }
-
     fn push_dom_backed_box(
         &mut self,
         styled: &'style_tree StyledNode<'dom>,
         parent: Option<BoxId>,
         principal: PrincipalBox,
-        replaced_kind: Option<ReplacedKind>,
         replaced_info: Option<&dyn ReplacedElementInfoProvider>,
     ) -> BoxId {
         let role = principal.role();
         let kind = principal.kind();
+        let replaced_kind = principal.replaced_kind();
         let replaced = if matches!(kind, BoxKind::ReplacedInline) {
             debug_assert!(replaced_kind.is_some());
             replaced_kind
@@ -210,7 +184,7 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
 
         let id = BoxId(self.nodes.len());
         let containing_block = self.containing_block_for_child(parent);
-        let positioning_scheme = PositioningScheme::from_css_position(styled.style.position());
+        let positioning_scheme = principal.positioning_scheme();
         let flow_participation = positioning_scheme.flow_participation();
         let positioned_containing_block = self.positioned_containing_block_for_child(
             parent,
@@ -305,7 +279,9 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
         id
     }
 
-    fn push_fallback_root(&mut self, styled: &'style_tree StyledNode<'dom>) -> BoxId {
+    fn push_empty_root(&mut self) -> BoxId {
+        let source = BoxSource::EmptyRoot;
+        let style = &source.anchor_styled_node().style;
         let id = BoxId(self.nodes.len());
         self.nodes.push(BoxNode {
             id,
@@ -313,9 +289,9 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
             children: Vec::new(),
             role: BoxGenerationRole::DocumentRoot,
             kind: BoxKind::Block,
-            source: BoxSource::DomNode(styled),
-            style: &styled.style,
-            display: styled.style.display(),
+            source,
+            style,
+            display: style.display(),
             display_behavior: DisplayBoxBehavior::DocumentRoot,
             containing_block: None,
             establishes_containing_block: true,
@@ -433,7 +409,7 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
         parent: Option<BoxId>,
         principal: PrincipalBox,
     ) -> Option<InlineFormattingContextId> {
-        if !principal_participates_in_inline_formatting_context(principal) {
+        if !matches!(principal.parent_flow(), ParentFlow::Inline) {
             return None;
         }
 

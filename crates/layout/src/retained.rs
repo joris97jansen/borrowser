@@ -254,12 +254,8 @@ impl RetainedLayoutBox {
         &self,
         anchors: &HashMap<Id, &'style_tree StyledNode<'dom>>,
     ) -> Result<LayoutBox<'style_tree, 'dom>, RetainedLayoutMaterializationError> {
-        let anchor = anchors.get(&self.source.anchor_node_id()).copied().ok_or(
-            RetainedLayoutMaterializationError::MissingAnchor {
-                node_id: self.source.anchor_node_id(),
-            },
-        )?;
-        let source = self.source.materialize(anchor);
+        let source = self.source.materialize(anchors)?;
+        let anchor = source.anchor_styled_node();
         let children = self
             .children
             .iter()
@@ -385,6 +381,7 @@ impl FrameLocalBoxIndex for InlineFormattingContextId {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum RetainedBoxSource {
+    EmptyRoot,
     DomNode {
         node_id: Id,
     },
@@ -400,6 +397,7 @@ enum RetainedBoxSource {
 impl RetainedBoxSource {
     fn from_box_source(source: BoxSource<'_, '_>) -> Self {
         match source {
+            BoxSource::EmptyRoot => Self::EmptyRoot,
             BoxSource::DomNode(node) => Self::DomNode {
                 node_id: node.node_id,
             },
@@ -413,26 +411,30 @@ impl RetainedBoxSource {
         }
     }
 
-    fn anchor_node_id(self) -> Id {
-        match self {
-            Self::DomNode { node_id } => node_id,
-            Self::Anonymous { parent_node_id, .. } => parent_node_id,
-            Self::Marker { list_item_node_id } => list_item_node_id,
-        }
-    }
-
     fn materialize<'style_tree, 'dom>(
         self,
-        anchor: &'style_tree StyledNode<'dom>,
-    ) -> BoxSource<'style_tree, 'dom> {
-        match self {
-            Self::DomNode { .. } => BoxSource::DomNode(anchor),
-            Self::Anonymous { kind, .. } => BoxSource::Anonymous {
-                parent: anchor,
+        anchors: &HashMap<Id, &'style_tree StyledNode<'dom>>,
+    ) -> Result<BoxSource<'style_tree, 'dom>, RetainedLayoutMaterializationError> {
+        let anchor = |node_id: Id| {
+            anchors
+                .get(&node_id)
+                .copied()
+                .ok_or(RetainedLayoutMaterializationError::MissingAnchor { node_id })
+        };
+        Ok(match self {
+            Self::EmptyRoot => BoxSource::EmptyRoot,
+            Self::DomNode { node_id } => BoxSource::DomNode(anchor(node_id)?),
+            Self::Anonymous {
+                parent_node_id,
+                kind,
+            } => BoxSource::Anonymous {
+                parent: anchor(parent_node_id)?,
                 kind,
             },
-            Self::Marker { .. } => BoxSource::Marker { list_item: anchor },
-        }
+            Self::Marker { list_item_node_id } => BoxSource::Marker {
+                list_item: anchor(list_item_node_id)?,
+            },
+        })
     }
 }
 
@@ -486,6 +488,51 @@ mod tests {
 
         fn intrinsic_for_img(&self, _owner: html::internal::Id) -> Option<IntrinsicSize> {
             Some(IntrinsicSize::raster([80, 40]))
+        }
+    }
+
+    #[test]
+    fn al2_empty_root_round_trips_without_a_styled_anchor_lookup() {
+        let hidden = element(
+            10,
+            "div",
+            vec![
+                ("display", "none"),
+                ("height", "50px"),
+                ("background-color", "red"),
+            ],
+            vec![text(11, "hidden")],
+        );
+        let styled = build_style_tree(&hidden, None);
+        let output = layout_document(LayoutPhaseInput::new(&styled, 320.0, &TestMeasurer, None));
+        let key = RetainedLayoutKeySeed {
+            identity_domain: 1,
+            layout_input_generation: 1,
+            layout_style_generation: 1,
+            text_measurement_generation: 0,
+            replaced_metadata_generation: 0,
+        }
+        .for_viewport_width(320.0);
+        let artifact = RetainedLayoutArtifact::from_layout_output(key, &output);
+        assert_eq!(artifact.root().direct_node_id(), None);
+        assert!(!artifact.contains_frame_local_box_id_debug_text());
+
+        let compatibility_dom = element(
+            Id::INVALID.0,
+            "div",
+            vec![("background-color", "blue")],
+            Vec::new(),
+        );
+        let compatibility_style = build_style_tree(&compatibility_dom, None);
+        for anchor in [&styled, &compatibility_style] {
+            let materialized = artifact.materialize(anchor).unwrap();
+            let root = materialized.root();
+            assert!(matches!(root.source, BoxSource::EmptyRoot));
+            assert_eq!(root.direct_node_id(), None);
+            assert_eq!(root.style.background_color().3, 0);
+            assert!(root.children.is_empty());
+            assert_eq!(materialized.document_rect(), output.document_rect());
+            assert_eq!(materialized.to_debug_snapshot(), output.to_debug_snapshot());
         }
     }
 

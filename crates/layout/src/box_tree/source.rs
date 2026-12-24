@@ -1,10 +1,24 @@
 //! Source identity for generated layout boxes.
 
-use css::StyledNode;
+use css::{ComputedStyle, StyledNode};
+use html::Node;
 use html::internal::Id;
-use std::fmt;
+use std::{fmt, sync::LazyLock};
 
 use super::display::AnonymousBoxKind;
+
+static EMPTY_DOCUMENT: Node = Node::Document {
+    id: Id::INVALID,
+    doctype: None,
+    children: Vec::new(),
+};
+
+static EMPTY_STYLED_DOCUMENT: LazyLock<StyledNode<'static>> = LazyLock::new(|| StyledNode {
+    node: &EMPTY_DOCUMENT,
+    node_id: Id::INVALID,
+    style: ComputedStyle::initial(),
+    children: Vec::new(),
+});
 
 /// Source relationship for a generated layout box.
 ///
@@ -14,6 +28,8 @@ use super::display::AnonymousBoxKind;
 #[derive(Clone, Copy)]
 pub enum BoxSource<'style_tree, 'dom> {
     DomNode(&'style_tree StyledNode<'dom>),
+    /// Structural root returned when a standalone styled source is suppressed.
+    EmptyRoot,
     Anonymous {
         parent: &'style_tree StyledNode<'dom>,
         kind: AnonymousBoxKind,
@@ -26,6 +42,7 @@ pub enum BoxSource<'style_tree, 'dom> {
 impl fmt::Debug for BoxSource<'_, '_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
+            BoxSource::EmptyRoot => f.write_str("EmptyRoot"),
             BoxSource::DomNode(node) => f
                 .debug_struct("DomNode")
                 .field("node_id", &node.node_id)
@@ -47,12 +64,13 @@ impl<'style_tree, 'dom> BoxSource<'style_tree, 'dom> {
     pub fn direct_styled_node(self) -> Option<&'style_tree StyledNode<'dom>> {
         match self {
             BoxSource::DomNode(node) => Some(node),
-            BoxSource::Anonymous { .. } | BoxSource::Marker { .. } => None,
+            BoxSource::EmptyRoot | BoxSource::Anonymous { .. } | BoxSource::Marker { .. } => None,
         }
     }
 
     pub fn anchor_styled_node(self) -> &'style_tree StyledNode<'dom> {
         match self {
+            BoxSource::EmptyRoot => &EMPTY_STYLED_DOCUMENT,
             BoxSource::DomNode(node) => node,
             BoxSource::Anonymous { parent, .. } => parent,
             BoxSource::Marker { list_item } => list_item,
