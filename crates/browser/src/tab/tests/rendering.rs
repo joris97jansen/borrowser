@@ -186,10 +186,15 @@ fn aq2_real_frames_rebuild_on_subpixel_height_and_scale_changes_only_once() {
                 .iter()
                 .filter(|&&e| e == RenderInvalidationEntryPoint::ViewportChanged)
                 .count(),
-            1
+            usize::from(generation != 4),
         );
-        assert_eq!(trace.layout.kind, RenderPhaseExecutionKind::Requested);
-        assert_eq!(trace.paint.kind, RenderPhaseExecutionKind::Requested);
+        let expected = if generation == 4 {
+            RenderPhaseExecutionKind::RequiredForCurrentFrame
+        } else {
+            RenderPhaseExecutionKind::Requested
+        };
+        assert_eq!(trace.layout.kind, expected);
+        assert_eq!(trace.paint.kind, expected);
         let layout_key = current.layout_artifacts.key.unwrap();
         assert_eq!(current.paint_artifacts.key.unwrap().layout_key, layout_key);
         assert_eq!(
@@ -214,7 +219,7 @@ fn aq2_real_frames_rebuild_on_subpixel_height_and_scale_changes_only_once() {
             }
             assert_eq!(
                 layout_key.layout_input_generation,
-                old.layout_input_generation + 1
+                old.layout_input_generation + u64::from(generation != 4)
             );
             assert_eq!(current.style_artifacts.key, previous.style_artifacts.key);
             assert_eq!(
@@ -224,7 +229,11 @@ fn aq2_real_frames_rebuild_on_subpixel_height_and_scale_changes_only_once() {
             assert_eq!(current.retained_identities, previous.retained_identities);
             assert_eq!(
                 trace.repaint_execution.scope,
-                RepaintExecutionScope::Viewport
+                if generation == 4 {
+                    RepaintExecutionScope::Document
+                } else {
+                    RepaintExecutionScope::Viewport
+                }
             );
         }
         let repeat = aq2_frame(&mut tab, &ctx, aq2_input(width, height, dpr));
@@ -247,6 +256,11 @@ fn aq2_real_frames_rebuild_on_subpixel_height_and_scale_changes_only_once() {
         );
         let trace = tab.last_render_trace.as_ref().unwrap();
         assert!(trace.triggered_entry_points.is_empty());
+        assert!(
+            trace
+                .to_debug_snapshot()
+                .contains("environment-work: update=no-op pending: none")
+        );
         assert_eq!(
             trace.layout.kind,
             RenderPhaseExecutionKind::MaterializedFromRetainedArtifacts
@@ -347,6 +361,12 @@ fn aq2_failed_preparation_retains_all_work_until_successful_retry() {
     assert_ne!(retry.layout_artifacts.key, baseline.layout_artifacts.key);
     let trace = tab.last_render_trace.as_ref().unwrap();
     assert_eq!(trace.triggered_entry_points, reasons);
+    assert!(
+        trace
+            .to_debug_snapshot()
+            .contains("environment-work: update=retry pending: height")
+    );
+    assert!(tab.pending_render_work.is_empty());
     assert_eq!(
         trace.repaint_execution.scope,
         RepaintExecutionScope::Document
@@ -361,7 +381,7 @@ fn aq4_real_frames_trace_media_recompute_then_reuse() {
     };
     for (rules, dependent) in [
         (
-            "@media (min-width:640px){p{color:blue}} @media (min-height:700px){p{color:white}} @media (resolution:1.5dppx){p{color:black}}",
+            "@media (min-width:640px){p{color:blue}} @media (orientation:portrait){p{color:white}} @media (resolution:1.5dppx){p{color:black}}",
             true,
         ),
         ("", false),
@@ -378,13 +398,14 @@ fn aq4_real_frames_trace_media_recompute_then_reuse() {
         let red = (255, 0, 0, 255);
         assert_eq!(super::support::current_element_color(&mut tab, "p"), red);
         let mut recomputes = first.style_artifacts.stats.recompute_count;
-        for (height, dpr, color) in [
-            (480.0, 1.0, (0, 0, 255, 255)),
-            (800.0, 1.0, (255, 255, 255, 255)),
-            (800.0, 1.5, (0, 0, 0, 255)),
+        for (width, height, dpr, viewport_changed, color) in [
+            (640.125, 480.0, 1.0, true, (0, 0, 255, 255)),
+            (639.875, 480.0, 1.0, true, red),
+            (639.875, 639.875, 1.0, true, (255, 255, 255, 255)),
+            (639.875, 639.875, 1.5, false, (0, 0, 0, 255)),
         ] {
             for changed in [true, false] {
-                let frame = aq2_frame(&mut tab, &ctx, aq2_input(640.125, height, dpr));
+                let frame = aq2_frame(&mut tab, &ctx, aq2_input(width, height, dpr));
                 let trace = tab.last_render_trace.as_ref().unwrap();
                 assert_eq!(
                     trace
@@ -392,16 +413,29 @@ fn aq4_real_frames_trace_media_recompute_then_reuse() {
                         .iter()
                         .filter(|&&e| e == RenderInvalidationEntryPoint::ViewportChanged)
                         .count(),
-                    usize::from(changed)
+                    usize::from(changed && viewport_changed)
                 );
                 assert!(
                     trace.style.direct_triggers.is_empty() && trace.style.cascaded_from.is_empty()
                 );
+                assert_eq!(
+                    trace.environment.unwrap().work.style_requested,
+                    changed && dependent,
+                );
                 if changed {
-                    assert_eq!(trace.layout.kind, Requested);
-                    assert_eq!(trace.paint.kind, Requested);
+                    let expected = if viewport_changed {
+                        Requested
+                    } else {
+                        RequiredForCurrentFrame
+                    };
+                    assert_eq!(trace.layout.kind, expected);
+                    assert_eq!(trace.paint.kind, expected);
                 }
                 if changed && dependent {
+                    assert_eq!(
+                        trace.repaint_execution.scope,
+                        crate::rendering::RepaintExecutionScope::Document
+                    );
                     recomputes += 1;
                     assert_eq!(trace.style.kind, RequiredForCurrentFrame);
                     assert_eq!(
@@ -1085,20 +1119,126 @@ fn aq5_atlas_input(side: usize) -> egui::RawInput {
     input
 }
 
-#[test]
-fn aq5_atlas_only_changes_remeasure_and_repaint_with_compatible_css() {
-    use gfx::paint::{PaintNode, PaintPrimitive, PaintText};
+fn aq5_text_run(node: &gfx::paint::PaintNode) -> Option<&gfx::paint::PaintText> {
+    use gfx::paint::PaintPrimitive;
+    node.primitives()
+        .iter()
+        .find_map(|primitive| match primitive {
+            PaintPrimitive::Text(text) if text.text == "W" => Some(text),
+            _ => None,
+        })
+        .or_else(|| node.children().iter().find_map(aq5_text_run))
+}
 
-    fn text_run(node: &PaintNode) -> Option<&PaintText> {
-        node.primitives()
+#[test]
+fn aq6_dpr_only_plans_document_measurement_and_refreshes_retained_text() {
+    use crate::rendering::{RelayoutExecution, RepaintExecution, RetainedPaintFrameAction};
+    let mut tab = aq5_settled_document("<!doctype html><div style='font-size:25vw'>W</div>");
+    let ctx = Context::default();
+    let mut original_width = None;
+    for (i, scale) in [1.0, 3.0, 1.0].into_iter().enumerate() {
+        let before = tab.page.retained_render_state_debug_snapshot();
+        let screen = aq2_input(800.0, 600.0, scale);
+        let output = aq5_frame(&mut tab, &ctx, screen.clone());
+        assert_eq!(output.pixels_per_point, scale);
+        let current = tab.page.retained_render_state_debug_snapshot();
+        let facts = current.environment.unwrap().facts;
+        assert_eq!(
+            (facts.viewport.width(), facts.viewport.height()),
+            (800.0, 600.0)
+        );
+        assert_eq!(facts.dpr.value(), scale);
+        let key = current.layout_artifacts.key.unwrap();
+        assert_eq!(current.paint_artifacts.key.unwrap().layout_key, key);
+
+        let execution = tab.last_render_trace.as_ref().unwrap().environment.unwrap();
+        if i > 0 {
+            use crate::rendering::environment::EnvironmentChange;
+            assert!(execution.work.pending.contains(EnvironmentChange::Dpr));
+            assert!(!execution.work.pending.contains(EnvironmentChange::Atlas));
+            assert!(!execution.work.style_requested);
+            assert_eq!(
+                execution.planned,
+                Some((
+                    RelayoutExecution::FullDocument,
+                    RepaintExecution::FullDocument
+                ))
+            );
+            assert_eq!(
+                execution.style,
+                crate::rendering::RetainedStyleArtifactAction::Reused
+            );
+            assert_eq!(
+                execution.layout,
+                Some(layout::RetainedLayoutFrameAction::Recomputed)
+            );
+            assert_eq!(execution.paint, Some(RetainedPaintFrameAction::Recomputed));
+            let old = before.layout_artifacts.key.unwrap();
+            assert_eq!(old.viewport_width, key.viewport_width);
+            assert_eq!(old.layout_input_generation, key.layout_input_generation);
+            assert_eq!(
+                old.text_measurement_generation + 1,
+                key.text_measurement_generation
+            );
+            assert_eq!(before.style_artifacts.key, current.style_artifacts.key);
+            assert_eq!(
+                before.style_artifacts.stats.recompute_count,
+                current.style_artifacts.stats.recompute_count
+            );
+            assert_eq!(
+                before.layout_artifacts.stats.recompute_count + 1,
+                current.layout_artifacts.stats.recompute_count
+            );
+            assert_eq!(
+                before.paint_artifacts.stats.recompute_count + 1,
+                current.paint_artifacts.stats.recompute_count
+            );
+        }
+
+        let run = aq5_text_run(tab.page.retained_paint_artifact().unwrap().tree().root()).unwrap();
+        assert_eq!(run.font_size_px, 200.0);
+        let galley = output
+            .shapes
             .iter()
-            .find_map(|primitive| match primitive {
-                PaintPrimitive::Text(text) if text.text == "W" => Some(text),
+            .find_map(|s| match &s.shape {
+                egui::Shape::Text(text) if text.galley.text() == "W" => Some(text),
                 _ => None,
             })
-            .or_else(|| node.children().iter().find_map(text_run))
-    }
+            .unwrap();
+        let actual = galley.galley.job.sections[0].format.font_id.size;
+        let width = run.rect.width;
+        assert_eq!(width, galley.galley.rect.width());
+        if scale == 3.0 {
+            assert!((170.0..=170.34).contains(&actual));
+            assert!(width < original_width.unwrap());
+        } else {
+            assert_eq!(actual, 200.0);
+            assert_eq!(width, *original_width.get_or_insert(width));
+        }
 
+        let repeat = aq5_frame(&mut tab, &ctx, screen);
+        let replay = tab.last_render_trace.as_ref().unwrap().environment.unwrap();
+        assert_eq!(
+            replay.planned,
+            Some((
+                RelayoutExecution::ReuseRetained,
+                RepaintExecution::ReuseRetained
+            ))
+        );
+        assert_eq!(
+            replay.layout,
+            Some(layout::RetainedLayoutFrameAction::Reused)
+        );
+        assert_eq!(replay.paint, Some(RetainedPaintFrameAction::Reused));
+        assert!(repeat.shapes.iter().any(|s| {
+            matches!(&s.shape, egui::Shape::Text(text) if text.galley.text() == "W"
+                && text.galley.rect == galley.galley.rect && text.pos == galley.pos)
+        }));
+    }
+}
+
+#[test]
+fn aq5_atlas_only_changes_remeasure_and_repaint_with_compatible_css() {
     let mut tab = tab_with_render_document("<!doctype html><div style='font-size:25vw'>W</div>");
     let ctx = Context::default();
     let mut widths = Vec::new();
@@ -1125,7 +1265,7 @@ fn aq5_atlas_only_changes_remeasure_and_repaint_with_compatible_css() {
             after.paint_artifacts.stats.recompute_count,
             before.paint_artifacts.stats.recompute_count + 1
         );
-        let run = text_run(tab.page.retained_paint_artifact().unwrap().tree().root()).unwrap();
+        let run = aq5_text_run(tab.page.retained_paint_artifact().unwrap().tree().root()).unwrap();
         assert_eq!(run.font_size_px, 200.);
         let galley = output
             .shapes

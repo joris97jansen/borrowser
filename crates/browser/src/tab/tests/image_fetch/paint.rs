@@ -17,7 +17,17 @@ fn pixels_with_alpha(alpha: u8) -> Vec<u8> {
 }
 
 fn frame(tab: &mut Tab, ctx: &Context) -> FullOutput {
-    ctx.begin_pass(frame_input());
+    frame_at_scale(tab, ctx, 1.0)
+}
+
+fn frame_at_scale(tab: &mut Tab, ctx: &Context, scale: f32) -> FullOutput {
+    let mut input = frame_input();
+    input
+        .viewports
+        .get_mut(&egui::ViewportId::ROOT)
+        .unwrap()
+        .native_pixels_per_point = Some(scale);
+    ctx.begin_pass(input);
     assert_eq!(
         tab.ui_content(ctx).unwrap(),
         crate::tab::PageFrameStatus::Rendered
@@ -85,6 +95,72 @@ fn image_anchor(node: &gfx::paint::PaintNode, owner: html::internal::Id) -> Opti
     node.children()
         .iter()
         .find_map(|child| image_anchor(child, owner))
+}
+
+#[test]
+fn aq6_dpr_does_not_reselect_or_reacquire_images() {
+    let (mut tab, rx) = addressing_tab(concat!(
+        "<!doctype html><img id=responsive srcset='small 1x, large 2x' width=10 height=10>",
+        "<img id=drawn src=small width=20 height=10>",
+    ));
+    let requests = take(&rx);
+    assert_eq!(requests.len(), 1);
+    assert!(requests[0].original_url().as_str().ends_with("/small"));
+
+    let bindings = |tab: &Tab| {
+        let dom = tab.page.dom.as_deref().unwrap();
+        ["responsive", "drawn"].map(|id| {
+            let owner = element_id(dom, id);
+            let row = tab
+                .image_bindings
+                .rows
+                .iter()
+                .find(|row| row.owner == owner)
+                .unwrap();
+            (row.owner, row.source, row.density, row.operation)
+        })
+    };
+    let original = bindings(&tab);
+    assert_eq!(original[0].2, 1.0);
+    assert_eq!(original[0].3, original[1].3);
+    let operation = original[0].3.unwrap();
+    let epoch = tab.image_bindings.epoch;
+    deliver(&mut tab, requests[0].clone(), 200, pixels());
+    tab.resources.hold_completion(false, false);
+    let ctx = Context::default();
+    let initial = frame(&mut tab, &ctx);
+    let draws = meshes(&initial);
+    assert_eq!(draws.len(), 1);
+    let texture = draws[0].texture_id;
+    assert_upload(&initial, texture, 128);
+
+    for (scale, reused) in [(2.0, false), (2.0, true), (1.0, false)] {
+        let output = frame_at_scale(&mut tab, &ctx, scale);
+        assert_eq!(output.pixels_per_point, scale);
+        assert_eq!(bindings(&tab), original);
+        assert_eq!(tab.image_bindings.epoch, epoch);
+        assert_eq!(tab.resources.attempts(operation), 1);
+        assert!(take(&rx).is_empty());
+        let draws = meshes(&output);
+        assert_eq!(draws.len(), 1);
+        assert_eq!(draws[0].texture_id, texture);
+        assert!(
+            output
+                .textures_delta
+                .set
+                .iter()
+                .all(|(id, _)| *id != texture)
+        );
+        let execution = tab.last_render_trace.as_ref().unwrap().environment.unwrap();
+        assert_eq!(
+            execution.style,
+            crate::rendering::RetainedStyleArtifactAction::Reused
+        );
+        assert_eq!(
+            execution.paint == Some(crate::rendering::RetainedPaintFrameAction::Reused),
+            reused
+        );
+    }
 }
 
 #[test]

@@ -169,6 +169,7 @@ fn record_frame(
     frame_outcome: OrchestratedFrameOutcome,
 ) -> ViewContentOutcome {
     let OrchestratedFrameOutcome {
+        environment_generation,
         action,
         followup_render_request,
         trace,
@@ -179,7 +180,8 @@ fn record_frame(
         return ViewContentOutcome::incomplete();
     };
     let width = layout.artifact.source_viewport_width();
-    if !width.is_finite()
+    if environment_generation != page.environment_generation()
+        || !width.is_finite()
         || width < 0.0
         || layout.key != layout.artifact.key()
         || paint.key != page.retained_paint_key_seed().for_layout_key(layout.key)
@@ -189,6 +191,7 @@ fn record_frame(
     }
     page.record_layout_frame_result(layout);
     page.record_paint_frame_result(paint);
+    page.finish_environment_work();
     *pending_work = PendingRenderWork::default();
     ViewContentOutcome {
         status: if action.is_some() || followup_render_request.is_some() {
@@ -271,40 +274,301 @@ mod tests {
         );
     }
 
-    #[test]
-    fn aq2_incomplete_or_inconsistent_results_cannot_commit_either_phase() {
+    fn page_for_frame(source: &str) -> PageState {
         let mut page = PageState::new();
-        let parsed = html::parse_document(
-            "<!doctype html><p>test</p>",
-            html::HtmlParseOptions::default(),
-        )
-        .unwrap();
+        page.start_nav("https://example.com/index.html");
+        let mut parsed = html::parse_document(source, html::HtmlParseOptions::default()).unwrap();
+        html::internal::assign_missing_full_model_ids_for_test(&mut parsed.document);
         page.document_mode = Some(parsed.document_mode);
         let _ = page.replace_dom(
             Box::new(parsed.document),
             crate::page::DomMutationFacts::document_replaced_for_tests(),
         );
-        let ctx = Context::default();
-        ctx.begin_pass(egui::RawInput::default());
-        let environment = screen_environment(ctx.available_rect(), ctx.pixels_per_point()).unwrap();
-        let mut pending = PendingRenderWork::default();
-        pending.push(page.update_environment(environment).unwrap().unwrap());
-        let prepared = prepare_page_frame(&mut page, pending.clone())
-            .unwrap()
-            .unwrap();
+        assert!(page.reconcile_document_stylesheets().fetches.is_empty());
+        page
+    }
+
+    fn execute_supplied_frame(
+        ctx: &Context,
+        page: &mut PageState,
+        pending: &PendingRenderWork,
+        input: &mut DocumentInputState,
+        inspect: impl FnOnce(&css::StylePhaseOutput<'_>, &crate::rendering::RenderWorkPlan),
+    ) -> OrchestratedFrameOutcome {
+        ctx.begin_pass(egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                vec2(640.0, 480.0),
+            )),
+            ..Default::default()
+        });
+        let prepared = prepare_page_frame(page, pending.clone()).unwrap().unwrap();
+        inspect(&prepared.style_output, &prepared.work_plan);
         let outcome = CentralPanel::default()
-            .show(&ctx, |ui| {
+            .frame(Frame::NONE)
+            .show(ctx, |ui| {
                 execute_prepared_page_frame(
                     ui,
                     prepared,
-                    &mut DocumentInputState::new(),
+                    input,
                     &ResourceManager::new(),
                     #[cfg(feature = "conformance-observation")]
                     None,
                 )
             })
             .inner;
-        let _ = ctx.end_pass();
+        assert!(!ctx.end_pass().platform_output.requested_discard());
+        outcome
+    }
+
+    fn block<'a, 'dom>(node: &'a css::StyledNode<'dom>) -> Option<&'a css::StyledNode<'dom>> {
+        if node.node.attr("id") == Some("sample") {
+            Some(node)
+        } else {
+            node.children.iter().find_map(block)
+        }
+    }
+
+    fn box_width(node: layout::RetainedBoxView<'_>, owner: html::internal::Id) -> Option<f32> {
+        if node.direct_node_id() == Some(owner) {
+            Some(node.rect().width)
+        } else {
+            node.children().find_map(|child| box_width(child, owner))
+        }
+    }
+
+    fn background(
+        node: &gfx::paint::PaintNode,
+        owner: html::internal::Id,
+    ) -> Option<gfx::paint::PaintBackground> {
+        node.primitives()
+            .iter()
+            .find_map(|primitive| {
+                if let gfx::paint::PaintPrimitive::Background(value) = primitive
+                    && value.source.node_id == owner
+                {
+                    Some(*value)
+                } else {
+                    None
+                }
+            })
+            .or_else(|| {
+                node.children()
+                    .iter()
+                    .find_map(|child| background(child, owner))
+            })
+    }
+
+    #[test]
+    fn aq6_supplied_print_facts_change_retained_geometry_and_paint() {
+        use crate::rendering::{RelayoutExecution, RepaintExecution, RetainedStyleArtifactAction};
+
+        let mut page = page_for_frame(concat!(
+            "<!doctype html><style>#sample{display:block;width:40px;width:10vw;height:20px;background-color:red}",
+            "@media print{#sample{width:80px;width:20vw;background-color:blue}}",
+            "@media print and (orientation:landscape){#sample{width:120px;background-color:green}}",
+            "</style><div id=sample></div>",
+        ));
+        let viewport = CssViewportSize::new(640.0, 480.0).unwrap();
+        let ctx = Context::default();
+        let mut pending = PendingRenderWork::default();
+        let mut input = DocumentInputState::new();
+        let targets = [
+            (RenderingTarget::Screen, 64.0, (255, 0, 0, 255)),
+            (
+                RenderingTarget::Print { page_box: None },
+                80.0,
+                (0, 0, 255, 255),
+            ),
+            (
+                RenderingTarget::Print {
+                    page_box: Some(CssViewportSize::new(500.0, 750.0).unwrap()),
+                },
+                80.0,
+                (0, 0, 255, 255),
+            ),
+            (
+                RenderingTarget::Print {
+                    page_box: Some(CssViewportSize::new(750.0, 500.0).unwrap()),
+                },
+                120.0,
+                (0, 128, 0, 255),
+            ),
+            (RenderingTarget::Screen, 64.0, (255, 0, 0, 255)),
+        ];
+        for (i, (target, width, color)) in targets.into_iter().enumerate() {
+            for repeat in [false, true] {
+                let facts = RenderingEnvironment {
+                    viewport,
+                    dpr: DevicePixelRatio::new(1.0).unwrap(),
+                    target,
+                    color_bits: None,
+                };
+                if let Some(request) = page.update_environment(facts).unwrap() {
+                    pending.push(request);
+                }
+                let mut owner = None;
+                let outcome =
+                    execute_supplied_frame(&ctx, &mut page, &pending, &mut input, |style, plan| {
+                        let sample = block(style.root()).unwrap();
+                        owner = Some(sample.node_id);
+                        assert_eq!(
+                            sample.style.width(),
+                            Some(css::LengthPercentage::Length(css::Length::Px(width)))
+                        );
+                        assert_eq!(sample.style.background_color(), color);
+                        if repeat {
+                            assert_eq!(plan.relayout_execution, RelayoutExecution::ReuseRetained);
+                            assert_eq!(plan.repaint_execution, RepaintExecution::ReuseRetained);
+                        } else if i > 0 {
+                            assert!(plan.environment.unwrap().style_requested);
+                            assert_eq!(plan.relayout_execution, RelayoutExecution::FullDocument);
+                            assert_eq!(plan.repaint_execution, RepaintExecution::FullDocument);
+                        }
+                    });
+                let owner = owner.unwrap();
+                let layout = outcome.retained_layout_result.as_ref().unwrap();
+                let paint = outcome.retained_paint_result.as_ref().unwrap();
+                assert_eq!(layout.artifact.source_viewport_width(), 640.0);
+                assert_eq!(box_width(layout.artifact.root(), owner), Some(width));
+                let painted = background(paint.artifact.tree().root(), owner).unwrap();
+                assert_eq!(painted.color, gfx::paint::PaintColor::from_rgba(color));
+                assert_eq!(painted.rect.width, width);
+                assert_eq!(paint.key.layout_key, layout.key);
+                let result = record_frame(&mut page, &mut pending, outcome);
+                assert_eq!(result.status, PageFrameStatus::Rendered);
+                let execution = result.trace.unwrap().environment.unwrap();
+                assert_eq!(
+                    execution.style == RetainedStyleArtifactAction::Reused,
+                    repeat
+                );
+                assert_eq!(
+                    execution.layout == Some(layout::RetainedLayoutFrameAction::Reused),
+                    repeat
+                );
+                assert_eq!(
+                    execution.paint == Some(crate::rendering::RetainedPaintFrameAction::Reused),
+                    repeat
+                );
+                assert!(pending.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn aq6_color_impact_reuses_layout_and_independent_changes_reject_old_generation() {
+        use crate::rendering::{RelayoutExecution, RepaintExecution};
+
+        let ctx = Context::default();
+        let mut input = DocumentInputState::new();
+        for (source, dependent) in [
+            (
+                "<!doctype html><div id=sample style='width:40px;height:20px;background-color:red'></div>",
+                false,
+            ),
+            (
+                concat!(
+                    "<!doctype html><style>#sample{width:40px;height:20px;background-color:red}",
+                    "@media (color:0){#sample{background-color:blue}}",
+                    "@media (color:8){#sample{background-color:green}}</style><div id=sample></div>",
+                ),
+                true,
+            ),
+        ] {
+            let mut page = page_for_frame(source);
+            let mut pending = PendingRenderWork::default();
+            let screen = screen_environment(
+                egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(640.0, 480.0)),
+                1.0,
+            )
+            .unwrap();
+            pending.push(page.update_environment(screen).unwrap().unwrap());
+            let first = execute_supplied_frame(&ctx, &mut page, &pending, &mut input, |_, _| {});
+            assert_eq!(
+                record_frame(&mut page, &mut pending, first).status,
+                PageFrameStatus::Rendered
+            );
+            for (depth, color) in [(0, (0, 0, 255, 255)), (8, (0, 128, 0, 255))] {
+                let old = execute_supplied_frame(&ctx, &mut page, &pending, &mut input, |_, _| {});
+                assert_eq!(
+                    page.update_environment(RenderingEnvironment {
+                        color_bits: Some(depth),
+                        ..screen
+                    }),
+                    Ok(None),
+                );
+                if !dependent {
+                    let before = page.retained_render_state_debug_snapshot();
+                    assert_eq!(
+                        before.layout_artifacts.key,
+                        old.retained_layout_result.as_ref().map(|r| r.key)
+                    );
+                    assert_eq!(
+                        before.paint_artifacts.key,
+                        old.retained_paint_result.as_ref().map(|r| r.key)
+                    );
+                    assert_eq!(
+                        record_frame(&mut page, &mut pending, old).status,
+                        PageFrameStatus::FollowupRequired
+                    );
+                    assert_eq!(page.retained_render_state_debug_snapshot(), before);
+                }
+                let mut owner = None;
+                let current =
+                    execute_supplied_frame(&ctx, &mut page, &pending, &mut input, |style, plan| {
+                        owner = Some(block(style.root()).unwrap().node_id);
+                        assert_eq!(plan.relayout_execution, RelayoutExecution::ReuseRetained);
+                        assert_eq!(
+                            plan.repaint_execution,
+                            if dependent {
+                                RepaintExecution::FullDocument
+                            } else {
+                                RepaintExecution::ReuseRetained
+                            }
+                        );
+                    });
+                let paint = current.retained_paint_result.as_ref().unwrap();
+                let expected = if dependent { color } else { (255, 0, 0, 255) };
+                assert_eq!(
+                    background(paint.artifact.tree().root(), owner.unwrap())
+                        .unwrap()
+                        .color,
+                    gfx::paint::PaintColor::from_rgba(expected)
+                );
+                assert_eq!(
+                    current.retained_layout_result.as_ref().unwrap().action,
+                    layout::RetainedLayoutFrameAction::Reused
+                );
+                assert_eq!(
+                    paint.action == crate::rendering::RetainedPaintFrameAction::Reused,
+                    !dependent
+                );
+                assert_eq!(
+                    record_frame(&mut page, &mut pending, current).status,
+                    PageFrameStatus::Rendered
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn aq2_incomplete_or_inconsistent_results_cannot_commit_either_phase() {
+        let mut page = page_for_frame("<!doctype html><p>test</p>");
+        let ctx = Context::default();
+        let environment = screen_environment(
+            egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(640.0, 480.0)),
+            1.0,
+        )
+        .unwrap();
+        let mut pending = PendingRenderWork::default();
+        pending.push(page.update_environment(environment).unwrap().unwrap());
+        let outcome = execute_supplied_frame(
+            &ctx,
+            &mut page,
+            &pending,
+            &mut DocumentInputState::new(),
+            |_, _| {},
+        );
         let before = page.retained_render_state_debug_snapshot();
         let original = pending.clone();
         let layout = outcome.retained_layout_result.clone().unwrap();
@@ -323,6 +587,7 @@ mod tests {
                 &mut page,
                 &mut pending,
                 OrchestratedFrameOutcome {
+                    environment_generation: outcome.environment_generation,
                     action: None,
                     followup_render_request: None,
                     trace: outcome.trace.clone(),

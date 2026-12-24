@@ -86,11 +86,12 @@ Both incremental prefixes must independently be compatible before reuse.
 Fixed styles remain reusable. The stylesheet identity and loaded parse survive
 a target switch. Evaluation never initiates acquisition.
 
-The intrinsic viewport request retains its Layout and Paint behavior. Typed
-dirty entries keep their existing meaning. Incompatible Style can be stale
-without a Style dirty entry. Both frame traces report requested work first.
-Otherwise a fresh computation is `RequiredForCurrentFrame` and only reuse is
-`MaterializedFromRetainedArtifacts`. A failed attempt leaves incompatible
+[AQ6](../rendering/aq2-rendering-environment.md#generation-and-invalidation)
+uses rejected CSS compatibility to mark document Style dirty before the
+frame. This reason is separate from the independent Layout and Paint effects
+of a viewport or measurement change. Browser settles downstream work using
+AD7 computed impact. The environment diagnostic records explicitly requested
+Style and the actual artifact action. A failed attempt leaves incompatible
 artifacts ineligible for publication.
 
 The internal AF5 version 3 diagnostic shows the basis, measurements, bounded

@@ -227,6 +227,49 @@ fn ac9_repeated_viewport_resize_does_not_restyle_or_grow_retained_state() {
 }
 
 #[test]
+fn aq6_late_client_width_key_miss_rebuilds_both_artifacts() {
+    let (mut page, mut harness, _) = baseline_page("<!doctype html><p>fixed style</p>");
+    let facts = environment::RenderingEnvironment {
+        viewport: environment::CssViewportSize::new(700.0, 480.0).unwrap(),
+        dpr: environment::DevicePixelRatio::new(1.0).unwrap(),
+        target: environment::RenderingTarget::Screen,
+        color_bits: None,
+    };
+    let mut pending = PendingRenderWork::default();
+    pending.push(page.update_environment(facts).unwrap().unwrap());
+    harness.execute_and_record(&mut page, pending, 640.0);
+    page.finish_environment_work();
+    let before = page.retained_render_state_debug_snapshot();
+    assert_eq!(page.update_environment(facts), Ok(None));
+    let plan = page.derive_render_work_plan(&PendingRenderWork::default());
+    assert_eq!(plan.relayout_execution, RelayoutExecution::ReuseRetained);
+    assert_eq!(plan.repaint_execution, RepaintExecution::ReuseRetained);
+
+    // Stay inside GFX's repaint threshold while changing the completed key.
+    let trace = harness.execute_and_record(&mut page, PendingRenderWork::default(), 640.375);
+    let after = page.retained_render_state_debug_snapshot();
+    let execution = trace.environment.unwrap();
+    assert_eq!(
+        trace.repaint_execution.scope,
+        RepaintExecutionScope::Document
+    );
+    assert_eq!(execution.style, RetainedStyleArtifactAction::Reused);
+    assert_eq!(
+        execution.layout,
+        Some(layout::RetainedLayoutFrameAction::ConservativeFallback(
+            layout::RetainedLayoutFallbackReason::KeyMismatch,
+        ))
+    );
+    assert_eq!(execution.paint, Some(RetainedPaintFrameAction::Recomputed));
+    assert_ne!(before.layout_artifacts.key, after.layout_artifacts.key);
+    assert_eq!(
+        after.paint_artifacts.key.unwrap().layout_key,
+        after.layout_artifacts.key.unwrap()
+    );
+    assert_eq!(before.environment, after.environment);
+}
+
+#[test]
 fn af4d_text_content_update_performs_one_conservative_full_restyle_and_render_update() {
     let (mut page, mut harness, baseline) = baseline_page(
         "<!doctype html><html><head><style>p { display: block; width: 100px; color: red; }</style></head><body><p>Hello</p></body></html>",

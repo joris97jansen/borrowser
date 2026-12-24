@@ -137,6 +137,10 @@ pub enum DirtyReason {
     RuntimeInputState,
     ResourceStateChanged,
     ConservativeUnknownImpact,
+    StyleEnvironmentChanged,
+    PageTargetChanged,
+    TextMeasurementChanged,
+    DevicePixelRatioChanged,
 }
 
 impl DirtyReason {
@@ -156,6 +160,10 @@ impl DirtyReason {
             Self::RuntimeInputState => "runtime-input-state",
             Self::ResourceStateChanged => "resource-state-changed",
             Self::ConservativeUnknownImpact => "conservative-unknown-impact",
+            Self::StyleEnvironmentChanged => "style-environment-changed",
+            Self::PageTargetChanged => "page-target-changed",
+            Self::TextMeasurementChanged => "text-measurement-changed",
+            Self::DevicePixelRatioChanged => "device-pixel-ratio-changed",
         }
     }
 }

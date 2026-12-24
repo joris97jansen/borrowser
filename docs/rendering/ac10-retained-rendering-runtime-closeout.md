@@ -188,8 +188,11 @@ unproven narrower scopes widen conservatively to `Document`.
 The ordinary DOM rows record intrinsic effects. Browser applies a CSS
 `Some(plan)` result once and emits a separate
 `DomPublicationStyleInvalidated` request; it does not copy that aggregate
-authorization onto intrinsic causes. Viewport changes do not imply restyle by
-default. AF9 may return no Style plan for text when its committed transition
+authorization onto intrinsic causes. For an [environment change](aq2-rendering-environment.md),
+Browser records a separate document Style reason when CSS artifact
+compatibility fails. Viewport Layout, measurement and page-target work are
+independent dirty reasons. AD7 settles style-derived work before the frame plan
+selects downstream execution. AF9 may return no Style plan for text when its committed transition
 cannot affect an active `:empty` dependency; direct intrinsic Layout work
 still remains. A relevant `:empty` transition receives a CSS suffix, while
 missing proof is full-document. Generated content,
@@ -231,7 +234,8 @@ are recorded by retained artifact lifecycle state and
 | case | retained style outcome | reason |
 | --- | --- | --- |
 | no-op update, clean style, matching `RetainedStyleArtifactKey`, and matching CSS environment | reuse retained `ResolvedDocumentStyle` and `ComputedDocumentStyle` | Browser lifecycle keys and CSS semantic environment compatibility both match |
-| viewport-only update in current supported CSS model | reuse style | viewport changes do not dirty style by default |
+| environment update with clean and compatible CSS artifacts | reuse style | both retained CSS artifacts accept the current projection |
+| environment update with incompatible CSS artifacts | compute style | Browser records document Style dirtiness from CSS compatibility |
 | stylesheet set change | discard/recompute | stylesheet generation changes and style dirtiness is document-scoped |
 | document replacement | discard/recompute in a new identity domain | retained continuity cannot cross full document replacement |
 | text-only mutation | AF9 uses the compatible CSS dependency artifact: no Style work without active `:empty`, parent suffix when proved, full fallback when unprovable | intrinsic text Layout work remains independent of CSS Style classification |
@@ -247,7 +251,8 @@ or property dependency facts.
 | --- | --- | --- |
 | no-op update with matching `RetainedLayoutKey` and clean layout dirtiness | reuse retained layout artifact | retained layout key and dirty state permit materialization |
 | paint-only style update with CSS-owned paint-only impact | reuse retained layout if key still matches | layout-affecting style generation does not change |
-| viewport width change | recompute or conservative document fallback | viewport width is part of the layout key |
+| viewport size change | recompute or conservative document fallback | outer size advances the Layout input generation, and GFX checks the actual client-width key |
+| DPR, atlas capacity, medium or page target change | document relayout | measurement or aggregate Layout inputs changed |
 | text, structure, resource, layout-affecting style, or unknown style impact | recompute or fallback | layout input or layout style generation changes, or layout dirtiness is present |
 | retained layout materialization failure | conservative document relayout | current-frame references cannot be safely reattached |
 
@@ -265,6 +270,11 @@ and fallback reporting.
 | input state change | repaint viewport | runtime input state affects paint |
 | resource state change | conservative document layout/paint work | replaced metadata or paint resources may affect output |
 | key mismatch, missing artifact, or dirty paint state | recompute or fallback | retained paint continuity is not proven |
+
+Browser uses the same stored-key eligibility for planned and handed-off
+Paint reuse. The frame passes the settled repaint scope to GFX. Document
+work takes precedence over viewport work. With reuse eligible, GFX applies
+its existing late client-width fallback and reports the scope it used.
 
 The retained paint artifact is paint-owned semantic data wrapped by a
 browser/runtime-owned retained entry. It is not a backend command cache,

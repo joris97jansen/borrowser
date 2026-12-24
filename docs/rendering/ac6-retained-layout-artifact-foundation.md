@@ -98,20 +98,21 @@ prevents reuse across full document replacement.
 
 `layout_input_generation` changes for DOM structure and text changes that can
 affect layout. It also advances when Browser establishes or changes the
-[AQ2 rendering environment](aq2-rendering-environment.md). This covers
-height and scale changes as well as distinct widths in one quantized bucket.
+[outer viewport dimensions or page target](aq2-rendering-environment.md).
+This includes height changes and distinct widths in one quantized bucket.
 
 `layout_style_generation` changes only when CSS-owned computed-style impact
 classification says style changed in a layout-affecting or unknown way.
 
 `viewport_width` separately keys the quantized client constraint measured
 inside the scroll area. Scrollbars can change it at a fixed outer viewport
-size. Viewport width changes invalidate layout without implying restyle by
-default.
+size. Browser checks the current seed against the stored artifact using its
+source width. GFX checks the completed key at the actual client width.
 
-`text_measurement_generation` and `replaced_metadata_generation` reserve
-explicit layout-input boundaries for text measurement and replaced content
-metadata. Resource changes conservatively advance replaced metadata.
+`text_measurement_generation` changes when DPR or atlas capacity requires
+fresh measurement. This schedules document Layout and Paint.
+`replaced_metadata_generation` tracks replaced content metadata. Resource
+changes conservatively advance replaced metadata.
 
 `RenderEpoch` is deliberately not part of the layout cache key.
 

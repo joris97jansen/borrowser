@@ -6,6 +6,7 @@ use gfx::paint::PaintPhaseInput;
 use layout::{LayoutPhaseInput, ReplacedElementInfoProvider, TextMeasurer, layout_document};
 use std::fmt::Write;
 
+use super::environment::EnvironmentWork;
 use super::frame::build_render_frame_execution_trace;
 use super::invalidation::PendingRenderWork;
 use super::types::{
@@ -13,6 +14,7 @@ use super::types::{
     RenderInvalidationEntryPoint, RenderRebuildTrigger, RenderingPhase, RepaintExecutionPlan,
     RepaintExecutionScope,
 };
+use super::{RetainedPaintFrameAction, RetainedStyleArtifactAction};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RenderPhaseExecutionKind {
@@ -36,6 +38,7 @@ pub struct RepaintExecutionTrace {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RenderFrameExecutionTrace {
+    pub(crate) environment: Option<EnvironmentExecution>,
     /// Invalidation entry points that actively shaped this frame.
     ///
     /// This includes queued runtime requests consumed at frame start plus the
@@ -48,6 +51,15 @@ pub struct RenderFrameExecutionTrace {
     pub frame_orchestration: RenderPhaseExecutionTrace,
     pub repaint_execution: RepaintExecutionTrace,
     pub semantic_phase_order: Vec<RenderingPhase>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct EnvironmentExecution {
+    pub(crate) work: EnvironmentWork,
+    pub(crate) planned: Option<(super::RelayoutExecution, super::RepaintExecution)>,
+    pub(crate) style: RetainedStyleArtifactAction,
+    pub(crate) layout: Option<layout::RetainedLayoutFrameAction>,
+    pub(crate) paint: Option<RetainedPaintFrameAction>,
 }
 
 impl RenderFrameExecutionTrace {
@@ -81,6 +93,25 @@ impl RenderFrameExecutionTrace {
                 .join(" -> ")
         )
         .expect("write snapshot");
+        if let Some(environment) = self.environment {
+            environment
+                .work
+                .write_snapshot(&mut out)
+                .expect("write environment work");
+            if let Some((layout, paint)) = environment.planned {
+                writeln!(
+                    &mut out,
+                    "environment-plan: layout={layout:?} paint={paint:?}"
+                )
+                .expect("write environment phase decisions");
+            }
+            writeln!(
+                &mut out,
+                "environment-artifacts: style={:?} layout={:?} paint={:?}",
+                environment.style, environment.layout, environment.paint,
+            )
+            .expect("write environment artifact actions");
+        }
         out
     }
 }
@@ -175,6 +206,7 @@ pub fn render_phase_boundary_debug_snapshot(
     replaced_info: Option<&dyn ReplacedElementInfoProvider>,
     viewport_changed: bool,
 ) -> Result<Option<RenderPhaseBoundaryDebugSnapshot>, ComputedStyleResolutionError> {
+    let environment = page.environment_work();
     let Some((style_output, action)) = page.build_style_output_with_action()? else {
         return Ok(None);
     };
@@ -188,13 +220,21 @@ pub fn render_phase_boundary_debug_snapshot(
     let layout_input_snapshot = layout_input.to_debug_snapshot();
     let layout_output = layout_document(layout_input);
     let paint_input = PaintPhaseInput::new(&layout_output);
-    let orchestration = build_render_frame_execution_trace(
+    let mut orchestration = build_render_frame_execution_trace(
         &pending_work,
         action != super::RetainedStyleArtifactAction::Reused,
         viewport_changed,
         false,
         false,
     );
+
+    orchestration.environment = environment.map(|work| EnvironmentExecution {
+        work,
+        planned: None,
+        style: action,
+        layout: None,
+        paint: None,
+    });
 
     Ok(Some(RenderPhaseBoundaryDebugSnapshot {
         style_output: style_output_snapshot,
