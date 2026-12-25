@@ -1,11 +1,11 @@
 //! Formatting-context and flow participation classification.
 
-use crate::{OverflowPolicy, classify_replaced_kind};
+use crate::OverflowPolicy;
 use css::StyledNode;
 
 use super::display::{
-    BoxGenerationRole, DisplayBoxBehavior, DisplayBoxGeneration, PrincipalBox,
-    display_box_generation, principal_participates_inline,
+    BoxGenerationRole, DisplayBoxBehavior, DisplayBoxGeneration, ParentFlow, PrincipalBox,
+    display_box_generation,
 };
 
 /// Formatting-context kinds modeled by the current layout subset.
@@ -158,13 +158,6 @@ pub(super) fn principal_inline_formatting_participation(
     }
 }
 
-pub(super) fn principal_participates_in_inline_formatting_context(principal: PrincipalBox) -> bool {
-    !matches!(
-        principal_inline_formatting_participation(principal),
-        InlineFormattingParticipation::None
-    )
-}
-
 fn styled_children_form_direct_inline_formatting_context(
     styled: &StyledNode<'_>,
     parent_role: BoxGenerationRole,
@@ -173,14 +166,15 @@ fn styled_children_form_direct_inline_formatting_context(
     let mut has_block_level = false;
 
     for child in &styled.children {
-        let Some(child_is_inline_level) = child_participates_inline(child, parent_role) else {
+        let DisplayBoxGeneration::GeneratePrincipalBox(principal) =
+            display_box_generation(child, Some(parent_role))
+        else {
             continue;
         };
-
-        if child_is_inline_level {
-            has_inline_level = true;
-        } else {
-            has_block_level = true;
+        match principal.parent_flow() {
+            ParentFlow::Inline => has_inline_level = true,
+            ParentFlow::Block => has_block_level = true,
+            ParentFlow::OutOfFlow => {}
         }
 
         if has_inline_level && has_block_level {
@@ -189,18 +183,4 @@ fn styled_children_form_direct_inline_formatting_context(
     }
 
     has_inline_level
-}
-
-fn child_participates_inline(
-    child: &StyledNode<'_>,
-    parent_role: BoxGenerationRole,
-) -> Option<bool> {
-    let replaced_kind = classify_replaced_kind(child.node);
-    let generation = display_box_generation(child, Some(parent_role), replaced_kind);
-    let principal = match generation {
-        DisplayBoxGeneration::SuppressSubtree(_) => return None,
-        DisplayBoxGeneration::GeneratePrincipalBox(principal) => principal,
-    };
-
-    Some(principal_participates_inline(principal))
 }

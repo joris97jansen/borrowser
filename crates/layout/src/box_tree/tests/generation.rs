@@ -191,3 +191,64 @@ fn box_source_can_represent_future_non_dom_backed_boxes() {
     assert_eq!(source.anchor_node_id(), Id(2));
     assert_eq!(source.anchor_styled_node().node_id, Id(2));
 }
+
+#[test]
+fn al2_positioned_children_preserve_mixed_run_preorder_and_list_ordinals() {
+    let dom = doc_with_body(vec![element(
+        10,
+        "ol",
+        Vec::new(),
+        vec![
+            element(11, "li", vec![("position", "absolute")], Vec::new()),
+            text(12, "A "),
+            element(13, "li", vec![("position", "fixed")], Vec::new()),
+            element(14, "li", vec![("display", "none")], Vec::new()),
+            text(15, "B"),
+            element(16, "li", vec![("position", "absolute")], Vec::new()),
+            element(17, "li", Vec::new(), Vec::new()),
+        ],
+    )]);
+    let styled = css::build_style_tree(&dom, None);
+    let tree = BoxTree::generate(&styled, None);
+    let mut pending = vec![tree.root_id()];
+    let mut index = 0;
+    while let Some(id) = pending.pop() {
+        assert_eq!(id.index(), index);
+        index += 1;
+        let children = tree.node(id).children();
+        for child in children {
+            assert_eq!(tree.node(*child).parent(), Some(id));
+        }
+        pending.extend(children.iter().rev().copied());
+    }
+    assert_eq!(index, tree.len());
+
+    let wrappers = anonymous_boxes(&tree);
+    let [wrapper] = wrappers.as_slice() else {
+        panic!("one anonymous wrapper for the mixed run");
+    };
+    let parent = box_by_node_id(&tree, Id(10));
+    let leading = box_by_node_id(&tree, Id(11));
+    let following = box_by_node_id(&tree, Id(17));
+    assert_eq!(
+        parent.children(),
+        &[leading.id(), wrapper.id(), following.id()]
+    );
+    let wrapped_ids: Vec<_> = wrapper
+        .children()
+        .iter()
+        .map(|&id| tree.node(id).direct_node_id())
+        .collect();
+    assert_eq!(
+        wrapped_ids,
+        [Some(Id(12)), Some(Id(13)), Some(Id(15)), Some(Id(16))]
+    );
+    assert!(!wrapper.establishes_positioned_containing_block());
+    for (id, ordinal) in [(11, 1), (13, 2), (16, 3), (17, 4)] {
+        assert_eq!(
+            box_by_node_id(&tree, Id(id)).list_marker(),
+            Some(crate::ListMarker::Ordered(ordinal))
+        );
+    }
+    assert!(!source_ids(&tree).contains(&Some(Id(14))));
+}

@@ -158,3 +158,44 @@ fn box_tree_debug_snapshot_exposes_flex_container_and_item_metadata() {
     ));
     assert!(snapshot.contains("flex-participation=flex-item"));
 }
+
+#[test]
+fn al2_generated_snapshot_is_repeatable_across_independent_trees() {
+    let snapshot = || {
+        let dom = doc_with_body(vec![element(
+            10,
+            "div",
+            Vec::new(),
+            vec![
+                text(11, "A "),
+                element(12, "div", vec![("position", "absolute")], Vec::new()),
+                text(13, "B"),
+                element(14, "div", Vec::new(), Vec::new()),
+            ],
+        )]);
+        let styled = css::build_style_tree(&dom, None);
+        BoxTree::generate(&styled, None).to_debug_snapshot()
+    };
+    let first = snapshot();
+    assert_eq!(first, snapshot());
+    assert!(first.contains("b4: parent=b3"));
+    assert!(first.contains("source-id=none source=element(\"div\") role=anonymous-block"));
+    assert!(first.contains("children=[b5, b6, b7]"));
+    assert!(first.contains("b6: parent=b4"));
+    assert!(first.contains("source-id=12 source=element(\"div\") role=ordinary-element"));
+
+    let empty_snapshot = || {
+        let dom = element(
+            10,
+            "div",
+            vec![("display", "none")],
+            vec![text(11, "hidden")],
+        );
+        let styled = css::build_style_tree(&dom, None);
+        BoxTree::generate(&styled, None).to_debug_snapshot()
+    };
+    let empty = empty_snapshot();
+    assert_eq!(empty, empty_snapshot());
+    assert!(empty.contains("root: b0\nboxes: 1\n"));
+    assert!(empty.contains("source-id=none source=empty-root role=document-root"));
+}

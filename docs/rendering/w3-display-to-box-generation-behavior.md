@@ -1,13 +1,14 @@
 # W3: Display-To-Box Generation Behavior
 
-Last updated: 2026-05-04  
+Last updated: 2026-12-25
+
 Status: implemented display-to-box generation contract for Milestone W issue 3
 
 This document defines how Borrowser maps computed `display` values into
 generated layout boxes for the current supported subset.
 
 Related code:
-- `crates/layout/src/box_tree.rs`
+- `crates/layout/src/box_tree/display.rs`
 - `crates/layout/src/lib.rs`
 - `crates/css/src/values.rs`
 - `crates/css/src/computed/style.rs`
@@ -32,13 +33,15 @@ W2 introduced `BoxTree` as the generated layout-owned structure. W3 makes the
 first step of box generation explicit:
 
 ```text
-StyledNode + computed display + source role
+StyledNode + computed display and position + source role
   -> DisplayBoxGeneration decision
   -> principal BoxNode or subtree suppression
 ```
 
-This prevents supported display behavior from being inferred implicitly by
-later geometry code.
+CSS owns parsing, cascade and computation. Layout classifies the typed result
+when generating boxes, before geometry runs. Allocation, anonymous grouping and
+the direct inline-context lookahead share the suppression and principal-box
+decision. The two lookaheads classify only in-flow principal boxes.
 
 ## Supported Display Behavior
 
@@ -48,6 +51,7 @@ The current supported computed `display` values are:
 - `inline`
 - `inline-block`
 - `list-item`
+- `flex` for ordinary elements in the existing [Z2 subset](z2-flex-box-tree-structure.md)
 - `none`
 
 The current principal-box mapping is:
@@ -61,9 +65,14 @@ The current principal-box mapping is:
 | ordinary element, `display: inline` | principal inline box | `Inline` |
 | ordinary element, `display: inline-block` | principal inline-block box | `InlineBlock` |
 | ordinary element, `display: list-item` | principal list-item block box | `Block` plus list marker metadata when applicable |
+| ordinary element, `display: flex` | principal flex container | `Block` |
 | replaced ordinary element, inline-level display | principal replaced inline box | `ReplacedInline` |
-| ordinary element, `display: none` | no box, suppress subtree | none |
+| element, `display: none` | no box, suppress subtree | none |
 | comment node | no box | none |
+
+Block and inline are the outer categories for ordinary flow. Inline-block is
+atomic inline flow-root in the supported subset. List-item keeps block flow and
+marker metadata. The document-element bridge retains its existing block role.
 
 `DisplayBoxBehavior` records the semantic display-driven behavior separately
 from `BoxKind`, because multiple behaviors can currently project into the same
@@ -79,10 +88,21 @@ by `PrincipalBox` metadata:
 - `BoxGenerationRole`
 - `BoxKind`
 - `DisplayBoxBehavior`
+- `PositioningScheme` from computed position for element principals
+
+Text runs keep their styled source and inherited typography. Their layout
+positioning scheme is static, so direct text participates in its enclosing
+inline formatting context even inside an absolute or fixed element.
 
 Principal-box generation is deterministic for a fixed styled tree and layout
 environment. `display: none` and comments produce `SuppressSubtree` decisions
-instead of principal boxes.
+instead of principal boxes. A directly supplied suppressed root returns a
+source-free structural `EmptyRoot` to satisfy the non-optional Layout API.
+It uses CSS initial style, available width and zero content height. It has no
+direct source, painting, or hit target. Retained Layout can reconstruct it
+without a styled-node lookup. Structural and geometry snapshots label it
+`empty-root`. A generated document root keeps its normal role even if its
+document element is suppressed.
 
 AE10 adds `ParserCreatedTemplateHost` as a typed non-rendering suppression
 reason. Layout recognizes the parser-created association, not the element name,
@@ -95,8 +115,10 @@ produced.
 ## Unsupported And Deferred Display Values
 
 Unsupported CSS display keywords are not represented as deferred layout modes
-inside `BoxTree`. They are rejected or ignored before computed style exposes a
-`Display` value to layout.
+inside `BoxTree`. CSS rejects the unsupported declaration. Cascade and defaulting
+then supply the prior supported winner or the effective default for the element.
+For deferred `contents`, generation follows that effective value, with no
+descendant promotion.
 
 The layout contract is intentionally exhaustive over `css::Display`. Adding a
 new `Display` variant must update `DisplayBoxGeneration`,
@@ -105,10 +127,9 @@ new display modes through the current block fallback.
 
 Deferred future display modes include:
 
-- flex
 - grid
 - flow-root
-- table-internal display values
+- table and table-internal display values
 - ruby
 - contents
 - multi-keyword outer/inner display decomposition
@@ -120,15 +141,15 @@ fallbacks in geometry code.
 
 The layout crate tests cover:
 
-- supported `block`, `inline`, `inline-block`, `list-item`, and `none`
-  mappings
+- nested `block` and `inline` mappings through computed style
+- existing `inline-block`, `list-item`, `flex`, and `none` mappings
 - replaced inline-level box generation
 - principal-box behavior metadata
 - comment suppression
 - context-based document-element role assignment
 - unsupported display keyword fallback before layout
-- deterministic `BoxTree::to_debug_snapshot()` output including
-  display-behavior labels
+- deterministic `BoxTree::to_debug_snapshot()` output from independently
+  regenerated trees, including display-behavior and source labels
 
 AE11 applies one namespace policy before display classification. HTML elements
 continue through ordinary display/replaced-element logic. SVG and MathML roots

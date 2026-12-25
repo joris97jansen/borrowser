@@ -137,8 +137,8 @@ fn collect_inline_contributions(
     node: &LayoutBox<'_, '_>,
     collector: &mut InlineContributionCollector,
 ) {
+    // A positioned child is absent from the surrounding text sequence.
     if !node.flow_participation().contributes_to_parent_flow() {
-        collector.reset_pending_space();
         return;
     }
 

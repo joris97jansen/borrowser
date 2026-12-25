@@ -1390,3 +1390,60 @@ fn aq5_focused_viewport_font_navigation_tracks_atlas_capacity() {
         }
     }
 }
+
+#[test]
+fn al2_positioned_mixed_runs_keep_separator_in_fresh_and_retained_paint() {
+    let draw = |tab: &mut Tab, ctx: &Context| {
+        aq5_frame(tab, ctx, aq2_input(800., 600., 1.))
+            .shapes
+            .into_iter()
+            .filter_map(|shape| match shape.shape {
+                egui::Shape::Text(text) if matches!(text.galley.text(), "A" | "B") => {
+                    Some((text.galley.text().to_owned(), text.pos))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let fixture = |separator, middle: &str| {
+        let space = if separator { " " } else { "" };
+        aq5_settled_document(&format!(
+            "<!doctype html><div style='position:relative;width:200px;font-size:16px'>\
+             <span>A{space}</span>{middle}<span>B</span><div style='height:10px'></div></div>"
+        ))
+    };
+
+    let unspaced = draw(&mut fixture(false, ""), &Context::default());
+    let control = draw(&mut fixture(true, ""), &Context::default());
+    let [(a, a_pos), (b, b_pos)] = control.as_slice() else {
+        panic!("both glyphs must be painted in source order");
+    };
+    assert_eq!((a.as_str(), b.as_str()), ("A", "B"));
+    assert_eq!(a_pos.y, b_pos.y);
+    assert_eq!(unspaced.len(), 2);
+    assert_eq!(&unspaced[0], &control[0]);
+    assert_eq!(unspaced[1].0, "B");
+    assert_eq!(unspaced[1].1.y, b_pos.y);
+    assert!(b_pos.x > unspaced[1].1.x);
+
+    for middle in [
+        "",
+        "<div style='display:block;position:absolute'></div>",
+        "<div style='display:block;position:fixed'></div>",
+    ] {
+        let mut tab = fixture(true, middle);
+        let ctx = Context::default();
+        assert_eq!(draw(&mut tab, &ctx), control, "{middle}");
+        let before = tab.page.retained_render_state_debug_snapshot();
+        assert_eq!(draw(&mut tab, &ctx), control, "{middle}");
+        let after = tab.page.retained_render_state_debug_snapshot();
+        assert_eq!(
+            after.layout_artifacts.stats.reuse_count,
+            before.layout_artifacts.stats.reuse_count + 1
+        );
+        assert_eq!(
+            after.paint_artifacts.stats.reuse_count,
+            before.paint_artifacts.stats.reuse_count + 1
+        );
+    }
+}
