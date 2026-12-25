@@ -16,7 +16,7 @@ use egui::{ColorImage, TextureHandle, TextureId, TextureOptions};
 use tools::common::MAX_IMAGE_BYTES;
 
 mod decode_worker;
-mod decoder;
+pub(crate) mod decoder;
 use decode_worker::{Job, Worker};
 use decoder::{DecodeError, DecodeInput, DecodeOutcome, DecodedImage, MAX_RGBA, Selection};
 
@@ -373,22 +373,61 @@ impl ResourceManager {
             self.images
                 .insert(p.id, ImageEntry::new(p.key, p.generation, p.epoch, p.load));
         }
-        for e in self.images.values_mut() {
-            e.attached = false;
-            e.visible = false;
-        }
+        self.reset_image_entitlements();
         for (id, presents) in owners {
-            if let Some(e) = self.images.get_mut(&id) {
-                e.attached = true;
-                e.visible |= presents;
+            if let Some(entry) = self.images.get_mut(&id) {
+                entry.attached = true;
+                entry.visible |= presents;
             }
         }
-        for e in self.images.values_mut() {
-            if !e.attached && (e.epoch != epoch || e.load.phase != Phase::AwaitingStart) {
-                e.retire();
-            }
-        }
+        self.retire_unattached_images(epoch);
         Ok(())
+    }
+
+    fn reset_image_entitlements(&mut self) {
+        for entry in self.images.values_mut() {
+            entry.attached = false;
+            entry.visible = false;
+        }
+    }
+
+    fn retire_unattached_images(&mut self, epoch: u64) {
+        for entry in self.images.values_mut() {
+            if !entry.attached && (entry.epoch != epoch || entry.load.phase != Phase::AwaitingStart)
+            {
+                entry.retire();
+            }
+        }
+    }
+
+    pub(crate) fn retain_verified_image_owners<'a>(
+        &mut self,
+        owners: impl Iterator<Item = (ImageId, bool, &'a str)>,
+        generation: RequestId,
+        epoch: u64,
+    ) {
+        self.reset_image_entitlements();
+        for (id, presents, key) in owners {
+            if let Some(entry) = self.images.get_mut(&id)
+                && entry.request_id == generation
+                && entry.epoch == epoch
+                && entry.key.as_ref() == key
+            {
+                entry.attached = true;
+                entry.visible |= presents;
+            }
+        }
+        // Never-issued orphan keys have no event identity to preserve.
+        self.queue.retain(|id| {
+            if self.images[id].attached {
+                return true;
+            }
+            self.images.remove(id);
+            false
+        });
+        self.image_id_by_url
+            .retain(|_, id| self.images.contains_key(id));
+        self.retire_unattached_images(epoch);
     }
 
     // A queued key has no transport events to disambiguate. Prune both

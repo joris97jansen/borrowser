@@ -990,6 +990,11 @@ mod tests {
                 .unwrap()
                 .native_pixels_per_point = Some(dpr);
             self.ctx.begin_pass(raw);
+            if crate::view::prepare_screen_environment(&self.ctx, page, &mut self.pending).is_err()
+            {
+                let _ = self.ctx.end_pass();
+                return crate::view::ViewContentOutcome::incomplete();
+            }
             let result = crate::view::content(
                 &self.ctx,
                 page,

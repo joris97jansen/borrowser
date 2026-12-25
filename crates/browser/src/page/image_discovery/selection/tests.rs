@@ -24,6 +24,16 @@ fn addresses() -> DocumentAddressState {
     DocumentAddressState::new(BrowserUrl::parse(BASE).unwrap().url).unwrap()
 }
 
+fn environment(width: f32, dpr: f32) -> RenderingEnvironment {
+    use crate::rendering::environment::{CssViewportSize, DevicePixelRatio, RenderingTarget};
+    RenderingEnvironment {
+        viewport: CssViewportSize::new(width, 480.0).unwrap(),
+        dpr: DevicePixelRatio::new(dpr).unwrap(),
+        target: RenderingTarget::Screen,
+        color_bits: None,
+    }
+}
+
 fn select<'a>(
     dom: &'a Node,
     addresses: &'a DocumentAddressState,
@@ -34,6 +44,7 @@ fn select<'a>(
         ImageSelectionDocument {
             identity: (7, 42, DomHandle(1), DomVersion(2)),
             addresses,
+            environment: Some(environment(640.0, 1.0)),
         },
         limits,
     )
@@ -170,27 +181,26 @@ fn ak3_selection_width_sizes_and_mixed_lists() {
     ));
     let addresses = addresses();
     let batch = batch(&dom, &addresses);
-    let urls: Vec<_> = batch
-        .jobs()
-        .map(|job| job.address().url().as_str())
-        .collect();
+    let urls: Vec<_> = batch.jobs().map(|job| job.address().url().path()).collect();
     assert_eq!(
         urls,
-        ["width-fallback", "mixed-fallback", "hi", "usable", "own"]
-            .map(|p| format!("https://example.test/dir/{p}"))
+        [
+            "/dir/wide",
+            "/dir/hi",
+            "/dir/hi",
+            "/dir/wide",
+            "/dir/wide",
+            "/dir/wide"
+        ]
     );
     assert_eq!(
-        batch
-            .entries
-            .iter()
-            .filter(|&&e| e == CandidateDecision::WidthDeferred)
-            .count(),
-        6
+        batch.selections().next().unwrap().fallback().disposition,
+        FallbackDecision::SuppressedByWidth
     );
-    assert!(matches!(
-        batch.selections().nth(3).unwrap().outcome(),
-        ImageSelectionOutcome::NoSupportedCandidate
-    ));
+    assert_eq!(
+        winner(batch.selections().last().unwrap()).density(),
+        100.0 / 640.0
+    );
     assert_ne!(
         batch.discovery.occurrences[0]
             .responsive()
@@ -294,8 +304,30 @@ fn ak3_selection_mime_and_media_matrix() {
         ("", M::Missing, true),
         (" media=''", M::Empty, true),
         (" media=' &#9;&#12;'", M::AsciiWhitespace, true),
-        (" media=all", M::Deferred, false),
-        (" media='(min-width: 1px)'", M::Deferred, false),
+        (
+            " media=all",
+            M::Evaluated(css::media::MediaEvaluation {
+                result: MediaResult::True,
+                reason: None,
+            }),
+            true,
+        ),
+        (
+            " media='(min-width: 1px)'",
+            M::Evaluated(css::media::MediaEvaluation {
+                result: MediaResult::True,
+                reason: None,
+            }),
+            true,
+        ),
+        (
+            " media='not (unknown-feature)'",
+            M::Evaluated(css::media::MediaEvaluation {
+                result: MediaResult::Unknown,
+                reason: Some(css::media::MediaReason::UnknownFeature),
+            }),
+            false,
+        ),
     ] {
         let dom = document(&format!(
             "<picture><source srcset='source 2x'{markup}><img src=own></picture>"
@@ -476,7 +508,7 @@ fn ak3_selection_limits_overflow_and_reservation_are_atomic() {
         + size_of::<OwnerDecision>()
         + 2 * size_of::<CandidateDecision>()
         + size_of::<usize>();
-    let peak_bytes = batch_bytes + size_of::<Option<usize>>() + 2 * size_of::<Rank>();
+    let peak_bytes = batch_bytes + size_of::<PictureProgress>() + 2 * size_of::<Rank>();
     let exact = SelectionLimits {
         occurrences: 2,
         groups: 1,
@@ -661,8 +693,8 @@ fn ak3_selection_debug_redaction_and_omission() {
     assert!(snapshot.contains("semantic-complete=false"));
     assert!(snapshot.contains("rows=unavailable diagnostics=unavailable"));
     let small = document(concat!(
-        "<picture><source media=all srcset='skip 2x'>",
-        "<source srcset='https://USER:PASS@example.test/SECRET-PATH 1x, bad 2x 3x, wide 100w'>",
+        "<picture><source media='(unknown-feature)' srcset='skip 2x'>",
+        "<source srcset='https://USER:PASS@example.test/SECRET-PATH 1x, bad 2x 3x, wide 4294967296w'>",
         "<source srcset='later 1x'><img src='http://['></picture>",
     ));
     let complete = select(&small, &addresses, &SelectionLimits::default()).map(Some);
@@ -679,7 +711,7 @@ fn ak3_selection_debug_redaction_and_omission() {
         "decision=Selected",
         "ah=EmbeddedCredentials",
         "decision=Malformed",
-        "decision=WidthDeferred",
+        "decision=WidthOutOfRange",
         "outcome=unconsidered-after-earlier-source",
         "source-prefix=3 src=Present/Unconsidered/failed/",
     ] {
@@ -691,4 +723,220 @@ fn ak3_selection_debug_redaction_and_omission() {
         selection_with_test_output_bytes(&complete, 1),
         Err(ImageDiscoverySnapshotError::OutputLimit),
     );
+}
+
+#[test]
+fn aq7_shared_source_sizes_and_dpr_are_owner_relative() {
+    let dom = document(concat!(
+        "<picture><source srcset='small 400w, big 800w'>",
+        "<img sizes='320px'><img sizes='600px'></picture>",
+        "<picture><source srcset='small 400w, big 800w' sizes>",
+        "<img sizes='320px'></picture>",
+        "<img srcset='one 1x, two 2x, tie 2x'>",
+    ));
+    let addresses = addresses();
+    for (dpr, names) in [
+        (1.0, ["small", "big", "big", "one"]),
+        (1.5, ["big", "big", "big", "two"]),
+        (2.0, ["big", "big", "big", "two"]),
+        (3.0, ["big", "big", "big", "two"]),
+    ] {
+        let batch = select_document(
+            &dom,
+            ImageSelectionDocument {
+                identity: (7, 42, DomHandle(1), DomVersion(2)),
+                addresses: &addresses,
+                environment: Some(environment(800.0, dpr)),
+            },
+            &SelectionLimits::default(),
+        )
+        .unwrap();
+        for (row, name) in batch.selections().zip(names) {
+            assert_eq!(url(&winner(row)).rsplit('/').next(), Some(name));
+        }
+        let first = batch
+            .selections()
+            .next()
+            .unwrap()
+            .preceding_sources()
+            .next()
+            .unwrap();
+        assert_eq!(
+            first
+                .declaration
+                .entries()
+                .filter(|entry| entry.disposition == CandidateDecision::Selected)
+                .count(),
+            1
+        );
+    }
+}
+
+#[test]
+fn aq7_picture_media_recovers_a_matching_list_member_with_redacted_diagnostics() {
+    let dom = document(concat!(
+        "<picture><source media='(max-width: 20px)' srcset=small>",
+        "<source media='screen and, (min-width: 640px)' srcset=wide>",
+        "<source srcset=other><img src=fallback></picture>",
+    ));
+    let addresses = addresses();
+    let batch = batch(&dom, &addresses);
+    let owner = batch.selections().next().unwrap();
+    assert!(url(&winner(owner)).ends_with("/wide"));
+    assert!(matches!(
+        batch.sources[0].outcome,
+        SourceOutcome::MediaIneligible
+    ));
+    assert_eq!(batch.sources[1].media_diagnostics, 1);
+    assert!(matches!(
+        batch.sources[2].outcome,
+        SourceOutcome::Unconsidered
+    ));
+}
+
+#[test]
+fn aq7_oversized_widths_do_not_read_sizes_or_displace_supported_winners() {
+    let over_limit = format!("{}width: 1px{} 2px", "(".repeat(160), ")".repeat(160));
+    let mut budget = MEDIA_WORK;
+    assert_eq!(
+        css::media::evaluate_source_size(&over_limit, None, &mut budget),
+        Err(MediaEvaluationError::Incomplete)
+    );
+    let dom = document(&format!(
+        concat!(
+            "<img src=own srcset='oversized 4294967296w' sizes='{limit}'>",
+            "<img src=loser srcset='density 1x, oversized 4294967296w' sizes='{limit}'>",
+            "<picture><source srcset='oversized 4294967296w' sizes='{limit}'>",
+            "<source srcset='later 1x'><img src=another-loser></picture>",
+        ),
+        limit = over_limit,
+    ));
+    let addresses = addresses();
+    for facts in [None, Some(environment(640.0, 1.0))] {
+        let batch = select_document(
+            &dom,
+            ImageSelectionDocument {
+                identity: (7, 42, DomHandle(1), DomVersion(2)),
+                addresses: &addresses,
+                environment: facts,
+            },
+            &SelectionLimits::default(),
+        )
+        .unwrap();
+        assert_eq!(batch.jobs().len(), 3);
+        for (owner, selected) in batch.selections().zip(["own", "density", "later"]) {
+            assert!(!owner.environment_sensitive());
+            assert_eq!(url(&winner(owner)).rsplit('/').next(), Some(selected));
+        }
+        assert!(batch.sizes.iter().all(Option::is_none));
+        for (occurrence, ordinal) in [(0, 0), (1, 1), (2, 0)] {
+            let candidate = batch
+                .declaration(occurrence)
+                .unwrap()
+                .entries()
+                .nth(ordinal)
+                .unwrap();
+            assert_eq!(candidate.disposition, CandidateDecision::WidthOutOfRange);
+        }
+    }
+}
+
+#[test]
+fn aq7_only_reached_eligible_picture_sizes_can_refuse_selection() {
+    let over_limit = format!("{}width: 1px{} 2px", "(".repeat(160), ")".repeat(160));
+    let mut budget = MEDIA_WORK;
+    assert_eq!(
+        css::media::evaluate_source_size(&over_limit, None, &mut budget),
+        Err(MediaEvaluationError::Incomplete)
+    );
+    let addresses = addresses();
+    let dom = document(&format!(
+        concat!(
+            "<picture><source media=print sizes='{limit}' srcset='wrong 2w'>",
+            "<source type=image/gif sizes='{limit}' srcset='unsupported 2w'>",
+            "<img src=fallback></picture>",
+        ),
+        limit = over_limit,
+    ));
+    let gated = batch(&dom, &addresses);
+    assert!(url(&winner(gated.selections().next().unwrap())).ends_with("/fallback"));
+    assert!(gated.sizes[0].is_none() && gated.sizes[1].is_none());
+
+    let dom = document(&format!(
+        concat!(
+            "<picture><source srcset='first 2w'>",
+            "<source sizes='{limit}' srcset='suffix 2w'>",
+            "<img sizes=2px><img></picture>",
+        ),
+        limit = over_limit,
+    ));
+    let select_at = |width| {
+        select_document(
+            &dom,
+            ImageSelectionDocument {
+                identity: (7, 42, DomHandle(1), DomVersion(2)),
+                addresses: &addresses,
+                environment: Some(environment(width, 1.0)),
+            },
+            &SelectionLimits::default(),
+        )
+    };
+    let wide = select_at(640.0).unwrap();
+    assert_eq!(wide.counts.source_evaluations, 1);
+    assert!(matches!(
+        wide.sources[1].outcome,
+        SourceOutcome::Unconsidered
+    ));
+    assert!(
+        wide.selections()
+            .all(|owner| url(&winner(owner)).ends_with("/first"))
+    );
+    // With no positive default source size, the second owner reaches the
+    // suffix. Its parsing refusal must still abort the complete inventory.
+    assert!(matches!(
+        select_at(0.0),
+        Err(ImageSelectionError::Media(MediaEvaluationError::Incomplete))
+    ));
+}
+
+#[test]
+fn aq7_picture_suffix_is_shared_by_only_the_owners_that_reach_it() {
+    let addresses = addresses();
+    let dom = document(concat!(
+        "<picture><source srcset='inherited 2w'>",
+        "<source srcset='suffix 3x'><img><img sizes=2px><img></picture>",
+    ));
+    let batch = select_document(
+        &dom,
+        ImageSelectionDocument {
+            identity: (7, 42, DomHandle(1), DomVersion(2)),
+            addresses: &addresses,
+            environment: Some(environment(0.0, 1.0)),
+        },
+        &SelectionLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(batch.counts.source_evaluations, 2);
+    for (owner, selected) in batch.selections().zip(["suffix", "inherited", "suffix"]) {
+        assert_eq!(url(&winner(owner)).rsplit('/').next(), Some(selected));
+    }
+}
+
+#[test]
+fn aq7_fractional_viewport_size_keeps_exact_width_density_threshold() {
+    let addresses = addresses();
+    let dom = document("<img srcset='exact 9w, larger 18w' sizes='0.9vw'>");
+    let batch = select_document(
+        &dom,
+        ImageSelectionDocument {
+            identity: (7, 42, DomHandle(1), DomVersion(2)),
+            addresses: &addresses,
+            environment: Some(environment(1_000.0, 1.0)),
+        },
+        &SelectionLimits::default(),
+    )
+    .unwrap();
+    let selected = winner(batch.selections().next().unwrap());
+    assert!(url(&selected).ends_with("/exact"));
+    assert_eq!(selected.density(), 1.0);
 }

@@ -11,23 +11,28 @@ use core_types::{DomHandle, DomVersion, RequestId, TabId};
 use html::{Node, internal::Id};
 use std::mem::size_of;
 
+use crate::rendering::environment::RenderingEnvironment;
+use css::media::{MediaEnvironment, MediaEvaluationError, MediaResult, SourceSize};
 #[cfg(test)]
 mod tests;
 
-const DPR: f64 = 1.0;
+const MEDIA_WORK: usize = 1_048_576;
+const OWNER_SOURCE_VISITS: usize = 16_384;
+const RESPONSIVE_BYTES: usize = 1_048_576;
 pub(crate) const OCCURRENCES: usize = 8_192;
 const OWNERS: usize = 4_096;
 const ENTRIES: usize = 16_384;
 const RANKS_PER_SET: usize = 1_025;
 const RANKS: usize = 20_480;
 const ATTRIBUTE_BYTES: usize = 10 * 1024 * 1024;
-const SELECTION_BYTES: usize = 794_648;
-const BATCH_BYTES: usize = 704_512;
+const SELECTION_BYTES: usize = 892_952;
+const BATCH_BYTES: usize = 802_816;
 
 #[derive(Clone, Copy)]
 pub(crate) struct ImageSelectionDocument<'tab> {
     identity: (TabId, RequestId, DomHandle, DomVersion),
     addresses: &'tab DocumentAddressState,
+    environment: Option<RenderingEnvironment>,
 }
 
 impl<'tab> ImageSelectionDocument<'tab> {
@@ -45,6 +50,7 @@ pub(crate) enum ImageSelectionError {
     CommittedStateInconsistent,
     Discovery(ImageDiscoveryError),
     InventoryInconsistent,
+    Media(MediaEvaluationError),
     LimitExceeded {
         dimension: SelectionLimit,
         maximum: usize,
@@ -68,6 +74,8 @@ pub(crate) enum SelectionLimit {
     DeclarationRanks,
     AggregateRanks,
     BatchBytes,
+    OwnerSourceVisits,
+    ResponsiveBytes,
     SelectionBytes,
 }
 
@@ -79,6 +87,7 @@ pub(crate) enum SelectionStorage {
     Jobs,
     Groups,
     Ranking,
+    ResponsiveEvidence,
 }
 
 #[derive(Clone, Copy)]
@@ -254,6 +263,7 @@ impl<'batch> SelectedImage<'batch> {
 
 pub(crate) enum ImageSelectionOutcome<'batch> {
     NoSupportedCandidate,
+    PendingEnvironment,
     Selected(SelectedImage<'batch>),
 }
 
@@ -296,7 +306,36 @@ impl<'batch> ImageSelection<'batch> {
             .expect("owner declaration")
     }
 
+    pub(crate) fn environment_sensitive(&self) -> bool {
+        self.row.sensitive
+    }
+
+    pub(super) fn has_responsive_inputs(&self) -> bool {
+        !self.image().responsive.entries.is_empty()
+            || self
+                .image()
+                .picture
+                .as_ref()
+                .and_then(|picture| picture.source_prefix.as_ref())
+                .is_some_and(|prefix| prefix.len > 0)
+    }
+
+    pub(super) fn size_evidence(&self) -> Option<SourceSize> {
+        let index = self
+            .row
+            .winner
+            .map_or(self.row.occurrence, |winner| winner.candidate.occurrence);
+        self.batch.sizes[index].or(self.batch.sizes[self.row.occurrence])
+    }
+
+    pub(super) fn has_relative_evidence(&self) -> bool {
+        !self.row.relative.is_empty()
+    }
+
     pub(crate) fn outcome(&self) -> ImageSelectionOutcome<'batch> {
+        if self.row.pending {
+            return ImageSelectionOutcome::PendingEnvironment;
+        }
         self.row
             .winner
             .map_or(ImageSelectionOutcome::NoSupportedCandidate, |winner| {
@@ -339,17 +378,28 @@ impl<'batch> ImageSelection<'batch> {
                 .expect("checked owner prefix")
         });
         let winner = self.row.winner.map(|winner| winner.candidate.occurrence);
+        let relative = &batch.relative[self.row.relative.clone()];
         prefix.iter().map(move |&occurrence| {
-            let eligibility = batch.source_decision(occurrence).expect("picture source");
+            let mut eligibility = batch.source_decision(occurrence).expect("picture source");
+            let mut declaration = batch.declaration(occurrence).expect("source declaration");
+            if let Ok(index) = relative.binary_search_by_key(&occurrence, |row| row.source) {
+                let row = &relative[index];
+                eligibility.outcome = row
+                    .winner
+                    .map_or(SourceOutcome::NoSupportedCandidate, SourceOutcome::Eligible);
+                declaration.decisions = &batch.relative_entries[row.entries.clone()];
+            }
             let precedence = if winner == Some(occurrence) {
                 SourcePrecedence::Selected
-            } else if matches!(eligibility.outcome, SourceOutcome::Unconsidered) {
+            } else if winner.is_some_and(|selected| occurrence > selected)
+                || matches!(eligibility.outcome, SourceOutcome::Unconsidered)
+            {
                 SourcePrecedence::Bypassed
             } else {
                 SourcePrecedence::Rejected
             };
             PrecedingSource {
-                declaration: batch.declaration(occurrence).expect("source declaration"),
+                declaration,
                 eligibility,
                 precedence,
             }
@@ -434,6 +484,7 @@ pub(crate) enum FallbackDecision {
     Missing,
     Empty,
     SuppressedByExplicitOne,
+    SuppressedByWidth,
     Selected,
     DuplicateDensity,
     DensityRejected,
@@ -446,6 +497,7 @@ pub(crate) enum CandidateDecision {
     Separator,
     Malformed,
     WidthDeferred,
+    WidthOutOfRange,
     Selected,
     DuplicateDensity,
     DensityRejected,
@@ -457,6 +509,7 @@ pub(crate) enum MediaEligibility {
     Empty,
     AsciiWhitespace,
     Deferred,
+    Evaluated(css::media::MediaEvaluation),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -475,6 +528,9 @@ pub(crate) enum SourceOutcome {
     Unconsidered,
     NoSupportedCandidate,
     MediaDeferred,
+    MediaIneligible,
+    PendingEnvironment,
+    InheritSizes,
     MimeIneligible,
     Eligible(Winner),
 }
@@ -482,15 +538,19 @@ pub(crate) enum SourceOutcome {
 #[derive(Clone, Copy)]
 pub(crate) struct SourceDecision {
     pub(crate) media: Option<MediaEligibility>,
+    pub(crate) media_diagnostics: u16,
     pub(crate) mime: Option<MimeEligibility>,
     pub(crate) outcome: SourceOutcome,
+    sensitive: bool,
 }
 
 impl SourceDecision {
     const UNCONSIDERED: Self = Self {
         media: None,
+        media_diagnostics: 0,
         mime: None,
         outcome: SourceOutcome::Unconsidered,
+        sensitive: false,
     };
 }
 
@@ -506,10 +566,25 @@ pub(crate) struct Winner {
     density: f64,
 }
 
+#[derive(Clone, Copy, Default)]
+struct PictureProgress {
+    first: usize,
+    earlier_sensitive: bool,
+}
+
 struct OwnerDecision {
     occurrence: usize,
     winner: Option<Winner>,
     fallback: FallbackDecision,
+    relative: std::ops::Range<usize>,
+    sensitive: bool,
+    pending: bool,
+}
+
+struct RelativeDecision {
+    source: usize,
+    winner: Option<Winner>,
+    entries: std::ops::Range<usize>,
 }
 
 struct Rank {
@@ -529,9 +604,9 @@ pub(super) struct SelectionCounts {
 }
 
 const _: () = {
-    assert!(size_of::<SourceDecision>() <= 48);
-    assert!(size_of::<OwnerDecision>() <= 64);
-    assert!(size_of::<Option<usize>>() <= 16);
+    assert!(size_of::<SourceDecision>() <= 56);
+    assert!(size_of::<OwnerDecision>() <= 72);
+    assert!(size_of::<PictureProgress>() <= 16);
     assert!(size_of::<CandidateDecision>() == 1);
     assert!(size_of::<usize>() <= 8);
     assert!(size_of::<Rank>() <= 24);
@@ -711,10 +786,21 @@ pub(crate) struct ImageSelectionBatch<'tab> {
     sources: Vec<SourceDecision>,
     entries: Vec<CandidateDecision>,
     job_rows: Vec<usize>,
+    sizes: Vec<Option<SourceSize>>,
+    relative: Vec<RelativeDecision>,
+    relative_entries: Vec<CandidateDecision>,
     pub(super) counts: SelectionCounts,
 }
 
 impl<'tab> ImageSelectionBatch<'tab> {
+    pub(super) fn environment(&self) -> Option<RenderingEnvironment> {
+        self.document.environment
+    }
+
+    pub(super) fn source_size(&self, occurrence: usize) -> Option<SourceSize> {
+        self.sizes.get(occurrence).copied().flatten()
+    }
+
     pub(crate) fn take_media(&mut self) -> super::media::Inventory<'tab> {
         std::mem::take(&mut self.discovery.media)
     }
@@ -914,8 +1000,41 @@ fn reserve<T>(
     Ok(buffer)
 }
 
+fn reserve_responsive<T>(
+    values: &mut Vec<T>,
+    additional: usize,
+    bytes: &mut usize,
+) -> Result<(), ImageSelectionError> {
+    use SelectionLimit::ResponsiveBytes;
+    let needed = values
+        .len()
+        .checked_add(additional)
+        .ok_or(ImageSelectionError::ArithmeticOverflow(ResponsiveBytes))?;
+    let capacity = values.capacity();
+    if needed <= capacity {
+        return Ok(());
+    }
+    let available = (RESPONSIVE_BYTES - *bytes) / size_of::<T>();
+    let target = capacity
+        .saturating_mul(2)
+        .max(needed)
+        .min(capacity + available);
+    charge_payload::<T>(
+        ResponsiveBytes,
+        RESPONSIVE_BYTES,
+        bytes,
+        needed.max(target) - capacity,
+    )?;
+    values
+        .try_reserve_exact(target - values.len())
+        .map_err(|_| ImageSelectionError::ReservationFailed {
+            storage: SelectionStorage::ResponsiveEvidence,
+        })
+}
+
 pub(crate) fn select_images<'tab>(
     tab: &'tab Tab,
+    environment: Option<RenderingEnvironment>,
     limits: &SelectionLimits,
 ) -> Result<Option<ImageSelectionBatch<'tab>>, ImageSelectionError> {
     let Some(inputs) = tab.admitted_image_inputs()? else {
@@ -924,6 +1043,7 @@ pub(crate) fn select_images<'tab>(
     let document = ImageSelectionDocument {
         identity: inputs.identity(),
         addresses: inputs.addresses(),
+        environment,
     };
     select_document(inputs.document(), document, limits).map(Some)
 }
@@ -975,7 +1095,7 @@ fn select_inventory<'tab>(
     charge_payload::<CandidateDecision>(batch, limits.batch_bytes, &mut bytes, entries)?;
     charge_payload::<usize>(batch, limits.batch_bytes, &mut bytes, job_capacity)?;
     let peak = L::SelectionBytes;
-    charge_payload::<Option<usize>>(peak, limits.selection_bytes, &mut bytes, groups)?;
+    charge_payload::<PictureProgress>(peak, limits.selection_bytes, &mut bytes, groups)?;
     charge_payload::<Rank>(peak, limits.selection_bytes, &mut bytes, rank_capacity)?;
 
     let mut builder = SelectionBuilder {
@@ -983,32 +1103,33 @@ fn select_inventory<'tab>(
         entries: reserve(entries, S::Entries, limits)?,
         ranks: reserve(rank_capacity, S::Ranking, limits)?,
         counts: SelectionCounts::default(),
+        dpr: document
+            .environment
+            .map(|facts| f64::from(facts.dpr.value())),
+        media: document
+            .environment
+            .map(RenderingEnvironment::media_environment),
+        media_work: MEDIA_WORK,
     };
+    let mut responsive_bytes = 0;
+    charge_payload::<Option<SourceSize>>(
+        L::ResponsiveBytes,
+        RESPONSIVE_BYTES,
+        &mut responsive_bytes,
+        occurrences,
+    )?;
+    let mut sizes = reserve(occurrences, S::ResponsiveEvidence, limits)?;
+    sizes.resize(occurrences, None);
+    let mut relative = Vec::<RelativeDecision>::new();
+    let mut relative_entries = Vec::new();
+    let mut relative_visits = 0;
     builder
         .entries
         .resize(entries, CandidateDecision::Unconsidered);
     let mut sources = reserve(occurrences, S::Sources, limits)?;
     sources.resize(occurrences, SourceDecision::UNCONSIDERED);
-    let mut first_sources = reserve(groups, S::Groups, limits)?;
-    for group in &discovery.picture_sources {
-        let mut first = None;
-        for (position, &index) in group.iter().enumerate() {
-            let Some(ImageOccurrence::PictureSource(source)) = discovery.occurrences.get(index)
-            else {
-                return Err(ImageSelectionError::InventoryInconsistent);
-            };
-            if source.source_order != position {
-                return Err(ImageSelectionError::InventoryInconsistent);
-            }
-            let decision = builder.source(&discovery, index, source)?;
-            sources[index] = decision;
-            if matches!(decision.outcome, SourceOutcome::Eligible(_)) {
-                first = Some(position);
-                break;
-            }
-        }
-        first_sources.push(first);
-    }
+    let mut picture_progress = reserve(groups, S::Groups, limits)?;
+    picture_progress.resize(groups, PictureProgress::default());
 
     let mut rows = reserve(owners, S::Owners, limits)?;
     let mut job_rows = reserve(job_capacity, S::Jobs, limits)?;
@@ -1019,43 +1140,119 @@ fn select_inventory<'tab>(
         if rows.len() == owners {
             return Err(ImageSelectionError::InventoryInconsistent);
         }
-        let picture_winner = match &owner.picture {
-            Some(picture) => {
-                let prefix = discovery
-                    .checked_source_indices(picture)
-                    .ok_or(ImageSelectionError::InventoryInconsistent)?;
-                match picture
-                    .source_prefix
-                    .as_ref()
-                    .and_then(|p| first_sources.get(p.group))
-                    .copied()
-                    .flatten()
-                {
-                    Some(position) if position < prefix.len() => {
-                        let index = prefix[position];
-                        let Some(ImageOccurrence::PictureSource(source)) =
-                            discovery.occurrences.get(index)
-                        else {
-                            return Err(ImageSelectionError::InventoryInconsistent);
-                        };
-                        let SourceOutcome::Eligible(winner) = sources[index].outcome else {
-                            return Err(ImageSelectionError::InventoryInconsistent);
-                        };
-                        if source.picture != picture.element {
-                            return Err(ImageSelectionError::InventoryInconsistent);
-                        }
-                        Some(winner)
+        let mut picture_winner = None;
+        let mut pending = false;
+        let mut sensitive = false;
+        let relative_start = relative.len();
+        if let Some((picture, group)) = owner.picture.as_ref().and_then(|picture| {
+            picture
+                .source_prefix
+                .as_ref()
+                .map(|prefix| (picture, prefix.group))
+        }) {
+            let prefix = discovery
+                .checked_source_indices(picture)
+                .ok_or(ImageSelectionError::InventoryInconsistent)?;
+            let progress = picture_progress
+                .get_mut(group)
+                .ok_or(ImageSelectionError::InventoryInconsistent)?;
+            if progress.first > prefix.len() {
+                return Err(ImageSelectionError::InventoryInconsistent);
+            }
+            // Owner prefixes within a picture grow in document order. Skip
+            // common rejections, and only inspect the suffix when an owner
+            // actually needs it.
+            sensitive = progress.earlier_sensitive;
+            let mut relative_path = false;
+            for (position, &index) in prefix.iter().enumerate().skip(progress.first) {
+                if relative_path {
+                    charge(
+                        L::OwnerSourceVisits,
+                        OWNER_SOURCE_VISITS,
+                        &mut relative_visits,
+                        1,
+                    )?;
+                }
+                if matches!(sources[index].outcome, SourceOutcome::Unconsidered) {
+                    let ImageOccurrence::PictureSource(source) = &discovery.occurrences[index]
+                    else {
+                        return Err(ImageSelectionError::InventoryInconsistent);
+                    };
+                    if source.picture != picture.element || source.source_order != position {
+                        return Err(ImageSelectionError::InventoryInconsistent);
                     }
-                    _ => None,
+                    let (decision, size) = builder.source(&discovery, index, source)?;
+                    sizes[index] = size;
+                    sources[index] = decision;
+                }
+                let decision = sources[index];
+                sensitive |= decision.sensitive;
+                match decision.outcome {
+                    SourceOutcome::Eligible(winner) => {
+                        picture_winner = Some(winner);
+                        break;
+                    }
+                    SourceOutcome::PendingEnvironment => {
+                        pending = true;
+                        break;
+                    }
+                    SourceOutcome::InheritSizes => {
+                        if !relative_path {
+                            charge(
+                                L::OwnerSourceVisits,
+                                OWNER_SOURCE_VISITS,
+                                &mut relative_visits,
+                                1,
+                            )?;
+                            relative_path = true;
+                        }
+                        let size = match sizes[occurrence] {
+                            Some(size) => size,
+                            None => {
+                                let size = builder.source_size(&owner.responsive.sizes)?;
+                                sizes[occurrence] = Some(size);
+                                size
+                            }
+                        };
+                        let range = discovery.occurrences[index].responsive().entries.clone();
+                        builder.declaration(&discovery, range.clone(), size.css_px)?;
+                        let (winner, _) = builder.rank(index)?;
+                        reserve_responsive(&mut relative, 1, &mut responsive_bytes)?;
+                        reserve_responsive(
+                            &mut relative_entries,
+                            range.len(),
+                            &mut responsive_bytes,
+                        )?;
+                        let start = relative_entries.len();
+                        relative_entries.extend_from_slice(&builder.entries[range.clone()]);
+                        builder.entries[range].fill(CandidateDecision::Unconsidered);
+                        relative.push(RelativeDecision {
+                            source: index,
+                            winner,
+                            entries: start..relative_entries.len(),
+                        });
+                        if winner.is_some() {
+                            picture_winner = winner;
+                            break;
+                        }
+                    }
+                    _ if !relative_path => {
+                        progress.first = position + 1;
+                        progress.earlier_sensitive = sensitive;
+                    }
+                    _ => {}
                 }
             }
-            None => None,
-        };
+        }
 
-        let (winner, fallback) = if let Some(winner) = picture_winner {
-            (Some(winner), FallbackDecision::Unconsidered)
+        let (winner, fallback) = if picture_winner.is_some() || pending {
+            (picture_winner, FallbackDecision::Unconsidered)
         } else {
-            builder.owner(&discovery, occurrence, owner)?
+            let (winner, fallback, owner_sensitive) =
+                builder.owner(&discovery, occurrence, owner, &mut sizes[occurrence])?;
+            sensitive |= owner_sensitive;
+            pending = builder.dpr.is_none() && owner_sensitive;
+            (winner, fallback)
         };
         if let Some(winner) = winner {
             let address = candidate_address(&discovery, winner.candidate)
@@ -1075,6 +1272,9 @@ fn select_inventory<'tab>(
             occurrence,
             winner,
             fallback,
+            relative: relative_start..relative.len(),
+            sensitive,
+            pending,
         });
     }
     if rows.len() != owners {
@@ -1087,7 +1287,7 @@ fn select_inventory<'tab>(
         ..
     } = builder;
     drop(ranks);
-    drop(first_sources);
+    drop(picture_progress);
     Ok(ImageSelectionBatch {
         discovery,
         document,
@@ -1095,6 +1295,9 @@ fn select_inventory<'tab>(
         sources,
         entries,
         job_rows,
+        sizes,
+        relative,
+        relative_entries,
         counts,
     })
 }
@@ -1104,6 +1307,24 @@ struct SelectionBuilder<'a> {
     entries: Vec<CandidateDecision>,
     ranks: Vec<Rank>,
     counts: SelectionCounts,
+    dpr: Option<f64>,
+    media: Option<MediaEnvironment>,
+    media_work: usize,
+}
+
+fn has_supported_width(entries: &[SrcsetEntry<'_>]) -> bool {
+    entries.iter().any(|entry| {
+        matches!(
+            entry,
+            SrcsetEntry::Candidate {
+                outcome: CandidateOutcome::Parsed {
+                    descriptor: ImageDescriptor::WidthDeferred(width),
+                    ..
+                },
+                ..
+            } if width.supported_width().is_some()
+        )
+    })
 }
 
 impl SelectionBuilder<'_> {
@@ -1112,7 +1333,8 @@ impl SelectionBuilder<'_> {
         &mut self,
         discovery: &ImageDiscovery<'_>,
         range: std::ops::Range<usize>,
-    ) -> Result<bool, ImageSelectionError> {
+        size: Option<f64>,
+    ) -> Result<(bool, bool), ImageSelectionError> {
         self.ranks.clear();
         let items = discovery
             .srcset_entries
@@ -1125,6 +1347,7 @@ impl SelectionBuilder<'_> {
             items.len(),
         )?;
         let mut explicit_one = false;
+        let mut normalized_width = false;
         for (index, item) in range.zip(items) {
             self.entries[index] = match item {
                 SrcsetEntry::UnexpectedSeparator => CandidateDecision::Separator,
@@ -1142,9 +1365,22 @@ impl SelectionBuilder<'_> {
                             explicit_one |= *density == 1.0;
                             *density
                         }
-                        ImageDescriptor::WidthDeferred(_) => {
-                            self.entries[index] = CandidateDecision::WidthDeferred;
-                            continue;
+                        ImageDescriptor::WidthDeferred(width) => {
+                            let Some(width) = width.supported_width() else {
+                                self.entries[index] = CandidateDecision::WidthOutOfRange;
+                                continue;
+                            };
+                            let Some(size) = size else {
+                                self.entries[index] = CandidateDecision::WidthDeferred;
+                                continue;
+                            };
+                            let density = f64::from(width) / size;
+                            if !density.is_finite() || density <= 0.0 {
+                                self.entries[index] = CandidateDecision::WidthOutOfRange;
+                                continue;
+                            }
+                            normalized_width = true;
+                            density
                         }
                     };
                     self.push_rank(Rank {
@@ -1155,7 +1391,7 @@ impl SelectionBuilder<'_> {
                 }
             };
         }
-        Ok(explicit_one)
+        Ok((explicit_one, normalized_width))
     }
 
     fn push_rank(&mut self, rank: Rank) -> Result<(), ImageSelectionError> {
@@ -1179,39 +1415,123 @@ impl SelectionBuilder<'_> {
         discovery: &ImageDiscovery<'_>,
         index: usize,
         source: &super::PictureSource<'_>,
-    ) -> Result<SourceDecision, ImageSelectionError> {
+    ) -> Result<(SourceDecision, Option<SourceSize>), ImageSelectionError> {
         charge(
             SelectionLimit::SourceEvaluations,
             self.limits.sources,
             &mut self.counts.source_evaluations,
             1,
         )?;
-        self.declaration(discovery, source.responsive.entries.clone())?;
+        let entries = source.responsive.entries.clone();
+        let width = has_supported_width(&discovery.srcset_entries[entries.clone()]);
         let mut decision = SourceDecision::UNCONSIDERED;
-        if self.ranks.is_empty() {
-            decision.outcome = SourceOutcome::NoSupportedCandidate;
-            return Ok(decision);
+        if !width {
+            // Classify excluded widths and rank density siblings without sizes.
+            self.declaration(discovery, entries.clone(), None)?;
+            if self.ranks.is_empty() {
+                decision.outcome = SourceOutcome::NoSupportedCandidate;
+                return Ok((decision, None));
+            }
         }
+        // Account for reached gate attributes even when one gate excludes the source.
         self.charge_attribute(&source.media)?;
-        let media = media_eligibility(&source.media);
-        decision.media = Some(media);
-        if media == MediaEligibility::Deferred {
-            decision.outcome = SourceOutcome::MediaDeferred;
-            return Ok(decision);
-        }
         self.charge_attribute(&source.mime_type)?;
+        // A permanently unsupported decoder type cannot participate in any
+        // environment and does not need media or source-size evaluation.
         let mime = mime_eligibility(&source.mime_type);
-        decision.mime = Some(mime);
         if !matches!(
             mime,
             MimeEligibility::Missing | MimeEligibility::Png | MimeEligibility::Jpeg
         ) {
+            decision.mime = Some(mime);
             decision.outcome = SourceOutcome::MimeIneligible;
-            return Ok(decision);
+            return Ok((decision, None));
         }
+        let (media, diagnostics) = self.media_eligibility(&source.media)?;
+        decision.media = Some(media);
+        decision.media_diagnostics = diagnostics;
+        let media_sensitive = matches!(
+            media,
+            MediaEligibility::Deferred | MediaEligibility::Evaluated(_)
+        );
+        if let MediaEligibility::Evaluated(value) = media
+            && !value.matches()
+        {
+            decision.outcome = if value.result == MediaResult::Unknown {
+                SourceOutcome::MediaDeferred
+            } else {
+                SourceOutcome::MediaIneligible
+            };
+            decision.sensitive = true;
+            return Ok((decision, None));
+        }
+        decision.mime = Some(mime);
+        decision.sensitive = media_sensitive || width || self.density_varies();
+        if self.dpr.is_none() && decision.sensitive {
+            decision.outcome = SourceOutcome::PendingEnvironment;
+            return Ok((decision, None));
+        }
+
+        let size = if width {
+            if matches!(source.responsive.sizes, DeferredAttribute::Missing) {
+                decision.outcome = SourceOutcome::InheritSizes;
+                return Ok((decision, None));
+            }
+            let size = self.source_size(&source.responsive.sizes)?;
+            self.declaration(discovery, entries, size.css_px)?;
+            Some(size)
+        } else {
+            None
+        };
         let (winner, _) = self.rank(index)?;
-        decision.outcome = SourceOutcome::Eligible(winner.expect("supported set is nonempty"));
-        Ok(decision)
+        decision.outcome =
+            winner.map_or(SourceOutcome::NoSupportedCandidate, SourceOutcome::Eligible);
+        Ok((decision, size))
+    }
+
+    fn media_eligibility(
+        &mut self,
+        media: &DeferredAttribute<'_>,
+    ) -> Result<(MediaEligibility, u16), ImageSelectionError> {
+        let eligibility = match media {
+            DeferredAttribute::Missing => MediaEligibility::Missing,
+            DeferredAttribute::DeferredEmpty => MediaEligibility::Empty,
+            DeferredAttribute::DeferredPresent(value) if value.bytes().all(ascii_whitespace) => {
+                MediaEligibility::AsciiWhitespace
+            }
+            DeferredAttribute::DeferredPresent(_) if self.dpr.is_none() => {
+                MediaEligibility::Deferred
+            }
+            DeferredAttribute::DeferredPresent(value) => {
+                let queries = css::media::parse_media_query_list(value).list;
+                let evaluation = queries
+                    .evaluate_with_budget(self.media, &mut self.media_work)
+                    .map_err(ImageSelectionError::Media)?;
+                let diagnostics = u16::try_from(queries.diagnostics_emitted).unwrap_or(u16::MAX);
+                return Ok((MediaEligibility::Evaluated(evaluation), diagnostics));
+            }
+        };
+        Ok((eligibility, 0))
+    }
+
+    fn source_size(
+        &mut self,
+        value: &DeferredAttribute<'_>,
+    ) -> Result<SourceSize, ImageSelectionError> {
+        self.charge_attribute(value)?;
+        let source = match value {
+            DeferredAttribute::Missing | DeferredAttribute::DeferredEmpty => "",
+            DeferredAttribute::DeferredPresent(source) => source,
+        };
+        css::media::evaluate_source_size(source, self.media, &mut self.media_work)
+            .map_err(ImageSelectionError::Media)
+    }
+
+    fn density_varies(&self) -> bool {
+        let mut positive = self.ranks.iter().filter(|rank| rank.density > 0.0);
+        positive
+            .next()
+            .is_some_and(|first| positive.any(|rank| rank.density != first.density))
     }
 
     fn charge_attribute(
@@ -1234,8 +1554,15 @@ impl SelectionBuilder<'_> {
         discovery: &ImageDiscovery<'_>,
         index: usize,
         owner: &super::ImageOwner<'_>,
-    ) -> Result<(Option<Winner>, FallbackDecision), ImageSelectionError> {
-        let explicit_one = self.declaration(discovery, owner.responsive.entries.clone())?;
+        size: &mut Option<SourceSize>,
+    ) -> Result<(Option<Winner>, FallbackDecision, bool), ImageSelectionError> {
+        let entries = owner.responsive.entries.clone();
+        let width = has_supported_width(&discovery.srcset_entries[entries.clone()]);
+        if width && self.dpr.is_some() && size.is_none() {
+            *size = Some(self.source_size(&owner.responsive.sizes)?);
+        }
+        let (explicit_one, normalized_width) =
+            self.declaration(discovery, entries, size.and_then(|size| size.css_px))?;
         charge(
             SelectionLimit::Fallbacks,
             self.limits.fallbacks,
@@ -1245,6 +1572,9 @@ impl SelectionBuilder<'_> {
         let authored = match owner.fallback {
             ImgSrc::Missing => FallbackDecision::Missing,
             ImgSrc::Empty => FallbackDecision::Empty,
+            ImgSrc::AsciiWhitespace(_) | ImgSrc::Present(_) if normalized_width => {
+                FallbackDecision::SuppressedByWidth
+            }
             ImgSrc::AsciiWhitespace(_) | ImgSrc::Present(_) if explicit_one => {
                 FallbackDecision::SuppressedByExplicitOne
             }
@@ -1256,8 +1586,12 @@ impl SelectionBuilder<'_> {
                 FallbackDecision::DensityRejected
             }
         };
+        let sensitive = width || self.density_varies();
+        if self.dpr.is_none() && sensitive {
+            return Ok((None, FallbackDecision::Unconsidered, true));
+        }
         let (winner, fallback) = self.rank(index)?;
-        Ok((winner, fallback.unwrap_or(authored)))
+        Ok((winner, fallback.unwrap_or(authored), sensitive))
     }
 
     fn rank(
@@ -1293,7 +1627,8 @@ impl SelectionBuilder<'_> {
                     FallbackDecision::DensityRejected
                 });
             }
-            if !duplicate && winner.is_none_or(|current| current.density < DPR) {
+            if !duplicate && winner.is_none_or(|current| current.density < self.dpr.unwrap_or(1.0))
+            {
                 winner = Some(rank);
             }
         }
@@ -1312,17 +1647,6 @@ impl SelectionBuilder<'_> {
             }
         });
         Ok((winner, fallback))
-    }
-}
-
-fn media_eligibility(media: &DeferredAttribute<'_>) -> MediaEligibility {
-    match media {
-        DeferredAttribute::Missing => MediaEligibility::Missing,
-        DeferredAttribute::DeferredEmpty => MediaEligibility::Empty,
-        DeferredAttribute::DeferredPresent(value) if value.bytes().all(ascii_whitespace) => {
-            MediaEligibility::AsciiWhitespace
-        }
-        DeferredAttribute::DeferredPresent(_) => MediaEligibility::Deferred,
     }
 }
 
@@ -1345,15 +1669,11 @@ pub(super) fn mime_eligibility(mime: &DeferredAttribute<'_>) -> MimeEligibility 
     if parameters {
         return MimeEligibility::ParametersDeferred;
     }
-    if kind.eq_ignore_ascii_case("image") {
-        if subtype.eq_ignore_ascii_case("png") {
-            return MimeEligibility::Png;
-        }
-        if subtype.eq_ignore_ascii_case("jpeg") {
-            return MimeEligibility::Jpeg;
-        }
+    match crate::resources::decoder::EncodedFormat::from_mime_essence(kind, subtype) {
+        Some(crate::resources::decoder::EncodedFormat::Png) => MimeEligibility::Png,
+        Some(crate::resources::decoder::EncodedFormat::Jpeg) => MimeEligibility::Jpeg,
+        _ => MimeEligibility::Unsupported,
     }
-    MimeEligibility::Unsupported
 }
 
 fn http_whitespace(character: char) -> bool {

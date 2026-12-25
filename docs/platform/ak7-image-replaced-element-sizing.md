@@ -7,10 +7,10 @@
 boundaries. Browser owns selection, addressing, acquisition, decode, worker
 admission and retirement. Each accepted document maps materialized HTML img
 IDs to typed inputs. A frame borrows the map. A retained box copies numerical
-evidence and the existing separate presentation data. Only an exact winning
-img src association permits presentation. A responsive-only operation stays
-dormant for decoding. A compatible shared operation can supply dimensions to
-several owners without additional requests or drawing privileges.
+evidence and the separate presentation data. An exact accepted association
+permits presentation for ordinary images, posters and established
+[AQ7 responsive winners](../rendering/aq7-responsive-images.md). A compatible shared
+operation can supply dimensions to several owners with independent draw authority.
 
 The Tab, generation, DOM handle and version must match. Each attached
 operation must belong to the current epoch. Validated raster dimensions

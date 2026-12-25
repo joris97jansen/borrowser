@@ -37,19 +37,29 @@ impl From<&ResponseContentType> for Declaration {
             ResponseContentType::Missing => Self::Missing,
             ResponseContentType::Empty => Self::Empty,
             ResponseContentType::Unusable => Self::Unusable,
-            ResponseContentType::Parsed(m) => match m.mime_type() {
-                "image/png" => Self::Png,
-                "image/jpeg" => Self::Jpeg,
-                "application/xml" | "text/xml" => Self::Xml,
-                s if s.ends_with("+xml") => Self::Xml,
-                _ => Self::Other,
-            },
+            ResponseContentType::Parsed(m) => {
+                let mime = m.mime_type();
+                match mime
+                    .split_once('/')
+                    .and_then(|(kind, subtype)| EncodedFormat::from_mime_essence(kind, subtype))
+                {
+                    Some(EncodedFormat::Png) => Self::Png,
+                    Some(EncodedFormat::Jpeg) => Self::Jpeg,
+                    _ if mime == "application/xml"
+                        || mime == "text/xml"
+                        || mime.ends_with("+xml") =>
+                    {
+                        Self::Xml
+                    }
+                    _ => Self::Other,
+                }
+            }
         }
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum EncodedFormat {
+pub(crate) enum EncodedFormat {
     Png,
     Jpeg,
     Gif,
@@ -57,6 +67,21 @@ pub(super) enum EncodedFormat {
     Bmp,
     Icon,
     Tiff,
+}
+
+impl EncodedFormat {
+    pub(crate) fn from_mime_essence(kind: &str, subtype: &str) -> Option<Self> {
+        if !kind.eq_ignore_ascii_case("image") {
+            return None;
+        }
+        if subtype.eq_ignore_ascii_case("png") {
+            Some(Self::Png)
+        } else if subtype.eq_ignore_ascii_case("jpeg") {
+            Some(Self::Jpeg)
+        } else {
+            None
+        }
+    }
 }
 
 fn signature(bytes: &[u8]) -> Option<EncodedFormat> {

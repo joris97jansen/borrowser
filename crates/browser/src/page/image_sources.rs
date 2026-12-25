@@ -13,7 +13,8 @@ use std::collections::HashMap;
 #[derive(PartialEq, Eq)]
 pub(crate) struct ImageSourceBinding {
     pub(crate) authored_source: std::sync::Arc<str>,
-    pub(crate) resolved_url: Option<BrowserUrl>,
+    pub(crate) resolved_url: Option<std::sync::Arc<BrowserUrl>>,
+    pub(crate) responsive: bool,
 }
 
 // Isolated rendering fixtures do not own a Tab or perform Fetch.
@@ -41,10 +42,15 @@ impl PageState {
                             .filter(|binding| binding.authored_source.as_ref() == source);
                         let binding = retained.unwrap_or_else(|| ImageSourceBinding {
                             authored_source: source.into(),
-                            resolved_url: crate::resources::resolve_image_source(base, source),
+                            resolved_url: crate::resources::resolve_image_source(base, source)
+                                .map(std::sync::Arc::new),
+                            responsive: false,
                         });
                         if let Some(url) = &binding.resolved_url {
-                            requests.push(ResourceAddress::new(url.clone(), ResourceKind::Image));
+                            requests.push(ResourceAddress::new(
+                                url.as_ref().clone(),
+                                ResourceKind::Image,
+                            ));
                         }
                         next.insert(node.id(), binding);
                     }

@@ -4,7 +4,7 @@ use super::image_intrinsic::{ImageChanges, ImageInputs};
 use crate::page::image_discovery::debug::{ImageDiscoverySnapshot, ImageDiscoverySnapshotError};
 use crate::resources::acquisition::Failure;
 pub(super) use bindings::Bindings;
-use bindings::InventoryError;
+use bindings::{InventoryError, ReconcileCause};
 use bus::CoreCommand;
 use core_types::RequestId;
 use net::{BodyProgress, NetworkErrorKind, NetworkResponseInfo};
@@ -20,36 +20,118 @@ impl Tab {
     pub(super) fn reconcile_image_publication(&mut self, replaced: bool) -> ImageChanges {
         let prior = self.image_bindings.epoch;
         let epoch = prior.checked_add(u64::from(replaced));
-        let result = epoch.ok_or(InventoryError::Epoch).and_then(|epoch| {
-            let publication = Bindings::stage(self, epoch)?;
-            let mut next = ImageInputs::stage(&publication.bindings.rows)?;
-            let owners = publication
-                .bindings
-                .rows
-                .iter()
-                .filter_map(|a| Some((a.operation.ok()?, a.presents())));
-            self.resources
-                .install(publication.operations, owners, epoch)
-                .map_err(|_| InventoryError::Allocation)?;
-            let sources_changed =
-                publication.fresh_responsive || self.page.image_sources != publication.sources;
-            self.page.image_sources = publication.sources;
-            self.image_bindings = publication.bindings;
-            next.refresh(self);
-            Ok((next, sources_changed))
-        });
-        let (next, sources_changed) = result.unwrap_or_else(|failure| {
-            let removed = !self.page.image_sources.is_empty();
-            self.page.image_sources.clear();
-            self.resources.discard_associations();
-            self.image_bindings = Bindings::failed(epoch.unwrap_or(prior), failure);
-            (ImageInputs::default(), removed)
-        });
+        let result = epoch
+            .ok_or(InventoryError::Epoch)
+            .and_then(|epoch| self.install_image_selection(epoch, ReconcileCause::Dom));
+        result
+            .unwrap_or_else(|failure| self.discard_image_selection(epoch.unwrap_or(prior), failure))
+    }
+
+    fn install_image_selection(
+        &mut self,
+        epoch: u64,
+        cause: ReconcileCause,
+    ) -> Result<ImageChanges, InventoryError> {
+        let publication = Bindings::stage(self, epoch, cause)?;
+        let mut next = ImageInputs::stage(&publication.bindings.rows)?;
+        let owners = publication
+            .bindings
+            .rows
+            .iter()
+            .filter_map(|row| Some((row.operation.ok()?, row.presents())));
+        self.resources
+            .install(publication.operations, owners, epoch)
+            .map_err(|_| InventoryError::Allocation)?;
+        let sources_changed =
+            publication.fresh_responsive || self.page.image_sources != publication.sources;
+        self.page.image_sources = publication.sources;
+        self.image_bindings = publication.bindings;
+        next.refresh(self);
         let mut delta = next.changes(&self.page.image_inputs);
-        delta.inventory_unavailable = self.image_bindings.failure.is_some();
         delta.resource |= sources_changed;
         self.page.image_inputs = next;
+        Ok(delta)
+    }
+
+    fn discard_image_selection(&mut self, epoch: u64, failure: InventoryError) -> ImageChanges {
+        let next = ImageInputs::default();
+        let mut delta = next.changes(&self.page.image_inputs);
+        delta.inventory_unavailable = true;
+        delta.resource |= !self.page.image_sources.is_empty();
+        self.page.image_sources.clear();
+        self.resources.discard_associations();
+        self.image_bindings = Bindings::failed(epoch, failure);
+        self.page.image_inputs = next;
         delta
+    }
+
+    pub(super) fn reconcile_environment_images(&mut self) {
+        if self.document_load.failure().is_some() {
+            return;
+        }
+        let Some(environment) = self.page.environment_generation() else {
+            return;
+        };
+        if !self
+            .image_bindings
+            .rows
+            .iter()
+            .any(bindings::Attachment::needs_environment_reconciliation)
+            && self.image_bindings.environment_refusal.is_none()
+        {
+            return;
+        }
+        let stamp = self
+            .admitted_image_inputs()
+            .ok()
+            .flatten()
+            .map(|input| input.identity());
+        if let Some(stamp) = stamp
+            && self.image_bindings.environment_refusal == Some((stamp, environment))
+        {
+            return;
+        }
+        let epoch = self.image_bindings.epoch;
+        let delta = match self.install_image_selection(epoch, ReconcileCause::Environment) {
+            Ok(delta) => delta,
+            Err(failure) => match stamp {
+                Some(stamp) if self.image_bindings.stamp == Some(stamp) => {
+                    let mut delta = ImageChanges::default();
+                    for row in &mut self.image_bindings.rows {
+                        if row.sensitive {
+                            row.revoke(failure);
+                            delta.resource |= self.page.image_sources.remove(&row.owner).is_some();
+                            self.page
+                                .image_inputs
+                                .revoke_responsive_owner(row, &mut delta);
+                        }
+                    }
+                    self.resources.retain_verified_image_owners(
+                        self.image_bindings
+                            .rows
+                            .iter()
+                            .filter_map(bindings::Attachment::entitlement),
+                        stamp.1,
+                        epoch,
+                    );
+                    self.image_bindings.environment_refusal = Some((stamp, environment));
+                    delta
+                }
+                _ => {
+                    let delta = self.discard_image_selection(epoch, failure);
+                    self.image_bindings.environment_refusal =
+                        stamp.map(|stamp| (stamp, environment));
+                    delta
+                }
+            },
+        };
+        if delta.hints {
+            self.page.invalidate_environment_image_hints();
+        }
+        if delta.resource {
+            let request = self.page.invalidate_image_resource();
+            self.pending_render_work.push(request);
+        }
     }
 
     pub(super) fn dispatch_images(&mut self) {

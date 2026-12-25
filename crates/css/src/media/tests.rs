@@ -1013,3 +1013,121 @@ fn aq4_incomplete_lists_fail_even_with_no_diagnostics_or_an_early_match() {
         Err(super::MediaEvaluationError::Incomplete)
     );
 }
+
+#[test]
+fn aq7_source_size_uses_ordered_conditions_and_viewport_default() {
+    use super::{SourceSizeBasis, evaluate_source_size};
+    for (width, expected, basis) in [
+        (640.0, 320.0, SourceSizeBasis::Arm(2)),
+        (320.0, 320.0, SourceSizeBasis::ViewportDefault),
+    ] {
+        let facts = super::MediaEnvironment::new(
+            super::MediaTarget::Screen,
+            Some((width, 480.0)),
+            Some(1.0),
+            None,
+        );
+        let size = evaluate_source_size(
+            "screen 4px, calc(1px, 2px), (min-width: 640px) 50vw, 0px",
+            facts,
+            &mut 100,
+        )
+        .unwrap();
+        assert_eq!((size.css_px, size.basis), (Some(expected), basis));
+    }
+    assert_eq!(
+        evaluate_source_size("1px, (width: 2px) 2px", None, &mut 1),
+        Err(super::MediaEvaluationError::WorkLimit),
+    );
+}
+
+#[test]
+fn aq7_source_size_rejects_unrepresentable_lengths_and_uses_matching_axes() {
+    use super::{MediaEnvironment, MediaTarget, SourceSizeBasis, evaluate_source_size};
+    let screen = MediaEnvironment::new(MediaTarget::Screen, Some((800., 400.)), Some(2.), None);
+    for (input, css_px, basis) in [
+        ("", Some(800.), SourceSizeBasis::ViewportDefault),
+        (
+            "0px, 1e999px, -1vh, 12px",
+            Some(12.),
+            SourceSizeBasis::Arm(3),
+        ),
+        (
+            "(orientation: landscape) 10vh, 1px",
+            Some(40.),
+            SourceSizeBasis::Arm(0),
+        ),
+        (
+            "not (unknown-feature) 1px, 10vmin, 2px",
+            Some(40.),
+            SourceSizeBasis::Arm(1),
+        ),
+        (
+            "10vmax, (min-width: 1px) 2px",
+            Some(80.),
+            SourceSizeBasis::Arm(0),
+        ),
+        (
+            "auto, 50%, 1em",
+            Some(800.),
+            SourceSizeBasis::ViewportDefault,
+        ),
+    ] {
+        let size = evaluate_source_size(input, screen, &mut 1_000).unwrap();
+        assert_eq!((size.css_px, size.basis), (css_px, basis), "{input}");
+    }
+    let print = MediaEnvironment::new(MediaTarget::Print, Some((800., 400.)), None, None);
+    let absolute = evaluate_source_size("50vw, (min-width: 500px) 12px", print, &mut 100).unwrap();
+    assert_eq!(
+        (absolute.css_px, absolute.basis),
+        (Some(12.), SourceSizeBasis::Arm(1))
+    );
+    let unavailable = evaluate_source_size("50vw", print, &mut 100).unwrap();
+    assert_eq!(
+        (unavailable.css_px, unavailable.basis),
+        (None, SourceSizeBasis::UnavailableViewport)
+    );
+    let zero = MediaEnvironment::new(MediaTarget::Screen, Some((0., 0.)), Some(1.), None);
+    let size = evaluate_source_size("0px, 50vw", zero, &mut 100).unwrap();
+    assert_eq!(
+        (size.css_px, size.basis),
+        (None, SourceSizeBasis::ZeroViewport)
+    );
+}
+
+#[test]
+fn aq7_standalone_not_preserves_existing_query_depth_accounting() {
+    let mut options = ParseOptions::stylesheet();
+    options.limits.max_component_nesting_depth = 2;
+    let parse = super::parse_media_query_list_with_options("not (width: 1px)", &options);
+    assert!(!parse.list.incomplete);
+    assert!(matches!(parse.list.members[0].expr, MediaExpr::Not(_)));
+    let screen =
+        super::MediaEnvironment::new(super::MediaTarget::Screen, Some((2., 2.)), None, None);
+    assert!(parse.list.evaluate(screen).unwrap().matches());
+}
+
+#[test]
+fn aq7_source_size_distinguishes_skipped_arm_reasons() {
+    use super::{
+        MediaEnvironment, MediaTarget, SourceSizeBasis, SourceSizeSkips, evaluate_source_size,
+    };
+    let screen = MediaEnvironment::new(MediaTarget::Screen, Some((640., 480.)), None, None);
+    let list = ", auto, (unknown-feature) 1px, (min-width: 700px) 2px, 0px, -1px, 4px, 0px";
+    let size = evaluate_source_size(list, screen, &mut 1_000).unwrap();
+    assert_eq!(
+        (size.css_px, size.basis),
+        (Some(4.), SourceSizeBasis::Arm(6))
+    );
+    assert_eq!(
+        size.skipped,
+        SourceSizeSkips {
+            malformed: 1,
+            unsupported: 1,
+            unknown_condition: 1,
+            nonmatching_condition: 1,
+            zero_length: 1,
+            invalid_length: 1,
+        }
+    );
+}

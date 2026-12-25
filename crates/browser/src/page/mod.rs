@@ -302,6 +302,18 @@ impl PageState {
         self.rendering.update_environment(facts, None)
     }
 
+    pub(crate) fn image_environment(&self) -> Option<RenderingEnvironment> {
+        self.rendering
+            .environment
+            .map(|environment| environment.facts)
+    }
+
+    pub(crate) fn invalidate_environment_image_hints(&mut self) {
+        let _ = self.rendering.apply_style_invalidation_decision(
+            css::StyleInvalidationDecision::image_dimensions_changed(),
+        );
+    }
+
     pub(crate) fn environment_generation(
         &self,
     ) -> Option<crate::rendering::environment::EnvironmentGeneration> {

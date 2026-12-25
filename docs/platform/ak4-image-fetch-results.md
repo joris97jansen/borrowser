@@ -8,19 +8,20 @@ selection](ak3-static-image-candidate-selection.md).
 
 ## Publication and ownership
 
-After accepting a DOM publication and dispatching stylesheet work, Browser
-consumes the committed AK3 selections and their actual jobs in owner order.
-Selection and snapshot queries remain passive. The selection subset still uses
-fixed DPR 1, bounded picture prefixes and restricted media and type gates.
-A responsive winner suppresses the fallback even on failure. Only a winning
-`img[src]` has the incumbent presentation path. Whitespace-only `src` stays
-unissued for compatibility. A nonempty reference to the document is eligible.
+Browser consumes committed selections and jobs in owner order at DOM publication
+and on [AQ7 environment transitions](../rendering/aq7-responsive-images.md).
+Selection and snapshot queries remain passive. A responsive winner suppresses
+the fallback even on failure. Established responsive winners can present.
+Whitespace-only `src` stays unissued for compatibility. A nonempty reference to
+the document is eligible.
 
 Each owner keeps its source kind and element, occurrence and candidate ordinal,
 density, token, acceptance identity, frozen base and address or failure. Current
 order can change. An unchanged association across a move, base edit or fragment
 traversal retains its original resolution. A passive selection can reflect a
-newer base. Changed winners and new owners use current inputs. Replacement,
+newer base. A density-only environment transition for the same authored winner
+can preserve the exact frozen request. Changed authored selections and new
+owners use current inputs. Replacement,
 clear and removal revoke entitlement. Rejected publications do not replace the
 inventory. If an accepted publication cannot be reconciled, Browser exposes
 unavailable inventory and retires the unverifiable bindings. It removes queued
@@ -115,8 +116,11 @@ Browser applies the following per-tab limits.
   Admit replacements in owner order after reserving the survivors' original
   FIFO positions. Install the complete result before dispatch.
 * Complete issued URLs up to 8 KiB and document and base serializations up to
-  16 KiB each. Logical attachment storage is 16 MiB per inventory, with old and
-  staged inventories coexisting. The 64 MiB publication work allowance covers
+  16 KiB each. Variable attachment payload is capped at 16 MiB per inventory,
+  with old and staged inventories coexisting. AQ7 adds one bounded copy of the
+  owner's original hints and two proof flags per row. The additional fixed fields
+  use at most 264 KiB per inventory before struct padding and allocator overhead.
+  The 64 MiB publication work allowance covers
   the base copy, token comparison, attachment copies and presentation map
   comparisons. Before each URL index probe, charge for hashing and possible
   comparisons against its resident keys. The first pass also charges the request
@@ -144,16 +148,17 @@ resources are outside these bounds.
 
 ## Presentation, recovery and observation
 
-Responsive-only owners retain acquisition bytes without starting a decoder.
-A compatible winning `img[src]` may use the existing decoder. One active attempt
-per acquisition includes its unconsumed completion. The UI checks operation,
+An early responsive acquisition without an established environment can retain
+bytes. An ordinary image, eligible poster or established responsive winner can
+authorize decode and presentation for a compatible acquisition. One active
+attempt per acquisition includes its unconsumed completion. The UI checks operation,
 generation, attempt and current entitlement. Rejoining before consumption shares
 the attempt. Valid pixels arriving without presentation entitlement are discarded
 without installation or invalidation. One restart from the same sealed bytes is
 allowed after that discard. A second discard exhausts the budget. A genuine
 decode, dimension or worker failure is terminal for presentation. Ready textures
-remain private while only responsive owners survive. No presentation outcome
-changes acquired bytes or triggers a refetch.
+remain private while the operation has no presenting owner. No presentation
+outcome changes acquired bytes or triggers a refetch.
 
 The shell supplies the platform repaint handle to existing and future tabs.
 Each decoder captures its handle at launch and queues its result before

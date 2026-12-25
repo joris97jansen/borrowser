@@ -2181,7 +2181,7 @@ inventory. The AH7 authored inventory keeps its existing occurrence scope.
 
 ## AK3 static HTML image selection and unissued jobs (#1144)
 
-Browser selects density candidates at a fixed DPR of 1.0, with a bounded
+AK3 introduced density selection at a fixed DPR of 1.0, with a bounded
 picture prefix, unconditional media support and bare PNG/JPEG type hints.
 The typed result preserves selected addressing failures. Eligible jobs are
 ordered and unissued, and the Browser debug snapshot explains the decision
@@ -2196,8 +2196,7 @@ response metadata, complete bounded bytes and recoverable failure evidence.
 Eligible HTTP error bodies survive and declared MIME is advisory. Browser
 bounds concurrent work and retention, exposes redacted diagnostics and keeps
 AJ9 assembly independent. Winning HTML img src and eligible AK9 video poster
-attachments grant presentation. Responsive winners retain acquisition
-evidence without draw permission.
+attachments grant presentation. AQ7 adds established responsive owners.
 
 ## AK5 static image decoding (#1146)
 
@@ -2209,7 +2208,7 @@ The JPEG backend permits some entropy recovery. Full color management and
 orientation handling remain open.
 
 AK9 reuses these decoders for posters. AK10 covers success and rejection.
-Width/sizes, general media evaluation and CSS image loading remain open.
+AQ7 covers scoped widths, sizes and picture media. CSS image loading remains open.
 This entry makes no milestone or CI qualification claim.
 
 ## AK6 image intrinsic metadata (#1147)
@@ -2217,8 +2216,7 @@ This entry makes no milestone or CI qualification claim.
 The [AK6 contract](platform/ak6-image-intrinsic-metadata.md) covers per-owner
 density correction, exact raster ratios, bounded integer dimension attributes,
 picture source provenance and fallback evidence. A shared decode can supply
-different natural sizes. Responsive-only acquisition still cannot start a
-decode. AK7 consumes the per-owner projection.
+different natural sizes. AK7 consumes the per-owner projection.
 
 ## AK7 image replaced-element sizing (#1148)
 
@@ -2236,8 +2234,8 @@ The [AK8 contract](platform/ak8-image-painting.md) covers entitled HTML
 img src textures, full content-box fill and clipping, ordered inline and
 block drawing, bounded placeholders and passive accepted-frame evidence.
 Forced proportions can stretch images. Authored object-fit and
-object-position remain unsupported. Responsive-only owners still use
-fallback. Full broken-image rendering, CSS image painting, dedicated
+object-position remain unsupported. Full broken-image rendering, CSS image
+painting, dedicated
 comparison fixtures and compositor work remain open.
 
 ## AK9 static media and posters (#1150)
@@ -2269,8 +2267,8 @@ image producer. Authored URL discovery is diagnostic. AK1 still requires
 explicit owner acceptance of this empty subset for closure. A supported
 producer requires actual effective loading evidence.
 
-- AQ retains full responsive srcset, sizes, width descriptors and
-  media-query-based picture selection. Current selection uses DPR 1.
+- AQ7 integrates scoped responsive selection. Broader sizes expressions and
+  dynamic behavior remain deferred.
 - AP retains authored object-fit and object-position, CSS background-image
   painting, gradients, image-set and cross-fade. Broader image formats,
   SVG image rendering and animated image playback remain missing.
@@ -2295,8 +2293,8 @@ state-dependent styling, submission and interaction conformance remain open.
 Browser tracks [typed rendering environment facts](rendering/aq2-rendering-environment.md)
 before frame preparation. Changes to viewport, DPR, medium and optional
 target facts advance a document-local generation. AQ6 classifies retained
-work by dependency. Environment-driven image selection and print layout
-remain deferred.
+work by dependency. AQ7 consumes the environment for responsive image
+selection. Print layout remains deferred.
 
 ## AQ3 typed media query parsing (#1208)
 
@@ -2323,7 +2321,7 @@ Unestablished environments keep groups inactive. Unknown or unavailable facts
 remain indeterminate through negation. Incomplete queries fail collection.
 Browser rejects incompatible Style and selector dependencies on the next pass.
 HTML stylesheet media attributes keep AJ8 eligibility. Broader query syntax,
-viewport units in queries, responsive image reselection, finer media dependency scheduling, print
+viewport units in queries, finer media dependency scheduling, print
 layout and dedicated semantic media fuzzing remain deferred.
 
 ## AQ5 viewport lengths (#1210)
@@ -2346,4 +2344,16 @@ Screen DPR and atlas-capacity changes refresh measurement and Paint. Supplied
 print facts can change media winners and shared Layout geometry. Print viewport
 units keep the declaration fallback until page-area constraints are available.
 Media-dependent styles conservatively use the full supported projection.
-Responsive image reselection, print page layout and pagination remain deferred.
+Print page layout and pagination remain deferred.
+
+## AQ7 responsive image selection (#1212)
+
+[Responsive HTML images](rendering/aq7-responsive-images.md) use effective DPR,
+bounded static source sizes and the existing CSS media evaluator. Browser
+reconciles an environment-dependent selection before Style, decodes eligible
+responsive winners and preserves compatible attachment and render reuse. A
+refused environment update withdraws stale responsive entitlement while
+retaining verified independent attachments. Zero source-size normalization,
+layout-dependent auto sizes, broader size expressions, and cache-preferential
+selection remain deferred. A reselected retired URL uses the typed AK4
+fallback within the current navigation generation.

@@ -349,25 +349,31 @@ impl ImageDiscoverySnapshot {
                     SourceOutcome::Unconsidered => "unconsidered-after-earlier-source",
                     SourceOutcome::NoSupportedCandidate => "no-supported-candidate",
                     SourceOutcome::MediaDeferred => "media-deferred",
+                    SourceOutcome::MediaIneligible => "media-ineligible",
+                    SourceOutcome::PendingEnvironment => "pending-environment",
+                    SourceOutcome::InheritSizes => "owner-sizes",
                     SourceOutcome::MimeIneligible => "mime-ineligible",
                     SourceOutcome::Eligible(_) => "eligible",
                 };
+                let size = batch.source_size(index);
                 self.structure(format_args!(
-                    "  source[{index}] picture={picture} source-order={order} {metadata} outcome={outcome} media={:?} type={:?}\n",
-                    decision.media, decision.mime,
+                    "  source[{index}] picture={picture} source-order={order} {metadata} outcome={outcome} media={:?} type={:?}{}{}\n",
+                    decision.media, decision.mime, SizeLabel(size),
+                    MediaDiagnosticsLabel(decision.media_diagnostics),
                 ))
             } else {
                 let selection = selections.next().expect("one row per image owner");
                 let picture = selection.picture_order();
                 let fallback = selection.fallback();
                 self.structure(format_args!(
-                    "  img[{}] picture={picture:?} source-prefix={} src={:?}/{:?}/{} {metadata} {}\n",
+                    "  img[{}] picture={picture:?} source-prefix={} src={:?}/{:?}/{} {metadata} {}{}\n",
                     selection.declaration().occurrence(),
                     selection.preceding_sources().len(),
                     fallback.input,
                     fallback.disposition,
                     SelectionAddressLabel(fallback.address),
                     SelectionLabel(&selection.outcome()),
+                    ResponsiveLabel(&selection, batch.environment()),
                 )) && fallback.address.is_none_or(|address| {
                     self.selection_address_diagnostics(index, None, address)
                 })
@@ -412,7 +418,7 @@ impl ImageDiscoverySnapshot {
                     DescriptorFact::Density(0.0) => "density-zero",
                     DescriptorFact::Density(1.0) => "density-one",
                     DescriptorFact::Density(_) => "density",
-                    DescriptorFact::WidthDeferred => "width-deferred",
+                    DescriptorFact::WidthDeferred => "width",
                 },
                 SelectionAddressLabel(Some(address)),
             )),
@@ -509,8 +515,8 @@ impl fmt::Display for SelectionMetadata<'_> {
         let responsive = self.0.responsive;
         let sizes = match self.0.sizes() {
             DeferredSizes::Missing => "missing",
-            DeferredSizes::Empty => "empty/deferred",
-            DeferredSizes::Present(_) => "present/deferred",
+            DeferredSizes::Empty => "empty",
+            DeferredSizes::Present(_) => "present",
         };
         write!(
             f,
@@ -519,6 +525,91 @@ impl fmt::Display for SelectionMetadata<'_> {
             responsive.width.presence(),
             responsive.height.presence()
         )
+    }
+}
+
+struct MediaDiagnosticsLabel(u16);
+
+impl fmt::Display for MediaDiagnosticsLabel {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.0 != 0 {
+            write!(f, " media-diagnostics={}", self.0)?;
+        }
+        Ok(())
+    }
+}
+
+struct SizeLabel(Option<css::media::SourceSize>);
+
+impl fmt::Display for SizeLabel {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(size) = self.0 {
+            write!(
+                f,
+                " source-size={:?}/{:?} skipped={}",
+                size.basis,
+                size.css_px,
+                size.skipped.total()
+            )?;
+            if size.skipped.total() != 0 {
+                write!(f, " skipped-reasons={:?}", size.skipped)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+struct ResponsiveLabel<'a, 'batch>(
+    &'a super::selection::ImageSelection<'batch>,
+    Option<crate::rendering::environment::RenderingEnvironment>,
+);
+
+impl fmt::Display for ResponsiveLabel<'_, '_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let selection = self.0;
+        if !selection.has_responsive_inputs() {
+            return Ok(());
+        }
+        use crate::rendering::environment::RenderingTarget;
+        match self.1 {
+            Some(environment) => {
+                let target = match environment.target {
+                    RenderingTarget::Screen => "screen",
+                    RenderingTarget::Print { .. } => "print",
+                };
+                let axes = environment
+                    .media_size()
+                    .map(|size| (size.width(), size.height()));
+                write!(
+                    f,
+                    " target={target} query-box={axes:?} dpr={:?}",
+                    environment.dpr.value()
+                )?;
+            }
+            None => f.write_str(" target=unestablished")?,
+        }
+        write!(f, "{}", SizeLabel(selection.size_evidence()))?;
+        if selection.has_relative_evidence() {
+            for source in selection.preceding_sources() {
+                if !matches!(
+                    source.eligibility.outcome,
+                    SourceOutcome::Eligible(_) | SourceOutcome::NoSupportedCandidate
+                ) || source.precedence == super::selection::SourcePrecedence::Bypassed
+                {
+                    continue;
+                }
+                write!(
+                    f,
+                    " owner-source[{}]={:?}",
+                    source.declaration.occurrence(),
+                    source.precedence
+                )?;
+                for entry in source.declaration.entries() {
+                    write!(f, "/{:?}", entry.disposition)?;
+                }
+            }
+        }
+        Ok(())
     }
 }
 
@@ -541,7 +632,10 @@ struct SelectionLabel<'a>(&'a ImageSelectionOutcome<'a>);
 impl fmt::Display for SelectionLabel<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let ImageSelectionOutcome::Selected(selected) = self.0 else {
-            return f.write_str("outcome=no-supported-candidate");
+            return f.write_str(match self.0 {
+                ImageSelectionOutcome::PendingEnvironment => "outcome=pending-environment",
+                _ => "outcome=no-supported-candidate",
+            });
         };
         let density = match selected.density() {
             0.0 => "zero",

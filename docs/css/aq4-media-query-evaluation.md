@@ -107,8 +107,10 @@ AF6 diagnostics receive the same facts. Passive at-rule labels describe syntax.
 HTML sheet media attributes retain [AJ8 eligibility](../platform/aj8-ordered-static-stylesheet-set.md).
 Nonblank values including explicit `all` remain deferred. Other at-rules,
 broader AQ3 grammar, CSS nesting in style rules, viewport units in queries, general
-responsive scheduling, image reselection, pagination and JavaScript media
+responsive scheduling, pagination and JavaScript media
 APIs remain outside this subset. Print is a supplied target, with no print UI.
+[AQ7](../rendering/aq7-responsive-images.md) uses these query semantics for
+picture media and source-size conditions.
 
 The approved standards review on 20 December 2026 covered selected provisions
 of Media Queries 4 (19 February 2026, §§2–6), CSS Values 4 (12 March 2024,
