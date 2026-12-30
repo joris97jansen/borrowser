@@ -216,6 +216,57 @@ fn an3_height_only_resize_updates_the_initial_containing_block_and_reuses_the_ne
 }
 
 #[test]
+fn an4_runtime_paints_relative_inset_shorthand_after_resize_and_retained_reuse() {
+    let mut tab = aq5_settled_document(concat!(
+        "<!doctype html><style>",
+        "html, body { display:block; margin:0; padding:0 }",
+        "div { display:block; width:100px; height:32px; font-size:12px }",
+        "#moved { position:relative; inset:10vh auto auto 15px; background-color:#123456 }",
+        "#sibling { background-color:#456789 }",
+        "</style><div id=moved>moved</div><div id=sibling>sibling</div>",
+    ));
+    let ctx = Context::default();
+    let mut previous_layout_key = None;
+    for (height, repeated) in [(250.0, false), (350.0, false), (350.0, true)] {
+        let output = aq5_frame(&mut tab, &ctx, aq2_input(320.0, height, 1.0));
+        let fill_origin = |color| {
+            output
+                .shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    egui::Shape::Rect(rect) if rect.fill == color => Some(rect.rect.min),
+                    _ => None,
+                })
+                .unwrap()
+        };
+        let text_origin = |label| {
+            output
+                .shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    egui::Shape::Text(text) if text.galley.text() == label => Some(text.pos),
+                    _ => None,
+                })
+                .unwrap()
+        };
+        let moved = fill_origin(egui::Color32::from_rgb(0x12, 0x34, 0x56));
+        let sibling = fill_origin(egui::Color32::from_rgb(0x45, 0x67, 0x89));
+        let expected = egui::vec2(15.0, height / 10.0 - 32.0);
+        assert_eq!(moved - sibling, expected);
+        assert_eq!(text_origin("moved") - text_origin("sibling"), expected);
+
+        let key = tab.page.retained_layout_artifact().unwrap().key();
+        assert_eq!(Some(key) == previous_layout_key, repeated);
+        let trace = tab.last_render_trace.as_ref().unwrap();
+        assert_eq!(
+            trace.layout.kind == RenderPhaseExecutionKind::MaterializedFromRetainedArtifacts,
+            repeated,
+        );
+        previous_layout_key = Some(key);
+    }
+}
+
+#[test]
 fn aq2_real_frames_rebuild_on_subpixel_height_and_scale_changes_only_once() {
     use crate::rendering::RepaintExecutionScope;
     use crate::rendering::environment::{CssViewportSize, Orientation, RenderingTarget};

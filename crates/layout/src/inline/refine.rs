@@ -81,6 +81,7 @@ pub(crate) fn refine_layout_with_containing_block(
         constraints,
         ForcedAxisSizes::none(),
     );
+    crate::relative::place_relative_boxes(layout_root, initial);
 }
 
 fn layout_box<'style_tree, 'dom>(

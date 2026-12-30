@@ -920,6 +920,108 @@ mod tests {
     }
 
     #[test]
+    fn an4_paint_uses_relative_geometry_for_stacking_and_atomic_inline_descendants() {
+        let color = |r, g, b| Color32::from_rgb(r, g, b);
+        let red = color(0xaa, 0, 0);
+        let green = color(0, 0xaa, 0);
+        let blue = color(0, 0, 0xaa);
+        let yellow = color(0xaa, 0xaa, 0);
+        let element = |id, name, declarations: &[(&str, &str)], children| {
+            html::internal::node_element_from_parts(
+                Id(id),
+                html::internal::html_name(name),
+                Vec::new(),
+                declarations
+                    .iter()
+                    .map(|(property, value)| (property.to_string(), value.to_string()))
+                    .collect(),
+                children,
+            )
+        };
+        let dom = element(
+            1,
+            "main",
+            &[("display", "block"), ("width", "120px")],
+            vec![
+                element(
+                    2,
+                    "div",
+                    &[
+                        ("display", "block"),
+                        ("position", "relative"),
+                        ("z-index", "2"),
+                        ("top", "15px"),
+                        ("left", "8px"),
+                        ("width", "40px"),
+                        ("height", "34px"),
+                        ("overflow", "clip"),
+                        ("background-color", "#aa0000"),
+                    ],
+                    vec![element(
+                        3,
+                        "span",
+                        &[
+                            ("display", "inline-block"),
+                            ("width", "25px"),
+                            ("height", "20px"),
+                            ("background-color", "#00aa00"),
+                        ],
+                        vec![element(
+                            4,
+                            "div",
+                            &[
+                                ("display", "block"),
+                                ("position", "relative"),
+                                ("top", "3px"),
+                                ("left", "2px"),
+                                ("width", "10px"),
+                                ("height", "4px"),
+                                ("background-color", "#0000aa"),
+                            ],
+                            vec![],
+                        )],
+                    )],
+                ),
+                element(
+                    5,
+                    "div",
+                    &[
+                        ("display", "block"),
+                        ("width", "40px"),
+                        ("height", "20px"),
+                        ("background-color", "#aaaa00"),
+                    ],
+                    vec![],
+                ),
+            ],
+        );
+        let shapes = paint_shapes_for_dom(&dom);
+        let fills: Vec<_> = shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                Shape::Rect(rect) if [yellow, red, green, blue].contains(&rect.fill) => {
+                    Some((rect.fill, rect.rect))
+                }
+                _ => None,
+            })
+            .collect();
+        let shape_rect =
+            |x, y, width, height| Rect::from_min_size(egui::pos2(x, y), egui::vec2(width, height));
+        let host_rect = shape_rect(8.0, 15.0, 40.0, 34.0);
+        assert_eq!(fills.len(), 4, "{fills:?}");
+        assert_eq!(fills[0], (yellow, shape_rect(0.0, 34.0, 40.0, 20.0)));
+        assert_eq!(fills[1], (red, host_rect));
+        let (atomic_fill, atomic_rect) = fills[2];
+        assert_eq!(atomic_fill, green);
+        assert_eq!(atomic_rect.min.x, 12.0);
+        assert_eq!(
+            fills[3],
+            (blue, shape_rect(14.0, atomic_rect.min.y + 3.0, 10.0, 4.0)),
+        );
+        assert_eq!(clip_rects_for_fill(&shapes, blue), vec![host_rect]);
+    }
+
+    #[test]
     fn paint_order_operation_snapshot_and_immediate_paint_agree_on_stacking_order() {
         let dom = Node::Document {
             id: Id(1),

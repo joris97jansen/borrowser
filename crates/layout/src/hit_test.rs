@@ -73,8 +73,8 @@ fn hit_test_box<'style_tree, 'dom>(
     Some(HitResult {
         node_id: node.node_id(),
         kind: HitKind::BlockBox,
-        fragment_rect: node.rect,
-        local_pos: (point.0 - node.rect.x, point.1 - node.rect.y),
+        fragment_rect: rect,
+        local_pos: (point.0 - rect.x, point.1 - rect.y),
         href: None,
     })
 }
@@ -94,17 +94,7 @@ fn hit_test_inline_fragments<'style_tree, 'dom>(
         _ => return None,
     }
 
-    let (content_x, content_width) = layout.content_x_and_width();
-    let content_top = layout.content_y();
-    let content_h = layout.content_height();
-
-    let block_rect = Rectangle {
-        x: content_x,
-        y: content_top,
-        width: content_width,
-        height: content_h,
-    };
-
+    let block_rect = layout.visual_content_rect();
     if !point_in_rect(point, block_rect) {
         return None;
     }

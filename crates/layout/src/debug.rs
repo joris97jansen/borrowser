@@ -84,6 +84,13 @@ impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
         out
     }
 
+    /// Internal AN4 flow and visual geometry in generated box order.
+    pub fn to_relative_positioning_debug_snapshot(&self) -> String {
+        let mut out = String::from("version: 1\nlayout-relative-positioning\n");
+        append_relative_positioning_snapshot(&mut out, self.root());
+        out
+    }
+
     /// Internal evidence in layout order. Only typed geometry and decision
     /// labels cross this boundary, never image addresses or DOM strings.
     pub fn to_image_sizing_debug_snapshot(&self) -> String {
@@ -284,6 +291,33 @@ fn append_out_of_flow_participants_snapshot(
     }
 }
 
+fn append_relative_positioning_snapshot(out: &mut String, layout: &LayoutBox<'_, '_>) {
+    if layout.positioning_scheme() == PositioningScheme::Relative {
+        let offset = layout
+            .relative_placement
+            .offset
+            .map_or_else(|| "none".to_owned(), |[x, y]| format!("({x:.2},{y:.2})"));
+        let (flow, visual) = if layout.used_content_size.is_some() {
+            (layout.flow_border_box(), layout.border_box())
+        } else {
+            (None, None)
+        };
+        writeln!(
+            out,
+            "{} flow={} offset={} visual={}",
+            box_id_debug_label(layout.box_id()),
+            optional_rectangle_debug_label(flow),
+            offset,
+            optional_rectangle_debug_label(visual),
+        )
+        .expect("write snapshot");
+    }
+
+    for child in &layout.children {
+        append_relative_positioning_snapshot(out, child);
+    }
+}
+
 fn append_layout_box_snapshot(
     out: &mut String,
     layout: &LayoutBox<'_, '_>,
@@ -405,7 +439,7 @@ fn append_layout_sizing_snapshot(
     let indent = "  ".repeat(depth);
     let metrics = layout.box_metrics();
     let margins = layout.flow_margins();
-    let border_rect = layout.border_box();
+    let border_rect = layout.flow_border_box();
     let content_rect = border_rect.map(|_| content_box_for_debug(layout));
 
     writeln!(
@@ -446,7 +480,7 @@ fn append_layout_advanced_flow_snapshot(
     depth: usize,
 ) -> usize {
     let indent = "  ".repeat(depth);
-    let border_rect = layout.border_box();
+    let border_rect = layout.flow_border_box();
     let content_rect = border_rect.map(|_| content_box_for_debug(layout));
     let block_geometry = layout.block_box_geometry();
     let padding_box = block_geometry.map(|geometry| geometry.padding);

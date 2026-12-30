@@ -168,7 +168,7 @@ impl<'a> RetainedBoxView<'a> {
     }
 
     pub fn border_box(&self) -> Option<Rectangle> {
-        (!self.0.positioning_deferred).then_some(self.0.rect)
+        (!self.0.positioning_deferred).then(|| self.0.relative_placement.translate(self.0.rect))
     }
 
     pub fn children(&self) -> impl ExactSizeIterator<Item = RetainedBoxView<'a>> + 'a {
@@ -188,6 +188,7 @@ struct RetainedLayoutBox {
     display_behavior: DisplayBoxBehavior,
     source: RetainedBoxSource,
     rect: Rectangle,
+    relative_placement: crate::relative::RelativePlacement,
     positioning_deferred: bool,
     children: Vec<RetainedLayoutBox>,
     containing_block: Option<RetainedLayoutArtifactBoxOrdinal>,
@@ -230,6 +231,7 @@ impl RetainedLayoutBox {
             display_behavior: layout.display_behavior,
             source: RetainedBoxSource::from_box_source(layout.source),
             rect: layout.rect,
+            relative_placement: layout.relative_placement,
             positioning_deferred: layout.positioning_deferred,
             children: layout.children.iter().map(Self::from_layout).collect(),
             containing_block: layout
@@ -291,6 +293,7 @@ impl RetainedLayoutBox {
             source,
             node: anchor,
             rect: self.rect,
+            relative_placement: self.relative_placement,
             positioning_deferred: self.positioning_deferred,
             children,
             containing_block: self
