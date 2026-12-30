@@ -375,7 +375,7 @@ fn ak7_constrained_image_replay_uses_resolved_content_height() {
 }
 
 #[test]
-fn ak7_out_of_flow_images_do_not_unclip_tall_inline_block_lines() {
+fn al7_tall_inline_block_lines_have_natural_height_independent_of_images() {
     let (absent, in_flow) = compare_image_positions(|images| {
         let mut children = vec![element(
             5,
@@ -391,9 +391,9 @@ fn ak7_out_of_flow_images_do_not_unclip_tall_inline_block_lines() {
         flow(children)
     });
     assert_eq!(absent.atomic.height, 1_000_001.);
-    assert!(absent.parent.height < absent.atomic.height);
-    assert!(absent.fragments.is_empty());
-    assert!(in_flow.parent.height > in_flow.atomic.height);
+    assert!(absent.parent.height > absent.atomic.height);
+    assert_eq!(absent.parent, in_flow.parent);
+    assert_eq!(absent.fragments, in_flow.fragments[..1]);
     assert_eq!(in_flow.fragments.len(), 2);
     let (_, block) = in_flow.fragments[0];
     let (_, image) = in_flow.fragments[1];

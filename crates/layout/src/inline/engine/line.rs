@@ -1,9 +1,9 @@
 use crate::Rectangle;
 
-use super::super::types::{AdvanceRect, LineBox, LineFragment, PaintRect};
-use super::state::{ImageFlow, InlineLayoutEngine, Progress};
+use super::super::types::{AdvanceRect, LineBox, LineEnd, LineFragment, PaintRect};
+use super::state::{DocumentFlow, InlineLayoutEngine, Progress};
 
-impl ImageFlow {
+impl DocumentFlow {
     fn line_bottom(&self, ascent: f32, descent: f32) -> Progress {
         self.top.plus(ascent).plus(descent)
     }
@@ -35,36 +35,41 @@ impl ImageFlow {
 }
 
 impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
-    pub(super) fn current_line_height(&self) -> f32 {
-        self.line_ascent + self.line_descent
+    fn current_line_height(&self) -> f32 {
+        (self.line_ascent + self.line_descent).min(f32::MAX)
     }
 
-    pub(super) fn current_line_source_range(
-        &self,
-        allow_empty_line: bool,
-    ) -> Option<(usize, usize)> {
+    fn current_line_source_range(&self) -> Option<(usize, usize)> {
         match (self.line_source_start, self.line_source_end) {
             (Some(start), Some(end)) => Some((start, end)),
-            _ if allow_empty_line => {
+            _ if self.options.preserve_empty_lines => {
                 Some((self.current_line_start_idx, self.current_line_start_idx))
             }
             _ => None,
         }
     }
 
-    pub(super) fn flush_current_line(&mut self, allow_empty_line: bool) {
-        let source_range = self.current_line_source_range(allow_empty_line);
+    fn flush_current_line(&mut self, end: LineEnd) {
+        let allow_empty_line = self.options.preserve_empty_lines || end == LineEnd::ForcedBreak;
+        let source_range = self.current_line_source_range();
         self.line_source_start = None;
         self.line_source_end = None;
         if self.line_fragments.is_empty() && !allow_empty_line {
             return;
         }
 
-        let (y, baseline, width) = if let Some(flow) = &self.image_flow {
+        let (y, baseline, width) = if let Some(flow) = &self.document {
             let padding = self.options.padding;
             let top = flow.top.plus(flow.rect.y);
             let baseline = top.plus(self.line_ascent);
             let bottom = flow.line_bottom(self.line_ascent, self.line_descent);
+            if self
+                .bottom_limit
+                .is_some_and(|h| bottom.plus(padding).exceeds(h))
+            {
+                self.stopped = true;
+                return;
+            }
             self.measured_height = bottom.plus(padding).px();
             let width = flow.position_fragments(&mut self.line_fragments, padding, baseline);
             (top.px(), baseline.px(), width)
@@ -94,19 +99,22 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             },
             fragments: std::mem::take(&mut self.line_fragments),
             baseline,
+            ascent: self.line_ascent,
+            descent: self.line_descent,
+            end,
             source_range,
         });
     }
 
-    pub(super) fn reset_line_state(&mut self) {
+    fn reset_line_state(&mut self) {
         self.reset_inline_cursor();
         self.line_ascent = self.base_ascent;
         self.line_descent = self.base_descent;
         self.is_first_in_line = true;
     }
 
-    pub(super) fn move_to_next_line(&mut self, next_line_start_idx: Option<usize>) -> bool {
-        if let Some(flow) = &mut self.image_flow {
+    fn move_to_next_line(&mut self, next_line_start_idx: Option<usize>) -> bool {
+        if let Some(flow) = &mut self.document {
             flow.top = flow.line_bottom(self.line_ascent, self.line_descent);
             let next_bottom = flow.top.plus(self.base_line_height);
             let required = next_bottom.plus(self.options.padding);
@@ -131,12 +139,13 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
     }
 
     pub(super) fn wrap_to_next_line(&mut self, next_line_start_idx: Option<usize>) -> bool {
-        self.flush_current_line(self.options.preserve_empty_lines);
-        let advanced = self.move_to_next_line(next_line_start_idx);
-        if !advanced {
-            self.stopped = true;
-        }
-        advanced
+        self.finish_and_advance(LineEnd::SoftWrap, next_line_start_idx)
+    }
+
+    fn finish_and_advance(&mut self, end: LineEnd, next_line_start_idx: Option<usize>) -> bool {
+        self.flush_current_line(end);
+        self.stopped = self.stopped || !self.move_to_next_line(next_line_start_idx);
+        !self.stopped
     }
 
     pub(super) fn note_source_range(&mut self, source_range: Option<(usize, usize)>) {
@@ -148,28 +157,25 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
         }
     }
 
-    pub(super) fn end_line_at_explicit_break(&mut self, source_range: Option<(usize, usize)>) {
+    pub(super) fn layout_hard_break(&mut self, source_range: Option<(usize, usize)>) {
+        self.pending_space = None;
         if let Some((newline_start, _)) = source_range
             && self.line_source_start.is_some()
         {
             self.line_source_end = Some(newline_start);
         }
+        self.finish_and_advance(LineEnd::ForcedBreak, source_range.map(|(_, end)| end));
     }
 
     pub(super) fn flush_final_line(&mut self) {
-        let clipped = self.bottom_limit.is_some_and(|limit| {
-            if let Some(flow) = &self.image_flow {
-                flow.line_bottom(self.line_ascent, self.line_descent)
-                    .plus(self.options.padding)
-                    .exceeds(limit)
-            } else {
-                self.cursor_y + self.current_line_height() > limit
-            }
-        });
-        if clipped || (self.line_fragments.is_empty() && !self.options.preserve_empty_lines) {
+        let clipped = self.document.is_none()
+            && self
+                .bottom_limit
+                .is_some_and(|limit| self.cursor_y + self.current_line_height() > limit);
+        if self.stopped || clipped {
             return;
         }
 
-        self.flush_current_line(self.options.preserve_empty_lines);
+        self.flush_current_line(LineEnd::EndOfContent);
     }
 }

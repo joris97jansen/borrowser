@@ -6,6 +6,7 @@ mod formatting;
 mod generation;
 mod image_sizing;
 mod inline_items;
+mod inline_lines;
 mod margins;
 mod projection;
 mod support;

@@ -1,0 +1,84 @@
+use std::fmt::Write;
+
+use crate::debug::{
+    box_id_debug_label, content_box_for_debug, layout_box_source_debug_label,
+    rectangle_debug_label, replaced_kind_debug_label,
+};
+use crate::{LayoutBox, LayoutPhaseOutput, TextMeasurer};
+
+use super::engine::layout_document_lines;
+use super::{InlineFragment, LineEnd};
+
+impl LayoutPhaseOutput<'_, '_> {
+    /// Internal evidence for document lines before the paint height limit.
+    /// Replay uses the caller's layout measurer and omits document text.
+    pub fn to_inline_lines_debug_snapshot(&self, measurer: &dyn TextMeasurer) -> String {
+        let mut out = String::from("version: 1\nlayout-inline-lines\n");
+        append_inline_lines(&mut out, self.root(), measurer);
+        out
+    }
+}
+
+fn append_inline_lines(out: &mut String, owner: &LayoutBox<'_, '_>, measurer: &dyn TextMeasurer) {
+    if !owner.flow_participation().contributes_to_parent_flow() {
+        return;
+    }
+    if owner.establishes_inline_formatting_context() {
+        let rect = content_box_for_debug(owner);
+        let lines = layout_document_lines(measurer, rect, owner, None);
+        writeln!(
+            out,
+            "context={} source={} width={:.2} lines={}",
+            box_id_debug_label(owner.box_id()),
+            layout_box_source_debug_label(owner.source),
+            rect.width,
+            lines.len(),
+        )
+        .expect("write snapshot");
+        for (index, line) in lines.into_iter().enumerate() {
+            let end = match line.end {
+                LineEnd::SoftWrap => "soft-wrap",
+                LineEnd::ForcedBreak => "forced-break",
+                LineEnd::EndOfContent => "end-of-content",
+            };
+            writeln!(
+                out,
+                "  line={index} {} baseline={:.2} ascent={:.2} descent={:.2} end={end}",
+                rectangle_debug_label(line.rect),
+                line.baseline,
+                line.ascent,
+                line.descent,
+            )
+            .expect("write snapshot");
+            for fragment in line.fragments {
+                match fragment.kind {
+                    InlineFragment::Text {
+                        container, text, ..
+                    } => {
+                        let container = box_id_debug_label(container.expect("document text owner"));
+                        write!(out, "    text container={container} bytes={}", text.len())
+                    }
+                    InlineFragment::Box { layout, .. } => {
+                        let id = layout.expect("document atomic source").box_id();
+                        write!(out, "    atomic box={}", box_id_debug_label(id))
+                    }
+                    InlineFragment::Replaced { kind, layout, .. } => {
+                        let id = layout.expect("document replaced source").box_id();
+                        write!(
+                            out,
+                            "    replaced box={} kind={}",
+                            box_id_debug_label(id),
+                            replaced_kind_debug_label(Some(kind)),
+                        )
+                    }
+                }
+                .expect("write snapshot");
+                writeln!(out, " advance={:.2}", fragment.advance_rect.rect().width)
+                    .expect("write snapshot");
+            }
+        }
+    }
+    for child in &owner.children {
+        append_inline_lines(out, child, measurer);
+    }
+}

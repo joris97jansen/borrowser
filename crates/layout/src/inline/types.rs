@@ -114,12 +114,24 @@ pub struct LineFragment<'style_tree, 'dom> {
     pub baseline_shift: f32,
 }
 
-// One line box: a horizontal slice of inline content.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum LineEnd {
+    SoftWrap,
+    ForcedBreak,
+    EndOfContent,
+}
+
+/// One horizontal line of inline content. Width records occupied advance
+/// and may exceed the available inline size for unbreakable content.
 pub struct LineBox<'style_tree, 'dom> {
     pub fragments: Vec<LineFragment<'style_tree, 'dom>>,
     pub rect: Rectangle,
     /// Line baseline in layout coordinates (CSS px).
     pub baseline: f32,
+    /// Distances above and below the baseline, before projecting its position.
+    pub(crate) ascent: f32,
+    pub(crate) descent: f32,
+    pub(crate) end: LineEnd,
     /// Optional mapping back to the source text byte range (start, end) covered by this line.
     pub source_range: Option<(usize, usize)>,
 }

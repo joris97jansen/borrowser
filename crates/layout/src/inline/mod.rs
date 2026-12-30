@@ -1,5 +1,6 @@
 mod breaker;
 mod button;
+mod debug;
 mod dom_attrs;
 mod engine;
 mod geometry;
@@ -21,6 +22,7 @@ pub(crate) use dom_attrs::get_attr;
 pub use engine::layout_inline_for_paint;
 pub use refine::refine_layout_with_inline;
 pub use textarea::layout_textarea_value_for_paint;
+pub(crate) use types::LineEnd;
 pub use types::{
     AdvanceRect, InlineAction, InlineActionKind, InlineFragment, InlineTextDecoration, LineBox,
     LineFragment, PaintRect,

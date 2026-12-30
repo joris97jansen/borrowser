@@ -888,13 +888,14 @@ fn al3_standalone_separator_preserves_inline_and_intrinsic_measurement() {
                 assert_eq!(text, ["A", " ", "B"]);
                 assert_approx_eq(fragments[1].1.width, 5.0);
                 assert_approx_eq(fragments[2].1.x - fragments[0].1.x, 15.0);
+                assert_eq!(sizes.min_content_inline_size().get(), 10.0);
                 assert_eq!(sizes.max_content_inline_size().get(), 25.0);
             } else {
                 assert_eq!(text, ["A", "B"]);
                 assert_approx_eq(fragments[1].1.x - fragments[0].1.x, 10.0);
+                assert_eq!(sizes.min_content_inline_size().get(), 20.0);
                 assert_eq!(sizes.max_content_inline_size().get(), 20.0);
             }
-            assert_eq!(sizes.min_content_inline_size().get(), 10.0);
         }
     }
 }

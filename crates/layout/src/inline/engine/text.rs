@@ -4,26 +4,52 @@ use crate::Rectangle;
 
 use super::super::breaker::break_word_prefix_end;
 use super::super::metrics::compute_text_metrics;
-use super::super::tokens::InlineContext;
+use super::super::tokens::{InlineContext, InlineToken};
 use super::super::types::{
     AdvanceRect, InlineAction, InlineFragment, InlineTextDecoration, LineFragment, PaintRect,
 };
 use super::state::{InlineLayoutEngine, measure_nonzero};
 
-struct TextFragmentSpec<'style_tree> {
+pub(super) struct TextFragmentSpec<'style_tree> {
     container: Option<crate::BoxId>,
     text: String,
     style: &'style_tree ComputedStyle,
     decoration: Option<InlineTextDecoration>,
     action: Option<InlineAction>,
     source_range: Option<(usize, usize)>,
-    width: f32,
+    pub(super) width: f32,
     height: f32,
     ascent: f32,
     descent: f32,
 }
 
 impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
+    pub(super) fn document_text_fragment(
+        &self,
+        token: InlineToken<'style_tree, 'dom>,
+    ) -> TextFragmentSpec<'style_tree> {
+        let (text, style, ctx) = match token {
+            InlineToken::Word {
+                text, style, ctx, ..
+            } => (text, style, ctx),
+            InlineToken::Space { style, ctx, .. } => (String::from(" "), style, ctx),
+            _ => unreachable!("only document text tokens have text metrics"),
+        };
+        let metrics = compute_text_metrics(self.measurer, style);
+        TextFragmentSpec {
+            width: measure_nonzero(self.measurer, &text, style),
+            container: ctx.container,
+            text,
+            style,
+            decoration: text_decoration_for_fragment(style, &ctx, metrics.descent),
+            action: ctx.to_action(),
+            source_range: None,
+            height: metrics.height(),
+            ascent: metrics.ascent,
+            descent: metrics.descent,
+        }
+    }
+
     pub(super) fn layout_space_token(
         &mut self,
         style: &'style_tree ComputedStyle,
@@ -176,7 +202,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
         }
     }
 
-    fn push_text_fragment(&mut self, spec: TextFragmentSpec<'style_tree>) {
+    pub(super) fn push_text_fragment(&mut self, spec: TextFragmentSpec<'style_tree>) {
         let rect = Rectangle {
             x: self.cursor_x,
             y: self.cursor_y,
@@ -200,10 +226,9 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             baseline_shift: 0.0,
         });
 
-        self.cursor_x += spec.width;
+        self.advance_inline(spec.width);
         self.line_ascent = self.line_ascent.max(spec.ascent);
         self.line_descent = self.line_descent.max(spec.descent);
-        self.is_first_in_line = false;
         self.note_source_range(spec.source_range);
     }
 }

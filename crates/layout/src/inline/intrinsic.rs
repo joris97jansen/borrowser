@@ -140,7 +140,7 @@ fn inline_formatting_context_intrinsic_contributions(
                 collector.push(outer_intrinsic_contribution(measurer, source));
             }
             InlineItemKind::Text(InlineTextItem::ForcedBreak) => {
-                unreachable!("only text controls collect forced breaks");
+                collector.finish_line();
             }
             InlineItemKind::BoxStart | InlineItemKind::BoxEnd | InlineItemKind::Unsupported => {}
         }
@@ -152,28 +152,40 @@ fn inline_formatting_context_intrinsic_contributions(
 struct InlineContributionCollector {
     max_content: f32,
     min_content: f32,
+    line: f32,
+    word: f32,
 }
 
 impl InlineContributionCollector {
     fn push_run(&mut self, measurer: &dyn TextMeasurer, text: &str, style: &ComputedStyle) {
         let width = non_negative_measure(measurer, text, style);
-        self.max_content += width;
-        self.min_content = self.min_content.max(width);
+        self.line += width;
+        self.word += width;
+        self.min_content = self.min_content.max(self.word);
     }
 
     fn push_space(&mut self, measurer: &dyn TextMeasurer, style: &ComputedStyle) {
-        self.max_content += non_negative_measure(measurer, " ", style);
+        self.line += non_negative_measure(measurer, " ", style);
+        self.word = 0.0;
     }
 
     fn push(&mut self, contribution: InlineContributions) {
-        self.max_content += contribution.max_content.get();
+        self.line += contribution.max_content.get();
         self.min_content = self.min_content.max(contribution.min_content.get());
+        self.word = 0.0;
     }
 
-    fn finish(self) -> InlineContributions {
+    fn finish_line(&mut self) {
+        self.max_content = self.max_content.max(self.line);
+        self.line = 0.0;
+        self.word = 0.0;
+    }
+
+    fn finish(mut self) -> InlineContributions {
+        self.finish_line();
         InlineContributions::new(
-            css_px(self.min_content),
-            css_px(self.max_content.max(self.min_content)),
+            CssPx::saturating(self.min_content),
+            CssPx::saturating(self.max_content.max(self.min_content)),
         )
     }
 }
