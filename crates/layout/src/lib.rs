@@ -66,6 +66,7 @@
 //! `BoxTree` is the frame-local generated box-tree structure; `LayoutBox` is
 //! the current geometry projection consumed by paint and hit testing.
 
+mod absolute;
 mod box_kind;
 mod box_tree;
 mod containing_block;

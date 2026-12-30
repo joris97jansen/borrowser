@@ -1061,12 +1061,6 @@ pub fn resolve_normal_flow_block_size(
     auto_content_block_size: CssPx,
 ) -> ResolvedAxisSize {
     let style = input.style();
-    let padding = style.box_metrics().padding();
-    let border_metrics = style.box_metrics().border();
-    let block_edges = css_px_sum(
-        css_px_sum(border_metrics.top(), padding.top()),
-        css_px_sum(padding.bottom(), border_metrics.bottom()),
-    );
     let basis = input
         .constraint_space()
         .containing_size_for_axis(SizeAxis::Block);
@@ -1095,6 +1089,36 @@ pub fn resolve_normal_flow_block_size(
         ),
     };
 
+    finish_block_size(input, preferred_value, preferred_reason)
+}
+
+pub(crate) fn resolve_absolute_fill_block_size(input: SizeResolutionInput) -> ResolvedAxisSize {
+    let offsets = input.style().box_metrics();
+    let space = input.constraint_space().available_size_after_edges(
+        SizeAxis::Block,
+        css_px_sum(offsets.border().top(), offsets.padding().top()),
+        css_px_sum(offsets.padding().bottom(), offsets.border().bottom()),
+    );
+    let (value, reason) = auto_stretch_preferred(space.definite_value());
+    finish_block_size(input, value, reason)
+}
+
+fn finish_block_size(
+    input: SizeResolutionInput,
+    preferred_value: CssPx,
+    preferred_reason: SizeResolutionReason,
+) -> ResolvedAxisSize {
+    let style = input.style();
+    let padding = style.box_metrics().padding();
+    let border_metrics = style.box_metrics().border();
+    let block_edges = css_px_sum(
+        css_px_sum(border_metrics.top(), padding.top()),
+        css_px_sum(padding.bottom(), border_metrics.bottom()),
+    );
+    let basis = input
+        .constraint_space()
+        .containing_size_for_axis(SizeAxis::Block);
+    let axis = style.block();
     let constraints = block_constraints(axis, basis);
     let (value, applied_constraint) = constraints.clamp_with_applied_constraint(preferred_value);
     let used = used_axis_size(preferred_value, preferred_reason, value, applied_constraint);

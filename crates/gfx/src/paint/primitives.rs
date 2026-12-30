@@ -1119,7 +1119,7 @@ fn append_inline_primitives(
 
     match layout.node.node {
         html::Node::Element { .. } => {
-            if matches!(layout.style.display(), Display::Inline) {
+            if layout.style.display() == Display::Inline && !layout.has_absolute_placement() {
                 return;
             }
         }

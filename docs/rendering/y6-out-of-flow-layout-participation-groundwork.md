@@ -6,7 +6,8 @@ Status: implemented out-of-flow participant tracking for Milestone Y issue 6
 Y6 establishes the layout-owned representation for generated boxes that are
 removed from normal flow but still need to participate in a later positioned
 layout pass. It builds on Y1's advanced flow vocabulary and Y5's positioned
-containing-block metadata. It does not implement final positioned geometry.
+containing-block metadata. [AN5](an5-absolute-positioning.md) uses this
+groundwork for final absolute geometry.
 
 Related code:
 

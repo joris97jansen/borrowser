@@ -90,7 +90,9 @@ pub(super) fn principal_establishes_formatting_context(
         | DisplayBoxBehavior::DocumentElement
         | DisplayBoxBehavior::InlineBlock => Some(FormattingContextKind::Block),
         DisplayBoxBehavior::Block | DisplayBoxBehavior::ListItem
-            if is_layout_root || overflow_establishes_formatting_context(styled) =>
+            if is_layout_root
+                || principal.positioning_scheme() == crate::PositioningScheme::Absolute
+                || overflow_establishes_formatting_context(styled) =>
         {
             Some(FormattingContextKind::Block)
         }

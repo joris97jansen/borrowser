@@ -190,6 +190,7 @@ struct RetainedLayoutBox {
     rect: Rectangle,
     relative_placement: crate::relative::RelativePlacement,
     positioning_deferred: bool,
+    absolute_position: Option<crate::absolute::AbsolutePosition>,
     children: Vec<RetainedLayoutBox>,
     containing_block: Option<RetainedLayoutArtifactBoxOrdinal>,
     establishes_containing_block: bool,
@@ -233,6 +234,7 @@ impl RetainedLayoutBox {
             rect: layout.rect,
             relative_placement: layout.relative_placement,
             positioning_deferred: layout.positioning_deferred,
+            absolute_position: layout.absolute_position.clone(),
             children: layout.children.iter().map(Self::from_layout).collect(),
             containing_block: layout
                 .containing_block
@@ -295,6 +297,7 @@ impl RetainedLayoutBox {
             rect: self.rect,
             relative_placement: self.relative_placement,
             positioning_deferred: self.positioning_deferred,
+            absolute_position: self.absolute_position.clone(),
             children,
             containing_block: self
                 .containing_block

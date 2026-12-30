@@ -188,6 +188,13 @@ impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
         out
     }
 
+    /// Internal evidence of absolute placement in generated tree order.
+    pub fn to_absolute_positioning_debug_snapshot(&self) -> String {
+        let mut out = String::from("version: 1\nlayout-absolute-positioning\n");
+        append_absolute_positioning_snapshot(&mut out, self, self.root());
+        out
+    }
+
     /// Stable flex-focused debug snapshot for retained flex layout decisions.
     ///
     /// This surface serializes the flex metadata stored on `LayoutBox` by the
@@ -216,12 +223,7 @@ fn append_containing_block_snapshot(
     layout: &LayoutBox<'_, '_>,
 ) {
     let block = output.containing_block_for_box(layout);
-    let id = match block.id {
-        ContainingBlockReference::Initial => "initial".to_string(),
-        ContainingBlockReference::FixedViewport => "fixed-viewport".to_string(),
-        ContainingBlockReference::ContentBox(source) => format!("content:b{}", source.index()),
-        ContainingBlockReference::PaddingBox(source) => format!("padding:b{}", source.index()),
-    };
+    let id = containing_block_reference_debug_label(block.id);
     let origin = block.origin.map_or_else(
         || "unavailable".to_string(),
         |[x, y]| format!("({x:.2},{y:.2})"),
@@ -245,6 +247,15 @@ fn append_containing_block_snapshot(
     .expect("write snapshot");
     for child in &layout.children {
         append_containing_block_snapshot(out, output, child);
+    }
+}
+
+fn containing_block_reference_debug_label(id: ContainingBlockReference) -> String {
+    match id {
+        ContainingBlockReference::Initial => "initial".to_string(),
+        ContainingBlockReference::FixedViewport => "fixed-viewport".to_string(),
+        ContainingBlockReference::ContentBox(source) => format!("content:b{}", source.index()),
+        ContainingBlockReference::PaddingBox(source) => format!("padding:b{}", source.index()),
     }
 }
 
@@ -315,6 +326,43 @@ fn append_relative_positioning_snapshot(out: &mut String, layout: &LayoutBox<'_,
 
     for child in &layout.children {
         append_relative_positioning_snapshot(out, child);
+    }
+}
+
+fn append_absolute_positioning_snapshot(
+    out: &mut String,
+    output: &LayoutPhaseOutput<'_, '_>,
+    layout: &LayoutBox<'_, '_>,
+) {
+    if layout.positioning_scheme() == PositioningScheme::Absolute {
+        let id = box_id_debug_label(layout.box_id());
+        if let Some(crate::absolute::AbsolutePosition::Placed(placement)) =
+            &layout.absolute_position
+        {
+            let reference = output.containing_block_for_box(layout);
+            let [x, y] = placement.origin;
+            let [width, height] = placement.bases;
+            let [sx, sy] = placement.static_anchor;
+            let [top, right, bottom, left] = placement.insets.map(|value| {
+                value.map_or_else(|| "auto".to_owned(), |value| format!("{value:.2}px"))
+            });
+            writeln!(
+                out,
+                "{id} containing-block={} origin=({x:.2},{y:.2}) width={} height={} static=({sx:.2},{sy:.2}) insets=(top={top} right={right} bottom={bottom} left={left}) size={} rect={}",
+                containing_block_reference_debug_label(reference.id),
+                available_size_debug_label(width),
+                available_size_debug_label(height),
+                used_content_size_debug_label(layout.used_content_size),
+                optional_rectangle_debug_label(layout.border_box()),
+            )
+            .expect("write snapshot");
+        } else {
+            writeln!(out, "{id} deferred").expect("write snapshot");
+        }
+    }
+
+    for child in &layout.children {
+        append_absolute_positioning_snapshot(out, output, child);
     }
 }
 

@@ -80,6 +80,8 @@ the generated box and relevant edge, and reports the reference origin,
 dimensions, block percentage basis and inline fallback. These frame-local
 IDs are deterministic for equivalent layout inputs.
 
-AN4 through AN6 cover positioned offsets and final geometry. Inline
+[AN4](an4-relative-positioning.md) and [AN5](an5-absolute-positioning.md)
+use these references for relative and absolute positioning. AN6 covers fixed
+and sticky positioning. Inline
 fragment references, transforms, anchor positioning, paged layout and
 scroll-dependent sticky constraints remain deferred.

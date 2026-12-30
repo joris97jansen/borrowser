@@ -35,10 +35,7 @@ pub fn layout_document<'style_tree, 'dom>(
     let mut root_box =
         layout_box_from_generated_tree(&box_tree, box_tree.root_id(), initial.width().get(), false);
 
-    // 2) Single authoritative geometry pass: inline + block layout.
-    //
-    //    This places in-flow blocks and measures their inline contents using
-    //    the same line-building pipeline that painting uses.
+    // 2) Resolve normal flow, then place positioned boxes against used references.
     crate::inline::refine_layout_with_containing_block(input.measurer(), &mut root_box, initial);
 
     LayoutPhaseOutput::with_initial_containing_block(root_box, input.available_width(), initial)
@@ -86,6 +83,7 @@ fn layout_box_from_generated_tree<'style_tree, 'dom>(
         rect,
         relative_placement: Default::default(),
         positioning_deferred,
+        absolute_position: None,
         image_sizing: None,
         contains_image: matches!(
             box_node.replaced_presentation(),

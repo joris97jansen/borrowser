@@ -193,6 +193,15 @@ fn box_generation_role(
 fn principal_box_for_styled_node(styled: &StyledNode<'_>, role: BoxGenerationRole) -> PrincipalBox {
     let replaced_kind = classify_replaced_kind(styled.node);
     let style = &styled.style;
+    let positioning_scheme = if role == BoxGenerationRole::TextRun {
+        // The text style carries its parent's typography. Position does not inherit.
+        PositioningScheme::Static
+    } else {
+        PositioningScheme::from_css_position(style.position())
+    };
+
+    let blockify = positioning_scheme == PositioningScheme::Absolute
+        && matches!(replaced_kind, None | Some(ReplacedKind::Img));
     let (kind, behavior) = match role {
         BoxGenerationRole::DocumentRoot => (BoxKind::Block, DisplayBoxBehavior::DocumentRoot),
         BoxGenerationRole::DocumentElement => (BoxKind::Block, DisplayBoxBehavior::DocumentElement),
@@ -200,13 +209,17 @@ fn principal_box_for_styled_node(styled: &StyledNode<'_>, role: BoxGenerationRol
         BoxGenerationRole::Anonymous(_) => (BoxKind::Block, DisplayBoxBehavior::Anonymous),
         BoxGenerationRole::Marker => (BoxKind::Block, DisplayBoxBehavior::Marker),
         BoxGenerationRole::OrdinaryElement => {
-            if replaced_kind.is_some()
+            if !blockify
+                && replaced_kind.is_some()
                 && matches!(style.display(), Display::Inline | Display::InlineBlock)
             {
                 (BoxKind::ReplacedInline, DisplayBoxBehavior::ReplacedInline)
             } else {
                 match style.display() {
                     Display::Block => (BoxKind::Block, DisplayBoxBehavior::Block),
+                    Display::Inline | Display::InlineBlock if blockify => {
+                        (BoxKind::Block, DisplayBoxBehavior::Block)
+                    }
                     Display::Inline => (BoxKind::Inline, DisplayBoxBehavior::Inline),
                     Display::InlineBlock => (BoxKind::InlineBlock, DisplayBoxBehavior::InlineBlock),
                     Display::ListItem => (BoxKind::Block, DisplayBoxBehavior::ListItem),
@@ -215,13 +228,6 @@ fn principal_box_for_styled_node(styled: &StyledNode<'_>, role: BoxGenerationRol
                 }
             }
         }
-    };
-
-    let positioning_scheme = if role == BoxGenerationRole::TextRun {
-        // The text style carries its parent's typography. Position does not inherit.
-        PositioningScheme::Static
-    } else {
-        PositioningScheme::from_css_position(style.position())
     };
 
     PrincipalBox {

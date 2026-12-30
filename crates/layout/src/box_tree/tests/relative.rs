@@ -129,7 +129,10 @@ fn an4_nested_offsets_and_initial_percentage_bases_survive_retention() {
     // inset unresolved. The opposite bottom inset supplies the local offset.
     assert_eq!(child.border_box(), Some(rect(28.0, 17.0, 320.0, 10.0)));
     assert_eq!(child.children[0].border_box(), child.border_box());
-    assert_eq!(child.children[1].border_box(), None);
+    assert_eq!(
+        child.children[1].border_box(),
+        Some(rect(28.0, 27.0, 0.0, 0.0))
+    );
     assert_eq!(output.document_rect(), rect(0.0, 0.0, 320.0, 10.0));
 
     let without_height = layout_document(input());

@@ -730,7 +730,7 @@ mod tests {
     }
 
     #[test]
-    fn al4_deferred_positioned_subtree_emits_no_outline_or_child_paint() {
+    fn al4_deferred_fixed_subtree_emits_no_outline_or_child_paint() {
         let block = |id, style: &[(&str, &str)], children| {
             html::internal::node_element_from_parts(
                 Id(id),
@@ -743,63 +743,171 @@ mod tests {
                 children,
             )
         };
-        for position in ["absolute", "fixed"] {
-            let dom = Node::Document {
-                id: Id(1),
-                doctype: None,
-                children: vec![block(
-                    2,
-                    &[],
-                    vec![
-                        block(
-                            3,
+        let dom = Node::Document {
+            id: Id(1),
+            doctype: None,
+            children: vec![block(
+                2,
+                &[],
+                vec![
+                    block(
+                        3,
+                        &[
+                            ("position", "fixed"),
+                            ("height", "20px"),
+                            ("outline-width", "4px"),
+                            ("outline-style", "solid"),
+                            ("outline-color", "#ff0000"),
+                        ],
+                        vec![block(
+                            4,
                             &[
-                                ("position", position),
-                                ("height", "20px"),
-                                ("outline-width", "4px"),
-                                ("outline-style", "solid"),
-                                ("outline-color", "#ff0000"),
-                            ],
-                            vec![block(
-                                4,
-                                &[
-                                    ("height", "30px"),
-                                    ("overflow", "hidden"),
-                                    ("background-color", "#00ff00"),
-                                ],
-                                vec![],
-                            )],
-                        ),
-                        block(
-                            5,
-                            &[
-                                ("width", "20px"),
-                                ("height", "10px"),
-                                ("background-color", "#0000ff"),
+                                ("height", "30px"),
+                                ("overflow", "hidden"),
+                                ("background-color", "#00ff00"),
                             ],
                             vec![],
-                        ),
+                        )],
+                    ),
+                    block(
+                        5,
+                        &[
+                            ("width", "20px"),
+                            ("height", "10px"),
+                            ("background-color", "#0000ff"),
+                        ],
+                        vec![],
+                    ),
+                ],
+            )],
+        };
+        let shapes = paint_shapes_for_dom(&dom);
+        let fills: Vec<_> = shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                Shape::Rect(rect) if rect.fill != Color32::TRANSPARENT => {
+                    Some((rect.fill, rect.rect, shape.clip_rect))
+                }
+                _ => None,
+            })
+            .collect();
+        let expected_rect = Rect::from_min_size(Pos2::ZERO, Vec2::new(20.0, 10.0));
+        let page_clip = Rect::from_min_size(Pos2::new(-100.0, -100.0), Vec2::splat(400.0));
+        assert_eq!(fills, [(Color32::BLUE, expected_rect, page_clip)]);
+    }
+
+    #[test]
+    fn an5_absolute_geometry_reaches_immediate_paint_in_stacking_order() {
+        let block = |id, name, declarations: &[(&str, &str)], children| {
+            html::internal::node_element_from_parts(
+                Id(id),
+                html::internal::html_name(name),
+                Vec::new(),
+                declarations
+                    .iter()
+                    .map(|(property, value)| (property.to_string(), value.to_string()))
+                    .collect(),
+                children,
+            )
+        };
+        let dom = block(
+            1,
+            "main",
+            &[
+                ("display", "block"),
+                ("position", "relative"),
+                ("width", "100px"),
+            ],
+            vec![
+                block(
+                    2,
+                    "span",
+                    &[
+                        ("display", "inline"),
+                        ("position", "absolute"),
+                        ("z-index", "2"),
+                        ("right", "23px"),
+                        ("bottom", "5px"),
+                        ("width", "42px"),
+                        ("height", "36px"),
+                        ("background-color", "#ff0000"),
                     ],
-                )],
-            };
-            let shapes = paint_shapes_for_dom(&dom);
-            let fills: Vec<_> = shapes
-                .iter()
-                .filter_map(|shape| match &shape.shape {
-                    Shape::Rect(rect) if rect.fill != Color32::TRANSPARENT => {
-                        Some((rect.fill, rect.rect, shape.clip_rect))
-                    }
-                    _ => None,
-                })
-                .collect();
-            let expected_rect = Rect::from_min_size(Pos2::ZERO, Vec2::new(20.0, 10.0));
-            let page_clip = Rect::from_min_size(Pos2::new(-100.0, -100.0), Vec2::splat(400.0));
-            assert_eq!(
-                fills,
-                [(Color32::BLUE, expected_rect, page_clip)],
-                "{position}"
-            );
-        }
+                    vec![Node::Text {
+                        id: Id(5),
+                        text: "abs".into(),
+                    }],
+                ),
+                block(
+                    3,
+                    "div",
+                    &[
+                        ("width", "40px"),
+                        ("height", "46px"),
+                        ("background-color", "#0000ff"),
+                    ],
+                    vec![],
+                ),
+                block(
+                    4,
+                    "img",
+                    &[
+                        ("position", "absolute"),
+                        ("left", "9px"),
+                        ("top", "2px"),
+                        ("width", "3px"),
+                        ("height", "4px"),
+                    ],
+                    vec![],
+                ),
+            ],
+        );
+        let shapes = paint_shapes_for_dom(&dom);
+        let fills: Vec<_> = shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                Shape::Rect(rect)
+                    if rect.rect.is_positive()
+                        && [Color32::RED, Color32::BLUE].contains(&rect.fill) =>
+                {
+                    Some((rect.fill, rect.rect))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            fills,
+            [
+                (
+                    Color32::BLUE,
+                    Rect::from_min_size(Pos2::ZERO, Vec2::new(40.0, 46.0))
+                ),
+                (
+                    Color32::RED,
+                    Rect::from_min_size(Pos2::new(35.0, 5.0), Vec2::new(42.0, 36.0))
+                ),
+            ]
+        );
+
+        assert!(shapes.iter().any(|shape| {
+            matches!(&shape.shape, Shape::Text(text) if text.galley.text() == "abs")
+        }));
+
+        let styled = css::build_style_tree(&dom, None);
+        let output =
+            layout::layout_document(LayoutPhaseInput::new(&styled, 500.0, &TestMeasurer, None));
+        let hit = layout::hit_test(output.root(), (41.0, 10.0), &TestMeasurer).unwrap();
+        assert_eq!((hit.node_id, hit.kind), (Id(2), layout::HitKind::Text));
+        let image = find_layout_by_direct_node_id(output.root(), Id(4)).unwrap();
+        let image_source = PaintSource::from_layout(image);
+        let artifact =
+            PaintArtifact::from_phase_input(PaintPhaseInput::new(&output), &TestMeasurer);
+        let node = artifact.tree().node_for_source(image_source).unwrap();
+        assert!(node.primitives().iter().any(|primitive| {
+            matches!(primitive, PaintPrimitive::Replaced(replaced)
+                if replaced.kind == PaintReplacedKind::Img
+                    && replaced.source == Some(image_source)
+                    && Some(replaced.rect) == image.border_box())
+        }));
     }
 
     #[test]
