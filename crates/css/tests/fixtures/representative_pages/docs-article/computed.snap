@@ -42,6 +42,15 @@ element[0]: selector-id=1 namespace=html name="html"
   text-decoration-line: none
   width: auto
   z-index: auto
+  bottom: auto
+  break-after: auto
+  break-before: auto
+  break-inside: auto
+  clear: none
+  float: none
+  left: auto
+  right: auto
+  top: auto
 element[1]: selector-id=2 namespace=html name="head"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -78,6 +87,15 @@ element[1]: selector-id=2 namespace=html name="head"
   text-decoration-line: none
   width: auto
   z-index: auto
+  bottom: auto
+  break-after: auto
+  break-before: auto
+  break-inside: auto
+  clear: none
+  float: none
+  left: auto
+  right: auto
+  top: auto
 element[2]: selector-id=3 namespace=html name="title"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -114,6 +132,15 @@ element[2]: selector-id=3 namespace=html name="title"
   text-decoration-line: none
   width: auto
   z-index: auto
+  bottom: auto
+  break-after: auto
+  break-before: auto
+  break-inside: auto
+  clear: none
+  float: none
+  left: auto
+  right: auto
+  top: auto
 element[3]: selector-id=4 namespace=html name="body"
   background-color: rgba(255, 255, 255, 255)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -150,6 +177,15 @@ element[3]: selector-id=4 namespace=html name="body"
   text-decoration-line: none
   width: auto
   z-index: auto
+  bottom: auto
+  break-after: auto
+  break-before: auto
+  break-inside: auto
+  clear: none
+  float: none
+  left: auto
+  right: auto
+  top: auto
 element[4]: selector-id=5 namespace=html name="div"
   background-color: rgba(248, 248, 248, 255)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -186,6 +222,15 @@ element[4]: selector-id=5 namespace=html name="div"
   text-decoration-line: none
   width: auto
   z-index: auto
+  bottom: auto
+  break-after: auto
+  break-before: auto
+  break-inside: auto
+  clear: none
+  float: none
+  left: auto
+  right: auto
+  top: auto
 element[5]: selector-id=6 namespace=html name="aside"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -222,6 +267,15 @@ element[5]: selector-id=6 namespace=html name="aside"
   text-decoration-line: none
   width: 220px
   z-index: auto
+  bottom: auto
+  break-after: auto
+  break-before: auto
+  break-inside: auto
+  clear: none
+  float: none
+  left: auto
+  right: auto
+  top: auto
 element[6]: selector-id=7 namespace=html name="nav"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -258,6 +312,15 @@ element[6]: selector-id=7 namespace=html name="nav"
   text-decoration-line: none
   width: auto
   z-index: auto
+  bottom: auto
+  break-after: auto
+  break-before: auto
+  break-inside: auto
+  clear: none
+  float: none
+  left: auto
+  right: auto
+  top: auto
 element[7]: selector-id=8 namespace=html name="a"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -294,6 +357,15 @@ element[7]: selector-id=8 namespace=html name="a"
   text-decoration-line: none
   width: auto
   z-index: auto
+  bottom: auto
+  break-after: auto
+  break-before: auto
+  break-inside: auto
+  clear: none
+  float: none
+  left: auto
+  right: auto
+  top: auto
 element[8]: selector-id=9 namespace=html name="a"
   background-color: rgba(238, 238, 255, 255)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -330,6 +402,15 @@ element[8]: selector-id=9 namespace=html name="a"
   text-decoration-line: none
   width: auto
   z-index: auto
+  bottom: auto
+  break-after: auto
+  break-before: auto
+  break-inside: auto
+  clear: none
+  float: none
+  left: auto
+  right: auto
+  top: auto
 element[9]: selector-id=10 namespace=html name="a"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -366,6 +447,15 @@ element[9]: selector-id=10 namespace=html name="a"
   text-decoration-line: none
   width: auto
   z-index: auto
+  bottom: auto
+  break-after: auto
+  break-before: auto
+  break-inside: auto
+  clear: none
+  float: none
+  left: auto
+  right: auto
+  top: auto
 element[10]: selector-id=11 namespace=html name="main"
   background-color: rgba(255, 255, 255, 255)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -402,6 +492,15 @@ element[10]: selector-id=11 namespace=html name="main"
   text-decoration-line: none
   width: auto
   z-index: auto
+  bottom: auto
+  break-after: auto
+  break-before: auto
+  break-inside: auto
+  clear: none
+  float: none
+  left: auto
+  right: auto
+  top: auto
 element[11]: selector-id=12 namespace=html name="h1"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -438,6 +537,15 @@ element[11]: selector-id=12 namespace=html name="h1"
   text-decoration-line: none
   width: auto
   z-index: auto
+  bottom: auto
+  break-after: auto
+  break-before: auto
+  break-inside: auto
+  clear: none
+  float: none
+  left: auto
+  right: auto
+  top: auto
 element[12]: selector-id=13 namespace=html name="p"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -474,6 +582,15 @@ element[12]: selector-id=13 namespace=html name="p"
   text-decoration-line: none
   width: auto
   z-index: auto
+  bottom: auto
+  break-after: auto
+  break-before: auto
+  break-inside: auto
+  clear: none
+  float: none
+  left: auto
+  right: auto
+  top: auto
 element[13]: selector-id=14 namespace=html name="pre"
   background-color: rgba(17, 17, 17, 255)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -510,6 +627,15 @@ element[13]: selector-id=14 namespace=html name="pre"
   text-decoration-line: none
   width: auto
   z-index: auto
+  bottom: auto
+  break-after: auto
+  break-before: auto
+  break-inside: auto
+  clear: none
+  float: none
+  left: auto
+  right: auto
+  top: auto
 element[14]: selector-id=15 namespace=html name="code"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -546,6 +672,15 @@ element[14]: selector-id=15 namespace=html name="code"
   text-decoration-line: none
   width: auto
   z-index: auto
+  bottom: auto
+  break-after: auto
+  break-before: auto
+  break-inside: auto
+  clear: none
+  float: none
+  left: auto
+  right: auto
+  top: auto
 element[15]: selector-id=16 namespace=html name="section"
   background-color: rgba(255, 255, 238, 255)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -582,6 +717,15 @@ element[15]: selector-id=16 namespace=html name="section"
   text-decoration-line: none
   width: auto
   z-index: auto
+  bottom: auto
+  break-after: auto
+  break-before: auto
+  break-inside: auto
+  clear: none
+  float: none
+  left: auto
+  right: auto
+  top: auto
 element[16]: selector-id=17 namespace=html name="h2"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -618,6 +762,15 @@ element[16]: selector-id=17 namespace=html name="h2"
   text-decoration-line: none
   width: auto
   z-index: auto
+  bottom: auto
+  break-after: auto
+  break-before: auto
+  break-inside: auto
+  clear: none
+  float: none
+  left: auto
+  right: auto
+  top: auto
 element[17]: selector-id=18 namespace=html name="p"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -654,4 +807,13 @@ element[17]: selector-id=18 namespace=html name="p"
   text-decoration-line: none
   width: auto
   z-index: auto
+  bottom: auto
+  break-after: auto
+  break-before: auto
+  break-inside: auto
+  clear: none
+  float: none
+  left: auto
+  right: auto
+  top: auto
 

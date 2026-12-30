@@ -60,6 +60,7 @@ pub(super) fn compute_with_basis(
     let mut style = builder
         .build()
         .map_err(ComputedStyleResolutionError::Build)?;
+    style.compute_float();
     style.image_ratio = resolved_style.image_dimensions.ratio();
     style.image_hint_axes = [PropertyId::Width, PropertyId::Height].map(|property| {
         resolved_style.get(property).is_some_and(|entry| {

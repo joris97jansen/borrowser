@@ -41,10 +41,19 @@ pub enum PropertyId {
     TextDecorationLine,
     Width,
     ZIndex,
+    Bottom,
+    BreakAfter,
+    BreakBefore,
+    BreakInside,
+    Clear,
+    Float,
+    Left,
+    Right,
+    Top,
 }
 
 impl PropertyId {
-    pub const ALL: [Self; 35] = [
+    pub const ALL: [Self; 44] = [
         Self::BackgroundColor,
         Self::BorderBottomColor,
         Self::BorderBottomStyle,
@@ -80,6 +89,15 @@ impl PropertyId {
         Self::TextDecorationLine,
         Self::Width,
         Self::ZIndex,
+        Self::Bottom,
+        Self::BreakAfter,
+        Self::BreakBefore,
+        Self::BreakInside,
+        Self::Clear,
+        Self::Float,
+        Self::Left,
+        Self::Right,
+        Self::Top,
     ];
 
     pub const fn as_index(self) -> usize {
@@ -119,6 +137,15 @@ impl PropertyId {
             Self::TextDecorationLine => 32,
             Self::Width => 33,
             Self::ZIndex => 34,
+            Self::Bottom => 35,
+            Self::BreakAfter => 36,
+            Self::BreakBefore => 37,
+            Self::BreakInside => 38,
+            Self::Clear => 39,
+            Self::Float => 40,
+            Self::Left => 41,
+            Self::Right => 42,
+            Self::Top => 43,
         }
     }
 
@@ -218,6 +245,10 @@ const fn default_length_sign_policy(
         | PropertySpecifiedValueKind::DisplayKeyword
         | PropertySpecifiedValueKind::OverflowKeyword
         | PropertySpecifiedValueKind::PositionKeyword
+        | PropertySpecifiedValueKind::FloatKeyword
+        | PropertySpecifiedValueKind::ClearKeyword
+        | PropertySpecifiedValueKind::BreakBetweenKeyword
+        | PropertySpecifiedValueKind::BreakInsideKeyword
         | PropertySpecifiedValueKind::ZIndex => PropertyLengthSignPolicy::NotLength,
         PropertySpecifiedValueKind::Length
         | PropertySpecifiedValueKind::LengthPercentageOrAuto
@@ -257,6 +288,10 @@ pub enum PropertySpecifiedValueKind {
     DisplayKeyword,
     OverflowKeyword,
     PositionKeyword,
+    FloatKeyword,
+    ClearKeyword,
+    BreakBetweenKeyword,
+    BreakInsideKeyword,
     ZIndex,
     Length,
     LengthPercentageOrAuto,
@@ -273,6 +308,10 @@ impl PropertySpecifiedValueKind {
             Self::DisplayKeyword => "display-keyword",
             Self::OverflowKeyword => "overflow-keyword",
             Self::PositionKeyword => "position-keyword",
+            Self::FloatKeyword => "float-keyword",
+            Self::ClearKeyword => "clear-keyword",
+            Self::BreakBetweenKeyword => "break-between-keyword",
+            Self::BreakInsideKeyword => "break-inside-keyword",
             Self::ZIndex => "z-index",
             Self::Length => "length",
             Self::LengthPercentageOrAuto => "length-percentage-or-auto",
@@ -295,6 +334,10 @@ pub enum PropertyComputedValueKind {
     DisplayKeyword,
     OverflowKeyword,
     PositionKeyword,
+    FloatKeyword,
+    ClearKeyword,
+    BreakBetweenKeyword,
+    BreakInsideKeyword,
     ZIndex,
     AbsoluteLength,
     LengthPercentageOrAuto,
@@ -311,6 +354,10 @@ impl PropertyComputedValueKind {
             Self::DisplayKeyword => "display-keyword",
             Self::OverflowKeyword => "overflow-keyword",
             Self::PositionKeyword => "position-keyword",
+            Self::FloatKeyword => "float-keyword",
+            Self::ClearKeyword => "clear-keyword",
+            Self::BreakBetweenKeyword => "break-between-keyword",
+            Self::BreakInsideKeyword => "break-inside-keyword",
             Self::ZIndex => "z-index",
             Self::AbsoluteLength => "absolute-length",
             Self::LengthPercentageOrAuto => "length-percentage-or-auto",
@@ -384,6 +431,7 @@ impl PropertyInvalidationImpact {
     const PAINT_ORDER: u16 = 1 << 5;
     const OVERFLOW_CLIP: u16 = 1 << 6;
     const FUTURE_COMPOSITOR: u16 = 1 << 7;
+    const FRAGMENTATION: u16 = 1 << 8;
 
     const fn new(flags: u16, conservative: bool) -> Self {
         Self {
@@ -421,6 +469,17 @@ impl PropertyInvalidationImpact {
 
     pub const fn layout_paint_order_paint() -> Self {
         Self::new(Self::LAYOUT | Self::PAINT_ORDER | Self::PAINT, false)
+    }
+
+    pub const fn positioned_layout_paint() -> Self {
+        Self::new(
+            Self::LAYOUT | Self::PAINT | Self::PAINT_ORDER | Self::OVERFLOW_CLIP,
+            false,
+        )
+    }
+
+    pub const fn fragmentation_layout_paint() -> Self {
+        Self::new(Self::FRAGMENTATION | Self::LAYOUT | Self::PAINT, false)
     }
 
     pub const fn conservative_layout_paint_order_paint() -> Self {
@@ -463,6 +522,10 @@ impl PropertyInvalidationImpact {
         self.has_flag(Self::OVERFLOW_CLIP)
     }
 
+    pub const fn affects_fragmentation(self) -> bool {
+        self.has_flag(Self::FRAGMENTATION)
+    }
+
     pub const fn affects_future_compositor(self) -> bool {
         self.has_flag(Self::FUTURE_COMPOSITOR)
     }
@@ -472,6 +535,7 @@ impl PropertyInvalidationImpact {
             || self.affects_layout()
             || self.affects_text_metrics()
             || self.affects_overflow_clip()
+            || self.affects_fragmentation()
     }
 
     pub const fn requires_runtime_paint(self) -> bool {
@@ -500,6 +564,9 @@ impl PropertyInvalidationImpact {
         }
         if self.affects_overflow_clip() {
             labels.push("overflow-clip");
+        }
+        if self.affects_fragmentation() {
+            labels.push("fragmentation");
         }
         if self.affects_future_compositor() {
             labels.push("future-compositor");
@@ -539,6 +606,10 @@ pub enum InitialStyleValue {
     PositionStatic,
     TextDecorationLineNone,
     ZIndexAuto,
+    FloatNone,
+    ClearNone,
+    BreakBetweenAuto,
+    BreakInsideAuto,
 }
 
 impl InitialStyleValue {
@@ -557,6 +628,10 @@ impl InitialStyleValue {
             Self::PositionStatic => "static",
             Self::TextDecorationLineNone => "none",
             Self::ZIndexAuto => "auto",
+            Self::FloatNone => "none",
+            Self::ClearNone => "none",
+            Self::BreakBetweenAuto => "auto",
+            Self::BreakInsideAuto => "auto",
         }
     }
 }

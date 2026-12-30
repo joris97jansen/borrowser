@@ -90,6 +90,7 @@ deterministic canonical order in the registry metadata debug snapshot.
 | `paint` | the property can affect paint primitives or visual output | CSS | runtime projection as paint work | dirty-region rendering |
 | `paint-order` | the property can affect stacking or paint ordering | CSS | runtime projection as paint work; conservative layout when still required | retained paint-order dependency invalidation |
 | `overflow-clip` | the property can affect overflow policy, clipping, or related layout/paint inputs | CSS | runtime projection as layout-affecting | overflow-x/y split, scroll offsets, scrollbars, viewport/body propagation |
+| `fragmentation` | the property can affect where Layout may or must break boxes | CSS | runtime projection as layout-affecting | fragment-level invalidation |
 | `future-compositor` | metadata hook for future compositor-relevant properties | CSS | none in current runtime | compositor, GPU, transforms, opacity, animations |
 
 The `conservative` marker is not a separate engine feature. It records that the
@@ -108,7 +109,11 @@ AD7 classifies only currently supported longhands:
 | `display` | `box-tree+layout+paint` |
 | `font-size` | `inherited-style+layout+text-metrics+paint` |
 | `overflow` | `layout+paint+overflow-clip` |
-| `position` | `layout+paint+paint-order` |
+| `position` | `layout+paint+paint-order+overflow-clip` |
+| `top`, `right`, `bottom`, `left` | `layout+paint+overflow-clip` |
+| `float` | `layout+paint+paint-order` |
+| `clear` | `layout+paint` |
+| `break-before`, `break-after`, `break-inside` | `layout+paint+fragmentation` |
 | `z-index` | `layout+paint+paint-order+conservative` |
 
 `z-index` remains conservatively layout-affecting in the runtime projection.
@@ -126,7 +131,7 @@ property order and projects changed property flags into:
 | `NoVisualImpact` | no changed property has current downstream runtime-relevant impact | derived from absence of positive runtime impact |
 | `StyleOnly` | a changed property affects CSS style state but not current runtime layout or paint work | derived from positive CSS metadata such as `inherited-style` when it is not paired with layout or paint impact; no current supported longhand projects this way |
 | `PaintOnly` | changed properties require paint work but not layout work | derived from positive paint-related metadata without runtime layout impact |
-| `LayoutAffecting` | changed properties require layout work, and paint dirtiness cascades from layout | derived from positive layout, box-tree, text-metrics, or overflow/clip metadata |
+| `LayoutAffecting` | changed properties require layout work, and paint dirtiness cascades from layout | derived from positive layout, box-tree, text-metrics, overflow/clip, or fragmentation metadata |
 | `Unknown` | CSS cannot compare the document styles safely | derived from document-shape mismatch |
 
 `Unknown` is reserved for document-shape mismatches, such as different element

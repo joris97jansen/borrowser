@@ -357,9 +357,15 @@ Major missing families remain:
 ## Layout
 
 [AN1](rendering/an1-positioning-floats-fragmentation-contract.md) defines the
-Layout-owned placement and fragment contract. Final positioned geometry,
-float avoidance, clearance and fragment-aware output remain follow-on AN
-work. The [existing positioned relationships and deferred participation](rendering/y6-out-of-flow-layout-participation-groundwork.md)
+Layout-owned placement and fragment contract.
+[AN2](css/an2-placement-property-inputs.md) supplies typed CSS inputs for physical
+insets, float and clear, and page/column break controls. The `inset` shorthand
+and legacy `page-break-*` aliases participate in the cascade. Logical
+insets and logical float/clear, region break values and newer break syntax,
+and inset functions or unsupported length units remain deferred.
+Final positioned geometry, float avoidance, clearance and fragment-aware
+output remain follow-on AN work. The
+[existing positioned relationships and deferred participation](rendering/y6-out-of-flow-layout-participation-groundwork.md)
 provide the starting point.
 
 Missing or incomplete:
@@ -2424,7 +2430,8 @@ Viewport-height percentage bases, percentage margins and padding, automatic
 horizontal margin distribution, `box-sizing`, CSS min/max-height, and
 percentage height in the specialized replaced and flex sizing paths remain
 deferred. Full BFC auto extent for overlapping margins remains future work.
-`float` and `clear` are ignored. Relative/sticky offsets, final absolute/fixed
+CSS computes `float` and `clear`. Float placement, avoidance and clearance
+remain follow-on Layout work. Relative/sticky offsets, final absolute/fixed
 placement and blockification, standalone `flow-root`, scrolling, and per-axis
 overflow remain deferred. Deferred positioned subtrees retain metadata and
 supply no used rectangles or clips to Paint and retained observations.

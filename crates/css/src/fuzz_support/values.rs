@@ -138,6 +138,51 @@ fn synthesized_value_for_property(
                 cursor.choose_str(&POSITION_VALUES[5..]).to_string()
             }
         }
+        PropertySpecifiedValueKind::FloatKeyword => {
+            if valid_bias {
+                cursor.choose_str(&["none", "left", "right"]).to_string()
+            } else {
+                cursor.choose_str(&["both", "inline-start"]).to_string()
+            }
+        }
+        PropertySpecifiedValueKind::ClearKeyword => {
+            if valid_bias {
+                cursor
+                    .choose_str(&["none", "left", "right", "both"])
+                    .to_string()
+            } else {
+                cursor.choose_str(&["auto", "inline-end"]).to_string()
+            }
+        }
+        PropertySpecifiedValueKind::BreakBetweenKeyword => {
+            if valid_bias {
+                cursor
+                    .choose_str(&[
+                        "auto",
+                        "avoid",
+                        "avoid-page",
+                        "page",
+                        "left",
+                        "right",
+                        "recto",
+                        "verso",
+                        "avoid-column",
+                        "column",
+                    ])
+                    .to_string()
+            } else {
+                cursor.choose_str(&["region", "always"]).to_string()
+            }
+        }
+        PropertySpecifiedValueKind::BreakInsideKeyword => {
+            if valid_bias {
+                cursor
+                    .choose_str(&["auto", "avoid", "avoid-page", "avoid-column"])
+                    .to_string()
+            } else {
+                cursor.choose_str(&["page", "avoid-region"]).to_string()
+            }
+        }
         PropertySpecifiedValueKind::ZIndex => {
             if valid_bias {
                 cursor

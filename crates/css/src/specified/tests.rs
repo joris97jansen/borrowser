@@ -517,6 +517,15 @@ fn supported_property_metadata_matches_emitted_specified_value_kinds() {
         ),
         (PropertyId::Width, "width: auto"),
         (PropertyId::ZIndex, "z-index: auto"),
+        (PropertyId::Bottom, "bottom: -2px"),
+        (PropertyId::BreakAfter, "break-after: column"),
+        (PropertyId::BreakBefore, "break-before: verso"),
+        (PropertyId::BreakInside, "break-inside: avoid-page"),
+        (PropertyId::Clear, "clear: both"),
+        (PropertyId::Float, "float: left"),
+        (PropertyId::Left, "left: -25%"),
+        (PropertyId::Right, "right: auto"),
+        (PropertyId::Top, "top: 0"),
     ];
 
     for property in property_registry().ids() {

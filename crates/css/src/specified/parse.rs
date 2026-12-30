@@ -12,6 +12,7 @@ use super::{
     length::{parse_length, parse_length_percentage_or_auto, parse_length_percentage_or_none},
     outline::parse_outline_style,
     overflow::parse_overflow,
+    placement::parse_placement_keyword,
     position::parse_position,
     text_decoration::parse_text_decoration_line,
     value::{SpecifiedDeclarationValue, SpecifiedPropertyValue, SpecifiedValue},
@@ -96,6 +97,12 @@ fn parse_specified_value_component(
         }
         PropertySpecifiedValueKind::PositionKeyword => {
             SpecifiedValue::Position(parse_position(property, component)?)
+        }
+        PropertySpecifiedValueKind::FloatKeyword
+        | PropertySpecifiedValueKind::ClearKeyword
+        | PropertySpecifiedValueKind::BreakBetweenKeyword
+        | PropertySpecifiedValueKind::BreakInsideKeyword => {
+            parse_placement_keyword(property, component)?
         }
         PropertySpecifiedValueKind::ZIndex => {
             SpecifiedValue::ZIndex(parse_z_index(property, component)?)

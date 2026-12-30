@@ -3,9 +3,10 @@
 //! reconstructs only the known old grammar for these six fixed regression inputs.
 //! The approved component-boundary repair has one reviewed semantic delta; OLD
 //! remains the immutable approved-base record.
+use crate::computed::fuzz::{CssValueFuzzConfig, run_seeded_value_fuzz_case};
 use crate::fuzz_regressions::{
     CssFuzzRegressionProfile, CssFuzzRegressionTool,
-    render_css_fuzz_regression_summary_with_profile,
+    render_css_fuzz_regression_summary_with_profile, render_values_summary,
 };
 const OLD: [(&str, &str); 6] = [
     (
@@ -187,20 +188,28 @@ pub(super) fn pre_aq5_snapshot(snapshot: &str) -> Option<String> {
     Some(old)
 }
 
+fn render_historical_values(bytes: &[u8]) -> String {
+    // The audited seed is 0 and the original 35 properties are still the
+    // canonical prefix. The promoted fixture separately replays the full registry.
+    let config = CssValueFuzzConfig {
+        seed: 0,
+        max_property_cases: 35,
+        ..CssValueFuzzConfig::default()
+    };
+    let summary = run_seeded_value_fuzz_case(bytes, config).unwrap();
+    render_values_summary(
+        CssFuzzRegressionTool::Values,
+        CssFuzzRegressionProfile::Default,
+        &summary,
+    )
+}
+
 #[test]
 fn aq5_labels_preserve_promoted_values_behavior() {
     let bytes = include_bytes!(
         "../../../tests/regressions/css_fuzz/rg-css-values-malformed-function-2026-04-26/input.bin"
     );
-    let render = || {
-        render_css_fuzz_regression_summary_with_profile(
-            CssFuzzRegressionTool::parse("css_values").unwrap(),
-            CssFuzzRegressionProfile::parse("default").unwrap(),
-            bytes,
-            0,
-        )
-        .unwrap()
-    };
+    let render = || render_historical_values(bytes);
     let audit = Reconstruct::start();
     assert_eq!(render(), PRE_AQ5);
     audit.verify();
@@ -239,8 +248,14 @@ fn aj8_snapshot_grammar_migration_preserves_reviewed_promoted_fuzz_behaviors() {
             .join("input.bin");
         let bytes = std::fs::read(input).unwrap();
         let audit = (directory == REVIEWED_COMPONENT_BOUNDARY_DELTA.0).then(Reconstruct::start);
-        let actual =
-            render_css_fuzz_regression_summary_with_profile(tool, profile, &bytes, seed).unwrap();
+        let actual = if audit.is_some() {
+            assert_eq!(seed, 0);
+            assert_eq!(tool, CssFuzzRegressionTool::Values);
+            assert_eq!(profile, CssFuzzRegressionProfile::Default);
+            render_historical_values(&bytes)
+        } else {
+            render_css_fuzz_regression_summary_with_profile(tool, profile, &bytes, seed).unwrap()
+        };
         if let Some(audit) = audit {
             audit.verify();
         }

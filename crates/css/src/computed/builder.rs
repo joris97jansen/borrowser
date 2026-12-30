@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use crate::{
     PropertyId, property_registry,
     values::{
-        BorderStyle, Display, Length, LengthPercentage, OutlineStyle, Overflow, Position,
-        TextDecorationLine, ZIndex,
+        BorderStyle, BreakBetween, Display, Length, LengthPercentage, OutlineStyle, Overflow,
+        Position, TextDecorationLine, ZIndex,
     },
 };
 
@@ -90,6 +90,17 @@ impl ComputedStyleBuilder {
             ),
         };
 
+        let ComputedValue::Float(float) = self.entries[&PropertyId::Float] else {
+            unreachable!("float must have its registered computed value kind");
+        };
+        let ComputedValue::Clear(clear) = self.entries[&PropertyId::Clear] else {
+            unreachable!("clear must have its registered computed value kind");
+        };
+        let ComputedValue::BreakInside(break_inside) = self.entries[&PropertyId::BreakInside]
+        else {
+            unreachable!("break-inside must have its registered computed value kind");
+        };
+
         Ok(ComputedStyle {
             viewport_mask: self.viewport_mask,
             image_ratio: None,
@@ -120,6 +131,15 @@ impl ComputedStyleBuilder {
             display: expect_display(&self.entries, PropertyId::Display),
             overflow: expect_overflow(&self.entries, PropertyId::Overflow),
             position: expect_position(&self.entries, PropertyId::Position),
+            top: expect_length_percentage_or_auto(&self.entries, PropertyId::Top),
+            right: expect_length_percentage_or_auto(&self.entries, PropertyId::Right),
+            bottom: expect_length_percentage_or_auto(&self.entries, PropertyId::Bottom),
+            left: expect_length_percentage_or_auto(&self.entries, PropertyId::Left),
+            float,
+            clear,
+            break_before: expect_break_between(&self.entries, PropertyId::BreakBefore),
+            break_after: expect_break_between(&self.entries, PropertyId::BreakAfter),
+            break_inside,
             z_index: expect_z_index(&self.entries, PropertyId::ZIndex),
             text_decoration_line: expect_text_decoration_line(
                 &self.entries,
@@ -249,6 +269,19 @@ fn expect_position(
             property.name()
         ),
     }
+}
+
+fn expect_break_between(
+    entries: &BTreeMap<PropertyId, ComputedValue>,
+    property: PropertyId,
+) -> BreakBetween {
+    let ComputedValue::BreakBetween(value) = entries[&property] else {
+        unreachable!(
+            "{} must have its registered computed value kind",
+            property.name()
+        );
+    };
+    value
 }
 
 fn expect_z_index(entries: &BTreeMap<PropertyId, ComputedValue>, property: PropertyId) -> ZIndex {
