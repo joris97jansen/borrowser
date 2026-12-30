@@ -139,6 +139,12 @@ PaintArgs       = runtime/backend context for one paint execution
 Future display-list or retained-scene work must extend the semantic paint
 handoff deliberately. It must not hide retained paint state inside `PaintArgs`.
 
+The [AN placement contract](an1-positioning-floats-fragmentation-contract.md#layout-to-paint-and-retained-rendering)
+requires Paint to use Layout-supplied positioned, floated and fragmented
+geometry and clips. Paint derives semantic stacking and paint order from
+the supplied facts. Containing-block and inset resolution, float avoidance,
+clearance and break selection remain Layout work.
+
 ## Supported Paint Ordering Subset
 
 AA1 documents the current supported paint order. This is not full CSS painting
