@@ -128,6 +128,7 @@ input with the resolved replaced-element presentation. A single atomic
 inline placement supplies the draw position for that item. Paint applies
 computed paint properties and backend drawing policy without rebuilding
 boxes, breaking lines, collapsing margins, or re-resolving used sizes.
+[AL7 document line construction](w7-inline-formatting-context-foundations.md#line-construction) ·
 [Semantic paint input](aa1-paint-model-architecture-ordering-contracts.md#layout-to-paint-handoff)
 
 ## Exclusions and extension points

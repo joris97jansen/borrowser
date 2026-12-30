@@ -1,6 +1,7 @@
 # W7: Inline Formatting Context Foundations
 
-Status: implemented inline formatting context foundations and AL6 item collection
+Status: implemented inline formatting context foundations, AL6 item collection,
+and AL7 line construction
 
 This document defines Borrowser's current inline formatting context foundation
 for the supported normal-flow inline layout subset.
@@ -137,9 +138,9 @@ separate generated identity and inherited-style anchor.
   unsupported item. It drops preceding pending whitespace and contributes no
   content to the enclosing line. Full block-in-inline splitting is deferred.
   Out-of-flow children are skipped without interrupting whitespace collapse.
-- Forced breaks are supported for the synthetic textarea value source. A CRLF
-  pair, lone CR, or lone LF contributes one break with its byte range. Document
-  line-break elements such as `br` still have the existing empty-inline behavior.
+- An in-flow HTML `br` participating as an ordinary inline contributes a forced
+  break. The synthetic textarea value source contributes a break with its byte
+  range for a CRLF pair, lone CR, or lone LF.
 
 The document whitespace policy uses the existing normal-like collapse set of
 space, tab, LF, CR, and form feed. Layout drops leading and trailing runs and
@@ -155,8 +156,8 @@ This follows the inline participation and atomic box distinction in
 and the separation of whitespace collapsing from line-edge processing in
 [CSS Text Level 3 §4.1](https://www.w3.org/TR/css-text-3/#white-space-processing).
 Borrowser's collapse character set and context-edge handling are the current
-subset. Language-dependent segment break transformation and soft-wrap edge
-processing belong to later text work.
+subset. Language-dependent segment break transformation belongs to later text
+work.
 
 Intrinsic sizing reads the same document item sequence as the line-engine
 adapters used by height refinement and Paint's Layout entry point. The adapters
@@ -164,6 +165,41 @@ apply the style and link scopes from box boundaries and read used sizes from
 atomic boxes. Item collection itself uses no geometry or text measurement.
 Items are frame-local and are collected from both fresh and materialized
 layout boxes without adding new retained state.
+
+## Line Construction
+
+Layout fills each horizontal line in logical source order. The available width
+is the containing box's used content width minus the existing 4 CSS px inset
+at each side, with a minimum of zero. The current `TextMeasurer` supplies
+styled text advances and line heights. Layout preserves each run's enclosing
+box, link scope and decoration when flattening nested inline boxes across lines.
+
+- Soft wraps occur at collapsed spaces and on either side of an atomic inline
+  box. A collapsed space is measured and kept only between items on the same
+  line. Ordinary inline box and text-node boundaries preserve styling within a
+  word. An unbreakable word overflows intact on an otherwise empty line, even
+  when the available width is zero.
+- Images and other atomics participate with their used margin-box advances.
+  An oversized atomic stays whole on its own line. The box contributes ascent
+  through the current bottom-margin-edge baseline approximation.
+- A forced break ends the current line, including an empty one. Consecutive
+  breaks reserve successive lines. A trailing `br` has no following line.
+  Collapsible whitespace and undecorated empty inline boundaries alone produce
+  zero lines. Textarea preserves its separate space, wrap and editing rules.
+
+Each line records the occupied width, block position, height, ascent, descent,
+absolute baseline and termination reason. A block-style strut provides the
+minimum ascent and descent. Text metrics approximate the font's ascent and
+descent with the existing 80/20 split and supported line-height adjustment.
+The maximum ascent and descent of the strut and placed items determine the
+line height. Layout accumulates advances locally before projecting coordinates
+so a large origin cannot change wrapping or a block's natural line height.
+Natural sizing uses the full line stack. The current definite-height
+paint and hit-test replay can omit lines that exceed the content height.
+
+This subset uses [CSS Text Level 3 §4.1.2 and §5](https://www.w3.org/TR/2026/CRD-css-text-3-20260608/#white-space-phase-2),
+[CSS 2.2 §9.4.2 and §10.8](https://www.w3.org/TR/CSS22/visudet.html#line-height),
+and [HTML §4.5.27](https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-br-element).
 
 ## LayoutBox Projection
 
@@ -192,6 +228,12 @@ item evidence in generated tree order. It records frame-local box IDs, source
 associations, item kinds, text byte lengths, and replaced kinds. It omits raw
 text, resource URLs, and measured geometry.
 
+`LayoutPhaseOutput::to_inline_lines_debug_snapshot(measurer)` records used line
+positions and metrics, break reasons, and ordered fragment advances with
+generated box associations. It replays line construction with the supplied
+Layout measurer and omits document text and URLs. The same measurer gives
+equivalent snapshots for fresh and materialized layout.
+
 ## Deferred Work
 
 Deferred inline work includes:
@@ -200,7 +242,8 @@ Deferred inline work includes:
 - line box tree or fragment tree separation
 - bidi reordering
 - vertical writing modes
-- full whitespace, wrapping, and text shaping behavior
+- authored whitespace and wrap modes, advanced Unicode line breaking, hyphenation,
+  and advanced shaping
 - inline overflow and clipping behavior
 - ruby, text decoration propagation, or generated-content layout
 - retained inline formatting context identity across layout generations

@@ -678,7 +678,7 @@ pub(crate) fn intrinsic_size_debug_label(size: Option<IntrinsicSize>) -> String 
     }
 }
 
-fn rectangle_debug_label(rect: Rectangle) -> String {
+pub(crate) fn rectangle_debug_label(rect: Rectangle) -> String {
     format!(
         "x={:.2} y={:.2} w={:.2} h={:.2}",
         rect.x, rect.y, rect.width, rect.height
@@ -690,7 +690,7 @@ fn optional_rectangle_debug_label(rect: Option<Rectangle>) -> String {
         .unwrap_or_else(|| "none".to_string())
 }
 
-fn content_box_for_debug(layout: &LayoutBox<'_, '_>) -> Rectangle {
+pub(crate) fn content_box_for_debug(layout: &LayoutBox<'_, '_>) -> Rectangle {
     let (x, width) = layout.content_x_and_width();
     Rectangle {
         x,

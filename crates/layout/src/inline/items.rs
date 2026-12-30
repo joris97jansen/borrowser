@@ -91,6 +91,18 @@ impl<'layout, 'dom> ItemCollector<'layout, 'dom> {
                 }
             }
             InlineFormattingParticipation::InlineContainer => {
+                if matches!(
+                    source.node.node,
+                    Node::Element { element } if element.expanded_name().is_html("br")
+                ) {
+                    self.pending_space = None;
+                    self.has_content = false;
+                    self.items.push(InlineItem {
+                        source,
+                        kind: Text(InlineTextItem::ForcedBreak),
+                    });
+                    return;
+                }
                 self.items.push(InlineItem {
                     source,
                     kind: BoxStart,

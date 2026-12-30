@@ -2453,7 +2453,19 @@ records item order and source identity for fresh and materialized Layout
 output. In-flow block children nested inside an inline have an unsupported
 item in the outer sequence until block-in-inline fix-up is available.
 
-Authored `white-space` modes, language-dependent segment break processing,
-document `br` placement, and broader line breaking and inline fragments
-remain deferred. Textarea values preserve their existing explicit breaks
-and editing ranges.
+## AL7 line construction (#1158)
+
+[Document lines](rendering/w7-inline-formatting-context-foundations.md#line-construction)
+wrap at collapsed spaces and around atomic inline items, including images.
+Words stay intact across style boundaries and can overflow available width.
+Inline HTML `br` forces a break. Natural height, occupied line widths,
+approximate baselines and break reasons come from the Layout line engine.
+The line snapshot records the same ordered geometry for fresh and materialized
+Layout output. Textarea retains its explicit breaks and editing ranges.
+
+Authored whitespace and wrap modes, language-dependent segment breaks,
+Unicode line breaking, hyphenation, bidi, vertical writing, ruby and advanced
+shaping remain deferred. Inline box decorations across lines, more complete
+baseline alignment and fuller overflow handling are separate follow-up work.
+Prelayout of inline blocks nested inside ordinary inline boxes still has the
+existing image-specific scope.

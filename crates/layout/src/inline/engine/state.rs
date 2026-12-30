@@ -6,6 +6,7 @@ use super::super::metrics::compute_strut_metrics;
 use super::super::options::InlineLayoutOptions;
 use super::super::tokens::InlineToken;
 use super::super::types::{LineBox, LineFragment};
+use super::text::TextFragmentSpec;
 
 // Every finite f32 is an integer multiple of 2^-149 px. Keep that integer
 // in signed base-2^32 digits, least significant first. A single input uses
@@ -72,26 +73,19 @@ impl Progress {
         // the 2^-149 unit. Use an exact normal binary64 power of two so
         // even the smallest subnormal pixel survives rescaling.
         let scale = f64::from_bits((1023 - 150 + 32 * low as u64) << 52);
-        (f64::from(rounded) * scale) as f32
+        ((f64::from(rounded) * scale) as f32).clamp(-f32::MAX, f32::MAX)
     }
 
     pub(super) fn exceeds(self, limit: f32) -> bool {
         Self::sign(&self.plus(-limit).0) > 0
     }
 
-    // Token widths are f32. Return the largest admissible width, rounding
-    // down if nearest would let a token cross the edge.
-    fn capacity(self) -> f32 {
-        let width = self.px();
-        if Self::sign(&self.plus(-width).0) < 0 {
-            width.next_down()
-        } else {
-            width
-        }
+    fn is_negative(self) -> bool {
+        Self::sign(&self.0) < 0
     }
 }
 
-pub(super) struct ImageFlow {
+pub(super) struct DocumentFlow {
     pub(super) rect: Rectangle,
     pub(super) top: Progress,
     remaining: Progress,
@@ -103,7 +97,7 @@ pub(super) struct InlineLayoutEngine<'m, 'style_tree, 'dom> {
     pub(super) line_start_x: f32,
     pub(super) max_x: f32,
     pub(super) bottom_limit: Option<f32>,
-    pub(super) image_flow: Option<ImageFlow>,
+    pub(super) document: Option<DocumentFlow>,
     pub(super) measured_height: f32,
     pub(super) base_line_height: f32,
     pub(super) base_ascent: f32,
@@ -118,6 +112,7 @@ pub(super) struct InlineLayoutEngine<'m, 'style_tree, 'dom> {
     pub(super) current_line_start_idx: usize,
     pub(super) line_source_start: Option<usize>,
     pub(super) line_source_end: Option<usize>,
+    pub(super) pending_space: Option<TextFragmentSpec<'style_tree>>,
     pub(super) stopped: bool,
 }
 
@@ -158,7 +153,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             line_start_x,
             max_x: rect.x + rect.width - padding,
             bottom_limit: available_height.map(|h| rect.y + padding + h),
-            image_flow: None,
+            document: None,
             measured_height: 0.0,
             base_line_height,
             base_ascent: base_strut.ascent,
@@ -173,11 +168,12 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             current_line_start_idx: 0,
             line_source_start: None,
             line_source_end: None,
+            pending_space: None,
             stopped: false,
         }
     }
 
-    pub(super) fn for_image_flow(
+    pub(super) fn for_document(
         measurer: &'m dyn TextMeasurer,
         rect: Rectangle,
         block_style: &'style_tree ComputedStyle,
@@ -185,12 +181,12 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
     ) -> Self {
         let options = InlineLayoutOptions::html_defaults();
         let mut engine = Self::new(measurer, rect, block_style, options, height);
-        engine.image_flow = Some(ImageFlow {
+        engine.document = Some(DocumentFlow {
             rect,
             top: Progress::default().plus(options.padding),
             remaining: Progress::default(),
         });
-        // Image flow compares both insets and line progress to the full
+        // Document flow compares both insets and line progress to the full
         // content height. The absolute origin participates only in output.
         engine.bottom_limit = height;
         engine.cursor_y = 0.0;
@@ -199,23 +195,75 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
     }
 
     pub(super) fn reset_inline_cursor(&mut self) {
-        if let Some(flow) = &mut self.image_flow {
+        if let Some(flow) = &mut self.document {
+            let insets = 2.0 * self.options.padding;
             flow.remaining = Progress::default()
-                .plus(flow.rect.width)
-                .plus(-2.0 * self.options.padding);
-            self.max_x = flow.remaining.capacity();
+                .plus(flow.rect.width.max(insets))
+                .plus(-insets);
             self.cursor_x = 0.0;
         } else {
             self.cursor_x = self.line_start_x;
         }
     }
 
+    pub(super) fn advance_inline(&mut self, width: f32) {
+        if let Some(flow) = &mut self.document {
+            flow.remaining = flow.remaining.plus(-width);
+        } else {
+            self.cursor_x += width;
+        }
+        self.is_first_in_line = false;
+    }
+
+    // Test the separator and the next unbreakable segment as a unit. A
+    // separator only contributes an advance and text metrics if both fit.
+    pub(super) fn prepare_document_run(&mut self, widths: impl IntoIterator<Item = f32>) -> bool {
+        let space = self.pending_space.take();
+        if self.is_first_in_line {
+            return true;
+        }
+        let flow = self.document.as_ref().expect("document line construction");
+        let remaining = flow
+            .remaining
+            .plus(-space.as_ref().map_or(0.0, |space| space.width));
+        if widths
+            .into_iter()
+            .fold(remaining, |remaining, width| remaining.plus(-width))
+            .is_negative()
+        {
+            return self.wrap_to_next_line(None);
+        }
+        if let Some(space) = space {
+            self.push_text_fragment(space);
+        }
+        true
+    }
+
     pub(super) fn layout(mut self, tokens: Vec<InlineToken<'style_tree, 'dom>>) -> Self {
-        for token in tokens {
-            if self.stopped {
-                break;
-            }
+        let mut tokens = tokens.into_iter().peekable();
+        let mut run = Vec::new();
+        while !self.stopped
+            && let Some(token) = tokens.next()
+        {
             match token {
+                token @ InlineToken::Space { .. } if self.document.is_some() => {
+                    self.pending_space = Some(self.document_text_fragment(token));
+                }
+                token @ InlineToken::Word { .. } if self.document.is_some() => {
+                    // Style boundaries do not introduce break opportunities.
+                    run.extend(
+                        std::iter::once(token)
+                            .chain(std::iter::from_fn(|| {
+                                tokens.next_if(|item| matches!(item, InlineToken::Word { .. }))
+                            }))
+                            .map(|item| self.document_text_fragment(item)),
+                    );
+                    if self.prepare_document_run(run.iter().map(|spec| spec.width)) {
+                        for spec in run.drain(..) {
+                            self.push_text_fragment(spec);
+                        }
+                    }
+                }
                 InlineToken::Space {
                     style,
                     ctx,
@@ -243,15 +291,6 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
                     layout,
                 } => self.layout_replaced_token(width, height, style, ctx, kind, layout),
                 InlineToken::HardBreak { source_range } => self.layout_hard_break(source_range),
-            }
-
-            // HTML emits at most one fragment per token. Give text and
-            // atomic tokens the same local origin and remaining capacity.
-            // Line flush projects their positions from the actual advances.
-            if let Some(flow) = &mut self.image_flow {
-                flow.remaining = flow.remaining.plus(-self.cursor_x);
-                self.max_x = flow.remaining.capacity();
-                self.cursor_x = 0.0;
             }
         }
 

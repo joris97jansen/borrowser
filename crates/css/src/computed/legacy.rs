@@ -181,6 +181,7 @@ fn default_display_for(tag: &str) -> Display {
         || tag.eq_ignore_ascii_case("small")
         || tag.eq_ignore_ascii_case("big")
         || tag.eq_ignore_ascii_case("code")
+        || tag.eq_ignore_ascii_case("br")
         || tag.eq_ignore_ascii_case("img")
         || tag.eq_ignore_ascii_case("input")
     {

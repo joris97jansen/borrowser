@@ -15,9 +15,8 @@ use crate::{
     resolve_flex_main_axis_layout, resolve_normal_flow_block_size, resolve_normal_flow_inline_size,
 };
 
-use super::engine::{layout_tokens, measure_image_flow};
+use super::engine::measure_document_lines;
 use super::intrinsic::intrinsic_sizes_for_layout_box;
-use super::options::INLINE_PADDING;
 use super::replaced::size_replaced_inline_children;
 use super::tokens::collect_inline_tokens_for_block_layout;
 
@@ -277,27 +276,15 @@ fn layout_inline_content(
         return 0.0;
     }
 
-    // Preserve the existing text-only measurement window. Natural image flow
-    // has no synthetic bottom clip.
+    // Measure the full inline stack in local coordinates. Its natural size
+    // is independent of the projected line positions and any paint limit.
     let block_rect = Rectangle {
         x: content_x,
         y: content_top,
         width: content_width,
-        height: if node.contains_image {
-            0.0
-        } else {
-            1_000_000.0
-        },
+        height: 0.0,
     };
-    if node.contains_image {
-        // Projected line rectangles can lose small advances at large offsets.
-        return measure_image_flow(measurer, block_rect, node.style, tokens);
-    }
-
-    let lines = layout_tokens(measurer, block_rect, node.style, tokens);
-    lines.last().map_or(0.0, |last| {
-        (last.rect.y + last.rect.height - content_top) + INLINE_PADDING
-    })
+    measure_document_lines(measurer, block_rect, node.style, tokens)
 }
 
 fn prelayout_inline_blocks(

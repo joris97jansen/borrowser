@@ -29,10 +29,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             .margin_box_block_size(css_px_from_size(height))
             .get();
 
-        if self.cursor_x + advance_width > self.max_x
-            && !self.is_first_in_line
-            && !self.wrap_to_next_line(None)
-        {
+        if !self.prepare_document_run([advance_width]) {
             return;
         }
 
@@ -59,10 +56,9 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             descent: metrics.descent,
             baseline_shift: 0.0,
         });
-        self.cursor_x += advance_width;
+        self.advance_inline(advance_width);
         self.line_ascent = self.line_ascent.max(metrics.ascent);
         self.line_descent = self.line_descent.max(metrics.descent);
-        self.is_first_in_line = false;
     }
 
     pub(super) fn layout_replaced_token(
@@ -95,10 +91,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             )
         };
 
-        if self.cursor_x + advance_width > self.max_x
-            && !self.is_first_in_line
-            && !self.wrap_to_next_line(None)
-        {
+        if !self.prepare_document_run([advance_width]) {
             return;
         }
 
@@ -133,16 +126,9 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             descent: metrics.descent,
             baseline_shift: 0.0,
         });
-        self.cursor_x += advance_width;
+        self.advance_inline(advance_width);
         self.line_ascent = self.line_ascent.max(metrics.ascent);
         self.line_descent = self.line_descent.max(metrics.descent);
-        self.is_first_in_line = false;
-    }
-
-    pub(super) fn layout_hard_break(&mut self, source_range: Option<(usize, usize)>) {
-        self.end_line_at_explicit_break(source_range);
-        let next_line_start_idx = source_range.map(|(_, newline_end)| newline_end);
-        let _ = self.wrap_to_next_line(next_line_start_idx);
     }
 }
 

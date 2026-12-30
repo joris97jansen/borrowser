@@ -115,6 +115,47 @@ fn tab_with_render_document(source: &str) -> Tab {
     tab
 }
 
+#[test]
+fn al7_runtime_paints_wrapped_and_forced_lines_in_order() {
+    let mut tab = aq5_settled_document(concat!(
+        "<!doctype html><div style='width:47px;font-size:12px'>",
+        "alpha xy<br><em>tail</em></div>",
+    ));
+    let ctx = Context::default();
+    let mut previous = None;
+    for _ in 0..2 {
+        let output = aq5_frame(&mut tab, &ctx, aq2_input(640.0, 480.0, 1.0));
+        let text: Vec<_> = output
+            .shapes
+            .iter()
+            .filter_map(|shape| {
+                if let egui::Shape::Text(text) = &shape.shape {
+                    Some((text.galley.text(), text.pos))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert_eq!(
+            text.iter().map(|(text, _)| *text).collect::<Vec<_>>(),
+            ["alpha", "xy", "tail"]
+        );
+        assert!(
+            text.windows(2)
+                .all(|pair| pair[0].1.x == pair[1].1.x && pair[0].1.y < pair[1].1.y)
+        );
+        let positions: Vec<_> = text.into_iter().map(|(_, pos)| pos).collect();
+        if let Some(first_frame) = &previous {
+            assert_eq!(first_frame, &positions);
+            assert_eq!(
+                tab.last_render_trace.as_ref().unwrap().layout.kind,
+                RenderPhaseExecutionKind::MaterializedFromRetainedArtifacts,
+            );
+        }
+        previous = Some(positions);
+    }
+}
+
 fn aq2_input(width: f32, height: f32, scale: f32) -> egui::RawInput {
     let mut input = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(

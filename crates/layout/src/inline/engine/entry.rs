@@ -13,37 +13,38 @@ pub fn layout_inline_for_paint<'style_tree, 'dom>(
     rect: Rectangle,
     block: &'style_tree LayoutBox<'style_tree, 'dom>,
 ) -> Vec<LineBox<'style_tree, 'dom>> {
-    let tokens = collect_inline_tokens_for_block_layout_for_paint(block);
+    let natural = block
+        .used_content_size
+        .is_some_and(|size| size.block().is_natural_block_size());
+    layout_document_lines(measurer, rect, block, (!natural).then_some(rect.height))
+}
 
+pub(in crate::inline) fn layout_document_lines<'style_tree, 'dom>(
+    measurer: &dyn TextMeasurer,
+    rect: Rectangle,
+    block: &'style_tree LayoutBox<'style_tree, 'dom>,
+    height: Option<f32>,
+) -> Vec<LineBox<'style_tree, 'dom>> {
+    let tokens = collect_inline_tokens_for_block_layout_for_paint(block);
     if tokens.is_empty() {
         return Vec::new();
     }
 
-    if block.contains_image {
-        let natural = block
-            .used_content_size
-            .is_some_and(|size| size.block().is_natural_block_size());
-        let height = (!natural).then_some(rect.height);
-        let engine = InlineLayoutEngine::for_image_flow(measurer, rect, block.style, height);
-        engine.layout(tokens).lines
-    } else {
-        layout_tokens(measurer, rect, block.style, tokens)
-    }
+    InlineLayoutEngine::for_document(measurer, rect, block.style, height)
+        .layout(tokens)
+        .lines
 }
 
+#[cfg(test)]
 pub(crate) fn layout_tokens<'style_tree, 'dom>(
     measurer: &dyn TextMeasurer,
     rect: Rectangle,
     block_style: &'style_tree ComputedStyle,
     tokens: Vec<InlineToken<'style_tree, 'dom>>,
 ) -> Vec<LineBox<'style_tree, 'dom>> {
-    layout_tokens_with_options(
-        measurer,
-        rect,
-        block_style,
-        tokens,
-        InlineLayoutOptions::html_defaults(),
-    )
+    InlineLayoutEngine::for_document(measurer, rect, block_style, Some(rect.height))
+        .layout(tokens)
+        .lines
 }
 
 pub(crate) fn layout_tokens_with_options<'style_tree, 'dom>(
@@ -57,12 +58,12 @@ pub(crate) fn layout_tokens_with_options<'style_tree, 'dom>(
     engine.layout(tokens).lines
 }
 
-pub(crate) fn measure_image_flow<'style_tree, 'dom>(
+pub(crate) fn measure_document_lines<'style_tree, 'dom>(
     measurer: &dyn TextMeasurer,
     rect: Rectangle,
     block_style: &'style_tree ComputedStyle,
     tokens: Vec<InlineToken<'style_tree, 'dom>>,
 ) -> f32 {
-    let engine = InlineLayoutEngine::for_image_flow(measurer, rect, block_style, None);
+    let engine = InlineLayoutEngine::for_document(measurer, rect, block_style, None);
     engine.layout(tokens).measured_height
 }
