@@ -5,11 +5,12 @@ use html::Node;
 
 use crate::{
     AnonymousBoxKind, BlockFormattingParticipation, BoxId, BoxKind, BoxSource, ContainingBlockId,
-    DisplayBoxBehavior, FlexFormattingParticipation, FlowParticipation, FormattingContextId,
-    FormattingContextKind, InlineFormattingContextId, InlineFormattingParticipation, LayoutBox,
-    LayoutPhaseInput, LayoutPhaseOutput, ListMarker, PositionedContainingBlockId,
-    PositioningScheme, Rectangle, ReplacedKind, replaced::intrinsic::IntrinsicSize,
-    sizing::used_content_size_debug_label,
+    ContainingBlockReference, DisplayBoxBehavior, FlexFormattingParticipation, FlowParticipation,
+    FormattingContextId, FormattingContextKind, InlineFormattingContextId,
+    InlineFormattingParticipation, LayoutBox, LayoutPhaseInput, LayoutPhaseOutput, ListMarker,
+    PositionedContainingBlockId, PositioningScheme, Rectangle, ReplacedKind,
+    replaced::intrinsic::IntrinsicSize,
+    sizing::{available_size_debug_label, used_content_size_debug_label},
 };
 
 impl<'style_tree, 'dom, 'runtime> LayoutPhaseInput<'style_tree, 'dom, 'runtime> {
@@ -73,6 +74,13 @@ impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
             append_out_of_flow_participants_snapshot(&mut out, self.out_of_flow_participants());
         }
         append_layout_box_snapshot(&mut out, self.root(), 0, 0);
+        out
+    }
+
+    /// Internal AN3 reference geometry and percentage evidence in box order.
+    pub fn to_containing_block_debug_snapshot(&self) -> String {
+        let mut out = String::from("version: 1\nlayout-containing-blocks\n");
+        append_containing_block_snapshot(&mut out, self, self.root());
         out
     }
 
@@ -192,6 +200,44 @@ impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
         let mut next_container_index = 0;
         append_layout_flex_snapshot(&mut out, self.root(), &mut next_container_index);
         out
+    }
+}
+
+fn append_containing_block_snapshot(
+    out: &mut String,
+    output: &LayoutPhaseOutput<'_, '_>,
+    layout: &LayoutBox<'_, '_>,
+) {
+    let block = output.containing_block_for_box(layout);
+    let id = match block.id {
+        ContainingBlockReference::Initial => "initial".to_string(),
+        ContainingBlockReference::FixedViewport => "fixed-viewport".to_string(),
+        ContainingBlockReference::ContentBox(source) => format!("content:b{}", source.index()),
+        ContainingBlockReference::PaddingBox(source) => format!("padding:b{}", source.index()),
+    };
+    let origin = block.origin.map_or_else(
+        || "unavailable".to_string(),
+        |[x, y]| format!("({x:.2},{y:.2})"),
+    );
+    let unsupported_inline = block.unsupported_inline_ancestor.map_or_else(
+        || "none".to_string(),
+        |source| format!("b{}", source.index()),
+    );
+    writeln!(
+        out,
+        "b{} position={} containing-block={} origin={} width={} height={} percentage-height={} unsupported-inline={}",
+        layout.box_id().index(),
+        layout.positioning_scheme().as_debug_label(),
+        id,
+        origin,
+        available_size_debug_label(block.inline_size),
+        available_size_debug_label(block.block_size),
+        available_size_debug_label(block.percentage_block_basis),
+        unsupported_inline,
+    )
+    .expect("write snapshot");
+    for child in &layout.children {
+        append_containing_block_snapshot(out, output, child);
     }
 }
 

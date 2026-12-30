@@ -267,6 +267,8 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
         let containing_block = self.containing_block_for_child(parent);
         let positioning_scheme = principal.positioning_scheme();
         let flow_participation = positioning_scheme.flow_participation();
+        let flex_formatting_participation =
+            self.flex_formatting_participation_for_child(parent, flow_participation);
         let positioned_containing_block = self.positioned_containing_block_for_child(
             parent,
             containing_block,
@@ -286,7 +288,10 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
             display: styled.style.display(),
             display_behavior: principal.behavior(),
             containing_block,
-            establishes_containing_block: principal_establishes_containing_block(principal),
+            establishes_containing_block: principal_establishes_containing_block(
+                principal,
+                flex_formatting_participation,
+            ),
             positioning_scheme,
             flow_participation,
             positioned_containing_block,
@@ -302,8 +307,7 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
                 parent.is_none(),
             ),
             block_formatting_participation: principal_block_formatting_participation(principal),
-            flex_formatting_participation: self
-                .flex_formatting_participation_for_child(parent, flow_participation),
+            flex_formatting_participation,
             inline_formatting_context: self.inline_formatting_context_for_child(parent, principal),
             establishes_inline_formatting_context: false,
             inline_formatting_participation: principal_inline_formatting_participation(principal),

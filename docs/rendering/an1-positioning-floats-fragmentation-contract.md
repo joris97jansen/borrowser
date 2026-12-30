@@ -75,6 +75,7 @@ independently determined by layout. Layout records the selected basis for
 supported percentage size and inset resolution and records any fallback or
 unsupported case.
 [AN2 supported values and invalidation](../css/an2-placement-property-inputs.md) records the implemented CSS subset.
+[AN3 containing block resolution](an3-containing-block-resolution.md) records the reference geometry, percentage bases and fallbacks.
 
 - **Relative (AN4).** Lay out the box in flow and apply supported inset offsets
   to its visual placement. Preserve sibling placement and the box's original

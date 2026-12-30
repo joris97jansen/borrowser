@@ -8,9 +8,9 @@ use crate::{
     AvailableSize, AvailableSpace, BlockFlowMarginCollapseCursor, BlockFormattingParticipation,
     BoxKind, ConstraintSpace, CssPx, DisplayBoxBehavior, FlexFormattingParticipation,
     FlexItemCrossAxisInput, FlexItemCrossAxisLayout, FlexItemMainAxisInput, FlexItemMainAxisLayout,
-    IntrinsicSizes, LayoutBox, NormalFlowSizingMode, Rectangle, ResolvedAxisSize, SignedCssPx,
-    SizeResolutionInput, SizeResolutionReason, StylePreferredSize, StyleSizeInputs, TextMeasurer,
-    UsedAxisSize, UsedContentSize, resolve_flex_cross_axis_layout,
+    InitialContainingBlock, IntrinsicSizes, LayoutBox, NormalFlowSizingMode, Rectangle,
+    ResolvedAxisSize, SignedCssPx, SizeResolutionInput, SizeResolutionReason, StylePreferredSize,
+    StyleSizeInputs, TextMeasurer, UsedAxisSize, UsedContentSize, resolve_flex_cross_axis_layout,
     resolve_flex_distributed_block_size, resolve_flex_distributed_inline_size,
     resolve_flex_main_axis_layout, resolve_normal_flow_block_size, resolve_normal_flow_inline_size,
 };
@@ -54,13 +54,24 @@ pub fn refine_layout_with_inline<'style_tree, 'dom>(
     if !participates_in_parent_normal_flow(layout_root) {
         return;
     }
+    let initial = InitialContainingBlock::new(layout_root.rect.width, None);
+    refine_layout_with_containing_block(measurer, layout_root, initial);
+}
+
+pub(crate) fn refine_layout_with_containing_block(
+    measurer: &dyn TextMeasurer,
+    layout_root: &mut LayoutBox<'_, '_>,
+    initial: InitialContainingBlock,
+) {
+    if !participates_in_parent_normal_flow(layout_root) {
+        return;
+    }
 
     let rect = layout_root.rect;
-    let width = css_px_from_nonnegative(rect.width, "initial containing width");
     let constraints = ConstraintSpace::new(
         None,
-        AvailableSize::Definite(width),
-        AvailableSize::Indefinite,
+        AvailableSize::Definite(initial.width()),
+        initial.height(),
     );
 
     layout_box(
@@ -168,6 +179,12 @@ fn layout_box<'style_tree, 'dom>(
         });
         (size, basis)
     };
+    let containing_block_size = if node.display_behavior() == DisplayBoxBehavior::DocumentRoot {
+        constraints.containing_size().block_size()
+    } else {
+        containing_block_size
+    };
+    node.child_block_percentage_basis = containing_block_size;
     let children_height = layout_block_children(
         measurer,
         node,

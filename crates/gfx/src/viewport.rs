@@ -14,9 +14,9 @@ use egui::{Color32, Rect, ScrollArea, Sense, Stroke, Ui, Vec2};
 use html::internal::Id;
 use input_core::InputValueStore as CoreInputValueStore;
 use layout::{
-    LayoutPhaseInput, Rectangle, ReplacedElementInfoProvider, ReplacedKind, RetainedLayoutArtifact,
-    RetainedLayoutFallbackReason, RetainedLayoutFrameAction, RetainedLayoutFrameResult,
-    RetainedLayoutKeySeed, layout_document,
+    CssPx, LayoutPhaseInput, Rectangle, ReplacedElementInfoProvider, ReplacedKind,
+    RetainedLayoutArtifact, RetainedLayoutFallbackReason, RetainedLayoutFrameAction,
+    RetainedLayoutFrameResult, RetainedLayoutKeySeed, layout_document,
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -203,6 +203,7 @@ pub fn execute_viewport_frame<R: ImageProvider, F: FormControlHandler<CoreInputV
     } = ctx;
     let resources = resource_inputs.image_resources;
     let replaced_info = resource_inputs.replaced_elements;
+    let viewport_height = CssPx::new(ui.available_height());
 
     ScrollArea::vertical()
         .id_salt(config.scroll_id_salt)
@@ -212,10 +213,23 @@ pub fn execute_viewport_frame<R: ImageProvider, F: FormControlHandler<CoreInputV
             let min_height = ui.available_height().max(config.min_content_height);
 
             let measurer = EguiTextMeasurer::for_frame(ui.ctx());
+            let layout = || {
+                layout_document(
+                    LayoutPhaseInput::from_style_output(
+                        style,
+                        available_width,
+                        &measurer,
+                        Some(replaced_info),
+                    )
+                    .with_viewport_height(viewport_height),
+                )
+            };
 
             let (layout_output, retained_layout_result) = match retained_layout {
                 Some(retained_layout) => {
-                    let key = retained_layout.key_seed.for_viewport_width(available_width);
+                    let key = retained_layout
+                        .key_seed
+                        .for_viewport(available_width, viewport_height);
                     let retained_attempt = retained_layout
                         .reuse_allowed
                         .then_some(retained_layout.retained)
@@ -233,12 +247,7 @@ pub fn execute_viewport_frame<R: ImageProvider, F: FormControlHandler<CoreInputV
                             }),
                         ),
                         Some((_artifact, Err(_))) => {
-                            let output = layout_document(LayoutPhaseInput::from_style_output(
-                                style,
-                                available_width,
-                                &measurer,
-                                Some(replaced_info),
-                            ));
+                            let output = layout();
                             let artifact = RetainedLayoutArtifact::from_layout_output(key, &output);
                             (
                                 output,
@@ -252,12 +261,7 @@ pub fn execute_viewport_frame<R: ImageProvider, F: FormControlHandler<CoreInputV
                             )
                         }
                         None => {
-                            let output = layout_document(LayoutPhaseInput::from_style_output(
-                                style,
-                                available_width,
-                                &measurer,
-                                Some(replaced_info),
-                            ));
+                            let output = layout();
                             let artifact = RetainedLayoutArtifact::from_layout_output(key, &output);
                             let action = if retained_layout.conservative_dirty_fallback {
                                 RetainedLayoutFrameAction::ConservativeFallback(
@@ -287,15 +291,7 @@ pub fn execute_viewport_frame<R: ImageProvider, F: FormControlHandler<CoreInputV
                         }
                     }
                 }
-                None => (
-                    layout_document(LayoutPhaseInput::from_style_output(
-                        style,
-                        available_width,
-                        &measurer,
-                        Some(replaced_info),
-                    )),
-                    None,
-                ),
+                None => (layout(), None),
             };
             let layout_root = layout_output.root();
 

@@ -147,6 +147,34 @@ fn aq2_frame(
 }
 
 #[test]
+fn an3_height_only_resize_updates_the_initial_containing_block_and_reuses_the_next_frame() {
+    let mut tab = tab_with_render_document(
+        "<!doctype html><html style='display:block;height:50%'><body></body></html>",
+    );
+    let ctx = Context::default();
+    let mut previous_key = None;
+    for (height, repeated) in [(150.0, false), (100.0, false), (100.0, true)] {
+        let snapshot = aq2_frame(&mut tab, &ctx, aq2_input(320.0, height, 1.0));
+        let layout = tab.page.retained_layout_artifact().unwrap();
+        let initial = layout.initial_containing_block();
+        assert_eq!(initial.width().get(), 320.0);
+        assert_eq!(
+            initial.height(),
+            layout::AvailableSize::definite(height).unwrap()
+        );
+        let html_box = layout.root().children().next().unwrap();
+        assert_eq!(html_box.border_box().unwrap().height, height / 2.0);
+        assert_eq!(Some(layout.key()) == previous_key, repeated);
+        assert_eq!(
+            snapshot.layout_artifacts.last_action
+                == crate::rendering::RetainedLayoutArtifactAction::Reused,
+            repeated,
+        );
+        previous_key = Some(layout.key());
+    }
+}
+
+#[test]
 fn aq2_real_frames_rebuild_on_subpixel_height_and_scale_changes_only_once() {
     use crate::rendering::RepaintExecutionScope;
     use crate::rendering::environment::{CssViewportSize, Orientation, RenderingTarget};
