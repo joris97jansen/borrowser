@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Adjoining block margins</title>
+<style>
+body { margin-top: 0; margin-right: 0; margin-bottom: 0; margin-left: 0; }
+#host { overflow: hidden; width: 100px; }
+#before { height: 10px; margin-bottom: 24px; }
+#outer { margin-top: 12px; margin-bottom: 5px; }
+#inner { margin-top: 30px; margin-bottom: 40px; }
+#leaf { height: 11px; margin-top: -18px; margin-bottom: -14px; }
+#empty { margin-top: 8px; margin-bottom: 22px; }
+#after { height: 7px; margin-top: 29px; }
+</style>
+</head>
+<body>
+<div id="host">
+  <div id="before"></div>
+  <div id="outer"><div id="inner"><div id="leaf"></div></div></div>
+  <div id="empty"></div>
+  <div id="after"></div>
+</div>
+</body>
+</html>

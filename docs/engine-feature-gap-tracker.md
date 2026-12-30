@@ -2413,11 +2413,22 @@ content height, with an auto-content fallback when its basis is indefinite.
 Viewport-height percentage bases, percentage margins and padding, automatic
 horizontal margin distribution, `box-sizing`, CSS min/max-height, and
 percentage height in the specialized replaced and flex sizing paths remain
-deferred. Parent/child and empty-block margin collapse and full BFC auto
-extent for overlapping margins remain future work. `float` and `clear` are
-ignored. Relative/sticky offsets, final absolute/fixed placement and
-blockification, standalone `flow-root`, scrolling, and per-axis overflow
-remain deferred. Deferred positioned subtrees retain metadata and supply no
-used rectangles or clips to Paint and retained observations. Geometry uses
-the current finite `f32` coordinate range.
+deferred. Full BFC auto extent for overlapping margins remains future work.
+`float` and `clear` are ignored. Relative/sticky offsets, final absolute/fixed
+placement and blockification, standalone `flow-root`, scrolling, and per-axis
+overflow remain deferred. Deferred positioned subtrees retain metadata and
+supply no used rectangles or clips to Paint and retained observations.
+Geometry uses the current finite `f32` coordinate range.
 Large projected coordinates may lose subpixel separation.
+
+## AL5 vertical margin collapse (#1156)
+
+[Block margin groups](rendering/y3-margin-collapsing-supported-subset.md)
+combine sibling, eligible parent/child, and collapse-through empty block
+margins. Layout keeps the signed extrema until placement and exposes the
+groups in the retained advanced-flow snapshot. Border, padding, generated
+inline content, replaced content, and independent formatting contexts
+separate the relevant edges. Floats, clearance, standalone `flow-root`,
+fragmentation, authored minimum and maximum heights, and bottom or through
+collapse with percentage heights remain deferred. Retained inline boxes are
+conservative separators even when line layout contributes no height.

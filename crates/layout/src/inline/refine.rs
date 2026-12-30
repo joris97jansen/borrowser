@@ -1,6 +1,7 @@
 use css::Display;
 use html::Node;
 
+use crate::margin_collapse::is_in_flow_block;
 use crate::replaced::length::Range as ImageRange;
 use crate::replaced::size::image_flex_content;
 use crate::{
@@ -213,14 +214,13 @@ fn layout_block_children(
     let block_start = SignedCssPx::saturating(content_box.block_start.get() + inline_height);
     // Measure advances locally so projecting a large document offset cannot
     // erase the height of a small child.
-    let mut cursor = BlockFlowMarginCollapseCursor::new(SignedCssPx::ZERO);
+    let collapse = parent.block_margin_collapse;
+    let mut cursor = BlockFlowMarginCollapseCursor::for_container(collapse.joins_first_child);
     let parent_id = parent.box_id();
     let establishes_containing_block = parent.establishes_containing_block();
 
     for child in &mut parent.children {
-        if child.block_formatting_participation() != BlockFormattingParticipation::BlockLevel
-            || !participates_in_parent_normal_flow(child)
-        {
+        if !is_in_flow_block(child) {
             continue;
         }
 
@@ -231,8 +231,8 @@ fn layout_block_children(
             );
         }
 
-        let margins = child.flow_margins();
-        let placement = cursor.next_in_flow_block(margins);
+        let margins = child.block_margin_collapse;
+        let placement = cursor.next_block(margins.start);
         let positioned = placement.with_origin(block_start);
         child.block_flow_placement = Some(positioned);
         let inline = normal_flow_child_inline_input(content_box, child, containing_block_size);
@@ -246,14 +246,15 @@ fn layout_block_children(
             ForcedAxisSizes::none(),
         );
 
-        cursor.finish_in_flow_block(
+        cursor.finish_block(
             placement.border_block_start(),
             css_px_from_nonnegative(height, "child block size"),
-            margins,
+            margins.end,
+            margins.through,
         );
     }
 
-    cursor.auto_content_block_size().get()
+    cursor.content_block_size(collapse.joins_last_child).get()
 }
 
 fn layout_inline_content(

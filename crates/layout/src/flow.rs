@@ -625,15 +625,19 @@ impl MarginAdjustedChildInline {
 /// Result of collapsing one adjoining margin set.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CollapsedMargin {
-    value: SignedCssPx,
     max_positive: CssPx,
     min_negative: SignedCssPx,
+}
+
+impl Default for CollapsedMargin {
+    fn default() -> Self {
+        Self::zero()
+    }
 }
 
 impl CollapsedMargin {
     pub fn zero() -> Self {
         Self {
-            value: SignedCssPx::ZERO,
             max_positive: CssPx::ZERO,
             min_negative: SignedCssPx::ZERO,
         }
@@ -643,28 +647,31 @@ impl CollapsedMargin {
     /// largest positive margin plus most negative margin, with zero used for a
     /// missing sign group.
     pub fn from_adjoining(margins: &[SignedCssPx]) -> Self {
-        let mut max_positive = 0.0_f32;
-        let mut min_negative = 0.0_f32;
+        margins
+            .iter()
+            .copied()
+            .map(Self::single)
+            .fold(Self::zero(), Self::adjoin)
+    }
 
-        for margin in margins {
-            let value = margin.get();
-            if value > max_positive {
-                max_positive = value;
-            } else if value < min_negative {
-                min_negative = value;
-            }
-        }
-
+    pub(crate) fn single(margin: SignedCssPx) -> Self {
         Self {
-            value: SignedCssPx::new(max_positive + min_negative)
-                .expect("collapsed margin inputs are finite"),
-            max_positive: CssPx::new(max_positive).expect("positive margin contribution"),
-            min_negative: SignedCssPx::new(min_negative).expect("negative margin contribution"),
+            max_positive: CssPx::saturating(margin.get()),
+            min_negative: SignedCssPx::saturating(margin.get().min(0.0)),
+        }
+    }
+
+    pub(crate) fn adjoin(self, other: Self) -> Self {
+        Self {
+            max_positive: CssPx::saturating(self.max_positive.get().max(other.max_positive.get())),
+            min_negative: SignedCssPx::saturating(
+                self.min_negative.get().min(other.min_negative.get()),
+            ),
         }
     }
 
     pub fn value(self) -> SignedCssPx {
-        self.value
+        signed_px_sum(signed_from_css_px(self.max_positive), self.min_negative)
     }
 
     pub fn max_positive(self) -> CssPx {
@@ -678,7 +685,7 @@ impl CollapsedMargin {
     pub fn as_debug_label(self) -> String {
         format!(
             "value={} positive={} negative={}",
-            signed_px_debug_label(self.value),
+            signed_px_debug_label(self.value()),
             css_px_debug_label(self.max_positive),
             signed_px_debug_label(self.min_negative),
         )
@@ -704,14 +711,18 @@ impl MarginCollapseDecision {
         previous_block_end_margin: SignedCssPx,
         next_block_start_margin: SignedCssPx,
     ) -> Self {
+        Self::adjacent_groups(
+            CollapsedMargin::single(previous_block_end_margin),
+            CollapsedMargin::single(next_block_start_margin),
+        )
+    }
+
+    fn adjacent_groups(previous: CollapsedMargin, next: CollapsedMargin) -> Self {
         Self {
             case: MarginCollapseCase::AdjacentBlockSiblings,
-            previous_margin: previous_block_end_margin,
-            next_margin: next_block_start_margin,
-            collapsed: CollapsedMargin::from_adjoining(&[
-                previous_block_end_margin,
-                next_block_start_margin,
-            ]),
+            previous_margin: previous.value(),
+            next_margin: next.value(),
+            collapsed: previous.adjoin(next),
         }
     }
 
@@ -746,50 +757,51 @@ impl MarginCollapseDecision {
     }
 }
 
-/// Block-axis cursor that applies the Y3 supported margin-collapse subset.
-///
-/// Supported today:
-/// - the first in-flow block child keeps its own block-start margin
-/// - adjacent in-flow block siblings collapse the previous block-end margin
-///   with the next block-start margin
-/// - the last in-flow block child keeps its own block-end margin
-///
-/// Parent/child collapse and empty-block self-collapse need additional
-/// boundary and content checks, so they are intentionally not folded into this
-/// cursor.
+/// Block-axis cursor for in-flow siblings. A group can remain pending across
+/// any number of collapse-through children without advancing the border edge.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BlockFlowMarginCollapseCursor {
     content_block_start: SignedCssPx,
-    previous_in_flow_block: Option<PreviousInFlowBlockMargin>,
+    last_border_end: SignedCssPx,
+    pending: Option<CollapsedMargin>,
+    adjoins_parent_start: bool,
 }
 
 impl BlockFlowMarginCollapseCursor {
     pub fn new(content_block_start: SignedCssPx) -> Self {
         Self {
             content_block_start,
-            previous_in_flow_block: None,
+            last_border_end: content_block_start,
+            pending: None,
+            adjoins_parent_start: false,
+        }
+    }
+
+    pub(crate) fn for_container(adjoins_parent_start: bool) -> Self {
+        Self {
+            adjoins_parent_start,
+            ..Self::new(SignedCssPx::ZERO)
         }
     }
 
     pub fn next_in_flow_block(self, margins: FlowMargins) -> BlockFlowBlockPlacement {
-        match self.previous_in_flow_block {
-            Some(previous) => {
-                let decision = MarginCollapseDecision::adjacent_block_siblings(
-                    previous.block_end_margin,
-                    margins.block_start(),
-                );
-                BlockFlowBlockPlacement {
-                    border_block_start: signed_px_sum(
-                        previous.border_block_end,
-                        decision.block_offset(),
-                    ),
-                    margin_collapse: Some(decision),
-                }
-            }
-            None => BlockFlowBlockPlacement {
-                border_block_start: margins.apply_block_start(self.content_block_start),
-                margin_collapse: None,
-            },
+        self.next_block(CollapsedMargin::single(margins.block_start()))
+    }
+
+    pub(crate) fn next_block(self, start: CollapsedMargin) -> BlockFlowBlockPlacement {
+        let margin_collapse = self
+            .pending
+            .map(|previous| MarginCollapseDecision::adjacent_groups(previous, start));
+        let border_block_start = if self.adjoins_parent_start {
+            self.last_border_end
+        } else {
+            let offset =
+                margin_collapse.map_or(start.value(), MarginCollapseDecision::block_offset);
+            signed_px_sum(self.last_border_end, offset)
+        };
+        BlockFlowBlockPlacement {
+            border_block_start,
+            margin_collapse,
         }
     }
 
@@ -799,31 +811,55 @@ impl BlockFlowMarginCollapseCursor {
         border_block_size: CssPx,
         margins: FlowMargins,
     ) {
-        self.previous_in_flow_block = Some(PreviousInFlowBlockMargin {
-            border_block_end: signed_px_sum(
-                border_block_start,
-                signed_from_css_px(border_block_size),
-            ),
-            block_end_margin: margins.block_end(),
-        });
+        self.finish_block(
+            border_block_start,
+            border_block_size,
+            CollapsedMargin::single(margins.block_end()),
+            false,
+        );
     }
 
-    pub fn current_block_position(self) -> SignedCssPx {
-        match self.previous_in_flow_block {
-            Some(previous) => signed_px_sum(previous.border_block_end, previous.block_end_margin),
-            None => self.content_block_start,
+    pub(crate) fn finish_block(
+        &mut self,
+        border_block_start: SignedCssPx,
+        border_block_size: CssPx,
+        end: CollapsedMargin,
+        through: bool,
+    ) {
+        if through {
+            debug_assert_eq!(border_block_size, CssPx::ZERO);
+            self.pending = Some(
+                self.pending
+                    .unwrap_or_else(CollapsedMargin::zero)
+                    .adjoin(end),
+            );
+        } else {
+            self.last_border_end =
+                signed_px_sum(border_block_start, signed_from_css_px(border_block_size));
+            self.pending = Some(end);
+            self.adjoins_parent_start = false;
         }
     }
 
-    pub fn auto_content_block_size(self) -> CssPx {
-        CssPx::saturating(self.current_block_position().get() - self.content_block_start.get())
+    pub fn current_block_position(self) -> SignedCssPx {
+        let pending = self
+            .pending
+            .map_or(SignedCssPx::ZERO, CollapsedMargin::value);
+        signed_px_sum(self.last_border_end, pending)
     }
-}
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct PreviousInFlowBlockMargin {
-    border_block_end: SignedCssPx,
-    block_end_margin: SignedCssPx,
+    pub fn auto_content_block_size(self) -> CssPx {
+        self.content_block_size(false)
+    }
+
+    pub(crate) fn content_block_size(self, adjoins_parent_end: bool) -> CssPx {
+        let end = if adjoins_parent_end || self.adjoins_parent_start {
+            self.last_border_end
+        } else {
+            self.current_block_position()
+        };
+        CssPx::saturating(end.get() - self.content_block_start.get())
+    }
 }
 
 /// Placement decision for one in-flow block child.

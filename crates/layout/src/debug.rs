@@ -408,7 +408,7 @@ fn append_layout_advanced_flow_snapshot(
 
     writeln!(
         out,
-        "{indent}box[{index}]: box-id={} source={} node={} kind={} cb={} establishes-cb={} position={} flow={} positioned-cb={} establishes-positioned-cb={} fc={} establishes-fc={} block-participation={} inline-participation={} block-flow-placement={} overflow={} margin={} border={} border-box={} content-box={} padding-box={} margin-box={} children={}",
+        "{indent}box[{index}]: box-id={} source={} node={} kind={} cb={} establishes-cb={} position={} flow={} positioned-cb={} establishes-positioned-cb={} fc={} establishes-fc={} block-participation={} inline-participation={} block-flow-placement={} overflow={} margin={} border={} border-box={} content-box={} padding-box={} margin-box={} children={}{}",
         box_id_debug_label(layout.box_id()),
         layout_box_source_debug_label(layout.source),
         node_debug_label(layout.node.node),
@@ -432,6 +432,7 @@ fn append_layout_advanced_flow_snapshot(
         optional_rectangle_debug_label(padding_box),
         optional_rectangle_debug_label(margin_box),
         layout.children.len(),
+        layout.block_margin_collapse.debug_suffix(),
     )
     .expect("write snapshot");
 

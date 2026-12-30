@@ -74,6 +74,7 @@ mod flex;
 mod flow;
 mod geometry;
 mod layout_box;
+mod margin_collapse;
 mod phase;
 mod replaced_element;
 mod retained;

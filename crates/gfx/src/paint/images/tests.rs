@@ -1816,7 +1816,8 @@ fn ak8_image_clip_and_perpendicular_strips_keep_independent_ends() {
                             ("display", "block"),
                             ("width", "34px"),
                             ("height", "24px"),
-                            ("overflow", "clip"),
+                            // Keep the image's signed margin inside the clip ancestor.
+                            ("overflow", "hidden"),
                         ],
                         vec![image],
                     );
@@ -2207,6 +2208,7 @@ fn ak8_ordinary_box_strips_share_the_translated_clip_edges() {
     let rect = |x, y, right, bottom| Rect::from_min_max(Pos2::new(x, y), Pos2::new(right, bottom));
     // Both Layout extents round to 2^30 + 128, even with trailing borders.
     // The child's margins cancel the parent's negative position on both axes.
+    // The clipping parent establishes a BFC so their vertical margins stay separate.
     for bordered in [false, true] {
         for state in [READY, ImageState::Missing] {
             let size = if bordered { "144px" } else { "128px" };
@@ -2232,7 +2234,7 @@ fn ak8_ordinary_box_strips_share_the_translated_clip_edges() {
                     ("margin-top", "-1073741824px"),
                     ("width", "1073741952px"),
                     ("height", "1073741952px"),
-                    ("overflow", "clip"),
+                    ("overflow", "hidden"),
                     ("background-color", "#102030"),
                     ("border-right-style", style),
                     ("border-right-width", "3px"),

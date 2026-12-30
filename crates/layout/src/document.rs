@@ -1,5 +1,6 @@
 use css::StyledNode;
 
+use crate::margin_collapse::BlockMarginCollapse;
 use crate::{
     BoxId, BoxSource, BoxTree, LayoutBox, LayoutPhaseInput, LayoutPhaseOutput, OverflowKeyword,
     OverflowPolicy, Rectangle, ReplacedElementInfoProvider, TextMeasurer,
@@ -78,7 +79,7 @@ fn layout_box_from_generated_tree<'style_tree, 'dom>(
         child.contains_image && child.flow_participation().contributes_to_parent_flow()
     });
 
-    LayoutBox {
+    let mut layout = LayoutBox {
         box_id: box_node.id(),
         kind: box_node.kind(),
         display_behavior: box_node.display_behavior(),
@@ -116,8 +117,11 @@ fn layout_box_from_generated_tree<'style_tree, 'dom>(
         replaced_intrinsic: box_node.replaced_intrinsic(),
         used_content_size: None,
         block_flow_placement: None,
+        block_margin_collapse: BlockMarginCollapse::default(),
         overflow_policy: overflow_policy_for_source(source, &styled.style),
-    }
+    };
+    layout.block_margin_collapse = BlockMarginCollapse::for_box(&layout);
+    layout
 }
 
 fn overflow_policy_for_source(
