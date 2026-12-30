@@ -1693,3 +1693,156 @@ fn al3_text_mutations_rebuild_then_reuse_normalized_frames() {
         );
     }
 }
+
+#[test]
+fn al9_normal_flow_repaints_current_geometry_and_reuses_no_op_frames() {
+    use super::support::{element_id, publish_addressing_patches};
+    use crate::rendering::RetainedLayoutArtifactAction;
+    use html::{DomPatch, PatchKey, internal::Id};
+    use layout::RetainedBoxView;
+
+    #[derive(Debug, PartialEq)]
+    struct Painted {
+        inline_backgrounds: Vec<egui::Rect>,
+        images: Vec<egui::Rect>,
+        following: egui::Rect,
+        snapshot: String,
+    }
+
+    fn border_box(node: RetainedBoxView<'_>, id: Id) -> Option<layout::Rectangle> {
+        if node.direct_node_id() == Some(id) {
+            return node.border_box();
+        }
+        node.children().find_map(|child| border_box(child, id))
+    }
+
+    let mut tab = tab_with_render_document(include_str!(
+        "../../../../conformance/fixtures/layout-normal-inline-flow.html"
+    ));
+    let ctx = Context::default();
+    let dom = tab.page.dom.as_deref().unwrap();
+    let [host, run, following] = ["host", "run", "following"].map(|id| element_id(dom, id));
+    let draw = |tab: &mut Tab, run_color: egui::Color32| {
+        let output = aq5_frame(tab, &ctx, aq2_input(640., 480., 1.));
+        let shapes_for = |color| {
+            output
+                .shapes
+                .iter()
+                .filter_map(move |shape| match &shape.shape {
+                    egui::Shape::Rect(rect) if rect.fill == color => Some(rect.rect),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let [following_shape] = shapes_for(egui::Color32::from_rgb(0, 136, 0))
+            .try_into()
+            .expect("single following block fill");
+        let layout = tab.page.retained_layout_artifact().unwrap();
+        let rect = border_box(layout.root(), following).unwrap();
+        assert_eq!(
+            following_shape,
+            egui::Rect::from_min_size(
+                egui::pos2(rect.x, rect.y),
+                egui::vec2(rect.width, rect.height)
+            )
+        );
+        let images = shapes_for(egui::Color32::from_gray(220));
+        assert_eq!(images.len(), 2);
+        assert!(
+            images
+                .iter()
+                .all(|rect| rect.size() == egui::vec2(12., 24.))
+        );
+        Painted {
+            inline_backgrounds: shapes_for(run_color),
+            images,
+            following: following_shape,
+            snapshot: tab
+                .page
+                .retained_paint_artifact()
+                .unwrap()
+                .to_debug_snapshot(),
+        }
+    };
+    let change_class = |tab: &mut Tab, id, key, class| {
+        publish_addressing_patches(
+            tab,
+            vec![DomPatch::SetAttributes {
+                key: PatchKey::from_id(id),
+                attributes: vec![
+                    html::internal::unqualified_attribute("id", key),
+                    html::internal::unqualified_attribute("class", class),
+                ],
+            }],
+        )
+        .unwrap();
+    };
+    let original_color = egui::Color32::from_rgb(255, 238, 170);
+    let tint = egui::Color32::from_rgb(170, 204, 255);
+    let narrow = draw(&mut tab, original_color);
+    let before = tab.page.retained_render_state_debug_snapshot();
+    let key = before.layout_artifacts.key.unwrap();
+    assert_eq!(narrow.inline_backgrounds.len(), 2);
+    assert!(narrow.images[0].min.y < narrow.images[1].min.y);
+    assert!(narrow.images[1].max.y < narrow.following.min.y);
+
+    change_class(&mut tab, run, "run", "tint");
+    let recolored = draw(&mut tab, tint);
+    let after_tint = tab.page.retained_render_state_debug_snapshot();
+    assert_eq!(after_tint.layout_artifacts.key, Some(key));
+    assert_eq!(
+        after_tint.generations.paint_style_generation,
+        before.generations.paint_style_generation + 1
+    );
+    assert_eq!(recolored.inline_backgrounds, narrow.inline_backgrounds);
+    assert_eq!(recolored.images, narrow.images);
+    assert_eq!(recolored.following, narrow.following);
+    assert_ne!(recolored.snapshot, narrow.snapshot);
+    assert_eq!(
+        after_tint.paint_artifacts.stats.recompute_count,
+        before.paint_artifacts.stats.recompute_count + 1
+    );
+
+    change_class(&mut tab, host, "host", "wide");
+    let wide = draw(&mut tab, tint);
+    let after_wrap = tab.page.retained_render_state_debug_snapshot();
+    let wide_key = after_wrap.layout_artifacts.key.unwrap();
+    assert_eq!(
+        wide_key.layout_input_generation,
+        key.layout_input_generation
+    );
+    assert_eq!(
+        wide_key.layout_style_generation,
+        key.layout_style_generation + 1
+    );
+    assert_eq!(
+        after_wrap.layout_artifacts.last_action,
+        RetainedLayoutArtifactAction::FullDocumentRelayout
+    );
+    assert_eq!(after_wrap.paint_artifacts.key.unwrap().layout_key, wide_key);
+    assert_eq!(
+        after_wrap.paint_artifacts.stats.recompute_count,
+        after_tint.paint_artifacts.stats.recompute_count + 1
+    );
+    assert_eq!(wide.inline_backgrounds.len(), 1);
+    assert_eq!(wide.images[0].min.y, wide.images[1].min.y);
+    assert!(wide.images[0].min.x < wide.images[1].min.x);
+    assert!(wide.following.min.y < narrow.following.min.y);
+
+    assert_eq!(draw(&mut tab, tint), wide);
+    let replayed = tab.page.retained_render_state_debug_snapshot();
+    assert_eq!(replayed.layout_artifacts.key, Some(wide_key));
+    assert_eq!(replayed.paint_artifacts.key, after_wrap.paint_artifacts.key);
+    assert_eq!(
+        replayed.layout_artifacts.last_action,
+        RetainedLayoutArtifactAction::Reused
+    );
+    assert_eq!(
+        replayed.layout_artifacts.stats.reuse_count,
+        after_wrap.layout_artifacts.stats.reuse_count + 1
+    );
+    assert_eq!(
+        replayed.paint_artifacts.stats.reuse_count,
+        after_wrap.paint_artifacts.stats.reuse_count + 1
+    );
+}

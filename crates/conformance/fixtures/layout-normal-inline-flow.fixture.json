@@ -1,0 +1,12 @@
+{
+  "id": "layout/normal-inline-flow",
+  "input": "layout-normal-inline-flow.html",
+  "requires_javascript": false,
+  "classification": { "kind": "runnable" },
+  "observations": {
+    "layout": { "kind": "compare", "targets": ["host", "first", "second", "following"] },
+    "canvas": { "kind": "compare" }
+  },
+  "expectation": { "kind": "match" },
+  "expected": { "kind": "projection", "path": "layout-normal-inline-flow.expected.json" }
+}

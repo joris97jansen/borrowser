@@ -117,18 +117,24 @@ Layout's materialization contract.
 
 **Layout to Paint.** `LayoutPhaseOutput` exposes the box tree with used
 rectangles, formatting metadata, and overflow policy. During inline height
-refinement Layout uses the line engine to measure the line stack. The frame
-and retained boxes do not store lines or fragments. Paint calls
-`layout_inline_content_for_paint` with the text measurer, content rectangle and
-layout box for text and atomic placement. `layout_inline_for_paint` exposes
-the full geometry, including ordinary inline slices. The fragment contract exposes absolute baselines and distinct
-advance and paint geometry for text, ordinary inline slices, and atomic
-inlines. A future phase output could carry precomputed lines and fragments
-directly. Paint uses the supplied clip and current eligible image draw
-input with the resolved replaced-element presentation. A single atomic
-inline placement supplies the draw position for that item. Paint applies
-computed paint properties and backend drawing policy without rebuilding
-boxes, breaking lines, collapsing margins, or re-resolving used sizes.
+refinement Layout uses the line engine to measure the line stack. Paint calls
+`layout_inline_paint_fragments` to project the same Layout-owned lines from the
+formatting host's used content box. The fragment contract supplies baselines
+and distinct advance and paint rectangles for text, ordinary inline slices
+and atomic inlines. Paint emits a decorated slice's background and solid
+borders before its descendants in that line, using its opening and closing
+edges. Block and flex placements use their own used rectangles. Each inline
+image uses its atomic fragment rectangle and AK's resolved image sizing.
+Paint applies the supplied clip, current computed paint values and eligible
+image draw input.
+
+On retained layout reuse, materialization rebinds the formatting tree and
+its used geometry to current styles. Paint-only work can replay the lines
+with current colors and decoration visibility when the frame plan permits
+layout reuse. A no-op frame reuses the
+retained paint artifact as well, so it needs no line replay. Width, sizing,
+and font changes still follow CSS's impact classification and Browser's
+retained layout invalidation policy.
 [AL7 document line construction](w7-inline-formatting-context-foundations.md#line-construction) ·
 [AL8 inline placement](w7-inline-formatting-context-foundations.md#inline-placement) ·
 [Semantic paint input](aa1-paint-model-architecture-ordering-contracts.md#layout-to-paint-handoff)
@@ -168,6 +174,28 @@ Keep memory addresses, backend handles, and event arrival order out of
 semantic snapshots. Browser/runtime coordinates observation and records
 work and reuse separately. Debug snapshots are internal regression
 contracts and have no authority over rendering.
+
+The AG catalogue checks block sizing in `layout/normal-block-flow` and
+adjoining margins in `layout/margin-collapse`. `layout/normal-inline-flow`
+checks mixed block and inline layout using block rectangles around a wrapped
+anonymous run containing text and two explicitly sized images. Its guarded
+canvas observation also checks that the fixture's painted content leaves the
+sample unobstructed. The first two blocks contribute 8px, a collapsed 6px gap
+and 4px. The anonymous run adds 8px of line inset and two lines of 24px image
+ascent plus 3px text descent, placing the following block at y=80px.
+The Browser runtime test uses those same fixture bytes
+to assert immediate slice backgrounds, image rectangles and the following
+block fill across recoloring, rewrap and no-op reuse. GFX's exact line and
+paint operation snapshots cover the anonymous host, line baselines, slice
+rectangles, one-sided continuation edges, text, clipping and later block
+paint.
+
+AG's common layout projection observes the selected DOM-backed block
+rectangles. The anonymous tree, individual inline slice rectangles, image
+draw operations and glyph positions are covered by internal evidence. The
+inline fixture's expected heights use Borrowser's current line inset and
+bundled text metrics. It is a Borrowser regression baseline and carries no
+Chromium equality claim. The guarded sample covers one canvas pixel.
 
 Use these existing evidence surfaces when extending the contract:
 

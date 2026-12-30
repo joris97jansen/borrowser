@@ -84,6 +84,12 @@ starts a child context executes only through that slot. Ordinary recursion
 skips both placed and omitted inline atomics. Box-owned images draw once
 in the contents phase.
 
+AL9 interleaves ordinary inline slice backgrounds and borders with those
+runs. Each slice draws before its descendants in that line, inside the
+formatting host's content clip. Its decoration uses the source box's AB4
+context and the slice geometry supplied by Layout. This follows the
+supported inline subset of [CSS 2.2 Appendix E](https://www.w3.org/TR/CSS22/zindex.html#painting-order).
+
 ## Overflow Clips
 
 Overflow clipping is a scoped paint execution context, not a stacking context,

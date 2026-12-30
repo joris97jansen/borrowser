@@ -424,7 +424,7 @@ mod tests {
 
     #[test]
     fn paint_operation_snapshot_exact_representative_fixture() {
-        let dom = Node::Document {
+        let fixture = |inline_background: &str| Node::Document {
             id: Id(1),
             doctype: None,
             children: vec![html::internal::node_element_from_parts(
@@ -448,10 +448,24 @@ mod tests {
                     ("text-decoration-line".to_string(), "underline".to_string()),
                 ],
                 vec![
-                    Node::Text {
-                        id: Id(3),
-                        text: "AA8".to_string(),
-                    },
+                    html::internal::node_element_from_parts(
+                        Id(3),
+                        html::internal::html_name("span"),
+                        Vec::new(),
+                        vec![
+                            ("background-color".into(), inline_background.into()),
+                            ("border-left-width".into(), "1px".into()),
+                            ("border-left-style".into(), "solid".into()),
+                            ("border-left-color".into(), "#000000".into()),
+                            ("border-right-width".into(), "2px".into()),
+                            ("border-right-style".into(), "solid".into()),
+                            ("border-right-color".into(), "#000000".into()),
+                        ],
+                        vec![Node::Text {
+                            id: Id(5),
+                            text: "AAAAAAAA BBBBBBBB".into(),
+                        }],
+                    ),
                     html::internal::node_element_from_parts(
                         Id(4),
                         html::internal::html_name("div"),
@@ -468,7 +482,28 @@ mod tests {
             )],
         };
 
-        let snapshot = build_paint_operation_snapshot(&dom);
+        let dom = fixture("#203040");
+        let styled = css::build_style_tree(&dom, None);
+        let layout =
+            layout::layout_document(LayoutPhaseInput::new(&styled, 500.0, &TestMeasurer, None));
+        let lines = layout.to_inline_lines_debug_snapshot(&TestMeasurer);
+        assert_eq!(
+            lines,
+            concat!(
+                "version: 2\n",
+                "layout-inline-lines\n",
+                "context=b2 source=anonymous-block(anchor=2) width=120.00 lines=2\n",
+                "  line=0 x=4.00 y=6.00 w=65.00 h=24.00 baseline=24.00 ascent=18.00 descent=6.00 end=soft-wrap\n",
+                "    inline box=b3 first=true last=false advance=(x=4.00 y=6.00 w=65.00 h=24.00) paint=(x=4.00 y=8.00 w=65.00 h=20.00) baseline=24.00\n",
+                "    text box=b4 container=b3 bytes=8 advance=(x=5.00 y=6.00 w=64.00 h=24.00) paint=(x=5.00 y=6.00 w=64.00 h=24.00) baseline=24.00\n",
+                "  line=1 x=4.00 y=30.00 w=66.00 h=24.00 baseline=48.00 ascent=18.00 descent=6.00 end=end-of-content\n",
+                "    inline box=b3 first=false last=true advance=(x=4.00 y=30.00 w=66.00 h=24.00) paint=(x=4.00 y=32.00 w=66.00 h=20.00) baseline=48.00\n",
+                "    text box=b4 container=b3 bytes=8 advance=(x=4.00 y=30.00 w=64.00 h=24.00) paint=(x=4.00 y=30.00 w=64.00 h=24.00) baseline=48.00\n",
+            )
+        );
+        let snapshot = super::super::PaintPhaseInput::new(&layout)
+            .to_paint_input(&TestMeasurer)
+            .to_operation_debug_snapshot();
         let expected = concat!(
             "version: 1\n",
             "paint-operation-snapshot\n",
@@ -478,15 +513,15 @@ mod tests {
             "op[0]: phase=box-background kind=fill-rect detail=background source=(box=1 node=2 anonymous=false) rect=x=0.00 y=0.00 w=120.00 h=62.00 color=rgba(16,32,48,255)\n",
             "op[1]: phase=box-border kind=fill-rect detail=border-top source=(box=1 node=2 anonymous=false) rect=x=0.00 y=0.00 w=120.00 h=2.00 color=rgba(64,80,96,255)\n",
             "op[2]: phase=overflow-clip-for-contents-and-descendants kind=begin-clip source=(box=1 node=2 anonymous=false) rect=x=0.00 y=0.00 w=120.00 h=62.00 scope=contents-and-descendants\n",
-            "op[3]: phase=inline-formatting-content kind=draw-text source=(box=2 node=2 anonymous=true) rect=x=4.00 y=6.00 w=24.00 h=24.00 color=rgba(170,187,204,255) font-size=20.00 text=\"AA8\"\n",
-            "op[4]: phase=inline-formatting-content kind=fill-rect detail=text-decoration source=(box=2 node=2 anonymous=true) rect=x=4.00 y=26.10 w=24.00 h=1.25 line=underline color=rgba(170,187,204,255) thickness=1.25\n",
-            "op[5]: phase=box-background kind=fill-rect detail=background source=(box=3 node=3 anonymous=false) rect=x=0.00 y=0.00 w=500.00 h=0.00 color=rgba(16,32,48,255)\n",
-            "op[6]: phase=box-border kind=fill-rect detail=border-top source=(box=3 node=3 anonymous=false) rect=x=0.00 y=0.00 w=500.00 h=2.00 color=rgba(64,80,96,255)\n",
-            "op[7]: phase=box-outline kind=fill-rect detail=outline-top source=(box=3 node=3 anonymous=false) rect=x=-3.00 y=-3.00 w=506.00 h=3.00 color=rgba(160,176,192,255)\n",
-            "op[8]: phase=box-outline kind=fill-rect detail=outline-right source=(box=3 node=3 anonymous=false) rect=x=500.00 y=0.00 w=3.00 h=0.00 color=rgba(160,176,192,255)\n",
-            "op[9]: phase=box-outline kind=fill-rect detail=outline-bottom source=(box=3 node=3 anonymous=false) rect=x=-3.00 y=0.00 w=506.00 h=3.00 color=rgba(160,176,192,255)\n",
-            "op[10]: phase=box-outline kind=fill-rect detail=outline-left source=(box=3 node=3 anonymous=false) rect=x=-3.00 y=0.00 w=3.00 h=0.00 color=rgba(160,176,192,255)\n",
-            "op[11]: phase=box-background kind=fill-rect detail=background source=(box=4 node=4 anonymous=false) rect=x=0.00 y=34.00 w=40.00 h=20.00 color=rgba(112,128,144,255)\n",
+            "op[3]: phase=box-background kind=fill-rect detail=background source=(box=3 node=3 anonymous=false) rect=x=4.00 y=8.00 w=65.00 h=20.00 color=rgba(32,48,64,255)\n",
+            "op[4]: phase=box-border kind=fill-rect detail=border-left source=(box=3 node=3 anonymous=false) rect=x=4.00 y=8.00 w=1.00 h=20.00 color=rgba(0,0,0,255)\n",
+            "op[5]: phase=inline-formatting-content kind=draw-text source=(box=2 node=2 anonymous=true) rect=x=5.00 y=6.00 w=64.00 h=24.00 color=rgba(170,187,204,255) font-size=20.00 text=\"AAAAAAAA\"\n",
+            "op[6]: phase=inline-formatting-content kind=fill-rect detail=text-decoration source=(box=2 node=2 anonymous=true) rect=x=5.00 y=26.10 w=64.00 h=1.25 line=underline color=rgba(170,187,204,255) thickness=1.25\n",
+            "op[7]: phase=box-background kind=fill-rect detail=background source=(box=3 node=3 anonymous=false) rect=x=4.00 y=32.00 w=66.00 h=20.00 color=rgba(32,48,64,255)\n",
+            "op[8]: phase=box-border kind=fill-rect detail=border-right source=(box=3 node=3 anonymous=false) rect=x=68.00 y=32.00 w=2.00 h=20.00 color=rgba(0,0,0,255)\n",
+            "op[9]: phase=inline-formatting-content kind=draw-text source=(box=2 node=2 anonymous=true) rect=x=4.00 y=30.00 w=64.00 h=24.00 color=rgba(170,187,204,255) font-size=20.00 text=\"BBBBBBBB\"\n",
+            "op[10]: phase=inline-formatting-content kind=fill-rect detail=text-decoration source=(box=2 node=2 anonymous=true) rect=x=4.00 y=50.10 w=64.00 h=1.25 line=underline color=rgba(170,187,204,255) thickness=1.25\n",
+            "op[11]: phase=box-background kind=fill-rect detail=background source=(box=5 node=4 anonymous=false) rect=x=0.00 y=58.00 w=40.00 h=20.00 color=rgba(112,128,144,255)\n",
             "op[12]: phase=overflow-clip-for-contents-and-descendants kind=end-clip source=(box=1 node=2 anonymous=false) rect=x=0.00 y=0.00 w=120.00 h=62.00 scope=contents-and-descendants\n",
             "op[13]: phase=box-outline kind=fill-rect detail=outline-top source=(box=1 node=2 anonymous=false) rect=x=-3.00 y=-3.00 w=126.00 h=3.00 color=rgba(160,176,192,255)\n",
             "op[14]: phase=box-outline kind=fill-rect detail=outline-right source=(box=1 node=2 anonymous=false) rect=x=120.00 y=0.00 w=3.00 h=62.00 color=rgba(160,176,192,255)\n",
@@ -495,6 +530,30 @@ mod tests {
         );
 
         assert_eq!(snapshot, expected);
+
+        let key = layout::RetainedLayoutKeySeed {
+            identity_domain: 1,
+            layout_input_generation: 1,
+            layout_style_generation: 1,
+            text_measurement_generation: 0,
+            replaced_metadata_generation: 0,
+        }
+        .for_viewport_width(500.0);
+        let retained = layout::RetainedLayoutArtifact::from_layout_output(key, &layout);
+        let recolored = fixture("#506070");
+        let current_styles = css::build_style_tree(&recolored, None);
+        let replayed = retained.materialize(&current_styles).unwrap();
+        assert_eq!(
+            replayed.to_inline_lines_debug_snapshot(&TestMeasurer),
+            lines
+        );
+        let repaint = super::super::PaintPhaseInput::new(&replayed)
+            .to_paint_input(&TestMeasurer)
+            .to_operation_debug_snapshot();
+        assert_eq!(
+            repaint,
+            expected.replace("rgba(32,48,64,255)", "rgba(80,96,112,255)")
+        );
     }
 
     #[test]
