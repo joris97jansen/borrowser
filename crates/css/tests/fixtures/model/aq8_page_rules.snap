@@ -1,0 +1,63 @@
+version: 2
+model-stylesheet
+origin: stylesheet
+span: @0..125
+rule[0] at(name="page") @0..91
+  page: parsed
+    @7..14 size: a4
+    @16..37 margin: 96px 96px 96px 96px important @27..37
+    @39..54 ignored malformed-declaration
+    @55..65 margin: 2px 2px 2px 2px
+    @67..90 ignored unsupported-margin-box
+  prelude @5..6
+    - token(whitespace) @5..6
+  block(kind=preserved:curly) @6..91
+    - token(ident("size")) @7..11
+    - token(colon) @11..12
+    - token(ident("A4")) @12..14
+    - token(semicolon) @14..15
+    - token(whitespace) @15..16
+    - token(ident("margin")) @16..22
+    - token(colon) @22..23
+    - token(dimension(kind=integer, value="1", unit="in")) @23..26
+    - token(whitespace) @26..27
+    - token(delim("!")) @27..28
+    - token(ident("important")) @28..37
+    - token(semicolon) @37..38
+    - token(whitespace) @38..39
+    - token(delim(".")) @39..40
+    - token(ident("x")) @40..41
+    - token(whitespace) @41..42
+    - simple-block(kind=curly, text="{margin:9px}") @42..54
+    - token(whitespace) @54..55
+    - token(ident("margin")) @55..61
+    - token(colon) @61..62
+    - token(dimension(kind=integer, value="2", unit="px")) @62..65
+    - token(semicolon) @65..66
+    - token(whitespace) @66..67
+    - token(at-keyword("top-left")) @67..76
+    - token(whitespace) @76..77
+    - simple-block(kind=curly, text="{content:'x'}") @77..90
+rule[1] at(name="media") @92..125
+  media version: 1
+  media media-query-list @98..105 incomplete=false
+  media member[0] @99..104 print
+  media diagnostics-emitted: 0
+  conditional-page @106..124
+    page: deferred conditional-placement
+  prelude @98..105
+    - token(whitespace) @98..99
+    - token(ident("print")) @99..104
+    - token(whitespace) @104..105
+  block(kind=preserved:curly) @105..125
+    - token(at-keyword("page")) @106..111
+    - token(whitespace) @111..112
+    - simple-block(kind=curly, text="{margin:4px}") @112..124
+diagnostics
+stats
+  input_bytes: 125
+  rules_emitted: 2
+  declarations_emitted: 0
+  diagnostics_emitted: 0
+  hit_limit: false
+  had_invariant_violation: false

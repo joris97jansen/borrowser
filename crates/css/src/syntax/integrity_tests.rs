@@ -44,6 +44,39 @@ fn modes() -> [super::ParseOptions; 3] {
     [ordinary, disabled, zero]
 }
 #[test]
+fn aq8_invariant_failure_keeps_page_syntax_without_typed_items() {
+    use crate::model::{AtRuleBlock, PageRule, PageRuleReason, Rule, StylesheetParseCompletion};
+
+    let mut options = super::ParseOptions::stylesheet();
+    options.collect_diagnostics = false;
+    options.limits.max_diagnostics = 0;
+    let source = "@unknown; @page {size:A4; margin:2px} p{color:red}";
+    let parsed = with_fault(Fault::ModelAtRuleName, || {
+        crate::parse_stylesheet_with_options(source, &options)
+    });
+    assert_eq!(
+        parsed.completion(),
+        StylesheetParseCompletion::InvariantViolation
+    );
+    assert!(parsed.diagnostics.is_empty());
+    let Rule::At(page) = &parsed.stylesheet.rules[1] else {
+        panic!("expected preserved page rule");
+    };
+    assert_eq!(
+        page.page.as_deref(),
+        Some(&PageRule::Deferred(PageRuleReason::IncompleteSource))
+    );
+    let Some(AtRuleBlock::Preserved(block)) = &page.block else {
+        panic!("expected preserved page body");
+    };
+    assert_eq!(
+        parsed.input.slice(block.span),
+        Some("{size:A4; margin:2px}")
+    );
+    assert!(matches!(parsed.stylesheet.rules[2], Rule::Style(_)));
+}
+
+#[test]
 fn aj8_integrity_actual_tokenizer_producer_survives_suppression_and_merge() {
     for options in modes() {
         let tokens = with_fault(Fault::TokenizerTextSpan, || {

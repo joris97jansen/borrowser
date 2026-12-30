@@ -132,3 +132,10 @@ AJ8 advances this snapshot grammar to version 2 when adding the retention-indepe
 `had_invariant_violation` statistic. Existing behavior expectations remain; affected
 goldens gain that explicit false/true field and the version header. This changes no
 other CSS snapshot grammar or historical qualification result.
+
+AQ8 adds optional `page` records to the version 2 stylesheet and rule snapshots.
+These records store ordered typed page items, authored byte spans and priority
+spans, or a deferral reason. A recognized media group's deferred page rules
+appear under `conditional-page` records in source order. The preserved prelude
+and block retain their original format. Non-page fixtures keep their exact
+output. The AQ8 golden covers both record forms.

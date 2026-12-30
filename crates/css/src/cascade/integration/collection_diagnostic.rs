@@ -1182,6 +1182,7 @@ fn at_rule_reason_label(reason: super::collection::AtRuleSkipReason) -> &'static
     match reason {
         super::collection::AtRuleSkipReason::MediaConditional => "conditional-media",
         super::collection::AtRuleSkipReason::MediaWithoutBlock => "media-without-block",
+        super::collection::AtRuleSkipReason::PageRule => "skipped-at-page",
         super::collection::AtRuleSkipReason::SupportsDeferred => "skipped-at-supports",
         super::collection::AtRuleSkipReason::ImportDeferred => "skipped-at-import",
         super::collection::AtRuleSkipReason::LayerDeferred => "skipped-at-layer",

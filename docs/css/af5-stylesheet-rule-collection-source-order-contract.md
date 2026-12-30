@@ -267,6 +267,11 @@ to the final rule state by source ID and raw index. The earlier explicit
 Those labels describe CSS grouping at-rules; they do not describe the
 historical HTML `<style scoped>` attribute.
 
+AQ8 adds `skipped-at-page` to the version 3 skipped-rule records. Page rules
+retain their source and raw-rule coordinates and occupy no element style
+position. Passive stylesheet observations use the source-free `page-rule`
+classification. Typed authored page items appear in the CSS model snapshot.
+
 Allocation guards measured the accepted AF5 boundary and the corrected review
 pass at 28,095,354 allocated bytes for the 1,025-entry representative style
 fixture. Focused measurements record 45,334 bytes/387 allocations/5

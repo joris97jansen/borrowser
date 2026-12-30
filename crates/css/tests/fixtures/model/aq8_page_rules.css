@@ -1,0 +1,2 @@
+@page {size:A4; margin:1in !important; .x {margin:9px} margin:2px; @top-left {content:'x'}}
+@media print {@page {margin:4px}}

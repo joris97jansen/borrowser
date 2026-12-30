@@ -2358,6 +2358,21 @@ layout-dependent auto sizes, broader size expressions, and cache-preferential
 selection remain deferred. A reselected retired URL uses the typed AK4
 fallback within the current navigation generation.
 
+## AQ8 print page context and authored page rules (#1213)
+
+[Print targets](rendering/aq8-print-page-context.md) carry an optional validated
+CSS-pixel page-box pair and an independently optional four-side margin tuple.
+The same document can switch media
+through the retained environment path. The page box supplies print query
+dimensions and orientation. CSS preserves typed size and margin declarations
+for the unqualified top-level `@page` subset and reports deferred forms.
+The page walker preserves outer statement boundaries, including custom-property
+recovery and inert nested rules. Local page statement overflow preserves
+eligible neighboring styles. Stylesheet-wide failures withhold typed page
+items and still govern attachment. Authored page
+cascade, conditional/named/pseudo-page rules, margin-box execution, used
+page area, pagination and print output remain deferred.
+
 ## AL2 box generation (#1153)
 
 [Display-driven box generation](rendering/w3-display-to-box-generation-behavior.md)

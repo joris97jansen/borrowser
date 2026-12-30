@@ -27,6 +27,143 @@ fn author_input<'a>(
 }
 
 #[test]
+fn aq8_page_statement_limit_preserves_ordinary_and_media_styles() {
+    use crate::model::{PageRule, PageRuleReason, Rule, StylesheetParseCompletion};
+    use crate::{Length, LengthPercentage, MediaEnvironment, MediaTarget, ParseOptions};
+
+    let mut options = ParseOptions::stylesheet();
+    options.collect_diagnostics = false;
+    options.limits.max_diagnostics = 0;
+    let cap = options.limits.max_declarations_per_rule;
+    let page_source = format!("@page {{margin:2px; {}}}", "@x;".repeat(cap));
+    let source = format!(
+        "p{{height:19px}} {page_source} p{{width:33px}}
+         @media print and (width:750px) {{p{{color:blue}}}}
+         @media screen {{p{{color:red}}}}
+         @media all {{p{{margin-left:3px}}}}"
+    );
+    let parsed = crate::parse_stylesheet_with_options(&source, &options);
+    assert_eq!(parsed.completion(), StylesheetParseCompletion::Complete);
+    assert!(parsed.diagnostics.is_empty());
+    let Rule::At(rule) = &parsed.stylesheet.rules[1] else {
+        panic!("expected page rule");
+    };
+    assert_eq!(parsed.input.slice(rule.span), Some(page_source.as_str()));
+    assert_eq!(
+        rule.page.as_deref(),
+        Some(&PageRule::Deferred(PageRuleReason::StatementLimit {
+            limit: cap
+        }))
+    );
+    let raw_media_sheet = stylesheet("p{color:lime!important; width:100px!important}");
+    let inputs = [
+        author_input(1, 7, &parsed),
+        StylesheetCollectionInput::author(
+            StylesheetSourceId::in_memory_generation_index(2),
+            StylesheetOrder::new(8),
+            &raw_media_sheet,
+            StylesheetConditionInput::RawMedia("print"),
+        ),
+    ];
+    let dom = document_element("p", vec![], vec![]);
+    let limits = StyleResolutionLimits::default();
+    for (facts, color, media_position, media_index) in [
+        (aq4_screen(640.0), (255, 0, 0, 255), 3, 7),
+        (
+            MediaEnvironment::new(MediaTarget::Print, Some((750.0, 500.0)), None, None),
+            (0, 0, 255, 255),
+            2,
+            6,
+        ),
+    ] {
+        let collection = RuleCollection::try_new_with_media(&inputs, &limits, facts).unwrap();
+        let CollectedRule::SkippedAtRule(page) = &collection.rules()[1] else {
+            panic!("expected skipped page rule");
+        };
+        assert_eq!(page.rule_ref().raw_rule_index().get(), 1);
+        assert_eq!(page.reason(), AtRuleSkipReason::PageRule);
+        let active_positions: Vec<_> = collection
+            .rules()
+            .iter()
+            .filter_map(|rule| match rule {
+                CollectedRule::ActiveStyle(rule) => Some((
+                    rule.style_position().get(),
+                    rule.rule_ref().raw_rule_index().get(),
+                )),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            active_positions,
+            [(0, 0), (1, 2), (media_position, media_index), (4, 8)]
+        );
+        assert_eq!(collection.declarations().len(), 4);
+        assert!(matches!(
+            collection.rules().last(),
+            Some(CollectedRule::InactiveStyle(rule))
+                if matches!(rule.reason(), InactiveStyleRuleReason::StylesheetConditionDeferred { raw: "print" })
+        ));
+        let resolved = try_resolve_document_styles_from_rule_collection_with_limits(
+            &dom,
+            matching_environment(),
+            &collection,
+            &limits,
+        )
+        .unwrap();
+        let computed =
+            crate::compute_document_styles_from_resolved_styles(&dom, &resolved).unwrap();
+        let style = computed.entries()[0].style();
+        assert_eq!(style.color(), color);
+        assert_eq!(
+            style.height(),
+            Some(LengthPercentage::Length(Length::Px(19.0)))
+        );
+        assert_eq!(
+            style.width(),
+            Some(LengthPercentage::Length(Length::Px(33.0)))
+        );
+        assert_eq!(style.box_metrics().margin_left, 3.0);
+        assert_eq!(style.box_metrics().margin_top, 0.0);
+        let diagnostic = crate::rule_collection_diagnostic_with_media(
+            &dom,
+            matching_environment(),
+            &inputs,
+            &limits,
+            Default::default(),
+            facts,
+        );
+        let source_id = StylesheetSourceId::in_memory_generation_index(1).get();
+        let record_index = diagnostic
+            .records()
+            .iter()
+            .position(|record| {
+                matches!(record, RuleCollectionDiagnosticRecord::Rule {
+                source_id: source,
+                raw_rule_index,
+                style_position: None,
+                source_order: None,
+                state: crate::DiagnosticRuleState::SkippedAtRule {
+                    reason: AtRuleSkipReason::PageRule,
+                    ..
+                },
+            } if source.get() == source_id && raw_rule_index.get() == 1)
+            })
+            .expect("expected the typed skipped page record");
+        let expected = format!(
+            "record[{record_index}]: rule source={source_id} raw=1 style-position=none source-order=none state=skipped-at-page name=\"page\""
+        );
+        let snapshot = diagnostic.to_debug_snapshot();
+        assert_eq!(
+            snapshot
+                .lines()
+                .filter(|line| line.contains("skipped-at-page"))
+                .collect::<Vec<_>>(),
+            [expected.as_str()]
+        );
+    }
+}
+
+#[test]
 fn collection_keeps_raw_and_style_positions_distinct_and_flattens_declarations() {
     let sheet = stylesheet(concat!(
         "div { color: red; outline: blue solid 2px; }",

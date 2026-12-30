@@ -173,7 +173,8 @@ impl RetainedRenderState {
 
         let viewport_changed =
             changes.contains(Initial) || changes.contains(Width) || changes.contains(Height);
-        let target_changed = changes.contains(Medium) || changes.contains(PageBox);
+        let target_changed =
+            changes.contains(Medium) || changes.contains(PageBox) || changes.contains(PageMargins);
         let dpr_changed = changes.contains(Dpr);
         let measurement_changed = dpr_changed || changes.contains(Atlas);
 
@@ -1079,7 +1080,9 @@ mod tests {
 
     #[test]
     fn aq2_exhaustion_preserves_environment_artifacts_and_pending_work() {
-        use crate::rendering::environment::DevicePixelRatio;
+        use crate::rendering::environment::{
+            CssViewportSize, DevicePixelRatio, PageContext, PageMargins, RenderingTarget,
+        };
         use crate::tab::PageFrameStatus;
 
         let mut page = render_page();
@@ -1127,6 +1130,39 @@ mod tests {
             PageFrameStatus::Rendered
         );
         assert!(harness.pending.is_empty());
+
+        let screen = page
+            .retained_render_state_debug_snapshot()
+            .environment
+            .unwrap()
+            .facts;
+        let page_box = CssViewportSize::new(700.0, 500.0).unwrap();
+        let print = RenderingEnvironment {
+            target: RenderingTarget::Print {
+                page: PageContext::new(Some(page_box), None),
+            },
+            ..screen
+        };
+        assert_eq!(page.update_environment(print), Ok(None));
+        harness.pending = original.clone();
+        page.rendering.generations.layout_inputs = u64::MAX;
+        let before = page.retained_render_state_debug_snapshot();
+        let pending = page.environment_work();
+        assert_eq!(
+            page.update_environment(RenderingEnvironment {
+                target: RenderingTarget::Print {
+                    page: PageContext::new(
+                        Some(page_box),
+                        Some(PageMargins::new(1.0, 2.0, 3.0, 4.0).unwrap()),
+                    ),
+                },
+                ..print
+            }),
+            Err(EnvironmentUpdateError::GenerationExhausted),
+        );
+        assert_eq!(page.retained_render_state_debug_snapshot(), before);
+        assert_eq!(page.environment_work(), pending);
+        assert_eq!(harness.pending, original);
     }
 
     #[test]

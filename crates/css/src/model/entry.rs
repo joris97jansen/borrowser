@@ -78,6 +78,7 @@ pub fn parse_stylesheet_with_options(input: &str, options: &ParseOptions) -> Sty
         let rule = build_rule(
             &parse.input,
             &child.rule,
+            true,
             &mut options,
             &mut diagnostics,
             &mut stats,
@@ -86,6 +87,18 @@ pub fn parse_stylesheet_with_options(input: &str, options: &ParseOptions) -> Sty
             parent_distance,
             rule,
         });
+    }
+
+    // A later semantic pass can discover an incomplete source after an
+    // earlier top-level page was parsed. Preserve only its authored syntax.
+    if stats.hit_limit || stats.had_invariant_violation {
+        for rule in &mut stylesheet.rules {
+            if let Rule::At(rule) = rule
+                && let Some(page @ super::PageRule::Parsed(_)) = rule.page.as_deref_mut()
+            {
+                *page = super::PageRule::Deferred(super::PageRuleReason::IncompleteSource);
+            }
+        }
     }
 
     StylesheetParse {
@@ -133,7 +146,7 @@ fn build_stylesheet(
         rules: stylesheet
             .rules
             .iter()
-            .map(|rule| build_rule(input, rule, options, diagnostics, stats))
+            .map(|rule| build_rule(input, rule, false, options, diagnostics, stats))
             .collect(),
     }
 }
@@ -141,6 +154,7 @@ fn build_stylesheet(
 fn build_rule(
     input: &CssInput,
     rule: &CssRule,
+    conditional: bool,
     options: &mut ParseOptions,
     diagnostics: &mut Vec<SyntaxDiagnostic>,
     stats: &mut ParseStats,
@@ -190,6 +204,15 @@ fn build_rule(
             if media.as_ref().is_some_and(|list| list.incomplete) {
                 stats.hit_limit = true;
             }
+            let page = (name.as_deref() == Some("page")).then(|| {
+                Box::new(super::page::parse(
+                    input,
+                    rule,
+                    conditional,
+                    stats.hit_limit || stats.had_invariant_violation,
+                    options.limits.max_declarations_per_rule,
+                ))
+            });
             Rule::At(AtRule {
                 span: rule.span,
                 name,
@@ -205,6 +228,7 @@ fn build_rule(
                     })
                 }),
                 media,
+                page,
                 children: Vec::new(),
             })
         }
@@ -282,14 +306,15 @@ fn build_declaration_block(
 }
 
 fn build_declaration(input: &CssInput, declaration: &syntax::CssDeclaration) -> Declaration {
-    let (value_values, important) = split_important_annotation(input, &declaration.value);
+    let (value_values, important) =
+        split_important_annotation(input, &declaration.value, matches_raw_important);
 
     Declaration {
         span: declaration.span,
         name: build_property_name(input, &declaration.name),
         value: DeclarationValue {
-            span: declaration_value_span(declaration.value_span, &value_values),
-            components: build_value_components(input, &value_values),
+            span: declaration_value_span(declaration.value_span, value_values),
+            components: build_value_components(input, value_values),
         },
         important,
     }
@@ -324,40 +349,47 @@ fn token_text_span(text: &CssTokenText) -> Option<crate::syntax::CssSpan> {
     }
 }
 
-fn split_important_annotation(
+pub(super) fn split_important_annotation<'a>(
     input: &CssInput,
-    values: &[CssComponentValue],
-) -> (Vec<CssComponentValue>, Option<ImportantAnnotation>) {
+    values: &'a [CssComponentValue],
+    matches_important: impl FnOnce(&str) -> bool,
+) -> (&'a [CssComponentValue], Option<ImportantAnnotation>) {
     let Some(important_index) = last_non_trivia_index(values) else {
-        return (values.to_vec(), None);
+        return (values, None);
     };
-    if !is_important_ident(input, &values[important_index]) {
-        return (values.to_vec(), None);
+    let CssComponentValue::PreservedToken(token) = &values[important_index] else {
+        return (values, None);
+    };
+    let CssTokenKind::Ident(text) = &token.kind else {
+        return (values, None);
+    };
+    if !text
+        .resolve(input)
+        .is_some_and(|name| matches_important(&name))
+    {
+        return (values, None);
     }
-    let important_span = component_value_span(&values[important_index]);
+    let important_span = token.span;
 
     let Some(bang_index) = last_non_trivia_index(&values[..important_index]) else {
-        return (values.to_vec(), None);
+        return (values, None);
     };
     if !is_bang_delim(&values[bang_index]) {
-        return (values.to_vec(), None);
+        return (values, None);
     }
     let bang_span = component_value_span(&values[bang_index]);
 
     if bang_span.input_id != important_span.input_id || important_span.end < bang_span.start {
-        return (values.to_vec(), None);
+        return (values, None);
     }
 
     let Some(span) =
         crate::syntax::CssSpan::new(bang_span.input_id, bang_span.start, important_span.end)
     else {
-        return (values.to_vec(), None);
+        return (values, None);
     };
 
-    (
-        values[..bang_index].to_vec(),
-        Some(ImportantAnnotation { span }),
-    )
+    (&values[..bang_index], Some(ImportantAnnotation { span }))
 }
 
 fn declaration_value_span(
@@ -509,7 +541,7 @@ fn build_value_text(input: &CssInput, text: &CssTokenText) -> ValueText {
     }
 }
 
-fn component_list_span(values: &[CssComponentValue]) -> Option<crate::syntax::CssSpan> {
+pub(super) fn component_list_span(values: &[CssComponentValue]) -> Option<crate::syntax::CssSpan> {
     let first = values.first()?;
     let last = values.last()?;
     let first_span = component_value_span(first);
@@ -530,7 +562,7 @@ fn component_value_span(value: &CssComponentValue) -> crate::syntax::CssSpan {
     }
 }
 
-fn is_trivia(value: &CssComponentValue) -> bool {
+pub(super) fn is_trivia(value: &CssComponentValue) -> bool {
     matches!(
         value,
         CssComponentValue::PreservedToken(token)
@@ -542,17 +574,8 @@ fn last_non_trivia_index(values: &[CssComponentValue]) -> Option<usize> {
     values.iter().rposition(|value| !is_trivia(value))
 }
 
-fn is_important_ident(input: &CssInput, value: &CssComponentValue) -> bool {
-    match value {
-        CssComponentValue::PreservedToken(token) => match &token.kind {
-            CssTokenKind::Ident(text) => text
-                .resolve(input)
-                .map(|name| name.eq_ignore_ascii_case("important"))
-                .unwrap_or(false),
-            _ => false,
-        },
-        _ => false,
-    }
+fn matches_raw_important(name: &str) -> bool {
+    name.eq_ignore_ascii_case("important")
 }
 
 fn is_bang_delim(value: &CssComponentValue) -> bool {
@@ -595,9 +618,10 @@ mod tests {
             )),
         ];
 
-        let (preserved, annotation) = split_important_annotation(&input, &values);
+        let (preserved, annotation) =
+            split_important_annotation(&input, &values, matches_raw_important);
 
         assert!(annotation.is_none());
-        assert_eq!(preserved, values);
+        assert_eq!(preserved, values.as_slice());
     }
 }
