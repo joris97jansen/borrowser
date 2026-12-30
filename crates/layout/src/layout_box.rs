@@ -162,6 +162,7 @@ pub struct LayoutBox<'style_tree, 'dom> {
     pub(crate) image_sizing: Option<crate::replaced::size::ImageSizing>,
     pub(crate) contains_image: bool,
     pub block_flow_placement: Option<BlockFlowBlockPlacement>,
+    pub(crate) block_margin_collapse: crate::margin_collapse::BlockMarginCollapse,
     pub overflow_policy: OverflowPolicy,
 }
 
@@ -285,7 +286,7 @@ impl<'style_tree, 'dom> LayoutBox<'style_tree, 'dom> {
     }
 
     /// Used normal-flow block edges. The margin rectangle uses this box's
-    /// own signed margins, while sibling collapse affects its placement.
+    /// own signed margins, while adjoining margins affect its placement.
     pub fn block_box_geometry(&self) -> Option<BlockBoxGeometry> {
         if !matches!(
             self.block_formatting_participation(),

@@ -40,6 +40,20 @@ fn exact_selection_and_invalid_identity_have_explicit_exits() {
 }
 
 #[test]
+fn al5_margin_collapse_matches_the_expected_browser_layout() {
+    let output = Command::new(env!("CARGO_BIN_EXE_borrowser-conformance"))
+        .arg("layout/margin-collapse")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    assert!(output.stdout.starts_with(b"PASS layout/margin-collapse\n"));
+}
+
+#[test]
 fn ag8_suites_are_deterministic_in_independent_processes_without_backends() {
     let elsewhere = tempfile::tempdir().unwrap();
     for (suite, exit, summary) in [
@@ -207,7 +221,7 @@ fn aj10_suite_inventory_and_fresh_process_snapshots() {
     support::assert_local_summary_exit(&catalogue);
     let output = std::str::from_utf8(&catalogue.stdout).unwrap();
     assert!(output.ends_with(
-        "SUMMARY PASS=68 FAIL=0 XFAIL=0 XPASS=0 UNSUPPORTED=6 SKIP=0 ERROR=0 INCOMPLETE=2\n"
+        "SUMMARY PASS=69 FAIL=0 XFAIL=0 XPASS=0 UNSUPPORTED=6 SKIP=0 ERROR=0 INCOMPLETE=2\n"
     ));
 }
 

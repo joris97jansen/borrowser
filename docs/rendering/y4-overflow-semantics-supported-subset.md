@@ -64,9 +64,9 @@ The current keyword effects are:
 - `auto`: paint clip, scroll container, independent formatting context contract
 
 The independent-formatting-context result is materialized as generated-box and
-layout metadata for block/list-item boxes. Full BFC behavior for float
-containment, parent/child margin-collapse boundaries, and fragmentation is
-deferred.
+layout metadata for block/list-item boxes. It separates their margins from
+children in the [AL5 collapse subset](y3-margin-collapsing-supported-subset.md).
+Full BFC behavior for float containment and fragmentation is deferred.
 
 Overflow clips apply to in-flow root, block-level, and atomic inline boxes.
 Ordinary non-replaced inline boxes and boxes within deferred positioned

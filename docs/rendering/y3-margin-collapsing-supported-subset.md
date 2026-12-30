@@ -1,96 +1,73 @@
-# Y3: Margin Collapsing Supported Subset
+# Y3 and AL5 margin collapsing
 
-Last updated: 2026-05-09  
-Status: implemented adjacent block sibling margin collapse for Milestone Y issue 3
+Layout applies [CSS 2.2 §8.3.1](https://www.w3.org/TR/CSS22/box.html#collapsing-margins)
+to supported horizontal-writing-mode block flow. Adjacent vertical margins
+form an adjoining group. Its used advance is the largest positive margin
+plus the most negative margin, with zero for an absent sign. Layout carries
+both extremes when merging groups. Adding intermediate advances or taking
+their maximum could lose a negative contribution. Horizontal margins remain
+independent.
 
-This document records the first implemented margin-collapse subset. It builds
-on Y2's `FlowMargins` model by making collapse a named block-flow decision
-instead of an accidental result of cursor arithmetic.
+## Supported connections
 
-Related code:
+| Connection | Conditions |
+| --- | --- |
+| Adjacent siblings | In-flow block-level boxes in the same parent's block flow. Deferred absolute and fixed children are skipped. A block-level formatting root or block image can still participate through its outer margins. |
+| Parent and first child | Ordinary in-flow block parent and its first in-flow block child, with zero top border and padding on the parent. The child's adjoining group contributes to the parent's top margin. |
+| Parent and last child | Ordinary in-flow block parent with computed `height: auto` and zero bottom border and padding, with an in-flow block child at the end. The child's adjoining group contributes to the parent's bottom margin. |
+| Through an empty block | Ordinary block with zero vertical padding and border, computed auto or zero pixel height, and either no in-flow children or only children whose margins collapse through. Left and right padding and borders are permitted. |
 
-- `crates/layout/src/flow.rs`
-- `crates/layout/src/inline/refine.rs`
-- `crates/layout/src/box_tree/tests/projection.rs`
+Parent-edge and empty-block connections stop at the document element,
+standalone layout roots, independent formatting contexts, flex items, and
+supported replaced boxes. List items with generated markers keep their
+internal margins separate for the current marker model. Generated inline
+content stops collapse through its container. An anonymous block wrapping
+an inline run contributes its own box to block flow and separates the
+margins on either side of the run. Whitespace-only runs removed by box
+generation contribute no box.
 
-Related documents:
+Computed `overflow: hidden`, `auto`, and `scroll` establish independent
+contexts for block contents. `overflow: clip` provides clipping and leaves
+adjoining rules in effect, as described in
+[CSS Overflow Level 3 §3.1](https://www.w3.org/TR/css-overflow-3/#overflow-properties).
 
-- `docs/rendering/y1-advanced-flow-layout-architecture-contract.md`
-- `docs/rendering/y2-structured-margin-handling.md`
+## Placement and debug output
 
-## Supported Scope
+Layout computes block margin groups during bottom-up projection of the
+generated tree. Block placement consumes these groups in flow order. A
+through block keeps its group pending for the next sibling. Its border
+position uses the margins preceding its bottom edge, or the parent's content
+start if its margins adjoin the parent's top. The group's eventual placement
+advance is independent of the through box's border position.
 
-Y3 supports collapsing between adjacent in-flow block siblings inside the same
-normal-flow block container.
+A parent starts its first adjoining block group at its own content start.
+A trailing group that joins the parent's bottom margin contributes outside
+the parent. Its auto height ends at the last non-through child's bottom
+border, or zero when every child collapses through. See
+[CSS 2.2 §10.6.3](https://www.w3.org/TR/CSS22/visudet.html#normal-block).
+Layout accumulates local advances in flow order and clamps the used content
+height at zero. Each box's margin rectangle stays based on its own used
+margins. Paint and hit testing consume the final geometry.
 
-For two adjacent in-flow block siblings:
+The advanced-flow snapshot shows sibling decisions as part of the border
+placement record. It shows parent/child and through groups on the owning
+box, with the case, signed extremes, and resulting margin. The retained
+layout artifact preserves these records with the geometry.
 
-```text
-previous border block-end
-  + collapse(previous block-end margin, next block-start margin)
-  = next border block-start
-```
+## Deferred cases
 
-The collapsed margin uses the CSS positive/negative rule already modeled by
-`CollapsedMargin`:
-
-- if positive margins are present, use the largest positive margin
-- if negative margins are present, add the most negative margin
-- if only negative margins are present, the most negative margin wins
-- zero participates as the missing positive or negative group
-
-The first in-flow block child keeps its own block-start margin. The last
-in-flow block child keeps its own block-end margin. Parent/child collapse is
-not part of Y3.
-
-## Layout Contract
-
-`BlockFlowMarginCollapseCursor` owns block-axis sibling collapse for the current
-supported subset. The normal-flow layout pass asks the cursor for each
-block-level child's border block-start before laying that child out, then
-records the child's border block-end and block-end margin after layout.
-
-This keeps the sequence deterministic:
-
-```text
-parent content block-start
-  -> next_in_flow_block(child margins)
-  -> child layout
-  -> finish_in_flow_block(child border size, child margins)
-  -> parent auto content block-size
-```
-
-The cursor never collapses inline participants, atomic inline boxes, or
-out-of-flow descendants. The current tree does not yet contain positioned
-out-of-flow participation, floats, clearance, or fragmentation, so those remain
-explicitly outside this implementation.
-
-## Boundaries And Non-Goals
-
-Y3 deliberately does not implement:
-
-- parent block-start with first in-flow child collapse
-- parent block-end with last in-flow child collapse
-- empty-block self-collapse
-- border or padding boundary checks for parent/child collapse
-- clearance
-- floats
-- fragmentation
-- positioned out-of-flow margin behavior
-- margin-collapse debug records attached to layout boxes
-
-Those cases require additional boundary and content preconditions before the
-collapse category names from Y1 can become concrete layout decisions.
-
-## Determinism
-
-Sibling collapse decisions are pure functions of the previous sibling's
-block-end margin and the next sibling's block-start margin. A
-`MarginCollapseDecision` records the case, both input margins, and the collapsed
-result so future debug surfaces can expose the same semantic data without
-recomputing layout.
-
-Negative collapsed margins may place a sibling border box above the previous
-sibling's border block-end. Parent auto content block-size remains
-non-negative by clamping the final content contribution at zero, matching the
-existing sizing contract for block-axis used sizes.
+- Floats and clearance are outside the current CSS and Layout subset.
+  Their declarations have no effect on current block flow. Actual clearance
+  will need to end or restrict adjoining groups when implemented.
+- Standalone `display: flow-root`, fragmentation, and vertical writing modes
+  are deferred. The CSS cascade uses its existing supported display fallback
+  when it encounters `flow-root`.
+- Authored percentage heights separate the bottom and through connections,
+  even when an indefinite containing height yields an auto used height.
+  CSS minimum and maximum heights and more general height-dependent collapse
+  are deferred.
+- Inline boxes that ultimately produce no contributing line are treated
+  conservatively as separators when box generation retains them. Full
+  line-box-dependent adjoining rules await the expanded inline model.
+- Full sizing of BFC roots with overlapping or negative block margins and
+  root/body viewport propagation are outside the subset.

@@ -38,15 +38,13 @@ supported subset, and the extension points describe where later work belongs.
   one atomic position in the outer line. The inline-block's contents are
   laid out in its own scope. [Inline formatting](w7-inline-formatting-context-foundations.md)
 - **Margins and overflow.** Margins affect placement outside the border box.
-  The implemented Y3 collapse subset handles adjoining block-axis margins of
-  adjacent in-flow block siblings. A collapsed set adds its largest positive
-  margin to its most negative margin, with zero for an absent sign. Layout
-  applies the relevant adjacency and separation rules before collapsing.
-  Parent/child and empty-block self-collapse require additional rules and
-  evidence before they can be considered supported. Layout derives supported
-  formatting-context effects and clip metadata from computed overflow
-  policy and used geometry. Clipping preserves the resolved box size.
-  [Sibling margin collapse](y3-margin-collapsing-supported-subset.md) ·
+  Layout groups adjoining vertical margins of in-flow block siblings,
+  eligible parent and child edges, and supported empty blocks. A collapsed
+  set adds its largest positive margin to its most negative margin, with
+  zero for an absent sign. Layout derives formatting-context effects and
+  clip metadata from computed overflow policy and used geometry. Clipping
+  preserves the resolved box size.
+  [Adjoining margin collapse](y3-margin-collapsing-supported-subset.md) ·
   [Overflow policy](y4-overflow-semantics-supported-subset.md)
 
 ## Ownership

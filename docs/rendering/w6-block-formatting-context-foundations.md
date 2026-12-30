@@ -180,9 +180,10 @@ internal regression contracts in deterministic tree order.
 
 ## Deferred Work
 
-Parent/child and empty-block margin collapse, float-aware BFC extent,
-positioned geometry, `flow-root`, containment, scrolling, and fragmentation
-remain deferred. The
+AL5 covers [adjoining margins](y3-margin-collapsing-supported-subset.md) at
+supported parent and child edges and through empty blocks. Float-aware BFC
+extent, positioned geometry, `flow-root`, containment, scrolling, and
+fragmentation remain deferred. The
 [feature gap tracker](../engine-feature-gap-tracker.md#al4-normal-flow-block-layout-1155)
 records limitations and fallbacks.
 

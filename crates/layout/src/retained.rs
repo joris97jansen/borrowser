@@ -200,6 +200,7 @@ struct RetainedLayoutBox {
     image_sizing: Option<crate::replaced::size::ImageSizing>,
     contains_image: bool,
     block_flow_placement: Option<BlockFlowBlockPlacement>,
+    block_margin_collapse: crate::margin_collapse::BlockMarginCollapse,
     overflow_policy: OverflowPolicy,
 }
 
@@ -248,6 +249,7 @@ impl RetainedLayoutBox {
             image_sizing: layout.image_sizing,
             contains_image: layout.contains_image,
             block_flow_placement: layout.block_flow_placement,
+            block_margin_collapse: layout.block_margin_collapse,
             overflow_policy: layout.overflow_policy,
         }
     }
@@ -307,6 +309,7 @@ impl RetainedLayoutBox {
             image_sizing: self.image_sizing,
             contains_image: self.contains_image,
             block_flow_placement: self.block_flow_placement,
+            block_margin_collapse: self.block_margin_collapse,
             overflow_policy: self.overflow_policy,
         })
     }

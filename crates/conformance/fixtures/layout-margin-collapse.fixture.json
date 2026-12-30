@@ -1,0 +1,11 @@
+{
+  "id": "layout/margin-collapse",
+  "input": "layout-margin-collapse.html",
+  "requires_javascript": false,
+  "classification": { "kind": "runnable" },
+  "observations": {
+    "layout": { "kind": "compare", "targets": ["host", "outer", "inner", "leaf", "empty", "after"] }
+  },
+  "expectation": { "kind": "match" },
+  "expected": { "kind": "projection", "path": "layout-margin-collapse.expected.json" }
+}

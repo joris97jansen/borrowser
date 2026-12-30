@@ -84,10 +84,16 @@ existing out-of-flow participant registry.
   - logical margins
   - border-box and content-box geometry
   - child count
+  - AL5 parent/child and empty-block margin groups, when present
 
 `BlockFlowBlockPlacement::as_debug_label()` prints the retained
 `border-block-start` and either `margin-collapse=none` or the
 `MarginCollapseDecision` debug label.
+
+AL5 emits a `margin-group` for each parent edge that adjoins a child margin
+and for each collapse-through block. The group label records its case,
+both signed extremes, and the resulting advance. The snapshot uses the
+same groups the placement pass consumes.
 
 ## Determinism Rules
 
@@ -142,8 +148,6 @@ compatibility.
 
 Y8 deliberately does not implement:
 
-- parent/child margin collapse
-- empty-block self-collapse
 - final absolute or fixed geometry
 - relative visual offsets
 - sticky positioning behavior

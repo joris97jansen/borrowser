@@ -1166,7 +1166,8 @@ fn ak8_accepted_image_overflow_keeps_visible_ends_after_cancellation() {
     for success in [true, false] {
         let (mut tab, rx) = addressing_tab(concat!(
             "<!doctype html><div style='display:block;width:34px;height:24px;",
-            "background-color:#314159;overflow:clip'>",
+            // Keep the image's negative margin inside the clipping ancestor.
+            "background-color:#314159;overflow:hidden'>",
             "<img src=s style='display:block;width:40px;height:30px;overflow:clip;",
             "margin-left:-1073741824px;padding-left:1073741824px;",
             "margin-top:-1073741824px;padding-top:1073741824px;",
