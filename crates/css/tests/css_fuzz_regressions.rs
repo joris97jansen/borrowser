@@ -11,6 +11,25 @@ use std::path::{Path, PathBuf};
 const META_FORMAT_V1: &str = "css-fuzz-regression-v1";
 
 #[test]
+fn replay_aq8_page_recovery_seed_deterministically() {
+    use css::cascade::fuzz::{
+        CssCascadeFuzzConfig, CssCascadeFuzzTermination, run_seeded_cascade_fuzz_case,
+    };
+    use css::syntax::derive_css_fuzz_seed;
+
+    let bytes = include_bytes!("fixtures/model/aq8_page_rules.css");
+    let config = CssCascadeFuzzConfig {
+        seed: derive_css_fuzz_seed(bytes),
+        ..CssCascadeFuzzConfig::default()
+    };
+    let first = run_seeded_cascade_fuzz_case(bytes, config.clone()).unwrap();
+    let replay = run_seeded_cascade_fuzz_case(bytes, config).unwrap();
+    assert_eq!(first, replay);
+    assert_eq!(first.termination, CssCascadeFuzzTermination::Completed);
+    assert_eq!(first.stylesheet_cases_observed, 2);
+}
+
+#[test]
 fn hosted_css_parser_reproducer_is_promoted_byte_identically() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let raw =

@@ -13,6 +13,7 @@ lifetime. [AQ4](../css/aq4-media-query-evaluation.md) consumes these facts in CS
 | Device pixel ratio (DPR) | Finite positive device pixels per CSS pixel at the effective scale. |
 | Medium | Screen or print. `all` is a query type. |
 | Page box | Optional validated CSS pixel dimensions on a print target. Selecting print alone supplies no page box. |
+| Page margins | Optional finite signed CSS-pixel distances on the print context, independently available from the box. |
 | Orientation | Portrait when height is at least width, including a square or 0 × 0. Otherwise landscape. |
 | Resolution | For the current square-pixel screen model, the DPR in dppx. Printer resolution is unavailable. |
 | Color | Optional minimum bits per color component. Zero indicates non-color. The screen adapter has no reliable color-depth input and reports unavailable. |
@@ -20,7 +21,9 @@ lifetime. [AQ4](../css/aq4-media-query-evaluation.md) consumes these facts in CS
 The viewport always has its own orientation. Screen media dimensions use the
 outer viewport including scrollbars. Print media dimensions and orientation
 use the supplied page box. Both are unavailable for print without a box.
-Page area, margins and physical sheet dimensions are separate concerns.
+Supplied margins are carried as print context facts. The query projection
+uses the page box. See [AQ8](aq8-print-page-context.md) for the page area,
+authored declarations and physical sheet boundaries.
 
 See [Media Queries 4 media types](https://www.w3.org/TR/mediaqueries-4/#media-types),
 [width](https://www.w3.org/TR/mediaqueries-4/#width),
@@ -33,7 +36,8 @@ and [CSS Paged Media §3](https://www.w3.org/TR/css-page-3/#page-model).
 
 ## Generation and invalidation
 
-For a document frame, `view::content` reads the available rectangle after
+For an ordinary document frame, Tab calls `view::prepare_screen_environment`.
+It reads the available rectangle after
 the shell has allocated its chrome and before the central panel opens the
 scroll area. One logical egui point corresponds to one CSS pixel. The
 rectangle's edges already have egui's 1/32-point rounding. A finite,
@@ -46,7 +50,9 @@ has a 640 × 148 viewport and a 630-point client width.
 The effective pixels per point include egui zoom and native scale. At DPR 2,
 a 640 CSS pixel viewport still measures 640 CSS pixels. Visual pinch scale
 and image density are independent. Screen frames establish the screen target.
-An explicit Browser update can supply print facts without starting print output.
+The crate-private `PageState::update_frame_environment` entry accepts supplied
+print facts as an optional validated width/height pair and an independently
+optional validated four-side margin tuple. Print output remains deferred.
 
 A new document starts unestablished at generation zero. First establishment
 advances to one. Each update compares all effective inputs together at their
@@ -66,7 +72,8 @@ environment reason clears independently of pending DOM and stylesheet work.
 Viewport size changes mark viewport Layout and downstream Paint. The aggregate
 Layout input generation distinguishes 639.875 and 640.125 CSS pixels even
 when they share the same quantized [AC6 width key](ac6-retained-layout-artifact-foundation.md).
-Medium and page-box changes conservatively request document Layout and Paint.
+Medium, page-box and page-margin changes conservatively request document
+Layout and Paint. A margin-only change preserves CSS compatibility.
 A supplied print box can change active CSS and the resulting ordinary shared
 Layout. Page-area constraints remain unavailable, so viewport declarations
 retain their print fallback. On DPR and atlas-capacity changes, document Layout
@@ -83,10 +90,11 @@ repaint. Paired frame recording validates the current environment generation
 and both keys. A recorded observation also passes the document, settlement
 and accepted-output checks.
 
-Invalid dimensions, invalid DPR and exhausted counters reject the update
-before committing any part. The view reports follow-up required without
-scheduling a retry loop. A failed style attempt retains the installed facts
-and pending requests. Repeating the same inputs can complete the work without
+Invalid dimensions, invalid DPR and nonfinite margins fail validation.
+Counter exhaustion rejects the update before committing any part. The view
+reports follow-up required without scheduling a retry loop. A failed style
+attempt retains the installed facts and pending requests. Repeating the same
+inputs can complete the work without
 advancing the generation again. Browser consumes requests only after recording
 a coherent Layout and Paint pair. A discarded output or a new follow-up still
 prevents final frame acceptance.
@@ -110,9 +118,11 @@ environment: generation=2
 ```
 
 The first establishment records `initial`. Later changes list width, height,
-DPR, medium, page box, color, continuous viewport orientation and media
-orientation in that order, omitting unchanged fields. A print box can change
-media orientation at an unchanged continuous viewport.
+DPR, medium, page box, page margins, color, continuous viewport orientation
+and media orientation in that order, omitting unchanged fields. A print box
+can change media orientation at an unchanged continuous viewport. A print
+snapshot also reports `page-margins-css-px` immediately after the page box,
+with top, right, bottom and left values or an unavailable marker.
 
 The work plan and frame trace report whether the update changed inputs,
 preserved pending work for retry, or was a clean no-op. The pending summary
@@ -129,6 +139,6 @@ CSS owns query parsing, internal rule activation and dependency classification.
 size. Font atlas capacity affects measurement identity separately from CSS
 environment identity. Nonblank HTML stylesheet media attributes remain deferred.
 [AQ7](aq7-responsive-images.md) uses the validated environment for responsive
-image reselection before Style preparation. Page constraints beyond the page
-box, fragmentation, print rendering, device emulation and independent visual
-viewports remain outside this foundation.
+image reselection before Style preparation. Used page area, fragmentation,
+print rendering, device emulation and independent visual viewports remain
+deferred.

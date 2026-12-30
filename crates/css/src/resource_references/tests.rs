@@ -1,4 +1,19 @@
 use super::*;
+
+#[test]
+fn aq8_margin_box_url_stays_a_single_passive_observation() {
+    let parsed = sheet("@page {margin:1px; @top-left {content:url(page-logo.png)} size:a4}");
+    let report = discover_stylesheet_resource_references(&parsed, &ParseOptions::stylesheet());
+
+    assert_eq!(report.references.len(), 1);
+    let reference = &report.references[0];
+    assert_eq!(value(reference), "page-logo.png");
+    assert_eq!(reference.role, CssResourceRole::Unknown);
+    assert_eq!(reference.contexts, [CssResourceContext::UnsupportedRule; 2]);
+    assert_eq!(reference.declaration_applicability, None);
+    assert_eq!(reference.selector_matchability, None);
+}
+
 fn sheet(text: &str) -> model::StylesheetParse {
     crate::parse_stylesheet_with_options(text, &ParseOptions::stylesheet())
 }

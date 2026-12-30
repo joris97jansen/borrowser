@@ -175,6 +175,7 @@ impl<'source> CollectedAtRule<'source> {
 pub enum AtRuleSkipReason {
     MediaConditional,
     MediaWithoutBlock,
+    PageRule,
     SupportsDeferred,
     ImportDeferred,
     LayerDeferred,
@@ -189,6 +190,7 @@ impl AtRuleSkipReason {
         match self {
             Self::MediaConditional => "media-conditional",
             Self::MediaWithoutBlock => "media-without-block",
+            Self::PageRule => "page-rule",
             Self::SupportsDeferred => "supports-deferred",
             Self::ImportDeferred => "import-deferred",
             Self::LayerDeferred => "layer-deferred",
@@ -861,6 +863,8 @@ fn at_rule_skip_reason(name: Option<&str>) -> AtRuleSkipReason {
     };
     if name.eq_ignore_ascii_case("media") {
         AtRuleSkipReason::MediaConditional
+    } else if name.eq_ignore_ascii_case("page") {
+        AtRuleSkipReason::PageRule
     } else if name.eq_ignore_ascii_case("supports") {
         AtRuleSkipReason::SupportsDeferred
     } else if name.eq_ignore_ascii_case("import") {

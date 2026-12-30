@@ -1,6 +1,7 @@
 use super::super::{
-    AtRuleBlock, Declaration, DeclarationValue, PreservedBlock, PreservedComponentList, Rule,
-    Stylesheet,
+    AtRuleBlock, Declaration, DeclarationValue, PageBlockItemKind, PageDeclarationValue,
+    PageIgnoredReason, PageOrientation, PagePaper, PageRule, PageRuleReason, PageSide, PageSize,
+    PreservedBlock, PreservedComponentList, Rule, Stylesheet,
 };
 use super::labels::{
     block_kind_label, indexed_label, origin_label, property_name_kind_label, quoted_raw, span_label,
@@ -119,6 +120,22 @@ fn write_rule(
                     writeln!(out, "{indent_str}  media {line}").expect("write media snapshot");
                 }
             }
+            if let Some(page) = &rule.page {
+                write_page(out, page, indent + 2);
+            }
+            for child in &rule.children {
+                if let Rule::At(at) = &child.rule
+                    && let Some(page) = &at.page
+                {
+                    writeln!(
+                        out,
+                        "{indent_str}  conditional-page @{}..{}",
+                        at.span.start, at.span.end
+                    )
+                    .expect("write conditional page span");
+                    write_page(out, page, indent + 4);
+                }
+            }
             write_component_list(out, input, "prelude", &rule.prelude, indent + 2);
             match &rule.block {
                 Some(AtRuleBlock::Preserved(block)) => {
@@ -126,6 +143,108 @@ fn write_rule(
                 }
                 None => writeln!(out, "{}  block @<none>", indent_str).expect("write absent block"),
             }
+        }
+    }
+}
+
+fn write_page(out: &mut String, page: &PageRule, indent: usize) {
+    let padding = " ".repeat(indent);
+    let items = match page {
+        PageRule::Parsed(items) => {
+            writeln!(out, "{padding}page: parsed").expect("write page status");
+            items
+        }
+        PageRule::Deferred(reason) => {
+            let label = match reason {
+                PageRuleReason::UnsupportedSelector => "unsupported-selector",
+                PageRuleReason::ConditionalPlacement => "conditional-placement",
+                PageRuleReason::MissingBlock => "missing-block",
+                PageRuleReason::UnclosedBlock => "unclosed-block",
+                PageRuleReason::IncompleteSource => "incomplete-source",
+                PageRuleReason::ItemStorageUnavailable => "item-storage-unavailable",
+                PageRuleReason::StatementLimit { .. } => "statement-limit",
+            };
+            write!(out, "{padding}page: deferred {label}").expect("write page status");
+            if let PageRuleReason::StatementLimit { limit } = reason {
+                write!(out, " limit={limit}").expect("write page limit");
+            }
+            out.push('\n');
+            return;
+        }
+    };
+    for item in items {
+        write!(out, "{padding}  @{}..{} ", item.span.start, item.span.end)
+            .expect("write page item span");
+        match item.kind {
+            PageBlockItemKind::Declaration {
+                value,
+                ref important,
+            } => {
+                write_page_value(out, value).expect("write page value");
+                if let Some(annotation) = important {
+                    write!(
+                        out,
+                        " important @{}..{}",
+                        annotation.span.start, annotation.span.end
+                    )
+                    .expect("write page priority provenance");
+                }
+                out.push('\n');
+            }
+            PageBlockItemKind::Ignored(reason) => {
+                let reason = match reason {
+                    PageIgnoredReason::UnsupportedMarginBox => "unsupported-margin-box",
+                    PageIgnoredReason::UnsupportedNestedAtRule => "unsupported-nested-at-rule",
+                    PageIgnoredReason::MalformedDeclaration => "malformed-declaration",
+                    PageIgnoredReason::UnsupportedProperty => "unsupported-property",
+                    PageIgnoredReason::UnsupportedValue => "unsupported-value",
+                };
+                writeln!(out, "ignored {reason}").expect("write ignored page item");
+            }
+        }
+    }
+}
+
+fn write_page_value(out: &mut String, value: PageDeclarationValue) -> std::fmt::Result {
+    let orientation_label = |orientation| match orientation {
+        PageOrientation::Portrait => "portrait",
+        PageOrientation::Landscape => "landscape",
+    };
+    match value {
+        PageDeclarationValue::Size(PageSize::Auto) => write!(out, "size: auto"),
+        PageDeclarationValue::Size(PageSize::Orientation(orientation)) => {
+            write!(out, "size: {}", orientation_label(orientation))
+        }
+        PageDeclarationValue::Size(PageSize::Paper { paper, orientation }) => {
+            let paper = match paper {
+                PagePaper::A4 => "a4",
+                PagePaper::Letter => "letter",
+            };
+            write!(out, "size: {paper}")?;
+            if let Some(orientation) = orientation {
+                write!(out, " {}", orientation_label(orientation))?;
+            }
+            Ok(())
+        }
+        PageDeclarationValue::Size(PageSize::Absolute { width, height }) => {
+            write!(out, "size: {}px {}px", width.get(), height.get())
+        }
+        PageDeclarationValue::Margins([top, right, bottom, left]) => write!(
+            out,
+            "margin: {}px {}px {}px {}px",
+            top.get(),
+            right.get(),
+            bottom.get(),
+            left.get()
+        ),
+        PageDeclarationValue::Margin(side, value) => {
+            let side = match side {
+                PageSide::Top => "top",
+                PageSide::Right => "right",
+                PageSide::Bottom => "bottom",
+                PageSide::Left => "left",
+            };
+            write!(out, "margin-{side}: {}px", value.get())
         }
     }
 }

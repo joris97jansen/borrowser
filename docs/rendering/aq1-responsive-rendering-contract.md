@@ -218,13 +218,16 @@ information. [PaintPhaseInput](../../crates/gfx/src/paint/mod.rs) borrows
 Layout output. Existing [inline fragments](al1-normal-flow-layout-contract.md)
 describe placements within lines. Pagination remains deferred.
 
-**AQ print foundations.** Browser selects the print medium and supplies
-target constraints. CSS evaluates print and universal rules in source
-order alongside other applicable styles. Distinguish the physical sheet
-from the CSS page box placed on it. Paged media queries use page-box
-dimensions. Layout derives the page area after accounting for margins,
-borders and padding. The page area establishes the initial containing
-block for document layout.
+**AQ print foundations.** The internal `PageState::update_frame_environment`
+entry selects the print medium and supplies an optional page-box pair and an
+independently optional four-side margin tuple. CSS evaluates print
+and universal media rules in source order alongside other applicable styles.
+The [AQ8 contract](aq8-print-page-context.md) defines the context and the
+separate authored `@page` model. Paged media queries use the supplied
+page-box dimensions. The physical sheet can differ from the CSS page box
+placed on it. Future paged Layout will derive the page area after accounting
+for margins, borders and padding. That area establishes the initial
+containing block for document layout.
 
 For an 800 CSS px page box with 40 px margins on each side and zero
 border and padding, the query width is 800 px and the available page area

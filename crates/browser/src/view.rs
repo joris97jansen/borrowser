@@ -253,6 +253,7 @@ fn overlay_lines(loading: bool, status: Option<&str>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rendering::environment::{PageContext, PageMargins};
 
     #[test]
     fn aq2_screen_preserves_zero_and_rejects_invalid_measurements() {
@@ -380,20 +381,22 @@ mod tests {
         let targets = [
             (RenderingTarget::Screen, 64.0, (255, 0, 0, 255)),
             (
-                RenderingTarget::Print { page_box: None },
-                80.0,
-                (0, 0, 255, 255),
-            ),
-            (
                 RenderingTarget::Print {
-                    page_box: Some(CssViewportSize::new(500.0, 750.0).unwrap()),
+                    page: PageContext::default(),
                 },
                 80.0,
                 (0, 0, 255, 255),
             ),
             (
                 RenderingTarget::Print {
-                    page_box: Some(CssViewportSize::new(750.0, 500.0).unwrap()),
+                    page: PageContext::new(Some(CssViewportSize::new(500.0, 750.0).unwrap()), None),
+                },
+                80.0,
+                (0, 0, 255, 255),
+            ),
+            (
+                RenderingTarget::Print {
+                    page: PageContext::new(Some(CssViewportSize::new(750.0, 500.0).unwrap()), None),
                 },
                 120.0,
                 (0, 128, 0, 255),
@@ -457,6 +460,284 @@ mod tests {
                 assert!(pending.is_empty());
             }
         }
+    }
+
+    #[test]
+    fn aq8_supplied_print_context() {
+        use crate::rendering::{RelayoutExecution, RepaintExecution, RetainedStyleArtifactAction};
+
+        let mut page = page_for_frame(concat!(
+            "<!doctype html><style>",
+            "@page {size:400px 900px; margin:91px; @top-left {margin-left:92px}}",
+            "#sample{display:block;width:40px;height:20px;margin-left:3px;background-color:black}",
+            "@media print{#sample{width:80px;background-color:blue}}",
+            "@media print and (min-width:700px) and (orientation:landscape){",
+            "#sample{width:120px;background-color:green}}",
+            "@media screen{#sample{width:60px;background-color:red}}",
+            "</style><div id=sample></div>",
+        ));
+        let ctx = Context::default();
+        let mut pending = PendingRenderWork::default();
+        let mut input = DocumentInputState::new();
+        let viewport = CssViewportSize::new(640.0, 480.0).unwrap();
+        let landscape_box = CssViewportSize::new(750.0, 500.0).unwrap();
+        let print_with_margins = RenderingTarget::Print {
+            page: PageContext::new(
+                Some(landscape_box),
+                Some(PageMargins::new(20.0, 50.0, 30.0, 60.0).unwrap()),
+            ),
+        };
+        let stylesheet_generation = page
+            .retained_render_state_debug_snapshot()
+            .generations
+            .stylesheet_generation;
+        let screen = (RenderingTarget::Screen, 60.0, (255, 0, 0, 255));
+        let print = (print_with_margins, 120.0, (0, 128, 0, 255));
+        for (index, ((target, width, color), generation)) in [
+            (screen, 1),
+            (
+                (
+                    RenderingTarget::Print {
+                        page: PageContext::default(),
+                    },
+                    80.0,
+                    (0, 0, 255, 255),
+                ),
+                2,
+            ),
+            (
+                (
+                    RenderingTarget::Print {
+                        page: PageContext::new(Some(landscape_box), None),
+                    },
+                    120.0,
+                    (0, 128, 0, 255),
+                ),
+                3,
+            ),
+            (print, 4),
+            (print, 4),
+            (screen, 5),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let repeat = index == 4;
+            let margin_only = index == 3;
+            let facts = RenderingEnvironment {
+                viewport,
+                dpr: DevicePixelRatio::new(1.0).unwrap(),
+                target,
+                color_bits: None,
+            };
+            if let Some(request) = page.update_frame_environment(facts, 2048).unwrap() {
+                pending.push(request);
+            }
+            assert_eq!(page.environment_generation().unwrap().0, generation);
+            let mut styled_owner = None;
+            let outcome =
+                execute_supplied_frame(&ctx, &mut page, &pending, &mut input, |style, plan| {
+                    let sample = block(style.root()).unwrap();
+                    styled_owner = Some(sample.node_id);
+                    assert_eq!(
+                        sample.style.width(),
+                        Some(css::LengthPercentage::Length(css::Length::Px(width)))
+                    );
+                    assert_eq!(sample.style.box_metrics().margin_left, 3.0);
+                    assert_eq!(sample.style.background_color(), color);
+                    assert_eq!(
+                        plan.environment.unwrap().style_requested,
+                        index != 0 && !repeat && !margin_only
+                    );
+                    if repeat {
+                        assert_eq!(plan.relayout_execution, RelayoutExecution::ReuseRetained);
+                        assert_eq!(plan.repaint_execution, RepaintExecution::ReuseRetained);
+                    } else if index != 0 {
+                        assert_eq!(plan.relayout_execution, RelayoutExecution::FullDocument);
+                        assert_eq!(plan.repaint_execution, RepaintExecution::FullDocument);
+                    }
+                });
+            let owner = styled_owner.unwrap();
+            let layout = outcome.retained_layout_result.as_ref().unwrap();
+            let paint = outcome.retained_paint_result.as_ref().unwrap();
+            assert_eq!(layout.artifact.source_viewport_width(), 640.0);
+            assert_eq!(box_width(layout.artifact.root(), owner), Some(width));
+            let painted = background(paint.artifact.tree().root(), owner).unwrap();
+            assert_eq!(painted.color, gfx::paint::PaintColor::from_rgba(color));
+            assert_eq!(painted.rect.width, width);
+            let result = record_frame(&mut page, &mut pending, outcome);
+            assert_eq!(result.status, PageFrameStatus::Rendered);
+            let execution = result.trace.unwrap().environment.unwrap();
+            assert_eq!(
+                execution.style == RetainedStyleArtifactAction::Reused,
+                repeat || margin_only
+            );
+            assert_eq!(
+                execution.layout == Some(layout::RetainedLayoutFrameAction::Reused),
+                repeat
+            );
+            assert_eq!(
+                execution.paint == Some(crate::rendering::RetainedPaintFrameAction::Reused),
+                repeat
+            );
+            assert!(pending.is_empty());
+            let retained = page.retained_render_state_debug_snapshot();
+            assert_eq!(
+                retained.generations.stylesheet_generation,
+                stylesheet_generation
+            );
+            let snapshot = retained.to_debug_snapshot();
+            if target == print_with_margins {
+                assert!(snapshot.contains("medium: print basis=page-box orientation=landscape"));
+                assert!(snapshot.contains("page-box-css-px: 750x500"));
+                assert!(
+                    snapshot.contains("page-margins-css-px: top=20 right=50 bottom=30 left=60")
+                );
+                assert!(snapshot.contains("changed: page-margins\n"));
+            } else if target == RenderingTarget::Screen {
+                assert!(!snapshot.contains("page-margins-css-px:"));
+            } else {
+                assert!(snapshot.contains("page-margins-css-px: unavailable"));
+            }
+        }
+    }
+
+    #[test]
+    fn aq8_margin_only_change_rejects_stale_frame_and_retries() {
+        use crate::rendering::environment::EnvironmentChange;
+        use crate::rendering::{
+            IntrinsicRenderInvalidationSource, RelayoutExecution, RepaintExecution,
+            RetainedPaintFrameAction, RetainedStyleArtifactAction,
+            render_intrinsic_invalidation_request,
+        };
+
+        let mut page = page_for_frame(concat!(
+            "<!doctype html><style>#sample{display:block;width:40px}",
+            "@media print{#sample{width:80px;height:20px;background-color:blue}}",
+            "</style><div id=sample></div>",
+        ));
+        let ctx = Context::default();
+        let mut pending = PendingRenderWork::default();
+        let mut input = DocumentInputState::new();
+        let page_box = CssViewportSize::new(750.0, 500.0).unwrap();
+        let print = RenderingEnvironment {
+            viewport: CssViewportSize::new(640.0, 480.0).unwrap(),
+            dpr: DevicePixelRatio::new(1.0).unwrap(),
+            target: RenderingTarget::Print {
+                page: PageContext::new(Some(page_box), None),
+            },
+            color_bits: None,
+        };
+        pending.push(page.update_frame_environment(print, 2048).unwrap().unwrap());
+        let initial = execute_supplied_frame(&ctx, &mut page, &pending, &mut input, |_, _| {});
+        assert_eq!(
+            record_frame(&mut page, &mut pending, initial).status,
+            PageFrameStatus::Rendered
+        );
+        pending.push(render_intrinsic_invalidation_request(
+            IntrinsicRenderInvalidationSource::InputStateChanged,
+        ));
+        let old = execute_supplied_frame(&ctx, &mut page, &pending, &mut input, |_, _| {});
+        let old_layout_key = old.retained_layout_result.as_ref().unwrap().key;
+        let old_paint_key = old.retained_paint_result.as_ref().unwrap().key;
+        let before = page.retained_render_state_debug_snapshot();
+        let print_with_margins = RenderingEnvironment {
+            target: RenderingTarget::Print {
+                page: PageContext::new(
+                    Some(page_box),
+                    Some(PageMargins::new(20.0, 30.0, 40.0, 50.0).unwrap()),
+                ),
+            },
+            ..print
+        };
+        assert_eq!(
+            page.update_frame_environment(print_with_margins, 2048),
+            Ok(None)
+        );
+        let changed = page.retained_render_state_debug_snapshot();
+        let work = page.environment_work().unwrap();
+        assert!(work.pending.contains(EnvironmentChange::PageMargins));
+        assert!(work.updated);
+        assert!(!work.style_requested);
+        assert_eq!(
+            changed.environment.unwrap().generation.0,
+            before.environment.unwrap().generation.0 + 1
+        );
+        assert_eq!(
+            changed.generations.layout_input_generation,
+            before.generations.layout_input_generation + 1
+        );
+        assert_eq!(
+            changed.generations.text_measurement_generation,
+            before.generations.text_measurement_generation
+        );
+        let requests = pending.clone();
+        let rejected = record_frame(&mut page, &mut pending, old);
+        assert_eq!(rejected.status, PageFrameStatus::FollowupRequired);
+        assert!(rejected.trace.is_none());
+        assert_eq!(page.retained_render_state_debug_snapshot(), changed);
+        assert_eq!(page.environment_work(), Some(work));
+        assert_eq!(pending, requests);
+
+        assert_eq!(
+            page.update_frame_environment(print_with_margins, 2048),
+            Ok(None)
+        );
+        assert_eq!(page.retained_render_state_debug_snapshot(), changed);
+        assert_eq!(
+            page.environment_work(),
+            Some(crate::rendering::environment::EnvironmentWork {
+                updated: false,
+                ..work
+            })
+        );
+        let mut owner = None;
+        let retry = execute_supplied_frame(&ctx, &mut page, &pending, &mut input, |style, plan| {
+            let sample = block(style.root()).unwrap();
+            owner = Some(sample.node_id);
+            assert_eq!(
+                sample.style.width(),
+                Some(css::LengthPercentage::Length(css::Length::Px(80.0)))
+            );
+            assert_eq!(sample.style.background_color(), (0, 0, 255, 255));
+            assert_eq!(plan.relayout_execution, RelayoutExecution::FullDocument);
+            assert_eq!(plan.repaint_execution, RepaintExecution::FullDocument);
+        });
+        let layout = retry.retained_layout_result.as_ref().unwrap();
+        let paint = retry.retained_paint_result.as_ref().unwrap();
+        assert_ne!(layout.key, old_layout_key);
+        assert_ne!(paint.key, old_paint_key);
+        assert_eq!(
+            box_width(layout.artifact.root(), owner.unwrap()),
+            Some(80.0)
+        );
+        let painted = background(paint.artifact.tree().root(), owner.unwrap()).unwrap();
+        assert_eq!(
+            painted.color,
+            gfx::paint::PaintColor::from_rgba((0, 0, 255, 255))
+        );
+        assert_eq!(painted.rect.width, 80.0);
+        let keys = (layout.key, paint.key);
+        let result = record_frame(&mut page, &mut pending, retry);
+        assert_eq!(result.status, PageFrameStatus::Rendered);
+        let execution = result.trace.unwrap().environment.unwrap();
+        assert_eq!(execution.style, RetainedStyleArtifactAction::Reused);
+        assert_eq!(
+            execution.layout,
+            Some(layout::RetainedLayoutFrameAction::Recomputed)
+        );
+        assert_eq!(execution.paint, Some(RetainedPaintFrameAction::Recomputed));
+        let published = page.retained_render_state_debug_snapshot();
+        assert_eq!(
+            (
+                published.layout_artifacts.key,
+                published.paint_artifacts.key
+            ),
+            (Some(keys.0), Some(keys.1))
+        );
+        assert!(published.dirty_state.entries.is_empty());
+        assert!(page.environment_work().unwrap().pending.is_empty());
+        assert!(pending.is_empty());
     }
 
     #[test]

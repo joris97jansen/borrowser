@@ -1,10 +1,11 @@
-//! Effective target facts owned by Browser. See the AQ2 rendering contract.
+//! Effective target facts owned by Browser. See the AQ2 and AQ8 contracts.
 use std::fmt::{self, Write};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EnvironmentUpdateError {
     InvalidDimension,
     InvalidDevicePixelRatio,
+    InvalidPageMargins,
     GenerationExhausted,
 }
 
@@ -79,17 +80,64 @@ impl DevicePixelRatio {
     }
 }
 
+/// Supplied physical page margins in CSS pixels, in top/right/bottom/left order.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PageMargins([f32; 4]);
+
+// Construction excludes nonfinite values and canonicalizes signed zero.
+impl Eq for PageMargins {}
+
+impl PageMargins {
+    pub fn new(
+        top: f32,
+        right: f32,
+        bottom: f32,
+        left: f32,
+    ) -> Result<Self, EnvironmentUpdateError> {
+        let sides = [top, right, bottom, left];
+        if sides.iter().any(|side| !side.is_finite()) {
+            return Err(EnvironmentUpdateError::InvalidPageMargins);
+        }
+        Ok(Self(sides.map(|side| if side == 0.0 { 0.0 } else { side })))
+    }
+
+    pub fn sides(self) -> [f32; 4] {
+        self.0
+    }
+}
+
+/// Supplied print facts. Neither field establishes a used page area.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PageContext {
+    page_box: Option<CssViewportSize>,
+    margins: Option<PageMargins>,
+}
+
+impl PageContext {
+    pub fn new(page_box: Option<CssViewportSize>, margins: Option<PageMargins>) -> Self {
+        Self { page_box, margins }
+    }
+
+    pub fn page_box(self) -> Option<CssViewportSize> {
+        self.page_box
+    }
+
+    pub fn margins(self) -> Option<PageMargins> {
+        self.margins
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RenderingTarget {
     Screen,
-    Print { page_box: Option<CssViewportSize> },
+    Print { page: PageContext },
 }
 
 impl RenderingTarget {
-    fn page_box(self) -> Option<CssViewportSize> {
+    fn page_context(self) -> Option<PageContext> {
         match self {
             Self::Screen => None,
-            Self::Print { page_box } => page_box,
+            Self::Print { page } => Some(page),
         }
     }
 }
@@ -121,7 +169,7 @@ impl RenderingEnvironment {
     pub fn media_size(self) -> Option<CssViewportSize> {
         match self.target {
             RenderingTarget::Screen => Some(self.viewport),
-            RenderingTarget::Print { page_box } => page_box,
+            RenderingTarget::Print { page } => page.page_box(),
         }
     }
 
@@ -144,6 +192,7 @@ pub(crate) enum EnvironmentChange {
     Dpr,
     Medium,
     PageBox,
+    PageMargins,
     Color,
     ViewportOrientation,
     MediaOrientation,
@@ -151,13 +200,14 @@ pub(crate) enum EnvironmentChange {
 }
 
 impl EnvironmentChange {
-    const ALL: [(Self, &'static str); 10] = [
+    const ALL: [(Self, &'static str); 11] = [
         (Self::Initial, "initial"),
         (Self::Width, "width"),
         (Self::Height, "height"),
         (Self::Dpr, "dpr"),
         (Self::Medium, "medium"),
         (Self::PageBox, "page-box"),
+        (Self::PageMargins, "page-margins"),
         (Self::Color, "color"),
         (Self::ViewportOrientation, "viewport-orientation"),
         (Self::MediaOrientation, "media-orientation"),
@@ -244,6 +294,8 @@ impl RetainedEnvironment {
             if before == facts {
                 return Ok(None);
             }
+            let before_page = before.target.page_context().unwrap_or_default();
+            let page = facts.target.page_context().unwrap_or_default();
             for (change, changed) in [
                 (Width, before.viewport.width != facts.viewport.width),
                 (Height, before.viewport.height != facts.viewport.height),
@@ -252,7 +304,8 @@ impl RetainedEnvironment {
                     Medium,
                     std::mem::discriminant(&before.target) != std::mem::discriminant(&facts.target),
                 ),
-                (PageBox, before.target.page_box() != facts.target.page_box()),
+                (PageBox, before_page.page_box() != page.page_box()),
+                (PageMargins, before_page.margins() != page.margins()),
                 (Color, before.color_bits != facts.color_bits),
                 (
                     ViewportOrientation,
@@ -306,9 +359,22 @@ impl RetainedEnvironment {
                 .media_size()
                 .map_or("unavailable", |s| s.orientation().label())
         )?;
-        match facts.target.page_box() {
+        let page = facts.target.page_context();
+        match page.and_then(PageContext::page_box) {
             Some(page) => writeln!(out, "  page-box-css-px: {}x{}", page.width, page.height)?,
             None => writeln!(out, "  page-box-css-px: unavailable")?,
+        }
+        if let Some(page) = page {
+            match page.margins() {
+                Some(margins) => {
+                    let [top, right, bottom, left] = margins.sides();
+                    writeln!(
+                        out,
+                        "  page-margins-css-px: top={top} right={right} bottom={bottom} left={left}"
+                    )?;
+                }
+                None => writeln!(out, "  page-margins-css-px: unavailable")?,
+            }
         }
         match facts.resolution_dppx() {
             Some(value) => writeln!(out, "  resolution-dppx: {value}")?,
@@ -327,6 +393,79 @@ impl RetainedEnvironment {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn aq8_print_page_context_validates_and_tracks_supplied_facts() {
+        for invalid in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            for side in 0..4 {
+                let mut values = [0.0; 4];
+                values[side] = invalid;
+                let [top, right, bottom, left] = values;
+                assert_eq!(
+                    PageMargins::new(top, right, bottom, left),
+                    Err(EnvironmentUpdateError::InvalidPageMargins)
+                );
+            }
+        }
+        let margins = PageMargins::new(-0.0, -5.0, 0.0, 900.0).unwrap();
+        assert_eq!(
+            margins.sides().map(f32::to_bits),
+            [0, (-5.0_f32).to_bits(), 0, 900.0_f32.to_bits()]
+        );
+        let unknown = PageContext::default();
+        let zero_margins = PageMargins::new(-0.0, 0.0, 0.0, 0.0).unwrap();
+        assert_ne!(unknown, PageContext::new(None, Some(zero_margins)));
+        let margins_only = PageContext::new(None, Some(margins));
+        let zero = PageContext::new(Some(CssViewportSize::new(0.0, 0.0).unwrap()), Some(margins));
+        assert_ne!(unknown, margins_only);
+        assert_eq!(
+            zero.page_box().unwrap().orientation(),
+            Orientation::Portrait
+        );
+        let facts = RenderingEnvironment {
+            viewport: CssViewportSize::new(640.0, 480.0).unwrap(),
+            dpr: DevicePixelRatio::new(2.0).unwrap(),
+            target: RenderingTarget::Print { page: unknown },
+            color_bits: None,
+        };
+        let first = RetainedEnvironment::transition(None, facts)
+            .unwrap()
+            .unwrap();
+        let with_margins = RenderingEnvironment {
+            target: RenderingTarget::Print { page: margins_only },
+            ..facts
+        };
+        let second = RetainedEnvironment::transition(Some(first), with_margins)
+            .unwrap()
+            .unwrap();
+        assert_eq!(with_margins.media_environment(), facts.media_environment());
+        assert_eq!(with_margins.media_size(), None);
+        assert_eq!(with_margins.resolution_dppx(), None);
+        let mut snapshot = String::new();
+        second.write_snapshot(&mut snapshot).unwrap();
+        assert!(snapshot.contains("  page-margins-css-px: top=0 right=-5 bottom=0 left=900\n"));
+        assert!(snapshot.ends_with("  changed: page-margins\n"));
+        assert_eq!(
+            RetainedEnvironment::transition(Some(second), with_margins),
+            Ok(None)
+        );
+        let third = RetainedEnvironment::transition(
+            Some(second),
+            RenderingEnvironment {
+                target: RenderingTarget::Print { page: zero },
+                ..facts
+            },
+        )
+        .unwrap()
+        .unwrap();
+        assert_ne!(
+            third.facts.media_environment(),
+            with_margins.media_environment()
+        );
+        assert!(third.changes.contains(EnvironmentChange::PageBox));
+        assert!(third.changes.contains(EnvironmentChange::MediaOrientation));
+        assert!(!third.changes.contains(EnvironmentChange::PageMargins));
+    }
 
     #[test]
     fn aq2_validates_effective_facts_and_degenerate_axes() {
@@ -409,12 +548,14 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(adjacent.generation.0, 3);
-        facts.target = RenderingTarget::Print { page_box: None };
+        facts.target = RenderingTarget::Print {
+            page: PageContext::default(),
+        };
         assert_eq!(facts.media_size(), None);
         assert_eq!(facts.resolution_dppx(), None);
         facts.viewport = CssViewportSize::new(800.0, 0.0).unwrap();
         facts.target = RenderingTarget::Print {
-            page_box: Some(CssViewportSize::new(600.0, 800.0).unwrap()),
+            page: PageContext::new(Some(CssViewportSize::new(600.0, 800.0).unwrap()), None),
         };
         facts.color_bits = Some(0);
         let print = RetainedEnvironment::transition(Some(wider), facts)
@@ -428,6 +569,7 @@ mod tests {
                 "  dpr: 1.25\n",
                 "  medium: print basis=page-box orientation=portrait\n",
                 "  page-box-css-px: 600x800\n",
+                "  page-margins-css-px: unavailable\n",
                 "  resolution-dppx: unavailable\n",
                 "  color-bits: 0\n",
                 "  changed: width medium page-box color media-orientation\n",

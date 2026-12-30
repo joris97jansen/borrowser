@@ -1,5 +1,6 @@
 use crate::input_state::DocumentInputState;
 use crate::page::{DomMutationFacts, PageState, StyleRecalcKind};
+use crate::rendering::environment::{PageContext, PageMargins};
 use crate::rendering::*;
 use crate::resources::ResourceManager;
 use egui::{CentralPanel, Context, Pos2, RawInput, Rect, Vec2};
@@ -2043,20 +2044,30 @@ fn aq2_target_changes_are_atomic_and_feed_real_work_plans() {
     page.update_environment(screen).unwrap().unwrap();
     seed_retained_paint_for_test(&mut page);
     let initial = page.retained_render_state_debug_snapshot();
-    let print = RenderingTarget::Print { page_box: None };
+    let print = RenderingTarget::Print {
+        page: PageContext::default(),
+    };
+    let page_box = CssViewportSize::new(800.0, 600.0).unwrap();
     let paged = RenderingTarget::Print {
-        page_box: Some(CssViewportSize::new(800.0, 600.0).unwrap()),
+        page: PageContext::new(Some(page_box), None),
+    };
+    let paged_with_margins = RenderingTarget::Print {
+        page: PageContext::new(
+            Some(page_box),
+            Some(PageMargins::new(1.0, 2.0, 3.0, 4.0).unwrap()),
+        ),
     };
     let mut pending = PendingRenderWork::default();
     for (target, color_bits, changed, layout_changed) in [
         (print, None, "medium media-orientation", true),
         (paged, None, "page-box media-orientation", true),
-        (paged, Some(0), "color", false),
-        (paged, Some(8), "color", false),
+        (paged_with_margins, None, "page-margins", true),
+        (paged_with_margins, Some(0), "color", false),
+        (paged_with_margins, Some(8), "color", false),
         (
             RenderingTarget::Screen,
             None,
-            "medium page-box color media-orientation",
+            "medium page-box page-margins color media-orientation",
             true,
         ),
     ] {
@@ -2210,6 +2221,54 @@ fn aq2_document_boundaries_and_bounded_environment_evidence() {
 }
 
 #[test]
+fn aq8_page_statement_limit_preserves_browser_stylesheet_participation() {
+    use environment::{CssViewportSize, DevicePixelRatio, RenderingEnvironment, RenderingTarget};
+
+    let markup = format!(
+        "<!doctype html><style>p{{height:19px}} @page {{margin:2px; {}}}
+         p{{width:33px}} @media print {{p{{color:blue}}}}
+         @media screen {{p{{color:red}}}}</style><p>same document</p>",
+        "@x;".repeat(
+            css::ParseOptions::stylesheet()
+                .limits
+                .max_declarations_per_rule
+        )
+    );
+    let mut page = page_with_dom(&markup);
+    for (target, color) in [
+        (RenderingTarget::Screen, (255, 0, 0, 255)),
+        (
+            RenderingTarget::Print {
+                page: PageContext::default(),
+            },
+            (0, 0, 255, 255),
+        ),
+    ] {
+        page.update_environment(RenderingEnvironment {
+            viewport: CssViewportSize::new(640.0, 480.0).unwrap(),
+            dpr: DevicePixelRatio::new(1.0).unwrap(),
+            target,
+            color_bits: None,
+        })
+        .unwrap();
+        let style = style_output_for_test(&mut page);
+        let paragraph = find_styled_element(style.root(), "p").unwrap();
+        let px = |value| Some(css::LengthPercentage::Length(css::Length::Px(value)));
+        assert_eq!(paragraph.style.height(), px(19.0));
+        assert_eq!(paragraph.style.width(), px(33.0));
+        assert_eq!(paragraph.style.color(), color);
+        let diagnostics = page
+            .rule_collection_debug_snapshot(
+                &css::StyleResolutionLimits::default(),
+                Default::default(),
+            )
+            .unwrap()
+            .unwrap();
+        assert!(diagnostics.to_debug_snapshot().contains("skipped-at-page"));
+    }
+}
+
+#[test]
 fn aq4_same_document_switches_media_and_restores_winners() {
     use environment::{CssViewportSize, DevicePixelRatio, RenderingEnvironment, RenderingTarget};
     let mut page = page_with_dom(
@@ -2240,7 +2299,9 @@ fn aq4_same_document_switches_media_and_restores_winners() {
         ),
         (
             RenderingEnvironment {
-                target: RenderingTarget::Print { page_box: None },
+                target: RenderingTarget::Print {
+                    page: PageContext::default(),
+                },
                 ..screen
             },
             (0, 0, 0, 255),
@@ -2248,7 +2309,7 @@ fn aq4_same_document_switches_media_and_restores_winners() {
         (
             RenderingEnvironment {
                 target: RenderingTarget::Print {
-                    page_box: Some(wide),
+                    page: PageContext::new(Some(wide), None),
                 },
                 ..screen
             },
@@ -2592,7 +2653,9 @@ fn aq5_retained_resize_eligibility_and_failure_recovery() {
             (aq4_facts(640.125), "screen"),
             (
                 environment::RenderingEnvironment {
-                    target: RenderingTarget::Print { page_box: None },
+                    target: RenderingTarget::Print {
+                        page: PageContext::default(),
+                    },
                     ..screen
                 },
                 "viewport-print-page-area-unavailable",
@@ -2600,7 +2663,10 @@ fn aq5_retained_resize_eligibility_and_failure_recovery() {
             (
                 environment::RenderingEnvironment {
                     target: RenderingTarget::Print {
-                        page_box: Some(CssViewportSize::new(700., 500.).unwrap()),
+                        page: PageContext::new(
+                            Some(CssViewportSize::new(700., 500.).unwrap()),
+                            None,
+                        ),
                     },
                     ..screen
                 },

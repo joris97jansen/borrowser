@@ -1,5 +1,7 @@
 use super::{
-    AtRuleBlock, PropertyNameKind, Rule, ValueComponent, ValueToken, parse_stylesheet,
+    AtRuleBlock, PageBlockItemKind, PageDeclarationValue, PageIgnoredReason, PageOrientation,
+    PagePaper, PageRule, PageRuleReason, PageSide, PageSize, PropertyNameKind, Rule, Stylesheet,
+    StylesheetParseCompletion, ValueComponent, ValueToken, parse_stylesheet,
     parse_stylesheet_with_options, serialize_declaration_for_snapshot, serialize_rule_for_snapshot,
     serialize_value_for_snapshot,
 };
@@ -8,6 +10,480 @@ use crate::selectors::SelectorListParseResult;
 use crate::syntax::{
     CssBlockKind, CssNumericKind, DiagnosticKind, DiagnosticSeverity, ParseOptions,
 };
+
+fn aq8_page_rule(sheet: &Stylesheet, index: usize) -> &PageRule {
+    let Rule::At(rule) = &sheet.rules[index] else {
+        panic!("expected page at-rule");
+    };
+    rule.page.as_deref().expect("expected typed page result")
+}
+
+#[test]
+fn aq8_unqualified_sizes_and_absolute_margin_values() {
+    use crate::values::CssNumberScalar;
+    use PageDeclarationValue::{Margin, Margins, Size};
+    use PageOrientation::{Landscape, Portrait};
+
+    let px = |value| CssNumberScalar::new(value).unwrap();
+    let parse = parse_stylesheet_with_options(
+        r"@\50 AGE /* trivia */ {
+            size:auto; size:portrait; size:LANDSCAPE; size:a4; size:Letter;
+            size:A4 landscape; size:portrait LETTER; size:0 12p\78; size:10PX;
+            margin:0; margin:1px -2px; margin:3px 4px 5px; margin:6px 7px 8px 9px;
+            m\61 rgin-top:1in; margin-right:2.54CM; margin-bottom:25.4mm; margin-left:101.6Q;
+            margin-left:72pt; margin-top:6pc;
+        }",
+        &ParseOptions::stylesheet(),
+    );
+    assert_eq!(parse.completion(), StylesheetParseCompletion::Complete);
+    let PageRule::Parsed(items) = aq8_page_rule(&parse.stylesheet, 0) else {
+        panic!("expected parsed page declarations");
+    };
+    let values: Vec<_> = items
+        .iter()
+        .map(|item| match &item.kind {
+            PageBlockItemKind::Declaration {
+                value,
+                important: None,
+            } => *value,
+            other => panic!("unexpected page item: {other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        &values[..13],
+        &[
+            Size(PageSize::Auto),
+            Size(PageSize::Orientation(Portrait)),
+            Size(PageSize::Orientation(Landscape)),
+            Size(PageSize::Paper {
+                paper: PagePaper::A4,
+                orientation: None
+            }),
+            Size(PageSize::Paper {
+                paper: PagePaper::Letter,
+                orientation: None
+            }),
+            Size(PageSize::Paper {
+                paper: PagePaper::A4,
+                orientation: Some(Landscape)
+            }),
+            Size(PageSize::Paper {
+                paper: PagePaper::Letter,
+                orientation: Some(Portrait)
+            }),
+            Size(PageSize::Absolute {
+                width: px(0.0),
+                height: px(12.0)
+            }),
+            Size(PageSize::Absolute {
+                width: px(10.0),
+                height: px(10.0)
+            }),
+            Margins([px(0.0); 4]),
+            Margins([px(1.0), px(-2.0), px(1.0), px(-2.0)]),
+            Margins([px(3.0), px(4.0), px(5.0), px(4.0)]),
+            Margins([px(6.0), px(7.0), px(8.0), px(9.0)]),
+        ]
+    );
+    for (value, side) in values[13..].iter().zip([
+        PageSide::Top,
+        PageSide::Right,
+        PageSide::Bottom,
+        PageSide::Left,
+        PageSide::Left,
+        PageSide::Top,
+    ]) {
+        let Margin(actual_side, value) = *value else {
+            panic!("expected margin longhand");
+        };
+        assert_eq!(actual_side, side);
+        assert!((value.get() - 96.0).abs() < 1e-10);
+    }
+    assert_eq!(values.len(), 19);
+    let snapshot = parse.to_debug_snapshot();
+    assert_eq!(snapshot, parse.to_debug_snapshot());
+    assert!(snapshot.contains("page: parsed"));
+    assert!(snapshot.contains("size: 0px 12px"));
+    assert!(snapshot.contains("margin: 6px 7px 8px 9px"));
+}
+
+#[test]
+fn aq8_page_priority_decodes_escapes_without_changing_element_priority() {
+    let parse = parse_stylesheet_with_options(
+        r"@page {
+            margin:1px !important; margin:2px ! /**/ ImPoRtAnT;
+            margin:3px !\69mportant; margin:4px !\69mportants;
+            margin:5px !\69mportant extra; margin:6px;
+        }
+        p {margin-left:3px !\69mportant; margin-right:2px !ImPoRtAnT}",
+        &ParseOptions::stylesheet(),
+    );
+    let PageRule::Parsed(items) = aq8_page_rule(&parse.stylesheet, 0) else {
+        panic!("expected parsed page declarations");
+    };
+    assert_eq!(items.len(), 6);
+    for (index, suffix) in ["!important", "! /**/ ImPoRtAnT", r"!\69mportant"]
+        .into_iter()
+        .enumerate()
+    {
+        let PageBlockItemKind::Declaration {
+            value: PageDeclarationValue::Margins(sides),
+            important: Some(annotation),
+        } = &items[index].kind
+        else {
+            panic!("expected page margin with priority");
+        };
+        assert_eq!(parse.input.slice(annotation.span), Some(suffix));
+        assert_eq!(sides.map(|side| side.get()), [(index + 1) as f64; 4]);
+    }
+    for item in &items[3..5] {
+        assert_eq!(
+            item.kind,
+            PageBlockItemKind::Ignored(PageIgnoredReason::UnsupportedValue)
+        );
+    }
+    assert!(matches!(
+        items[5].kind,
+        PageBlockItemKind::Declaration {
+            important: None,
+            ..
+        }
+    ));
+    let Rule::Style(element) = &parse.stylesheet.rules[1] else {
+        panic!("expected adjacent ordinary style rule");
+    };
+    assert!(element.declarations.declarations[0].important.is_none());
+    assert!(declaration_value_contains_important(
+        &element.declarations.declarations[0].value.components
+    ));
+    assert!(element.declarations.declarations[1].important.is_some());
+    assert!(
+        parse
+            .to_debug_snapshot()
+            .contains("margin: 3px 3px 3px 3px important @")
+    );
+}
+
+#[test]
+fn aq8_deferred_selectors_and_nested_margin_box_recovery() {
+    let parse = parse_stylesheet_with_options(
+        "@page named {size:a4} @page :first {size:a4} @page :left {margin:1px}
+         @page :right {margin:2px} @page named:first, :left {margin:3px}
+         @page; @media print {@page {size:a4} p{color:red}}
+         @page {size:letter; @top-left {content:'a;b'; margin:90px}
+                margin-left:2px; @other x {size:a4}
+                margin:1px calc(2px); broken; size:120px 300px;}
+         p{color:blue}
+         @page {margin:1px",
+        &ParseOptions::stylesheet(),
+    );
+    for index in 0..5 {
+        assert_eq!(
+            aq8_page_rule(&parse.stylesheet, index),
+            &PageRule::Deferred(PageRuleReason::UnsupportedSelector),
+        );
+    }
+    assert_eq!(
+        aq8_page_rule(&parse.stylesheet, 5),
+        &PageRule::Deferred(PageRuleReason::MissingBlock)
+    );
+    let Rule::At(group) = &parse.stylesheet.rules[6] else {
+        panic!("expected media group");
+    };
+    let Rule::At(nested) = &group.children[0].rule else {
+        panic!("expected nested page");
+    };
+    assert_eq!(
+        nested.page.as_deref(),
+        Some(&PageRule::Deferred(PageRuleReason::ConditionalPlacement))
+    );
+    let PageRule::Parsed(items) = aq8_page_rule(&parse.stylesheet, 7) else {
+        panic!("expected parsed page declarations");
+    };
+    assert_eq!(items.len(), 7);
+    for (index, reason) in [
+        (1, PageIgnoredReason::UnsupportedMarginBox),
+        (3, PageIgnoredReason::UnsupportedNestedAtRule),
+        (4, PageIgnoredReason::UnsupportedValue),
+        (5, PageIgnoredReason::MalformedDeclaration),
+    ] {
+        assert_eq!(items[index].kind, PageBlockItemKind::Ignored(reason));
+    }
+    assert!(matches!(
+        items[2].kind,
+        PageBlockItemKind::Declaration {
+            value: PageDeclarationValue::Margin(PageSide::Left, _),
+            ..
+        }
+    ));
+    assert!(matches!(parse.stylesheet.rules[8], Rule::Style(_)));
+    assert_eq!(
+        aq8_page_rule(&parse.stylesheet, 9),
+        &PageRule::Deferred(PageRuleReason::UnclosedBlock)
+    );
+    let snapshot = parse.to_debug_snapshot();
+    assert!(snapshot.contains("page: deferred conditional-placement"));
+    assert!(snapshot.contains("ignored unsupported-margin-box"));
+    assert!(snapshot.contains("size: 120px 300px"));
+}
+
+#[test]
+fn aq8_page_length_failures_never_keep_partial_values() {
+    let sheet = parse_stylesheet(
+        "@page {size:-1px; size:2; size:50%; size:1e308in; size:1e309px;
+                size:1e-9999px; size:-1e-9999px; size:1px 2px 3px;
+                size:auto landscape; size:a4 letter; size:letter 1in;
+                margin:auto; margin:1vw; margin:1px 2%; margin:0 0 0 0 0;
+                margin-top:1px 2px; margin-left:-0;}",
+    );
+    let PageRule::Parsed(items) = aq8_page_rule(&sheet, 0) else {
+        panic!("expected parsed page");
+    };
+    let (last, rejected) = items.split_last().unwrap();
+    assert_eq!(rejected.len(), 16);
+    assert!(
+        rejected.iter().all(
+            |item| item.kind == PageBlockItemKind::Ignored(PageIgnoredReason::UnsupportedValue)
+        )
+    );
+    let PageBlockItemKind::Declaration {
+        value: PageDeclarationValue::Margin(PageSide::Left, value),
+        ..
+    } = last.kind
+    else {
+        panic!("expected signed zero to be valid");
+    };
+    assert_eq!(value.get().to_bits(), 0);
+}
+
+#[test]
+fn aq8_page_recovery_preserves_following_declarations() {
+    use PageIgnoredReason::*;
+
+    for (body, ignored, reason, following) in [
+        (
+            "broken margin:2px; size:A4;",
+            "broken margin:2px",
+            MalformedDeclaration,
+            Some("size:A4"),
+        ),
+        (
+            "broken; margin:2px;",
+            "broken",
+            MalformedDeclaration,
+            Some("margin:2px"),
+        ),
+        (
+            ".bogus { margin:90px } margin:2px;",
+            ".bogus { margin:90px }",
+            MalformedDeclaration,
+            Some("margin:2px"),
+        ),
+        (
+            "@top-left { margin:90px } margin:2px;",
+            "@top-left { margin:90px }",
+            UnsupportedMarginBox,
+            Some("margin:2px"),
+        ),
+        (
+            "--x: {} margin:90px; size:A4;",
+            "--x: {} margin:90px",
+            UnsupportedProperty,
+            Some("size:A4"),
+        ),
+        (
+            "margin:1px size:A4;",
+            "margin:1px size:A4",
+            UnsupportedValue,
+            None,
+        ),
+        (
+            "margin:hover { margin:90px } margin:2px",
+            "margin:hover { margin:90px }",
+            MalformedDeclaration,
+            Some("margin:2px"),
+        ),
+        (
+            r"\2d -x /**/: {} margin:90px; size:A4",
+            r"\2d -x /**/: {} margin:90px",
+            UnsupportedProperty,
+            Some("size:A4"),
+        ),
+        (
+            r"margin: bogus({ margin:90px; }); margin-left:2px !\69mportant",
+            "margin: bogus({ margin:90px; })",
+            UnsupportedValue,
+            Some(r"margin-left:2px !\69mportant"),
+        ),
+        (
+            "@top-left margin:91px; margin:2px",
+            "@top-left margin:91px",
+            UnsupportedMarginBox,
+            Some("margin:2px"),
+        ),
+        (
+            "@top-left margin:91px",
+            "@top-left margin:91px",
+            UnsupportedMarginBox,
+            None,
+        ),
+        (
+            "broken margin:2px",
+            "broken margin:2px",
+            MalformedDeclaration,
+            None,
+        ),
+    ] {
+        let source = format!("p{{color:red}} @page {{{body}}} @media print {{q{{color:blue}}}}");
+        let parse = parse_stylesheet_with_options(&source, &ParseOptions::stylesheet());
+        assert_eq!(parse.completion(), StylesheetParseCompletion::Complete);
+        assert_eq!(parse.stylesheet.rules.len(), 3);
+        assert!(matches!(parse.stylesheet.rules[0], Rule::Style(_)));
+        let Rule::At(media) = &parse.stylesheet.rules[2] else {
+            panic!("expected following media rule: {body}");
+        };
+        assert!(media.media.is_some());
+        assert_eq!(media.children.len(), 1);
+        let PageRule::Parsed(items) = aq8_page_rule(&parse.stylesheet, 1) else {
+            panic!("expected parsed page: {body}");
+        };
+        assert_eq!(items.len(), 1 + usize::from(following.is_some()), "{body}");
+        assert_eq!(parse.input.slice(items[0].span), Some(ignored));
+        assert_eq!(items[0].kind, PageBlockItemKind::Ignored(reason));
+        if let Some(authored) = following {
+            let item = &items[1];
+            assert_eq!(parse.input.slice(item.span), Some(authored));
+            let PageBlockItemKind::Declaration { value, important } = &item.kind else {
+                panic!("expected surviving declaration: {body}");
+            };
+            let px = crate::values::CssNumberScalar::new(2.0).unwrap();
+            let (expected, priority) = match authored {
+                "size:A4" => (
+                    PageDeclarationValue::Size(PageSize::Paper {
+                        paper: PagePaper::A4,
+                        orientation: None,
+                    }),
+                    None,
+                ),
+                "margin:2px" => (PageDeclarationValue::Margins([px; 4]), None),
+                _ => (
+                    PageDeclarationValue::Margin(PageSide::Left, px),
+                    Some(r"!\69mportant"),
+                ),
+            };
+            assert_eq!(*value, expected, "{body}");
+            assert_eq!(
+                important
+                    .as_ref()
+                    .and_then(|item| parse.input.slice(item.span)),
+                priority
+            );
+        }
+    }
+}
+
+#[test]
+fn aq8_statement_budget_is_local_with_diagnostics_disabled() {
+    let mut options = ParseOptions::stylesheet();
+    options.collect_diagnostics = false;
+    options.limits.max_diagnostics = 0;
+    options.limits.max_declarations_per_rule = 2;
+    let source = concat!(
+        "@page {.x{margin:9px} margin:2px; ;; } ",
+        "@page {.x{margin:9px} margin:2px; size:A4;} ",
+        "p{color:red} @media print {q{color:blue}}"
+    );
+    let parse = parse_stylesheet_with_options(source, &options);
+    assert_eq!(parse.completion(), StylesheetParseCompletion::Complete);
+    assert!(parse.diagnostics.is_empty());
+    assert!(
+        matches!(aq8_page_rule(&parse.stylesheet, 0), PageRule::Parsed(items)
+            if items.len() == 2
+                && items[0].kind == PageBlockItemKind::Ignored(PageIgnoredReason::MalformedDeclaration)
+                && matches!(items[1].kind, PageBlockItemKind::Declaration { .. }))
+    );
+    assert_eq!(
+        aq8_page_rule(&parse.stylesheet, 1),
+        &PageRule::Deferred(PageRuleReason::StatementLimit { limit: 2 })
+    );
+    let Rule::At(page) = &parse.stylesheet.rules[1] else {
+        panic!("expected page");
+    };
+    let Some(AtRuleBlock::Preserved(block)) = &page.block else {
+        panic!("expected intact page syntax");
+    };
+    assert_eq!(
+        parse.input.slice(block.span),
+        Some("{.x{margin:9px} margin:2px; size:A4;}")
+    );
+    assert!(matches!(parse.stylesheet.rules[2], Rule::Style(_)));
+    let Rule::At(media) = &parse.stylesheet.rules[3] else {
+        panic!("expected neighboring media rule");
+    };
+    assert!(media.media.is_some());
+    assert_eq!(media.children.len(), 1);
+    assert!(
+        parse
+            .to_debug_snapshot()
+            .contains("page: deferred statement-limit limit=2")
+    );
+
+    // A real stylesheet rule limit still governs the entire source, even
+    // though the first page block was intact.
+    options.limits.max_rules = 1;
+    let incomplete = parse_stylesheet_with_options("@page {margin:2px} p{color:red}", &options);
+    assert_eq!(
+        incomplete.completion(),
+        StylesheetParseCompletion::ResourceLimited
+    );
+    assert_eq!(
+        aq8_page_rule(&incomplete.stylesheet, 0),
+        &PageRule::Deferred(PageRuleReason::IncompleteSource)
+    );
+}
+
+#[test]
+fn aq8_later_selector_limit_discards_typed_page_data() {
+    let source = "@page { margin: 2px } div, span { color: red }";
+    let mut options = ParseOptions::stylesheet();
+    options.collect_diagnostics = false;
+    options.limits.max_diagnostics = 0;
+
+    let complete = parse_stylesheet_with_options(source, &options);
+    assert_eq!(complete.completion(), StylesheetParseCompletion::Complete);
+    let PageRule::Parsed(items) = aq8_page_rule(&complete.stylesheet, 0) else {
+        panic!("expected a parsed page in the complete stylesheet");
+    };
+    let margin = crate::values::CssNumberScalar::new(2.0).unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(
+        items[0].kind,
+        PageBlockItemKind::Declaration {
+            value: PageDeclarationValue::Margins([margin; 4]),
+            important: None,
+        }
+    );
+
+    // The later selector list hits a model limit after the page body was parsed.
+    options.limits.max_selectors_per_rule = 1;
+    let limited = parse_stylesheet_with_options(source, &options);
+    assert_eq!(
+        limited.completion(),
+        StylesheetParseCompletion::ResourceLimited
+    );
+    assert!(limited.diagnostics.is_empty());
+    assert_eq!(
+        aq8_page_rule(&limited.stylesheet, 0),
+        &PageRule::Deferred(PageRuleReason::IncompleteSource)
+    );
+    let Rule::At(page) = &limited.stylesheet.rules[0] else {
+        panic!("expected the preserved page rule");
+    };
+    let Some(AtRuleBlock::Preserved(block)) = &page.block else {
+        panic!("expected the preserved page block");
+    };
+    assert_eq!(limited.input.slice(block.span), Some("{ margin: 2px }"));
+}
 
 #[test]
 fn model_stylesheet_preserves_rule_order_and_supported_rule_kinds() {

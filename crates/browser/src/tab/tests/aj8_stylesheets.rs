@@ -351,6 +351,169 @@ fn aj8_t14_recovery_diagnostic_caps_and_limited_parse_participation() {
 }
 
 #[test]
+fn aq8_page_rule_is_passive_in_tab_stylesheet_observation() {
+    use bus::CoreEvent;
+    use core_types::ResourceKind;
+    use css::resource_references::{CssReferenceDisposition, CssResourceContext, CssResourceRole};
+
+    let url = "https://example.test/print-page.html";
+    let source = concat!(
+        "<!doctype html><style>p{color:blue;margin-left:3px}",
+        "@page {margin-left:91px; @top-left {content:url(page-logo.png)} ",
+        "p {color:red!important;margin-left:99px!important}}</style>",
+        "<p>text</p>",
+    );
+    let mut tab = Tab::new(1);
+    let (sender, commands) = std::sync::mpsc::channel();
+    tab.set_bus_sender(sender);
+    tab.navigate_to_new(url.into()).unwrap();
+    let request_id = admit_pending(&mut tab);
+    tab.on_core_event(CoreEvent::NetworkChunk {
+        tab_id: tab.tab_id,
+        request_id,
+        stylesheet_slot_id: None,
+        kind: ResourceKind::Html,
+        url: url.into(),
+        bytes: source.as_bytes().to_vec(),
+    })
+    .unwrap();
+    let output = html::parse_document(source, html::HtmlParseOptions::default()).unwrap();
+    tab.on_core_event(CoreEvent::DomPatchUpdate {
+        tab_id: tab.tab_id,
+        request_id,
+        publication: no_quirks_patch_publication_from_output(output),
+    })
+    .unwrap();
+    complete_document_body(&mut tab);
+    tab.on_core_event(CoreEvent::HtmlParseFinished {
+        tab_id: tab.tab_id,
+        request_id,
+        diagnostics: Some(finalized_parser_diagnostics()),
+        decode_report: Some(html::internal::HtmlDecodeReport {
+            eof_processed: true,
+            replacements: Default::default(),
+        }),
+        result: Ok(bus::HtmlParseCompletion {
+            handle: tab.dom_handle.unwrap(),
+            version: tab.dom_version,
+            document_mode: tab.page.document_mode.unwrap(),
+        }),
+    })
+    .unwrap();
+    assert_eq!(
+        tab.static_input_settlement().unwrap(),
+        super::super::load_observation::StaticInputSettlement::SettledInputsOnly
+    );
+
+    {
+        let observation = tab.static_stylesheet_observation().unwrap();
+        let entries = observation.entries().collect::<Vec<_>>();
+        let [sheet] = entries.as_slice() else {
+            panic!("expected one observed stylesheet");
+        };
+        assert_eq!(sheet.participation(), "eligible-static-input");
+        assert_eq!(
+            sheet.parse().unwrap().completion(),
+            css::StylesheetParseCompletion::Complete
+        );
+        assert!(
+            observation
+                .snapshot()
+                .unwrap()
+                .lines()
+                .any(|line| line == "  at-rule=page-rule")
+        );
+    }
+    {
+        let sources = tab.page.css_resource_references().unwrap().unwrap();
+        let [sheet] = sources.as_slice() else {
+            panic!("expected only the inline stylesheet source");
+        };
+        assert!(!sheet.condition_deferred);
+        let [reference] = sheet.discovery.references.as_slice() else {
+            panic!("expected one passive reference");
+        };
+        let CssReferenceDisposition::Literal(url) = &reference.disposition else {
+            panic!("expected authored URL");
+        };
+        assert_eq!(url.value(), "page-logo.png");
+        assert_eq!(reference.role, CssResourceRole::Unknown);
+        assert_eq!(reference.contexts, [CssResourceContext::UnsupportedRule; 2]);
+        assert!(matches!(
+            sheet.outcome(reference),
+            crate::page::css_resources::CssReferenceOutcome::BlockedContext
+        ));
+    }
+
+    let ctx = egui::Context::default();
+    let input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(640.0, 480.0),
+        )),
+        ..Default::default()
+    };
+    ctx.begin_pass(input);
+    assert_eq!(
+        tab.ui_content(&ctx).unwrap(),
+        crate::tab::PageFrameStatus::Rendered
+    );
+    assert!(!ctx.end_pass().platform_output.requested_discard());
+    assert!(matches!(
+        tab.page.image_environment().unwrap().target,
+        crate::rendering::environment::RenderingTarget::Screen
+    ));
+    let style = tab.page.build_style_phase_output().unwrap().unwrap();
+    let paragraph = find_styled_element(style.root(), "p").unwrap();
+    assert_eq!(paragraph.style.color(), (0, 0, 255, 255));
+    assert_eq!(paragraph.style.box_metrics().margin_left, 3.0);
+
+    // Keep every command until the assertion, including fetches for any route.
+    let outgoing: Vec<_> = commands.try_iter().collect();
+    let [
+        CoreCommand::FetchStream {
+            tab_id: navigation_tab,
+            stylesheet_slot_id: None,
+            kind: ResourceKind::Html,
+            request,
+        },
+        CoreCommand::ParseHtmlStart {
+            tab_id: start_tab,
+            request_id: start,
+        },
+        CoreCommand::ParseHtmlChunk {
+            tab_id: chunk_tab,
+            request_id: chunk,
+            bytes,
+        },
+        CoreCommand::ParseHtmlDone {
+            tab_id: done_tab,
+            request_id: done,
+        },
+    ] = outgoing.as_slice()
+    else {
+        panic!(
+            "expected one navigation fetch and three parser commands, got {} commands ({} fetches)",
+            outgoing.len(),
+            outgoing
+                .iter()
+                .filter(|command| matches!(command, CoreCommand::FetchStream { .. }))
+                .count()
+        );
+    };
+    assert_eq!(
+        [*navigation_tab, *start_tab, *chunk_tab, *done_tab],
+        [tab.tab_id; 4]
+    );
+    assert_eq!(
+        [request.request_id(), *start, *chunk, *done],
+        [request_id; 4]
+    );
+    assert_eq!(request.original_url().as_str(), url);
+    assert_eq!(bytes, source.as_bytes());
+}
+
+#[test]
 fn aj8_t15_observation_is_borrowed_bounded_redacted_and_allocation_bounded() {
     let (tab, _) = addressing_tab(&format!(
         "<!doctype html>{}",

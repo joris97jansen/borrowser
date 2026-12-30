@@ -18,6 +18,7 @@
 //!   debug span
 
 mod entry;
+mod page;
 mod serialize;
 
 #[cfg(test)]
@@ -32,6 +33,10 @@ use crate::syntax::{
 
 pub(crate) use self::entry::{build_value_components, parse_declaration_list_with_options};
 pub use self::entry::{parse_stylesheet, parse_stylesheet_with_options};
+pub use self::page::{
+    PageBlockItem, PageBlockItemKind, PageDeclarationValue, PageIgnoredReason, PageOrientation,
+    PagePaper, PageRule, PageRuleReason, PageSide, PageSize,
+};
 #[cfg(test)]
 pub(crate) use self::serialize::serialize_declaration_list_parse_for_snapshot;
 pub use self::serialize::{
@@ -380,6 +385,8 @@ pub struct AtRule {
     pub block: Option<AtRuleBlock>,
     /// Parsed prelude for `@media`.
     pub media: Option<MediaQueryList>,
+    /// Authored page values or their deferral reason for `@page`.
+    pub page: Option<Box<PageRule>>,
     /// Preorder descendants of a top-level conditional block. The preserved
     /// block remains authoritative for passive authored resource observation.
     pub(crate) children: Vec<ConditionalChild>,

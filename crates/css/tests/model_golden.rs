@@ -42,3 +42,15 @@ fn model_snapshot_golden_selector_diagnostics() {
         include_str!("fixtures/model/selector_diagnostics.snap"),
     );
 }
+
+#[test]
+fn model_snapshot_golden_aq8_page_rules() {
+    let parse = parse_stylesheet_with_options(
+        fixture_input(include_str!("fixtures/model/aq8_page_rules.css")),
+        &ParseOptions::stylesheet(),
+    );
+    assert_eq!(
+        serialize_stylesheet_parse_for_snapshot(&parse),
+        include_str!("fixtures/model/aq8_page_rules.snap"),
+    );
+}
