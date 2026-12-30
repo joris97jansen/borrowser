@@ -68,6 +68,7 @@
 
 mod box_kind;
 mod box_tree;
+mod containing_block;
 mod debug;
 mod document;
 mod flex;
@@ -93,6 +94,7 @@ pub use box_tree::{
     FormattingContextKind, InlineFormattingContextId, InlineFormattingParticipation,
     PositionedContainingBlockId, PrincipalBox,
 };
+pub use containing_block::{ContainingBlock, ContainingBlockReference, InitialContainingBlock};
 pub use document::{layout_block_tree, layout_document};
 pub use flex::{
     FlexContainerCrossAxisLayout, FlexContainerMainAxisLayout, FlexCrossAxis,

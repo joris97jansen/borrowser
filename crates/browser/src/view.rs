@@ -183,13 +183,13 @@ fn record_frame(
     let (Some(layout), Some(paint)) = (retained_layout_result, retained_paint_result) else {
         return ViewContentOutcome::incomplete();
     };
-    let width = layout.artifact.source_viewport_width();
     if environment_generation != page.environment_generation()
-        || !width.is_finite()
-        || width < 0.0
         || layout.key != layout.artifact.key()
         || paint.key != page.retained_paint_key_seed().for_layout_key(layout.key)
-        || layout.key != page.retained_layout_key_seed().for_viewport_width(width)
+        || layout.key
+            != page
+                .retained_layout_key_seed()
+                .for_initial_containing_block(layout.artifact.initial_containing_block())
     {
         return ViewContentOutcome::incomplete();
     }

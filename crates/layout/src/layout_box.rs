@@ -159,6 +159,7 @@ pub struct LayoutBox<'style_tree, 'dom> {
     pub replaced_presentation: Option<ReplacedElementPresentation>,
     pub replaced_intrinsic: Option<IntrinsicSize>,
     pub used_content_size: Option<UsedContentSize>,
+    pub(crate) child_block_percentage_basis: crate::AvailableSize,
     pub(crate) image_sizing: Option<crate::replaced::size::ImageSizing>,
     pub(crate) contains_image: bool,
     pub block_flow_placement: Option<BlockFlowBlockPlacement>,
@@ -295,6 +296,28 @@ impl<'style_tree, 'dom> LayoutBox<'style_tree, 'dom> {
             return None;
         }
 
+        let border = self.border_box()?;
+        let (content, padding) = self.content_and_padding_boxes()?;
+        let margins = self.flow_margins();
+        let margin = Rectangle {
+            x: SignedCssPx::saturating(border.x - margins.left().get()).get(),
+            y: SignedCssPx::saturating(border.y - margins.top().get()).get(),
+            width: margins
+                .margin_box_inline_size(crate::CssPx::new(border.width)?)
+                .get(),
+            height: margins
+                .margin_box_block_size(crate::CssPx::new(border.height)?)
+                .get(),
+        };
+        Some(BlockBoxGeometry {
+            content,
+            padding,
+            border,
+            margin,
+        })
+    }
+
+    pub(crate) fn content_and_padding_boxes(&self) -> Option<(Rectangle, Rectangle)> {
         self.used_content_size?;
         let metrics = self.box_metrics();
         let border = self.border_box()?;
@@ -315,23 +338,7 @@ impl<'style_tree, 'dom> LayoutBox<'style_tree, 'dom> {
             )
             .get(),
         };
-        let margins = self.flow_margins();
-        let margin = Rectangle {
-            x: SignedCssPx::saturating(border.x - margins.left().get()).get(),
-            y: SignedCssPx::saturating(border.y - margins.top().get()).get(),
-            width: margins
-                .margin_box_inline_size(crate::CssPx::new(border.width)?)
-                .get(),
-            height: margins
-                .margin_box_block_size(crate::CssPx::new(border.height)?)
-                .get(),
-        };
-        Some(BlockBoxGeometry {
-            content,
-            padding,
-            border,
-            margin,
-        })
+        Some((content, padding))
     }
 
     pub fn overflow_policy(&self) -> OverflowPolicy {

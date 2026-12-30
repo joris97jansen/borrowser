@@ -1,7 +1,8 @@
 use css::{StylePhaseOutput, StyledNode};
 
 use crate::{
-    LayoutBox, OutOfFlowLayoutParticipant, Rectangle, ReplacedElementInfoProvider, TextMeasurer,
+    CssPx, InitialContainingBlock, LayoutBox, OutOfFlowLayoutParticipant, Rectangle,
+    ReplacedElementInfoProvider, TextMeasurer,
 };
 
 /// Structured layout-phase input consumed by the layout engine.
@@ -13,6 +14,7 @@ use crate::{
 pub struct LayoutPhaseInput<'style_tree, 'dom, 'runtime> {
     style_root: &'style_tree StyledNode<'dom>,
     available_width: f32,
+    viewport_height: Option<CssPx>,
     measurer: &'runtime dyn TextMeasurer,
     replaced_info: Option<&'runtime dyn ReplacedElementInfoProvider>,
 }
@@ -27,6 +29,7 @@ impl<'style_tree, 'dom, 'runtime> LayoutPhaseInput<'style_tree, 'dom, 'runtime> 
         Self {
             style_root,
             available_width,
+            viewport_height: None,
             measurer,
             replaced_info,
         }
@@ -54,6 +57,16 @@ impl<'style_tree, 'dom, 'runtime> LayoutPhaseInput<'style_tree, 'dom, 'runtime> 
         self.available_width
     }
 
+    /// Supply the continuous viewport height when the caller can measure it.
+    pub fn with_viewport_height(mut self, height: Option<CssPx>) -> Self {
+        self.viewport_height = height;
+        self
+    }
+
+    pub fn initial_containing_block(&self) -> InitialContainingBlock {
+        InitialContainingBlock::new(self.available_width, self.viewport_height)
+    }
+
     pub fn measurer(&self) -> &'runtime dyn TextMeasurer {
         self.measurer
     }
@@ -71,15 +84,29 @@ impl<'style_tree, 'dom, 'runtime> LayoutPhaseInput<'style_tree, 'dom, 'runtime> 
 pub struct LayoutPhaseOutput<'style_tree, 'dom> {
     root: LayoutBox<'style_tree, 'dom>,
     available_width: f32,
+    initial_containing_block: InitialContainingBlock,
     out_of_flow_participants: Vec<OutOfFlowLayoutParticipant>,
 }
 
 impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
     pub fn new(root: LayoutBox<'style_tree, 'dom>, available_width: f32) -> Self {
+        Self::with_initial_containing_block(
+            root,
+            available_width,
+            InitialContainingBlock::new(available_width, None),
+        )
+    }
+
+    pub(crate) fn with_initial_containing_block(
+        root: LayoutBox<'style_tree, 'dom>,
+        available_width: f32,
+        initial_containing_block: InitialContainingBlock,
+    ) -> Self {
         let out_of_flow_participants = collect_out_of_flow_participants(&root);
         Self {
             root,
             available_width,
+            initial_containing_block,
             out_of_flow_participants,
         }
     }
@@ -98,6 +125,10 @@ impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
 
     pub fn viewport_width(&self) -> f32 {
         self.available_width
+    }
+
+    pub fn initial_containing_block(&self) -> InitialContainingBlock {
+        self.initial_containing_block
     }
 
     pub fn out_of_flow_participants(&self) -> &[OutOfFlowLayoutParticipant] {
@@ -119,8 +150,7 @@ fn collect_out_of_flow_participants_from_box(
     layout: &LayoutBox<'_, '_>,
     participants: &mut Vec<OutOfFlowLayoutParticipant>,
 ) {
-    // A standalone positioned style root has no generated ancestor to
-    // supply an initial positioned containing block.
+    // The legacy participant queue excludes a standalone positioned style root.
     if let Some(kind) = layout.flow_participation().out_of_flow_kind()
         && let Some(positioned_containing_block) = layout.positioned_containing_block()
     {

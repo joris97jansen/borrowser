@@ -377,22 +377,22 @@ impl PageState {
         draft: &crate::tab::observation::FrameDraft,
     ) -> bool {
         let retained = &self.rendering;
+        let initial = draft.layout.initial_containing_block();
         self.environment_generation() == Some(draft.environment_generation)
-            && draft.layout.source_viewport_width().is_finite()
-            && draft.layout.source_viewport_width() >= 0.0
             && draft.layout.key()
                 == retained
                     .retained_layout_key_seed()
-                    .for_viewport_width(draft.layout.source_viewport_width())
+                    .for_initial_containing_block(initial)
             && !retained.style_dirty()
             && !retained.layout_dirty()
             && !retained.paint_dirty()
             && retained.style_cache_matches_current_key()
             && draft.style_key == retained.current_style_artifact_key()
             && draft.layout.key()
-                == retained
-                    .retained_layout_key_seed()
-                    .for_viewport_width(draft.layout_viewport_width)
+                == retained.retained_layout_key_seed().for_viewport(
+                    draft.layout_viewport_width,
+                    initial.height().definite_value(),
+                )
             && retained
                 .retained_layout_artifact()
                 .is_some_and(|a| a.key() == draft.layout.key())

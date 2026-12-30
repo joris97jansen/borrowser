@@ -2,8 +2,8 @@ use css::StyledNode;
 
 use crate::margin_collapse::BlockMarginCollapse;
 use crate::{
-    BoxId, BoxSource, BoxTree, LayoutBox, LayoutPhaseInput, LayoutPhaseOutput, OverflowKeyword,
-    OverflowPolicy, Rectangle, ReplacedElementInfoProvider, TextMeasurer,
+    AvailableSize, BoxId, BoxSource, BoxTree, LayoutBox, LayoutPhaseInput, LayoutPhaseOutput,
+    OverflowKeyword, OverflowPolicy, Rectangle, ReplacedElementInfoProvider, TextMeasurer,
 };
 
 /// Compute block layout for a style tree.
@@ -31,20 +31,17 @@ pub fn layout_document<'style_tree, 'dom>(
 ) -> LayoutPhaseOutput<'style_tree, 'dom> {
     // 1) Build the layout tree structure (no real geometry yet).
     let box_tree = BoxTree::generate(input.style_root(), input.replaced_info());
-    let mut root_box = layout_box_from_generated_tree(
-        &box_tree,
-        box_tree.root_id(),
-        input.available_width(),
-        false,
-    );
+    let initial = input.initial_containing_block();
+    let mut root_box =
+        layout_box_from_generated_tree(&box_tree, box_tree.root_id(), initial.width().get(), false);
 
     // 2) Single authoritative geometry pass: inline + block layout.
     //
     //    This places in-flow blocks and measures their inline contents using
     //    the same line-building pipeline that painting uses.
-    crate::inline::refine_layout_with_inline(input.measurer(), &mut root_box);
+    crate::inline::refine_layout_with_containing_block(input.measurer(), &mut root_box, initial);
 
-    LayoutPhaseOutput::new(root_box, input.available_width())
+    LayoutPhaseOutput::with_initial_containing_block(root_box, input.available_width(), initial)
 }
 
 fn layout_box_from_generated_tree<'style_tree, 'dom>(
@@ -116,6 +113,7 @@ fn layout_box_from_generated_tree<'style_tree, 'dom>(
         replaced_presentation: box_node.replaced_presentation().cloned(),
         replaced_intrinsic: box_node.replaced_intrinsic(),
         used_content_size: None,
+        child_block_percentage_basis: AvailableSize::Indefinite,
         block_flow_placement: None,
         block_margin_collapse: BlockMarginCollapse::default(),
         overflow_policy: overflow_policy_for_source(source, &styled.style),
