@@ -1,4 +1,5 @@
 mod anonymous;
+mod block;
 mod debug;
 mod display;
 mod formatting;

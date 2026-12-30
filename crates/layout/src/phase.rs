@@ -119,10 +119,11 @@ fn collect_out_of_flow_participants_from_box(
     layout: &LayoutBox<'_, '_>,
     participants: &mut Vec<OutOfFlowLayoutParticipant>,
 ) {
-    if let Some(kind) = layout.flow_participation().out_of_flow_kind() {
-        let positioned_containing_block = layout.positioned_containing_block().expect(
-            "Y5 must resolve positioned containing blocks before Y6 tracks out-of-flow participants",
-        );
+    // A standalone positioned style root has no generated ancestor to
+    // supply an initial positioned containing block.
+    if let Some(kind) = layout.flow_participation().out_of_flow_kind()
+        && let Some(positioned_containing_block) = layout.positioned_containing_block()
+    {
         participants.push(OutOfFlowLayoutParticipant::new(
             layout.box_id(),
             kind,

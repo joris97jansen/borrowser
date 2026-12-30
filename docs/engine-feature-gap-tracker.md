@@ -2384,3 +2384,25 @@ Ordinary nested block containers normalize independently. Native atomic button
 label descendants keep legacy generation. Authored `white-space` modes,
 broader line-edge processing, mixed ordinary inline-block interiors, and full
 block-in-inline splitting remain deferred.
+
+## AL4 normal-flow block layout (#1155)
+
+[Block layout](rendering/w6-block-formatting-context-foundations.md) uses
+explicit formatting-context membership, typed containing-size input, and one
+block placement pass for document and element containers. AL3 anonymous
+wrappers advance alongside ordinary blocks. Layout exposes all four box
+rectangles and keeps the existing overflow clip and adjacent-sibling margin
+collapse subset. A percentage block-child height uses a definite parent
+content height, with an auto-content fallback when its basis is indefinite.
+
+Viewport-height percentage bases, percentage margins and padding, automatic
+horizontal margin distribution, `box-sizing`, CSS min/max-height, and
+percentage height in the specialized replaced and flex sizing paths remain
+deferred. Parent/child and empty-block margin collapse and full BFC auto
+extent for overlapping margins remain future work. `float` and `clear` are
+ignored. Relative/sticky offsets, final absolute/fixed placement and
+blockification, standalone `flow-root`, scrolling, and per-axis overflow
+remain deferred. Deferred positioned subtrees retain metadata and supply no
+used rectangles or clips to Paint and retained observations. Geometry uses
+the current finite `f32` coordinate range.
+Large projected coordinates may lose subpixel separation.

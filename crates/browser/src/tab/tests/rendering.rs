@@ -1517,7 +1517,11 @@ fn al3_text_mutations_rebuild_then_reuse_normalized_frames() {
                         .map(|entry| entry.direct_node_id())
                         .collect();
                     assert_eq!(wrapped_sources, [text_id]);
-                    assert!(wrapper_height.replace(child.rect().height).is_none());
+                    assert!(
+                        wrapper_height
+                            .replace(child.border_box().unwrap().height)
+                            .is_none()
+                    );
                     "anonymous"
                 }
                 other => panic!("unexpected direct host child {other:?}"),
@@ -1527,8 +1531,8 @@ fn al3_text_mutations_rebuild_then_reuse_normalized_frames() {
         Frame {
             children,
             wrapper_height,
-            following_y: second.rect().y - host.rect().y,
-            host_height: host.rect().height,
+            following_y: second.border_box().unwrap().y - host.border_box().unwrap().y,
+            host_height: host.border_box().unwrap().height,
             glyphs,
         }
     };

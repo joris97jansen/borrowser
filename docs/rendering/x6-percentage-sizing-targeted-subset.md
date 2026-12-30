@@ -113,9 +113,14 @@ Normal-flow layout now passes authored percentages through the existing
 - atomic inline percentage widths resolve against their containing content-box
   width before the existing available-space clamp step
 - percentage width constraints apply before padding expansion
-- percentage heights in ordinary document flow resolve only when the containing
-  block has a definite block size; otherwise they fall back to auto content
-  height while preserving deferred metadata
+- [AL4](w6-block-formatting-context-foundations.md#block-container-geometry)
+  resolves a normal-flow block child's percentage height against the parent's
+  definite content height, including a height resolved from a definite
+  percentage basis
+- when the containing height is indefinite, the height falls back to auto
+  content sizing while preserving deferred metadata
+- definite percentage products that exceed the coordinate range saturate to
+  the largest finite CSS pixel size
 
 ## Determinism And Tests
 
@@ -149,8 +154,9 @@ X6 intentionally does not implement:
 - percentage margin or padding
 - percentage resolution for replaced-element sizing paths still using the
   transitional replaced-size helper
-- resolved percentage block-size behavior beyond the auto-content fallback used
-  for ordinary document flow with an indefinite containing block
+- root percentage heights that need a viewport-height basis
+- percentage block sizes in replaced, flex-distributed, and other layout paths
+  beyond the AL4 normal-flow block subset
 - calc/mixed arithmetic such as `calc(50% - 10px)`
 - borders, `box-sizing`, and margin auto distribution
 - flex, grid, table, float, positioned, orthogonal writing-mode, or

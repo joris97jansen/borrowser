@@ -544,15 +544,14 @@ impl FlowMargins {
         parent_content_inline_size: CssPx,
     ) -> MarginAdjustedChildInline {
         let border_inline_start = signed_px_sum(parent_content_inline_start, self.inline_start());
-        let available = (parent_content_inline_size.get()
-            - self.inline_start().get()
-            - self.inline_end().get())
-        .max(0.0);
+        let available = f64::from(parent_content_inline_size.get())
+            - f64::from(self.inline_start().get())
+            - f64::from(self.inline_end().get());
 
         MarginAdjustedChildInline {
             border_inline_start,
             containing_inline_size: parent_content_inline_size,
-            available_inline_size: CssPx::new(available).expect("available size is non-negative"),
+            available_inline_size: CssPx::saturating(available as f32),
         }
     }
 
@@ -572,15 +571,17 @@ impl FlowMargins {
     }
 
     pub fn margin_box_inline_size(self, border_inline_size: CssPx) -> CssPx {
-        let size = (border_inline_size.get() + self.inline_start().get() + self.inline_end().get())
-            .max(0.0);
-        CssPx::new(size).expect("margin box inline size is non-negative")
+        let size = f64::from(border_inline_size.get())
+            + f64::from(self.inline_start().get())
+            + f64::from(self.inline_end().get());
+        CssPx::saturating(size as f32)
     }
 
     pub fn margin_box_block_size(self, border_block_size: CssPx) -> CssPx {
-        let size =
-            (border_block_size.get() + self.block_start().get() + self.block_end().get()).max(0.0);
-        CssPx::new(size).expect("margin box block size is non-negative")
+        let size = f64::from(border_block_size.get())
+            + f64::from(self.block_start().get())
+            + f64::from(self.block_end().get());
+        CssPx::saturating(size as f32)
     }
 
     pub fn positive_inline_sum(self) -> CssPx {
@@ -815,8 +816,7 @@ impl BlockFlowMarginCollapseCursor {
     }
 
     pub fn auto_content_block_size(self) -> CssPx {
-        CssPx::new((self.current_block_position().get() - self.content_block_start.get()).max(0.0))
-            .expect("auto content block size is non-negative")
+        CssPx::saturating(self.current_block_position().get() - self.content_block_start.get())
     }
 }
 
@@ -834,6 +834,13 @@ pub struct BlockFlowBlockPlacement {
 }
 
 impl BlockFlowBlockPlacement {
+    pub(crate) fn with_origin(self, origin: SignedCssPx) -> Self {
+        Self {
+            border_block_start: signed_px_sum(origin, self.border_block_start),
+            ..self
+        }
+    }
+
     pub fn border_block_start(self) -> SignedCssPx {
         self.border_block_start
     }
@@ -924,7 +931,7 @@ fn signed_margin(value: f32, side: FlowMarginSide) -> Result<SignedCssPx, FlowMa
 }
 
 fn signed_px_sum(a: SignedCssPx, b: SignedCssPx) -> SignedCssPx {
-    SignedCssPx::new(a.get() + b.get()).expect("signed px sum is finite")
+    SignedCssPx::saturating(a.get() + b.get())
 }
 
 fn signed_from_css_px(value: CssPx) -> SignedCssPx {

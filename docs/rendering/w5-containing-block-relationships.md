@@ -102,6 +102,18 @@ generated boxes:
 
 This keeps generated structure and containing-block ownership aligned.
 
+## Used geometry in the block pass
+
+[AL4](w6-block-formatting-context-foundations.md#block-container-geometry)
+uses the containing block's content origin and width to place and size its
+direct in-flow block children. The child's containing-block identity and
+size bases travel in `ConstraintSpace`. Margins adjust available inline
+space independently of the containing width. A parent's authored definite
+content height, including a percentage resolved against a definite basis,
+supplies the basis for normal-flow block-child height percentages. An auto
+height produces an indefinite basis. The layout phase currently receives only
+the initial containing block's width.
+
 ## Debug Surface
 
 `BoxTree::to_debug_snapshot()` includes:
@@ -119,7 +131,7 @@ W5 intentionally does not implement:
 
 - `position` parsing or positioned containing-block rules
 - absolute/fixed/sticky positioning
-- percentage sizing resolution
+- viewport-height input for initial containing block percentages
 - transforms establishing containing blocks
 - scroll containers and overflow clipping relationships
 - out-of-flow formatting roots

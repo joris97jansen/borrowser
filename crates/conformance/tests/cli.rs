@@ -207,7 +207,7 @@ fn aj10_suite_inventory_and_fresh_process_snapshots() {
     support::assert_local_summary_exit(&catalogue);
     let output = std::str::from_utf8(&catalogue.stdout).unwrap();
     assert!(output.ends_with(
-        "SUMMARY PASS=67 FAIL=0 XFAIL=0 XPASS=0 UNSUPPORTED=6 SKIP=0 ERROR=0 INCOMPLETE=2\n"
+        "SUMMARY PASS=68 FAIL=0 XFAIL=0 XPASS=0 UNSUPPORTED=6 SKIP=0 ERROR=0 INCOMPLETE=2\n"
     ));
 }
 

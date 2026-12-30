@@ -291,9 +291,15 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
             flow_participation,
             positioned_containing_block,
             establishes_positioned_containing_block,
-            formatting_context: self.formatting_context_for_child(parent),
+            formatting_context: if flow_participation.contributes_to_parent_flow() {
+                self.formatting_context_for_child(parent)
+            } else {
+                None
+            },
             establishes_formatting_context: principal_establishes_formatting_context(
-                principal, styled,
+                principal,
+                styled,
+                parent.is_none(),
             ),
             block_formatting_participation: principal_block_formatting_participation(principal),
             flex_formatting_participation: self

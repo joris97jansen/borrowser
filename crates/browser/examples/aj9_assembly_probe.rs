@@ -502,7 +502,7 @@ fn find_layout(
     id: html::internal::Id,
 ) -> Option<layout::Rectangle> {
     if node.direct_node_id() == Some(id) {
-        return Some(node.rect());
+        return node.border_box();
     }
     node.children().find_map(|child| find_layout(child, id))
 }

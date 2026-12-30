@@ -106,7 +106,7 @@ pub use flow::{
     OutOfFlowLayoutParticipant, OverflowClip, OverflowKeyword, OverflowPolicy,
     PositionedContainingBlockStrategy, PositioningScheme, advanced_flow_contract_debug_snapshot,
 };
-pub use geometry::{Rectangle, content_height, content_x_and_width, content_y};
+pub use geometry::{BlockBoxGeometry, Rectangle, content_height, content_x_and_width, content_y};
 pub use hit_test::{HitKind, hit_test};
 pub use inline::{LineBox, layout_inline_for_paint};
 pub use layout_box::LayoutBox;

@@ -25,9 +25,11 @@ supported subset, and the extension points describe where later work belongs.
   separately, resolves used dimensions from computed values and available
   constraints, and places in-flow block siblings along the block axis.
   Ordinary block participants can share a block formatting context.
+  AL4 uses the parent content box as the direct block child's containing
+  geometry. A definite authored content height supplies the percentage
+  height basis, while an indefinite height uses the auto-content fallback.
   Establishing an independent context is a separate decision based on the
-  generated box's role and applicable rules, including supported overflow
-  policy. [Containing blocks](w5-containing-block-relationships.md) ·
+  generated box's role and supported overflow policy. [Containing blocks](w5-containing-block-relationships.md) ·
   [Block formatting](w6-block-formatting-context-foundations.md)
 - **Inline flow.** Layout collects text and inline participants in the
   owning context, handles supported whitespace and break opportunities,

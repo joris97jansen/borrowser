@@ -280,7 +280,7 @@ fn append_layout_box_snapshot(
         optional_inline_formatting_context_id_debug_label(layout.inline_formatting_context()),
         bool_debug_label(layout.establishes_inline_formatting_context()),
         inline_formatting_participation_debug_label(layout.inline_formatting_participation()),
-        rectangle_debug_label(layout.rect),
+        optional_rectangle_debug_label(layout.border_box()),
         overflow_debug_label(layout),
         layout.children.len(),
         list_marker_debug_label(layout.list_marker),
@@ -359,12 +359,8 @@ fn append_layout_sizing_snapshot(
     let indent = "  ".repeat(depth);
     let metrics = layout.box_metrics();
     let margins = layout.flow_margins();
-    let content_rect = Rectangle {
-        x: layout.content_x_and_width().0,
-        y: layout.content_y(),
-        width: layout.content_x_and_width().1,
-        height: layout.content_height(),
-    };
+    let border_rect = layout.border_box();
+    let content_rect = border_rect.map(|_| content_box_for_debug(layout));
 
     writeln!(
         out,
@@ -379,8 +375,8 @@ fn append_layout_sizing_snapshot(
         optional_positioned_containing_block_id_debug_label(layout.positioned_containing_block()),
         block_formatting_participation_debug_label(layout.block_formatting_participation()),
         inline_formatting_participation_debug_label(layout.inline_formatting_participation()),
-        rectangle_debug_label(layout.rect),
-        rectangle_debug_label(content_rect),
+        optional_rectangle_debug_label(border_rect),
+        optional_rectangle_debug_label(content_rect),
         overflow_debug_label(layout),
         flow_margins_debug_label(margins),
         box_metrics_padding_debug_label(metrics),
@@ -404,16 +400,15 @@ fn append_layout_advanced_flow_snapshot(
     depth: usize,
 ) -> usize {
     let indent = "  ".repeat(depth);
-    let content_rect = Rectangle {
-        x: layout.content_x_and_width().0,
-        y: layout.content_y(),
-        width: layout.content_x_and_width().1,
-        height: layout.content_height(),
-    };
+    let border_rect = layout.border_box();
+    let content_rect = border_rect.map(|_| content_box_for_debug(layout));
+    let block_geometry = layout.block_box_geometry();
+    let padding_box = block_geometry.map(|geometry| geometry.padding);
+    let margin_box = block_geometry.map(|geometry| geometry.margin);
 
     writeln!(
         out,
-        "{indent}box[{index}]: box-id={} source={} node={} kind={} cb={} establishes-cb={} position={} flow={} positioned-cb={} establishes-positioned-cb={} fc={} establishes-fc={} block-participation={} inline-participation={} block-flow-placement={} overflow={} margin={} border={} border-box={} content-box={} children={}",
+        "{indent}box[{index}]: box-id={} source={} node={} kind={} cb={} establishes-cb={} position={} flow={} positioned-cb={} establishes-positioned-cb={} fc={} establishes-fc={} block-participation={} inline-participation={} block-flow-placement={} overflow={} margin={} border={} border-box={} content-box={} padding-box={} margin-box={} children={}",
         box_id_debug_label(layout.box_id()),
         layout_box_source_debug_label(layout.source),
         node_debug_label(layout.node.node),
@@ -432,8 +427,10 @@ fn append_layout_advanced_flow_snapshot(
         overflow_debug_label(layout),
         flow_margins_debug_label(layout.flow_margins()),
         box_metrics_border_debug_label(layout.box_metrics()),
-        rectangle_debug_label(layout.rect),
-        rectangle_debug_label(content_rect),
+        optional_rectangle_debug_label(border_rect),
+        optional_rectangle_debug_label(content_rect),
+        optional_rectangle_debug_label(padding_box),
+        optional_rectangle_debug_label(margin_box),
         layout.children.len(),
     )
     .expect("write snapshot");
@@ -685,6 +682,21 @@ fn rectangle_debug_label(rect: Rectangle) -> String {
         "x={:.2} y={:.2} w={:.2} h={:.2}",
         rect.x, rect.y, rect.width, rect.height
     )
+}
+
+fn optional_rectangle_debug_label(rect: Option<Rectangle>) -> String {
+    rect.map(rectangle_debug_label)
+        .unwrap_or_else(|| "none".to_string())
+}
+
+fn content_box_for_debug(layout: &LayoutBox<'_, '_>) -> Rectangle {
+    let (x, width) = layout.content_x_and_width();
+    Rectangle {
+        x,
+        y: layout.content_y(),
+        width,
+        height: layout.content_height(),
+    }
 }
 
 fn overflow_debug_label(layout: &LayoutBox<'_, '_>) -> String {

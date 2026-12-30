@@ -55,9 +55,12 @@ Out-of-flow boxes remain in the generated box tree and the projected layout
 tree. They are not dropped, suppressed, or converted into display-none
 behavior.
 
-Normal-flow layout ignores out-of-flow boxes for parent auto-size
-contribution, sibling block placement, sibling margin collapse, and inline
-token contribution in the supported subset.
+Normal-flow layout excludes out-of-flow boxes from parent auto sizing, sibling
+placement and margin collapse, inline token contribution, and outer formatting
+context membership. Layout carries deferred state through the entire subtree
+and across retained materialization. Final geometry, clipping, painting and
+hit testing await the positioning pass, including for descendants that
+participate in the positioned ancestor's local flow.
 
 ## Participant Registry
 
@@ -67,9 +70,10 @@ token contribution in the supported subset.
 - the `OutOfFlowKind`
 - the resolved `PositionedContainingBlockId`
 
-`PositionedContainingBlockId` is not optional in the Y6 registry. Y5 must
-resolve it before Y6 records the participant. If an out-of-flow box lacks that
-metadata, the layout phase has violated the Y5/Y6 handoff contract.
+Each registry row requires a `PositionedContainingBlockId`. In document
+layout, Y5 resolves a positioned ancestor or the initial containing block.
+A standalone absolute or fixed style root has no generated ancestor to
+serve as that target and remains deferred outside the registry.
 
 `LayoutPhaseOutput::out_of_flow_participants()` exposes participants in
 deterministic layout-tree preorder. This is a future positioning handoff
