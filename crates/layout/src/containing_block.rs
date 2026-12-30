@@ -1,6 +1,6 @@
 use crate::{
-    AvailableSize, BoxId, CssPx, DisplayBoxBehavior, FlexFormattingParticipation,
-    InlineFormattingParticipation, LayoutBox, LayoutPhaseOutput, PositioningScheme,
+    AvailableSize, BoxId, CssPx, DisplayBoxBehavior, InlineFormattingParticipation, LayoutBox,
+    LayoutPhaseOutput, PositioningScheme,
 };
 
 /// Canvas-origin reference for continuous layout. Width-only callers have
@@ -26,6 +26,10 @@ impl InitialContainingBlock {
 
     pub fn height(self) -> AvailableSize {
         self.height
+    }
+
+    pub(crate) fn flow_reference(self) -> ContainingBlock {
+        self.reference(ContainingBlockReference::Initial)
     }
 
     fn reference(self, id: ContainingBlockReference) -> ContainingBlock {
@@ -98,33 +102,29 @@ impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
                     {
                         ContainingBlock {
                             unsupported_inline_ancestor: Some(ancestor.box_id()),
-                            ..initial.reference(ContainingBlockReference::Initial)
+                            ..initial.flow_reference()
                         }
                     }
                     Some((ancestor, has_origin)) => {
                         reference_for_box(ancestor, BoxEdge::Padding, has_origin)
                     }
-                    None => initial.reference(ContainingBlockReference::Initial),
+                    None => initial.flow_reference(),
                 }
             }
             PositioningScheme::Static | PositioningScheme::Relative | PositioningScheme::Sticky => {
-                let Some((ancestor, has_origin)) = layout
+                let Some(mut reference) = layout
                     .containing_block()
                     .and_then(|id| self.find_box(id.box_id()))
-                    .filter(|(ancestor, _)| {
-                        ancestor.display_behavior() != DisplayBoxBehavior::DocumentRoot
+                    .and_then(|(ancestor, has_origin)| {
+                        flow_reference_for_children(ancestor, has_origin)
                     })
                 else {
-                    return initial.reference(ContainingBlockReference::Initial);
+                    return initial.flow_reference();
                 };
-                let block_basis = if layout.inline_formatting_participation()
-                    == InlineFormattingParticipation::None
-                {
-                    ancestor.child_block_percentage_basis
-                } else {
-                    AvailableSize::Indefinite
-                };
-                reference_for_box(ancestor, BoxEdge::Content(block_basis), has_origin)
+                if layout.inline_formatting_participation() != InlineFormattingParticipation::None {
+                    reference.percentage_block_basis = AvailableSize::Indefinite;
+                }
+                reference
             }
         }
     }
@@ -141,10 +141,7 @@ impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
             layout = layout.children.get(after.checked_sub(1)?)?;
             // Atomic inline prelayout measures descendants before the line
             // supplies the translation for the entire subtree.
-            if layout.inline_formatting_participation()
-                == InlineFormattingParticipation::AtomicInline
-                && layout.flex_formatting_participation() != FlexFormattingParticipation::FlexItem
-            {
+            if layout.is_line_placed_atomic() {
                 has_origin = false;
             }
         }
@@ -152,8 +149,17 @@ impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
     }
 }
 
+pub(crate) fn flow_reference_for_children(
+    layout: &LayoutBox<'_, '_>,
+    has_origin: bool,
+) -> Option<ContainingBlock> {
+    (layout.establishes_containing_block()
+        && layout.display_behavior() != DisplayBoxBehavior::DocumentRoot)
+        .then(|| reference_for_box(layout, BoxEdge::Content, has_origin))
+}
+
 enum BoxEdge {
-    Content(AvailableSize),
+    Content,
     Padding,
 }
 
@@ -164,7 +170,7 @@ fn reference_for_box(
 ) -> ContainingBlock {
     let geometry = layout.content_and_padding_boxes();
     let (id, rect) = match edge {
-        BoxEdge::Content(_) => (
+        BoxEdge::Content => (
             ContainingBlockReference::ContentBox(layout.box_id()),
             geometry.map(|(content, _)| content),
         ),
@@ -189,7 +195,7 @@ fn reference_for_box(
         inline_size,
         block_size,
         percentage_block_basis: match edge {
-            BoxEdge::Content(basis) => basis,
+            BoxEdge::Content => layout.child_block_percentage_basis,
             BoxEdge::Padding => block_size,
         },
         unsupported_inline_ancestor: None,

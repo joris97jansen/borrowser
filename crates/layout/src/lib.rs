@@ -77,6 +77,7 @@ mod geometry;
 mod layout_box;
 mod margin_collapse;
 mod phase;
+mod relative;
 mod replaced_element;
 mod retained;
 mod sizing;

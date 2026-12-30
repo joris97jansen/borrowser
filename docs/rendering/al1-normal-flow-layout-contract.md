@@ -119,14 +119,16 @@ Layout's materialization contract.
 rectangles, formatting metadata, and overflow policy. During inline height
 refinement Layout uses the line engine to measure the line stack. Paint calls
 `layout_inline_paint_fragments` to project the same Layout-owned lines from the
-formatting host's used content box. The fragment contract supplies baselines
+formatting host's visual content rectangle. A relatively positioned host
+moves its line output and clip together while its normal-flow placement
+continues to determine sibling geometry. The fragment contract supplies baselines
 and distinct advance and paint rectangles for text, ordinary inline slices
 and atomic inlines. Paint emits a decorated slice's background and solid
 borders before its descendants in that line, using its opening and closing
 edges. Block and flex placements use their own used rectangles. Each inline
 image uses its atomic fragment rectangle and AK's resolved image sizing.
 Paint applies the supplied clip, current computed paint values and eligible
-image draw input.
+image draw input. [Relative positioning](an4-relative-positioning.md)
 
 On retained layout reuse, materialization rebinds the formatting tree and
 its used geometry to current styles. Paint-only work can replay the lines
@@ -191,7 +193,8 @@ inset and two lines of 24px image ascent plus 3px text descent. The following
 block starts at y=80px and moves to y=53px after the run fits on one line.
 GFX's exact line and paint operation snapshots cover the anonymous host,
 line baselines, slice rectangles, one-sided continuation edges, text,
-clipping and later block paint.
+clipping and later block paint. The line snapshot records flow coordinates
+and the paint snapshot records the relative host's visual coordinates.
 
 Use these existing evidence surfaces when extending the contract:
 

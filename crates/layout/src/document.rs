@@ -84,6 +84,7 @@ fn layout_box_from_generated_tree<'style_tree, 'dom>(
         source,
         node: styled,
         rect,
+        relative_placement: Default::default(),
         positioning_deferred,
         image_sizing: None,
         contains_image: matches!(

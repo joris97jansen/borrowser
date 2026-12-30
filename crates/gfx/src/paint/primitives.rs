@@ -399,9 +399,11 @@ impl PaintNode {
         let source = PaintSource::from_layout(layout);
         let mut primitives = Vec::new();
         let mut post_primitives = Vec::new();
-        if layout.border_box().is_some() {
-            append_box_primitives(layout, measurer, &mut primitives);
-            append_post_child_primitives(layout, source, &mut post_primitives);
+        if let Some(border_rect) = layout.border_box() {
+            append_box_primitives(layout, border_rect, measurer, &mut primitives);
+            if let Some(outline) = outline_primitive_from_layout(layout, source, border_rect) {
+                post_primitives.push(PaintPrimitive::Outline(outline));
+            }
         }
 
         let children = layout
@@ -794,14 +796,15 @@ impl PaintColor {
 
 fn append_box_primitives(
     layout: &LayoutBox<'_, '_>,
+    border_rect: Rectangle,
     measurer: &dyn TextMeasurer,
     primitives: &mut Vec<PaintPrimitive>,
 ) {
     let source = PaintSource::from_layout(layout);
     if paints_box_decoration(layout) {
-        append_box_decoration(layout, layout.rect, [true; 2], primitives);
+        append_box_decoration(layout, border_rect, [true; 2], primitives);
     }
-    append_list_marker_primitive(layout, source, primitives);
+    append_list_marker_primitive(layout, source, border_rect, primitives);
     append_clip_primitive(layout, source, primitives);
     if matches!(
         layout.replaced_presentation(),
@@ -810,24 +813,12 @@ fn append_box_primitives(
         if super::image_placement::box_placed(layout) {
             primitives.push(PaintPrimitive::Replaced(PaintReplaced {
                 source: Some(source),
-                rect: layout.rect,
+                rect: border_rect,
                 kind: PaintReplacedKind::Img,
             }));
         }
     } else {
         append_inline_primitives(layout, measurer, primitives);
-    }
-}
-
-fn append_post_child_primitives(
-    layout: &LayoutBox<'_, '_>,
-    source: PaintSource,
-    primitives: &mut Vec<PaintPrimitive>,
-) {
-    if paints_box_decoration(layout)
-        && let Some(outline) = outline_primitive_from_layout(layout, source)
-    {
-        primitives.push(PaintPrimitive::Outline(outline));
     }
 }
 
@@ -873,11 +864,12 @@ fn append_box_decoration(
     }
 }
 
-pub(super) fn outline_primitive_from_layout(
+fn outline_primitive_from_layout(
     layout: &LayoutBox<'_, '_>,
     source: PaintSource,
+    border_rect: Rectangle,
 ) -> Option<PaintOutline> {
-    if layout.is_anonymous() {
+    if !paints_box_decoration(layout) {
         return None;
     }
 
@@ -887,7 +879,6 @@ pub(super) fn outline_primitive_from_layout(
     }
 
     let width = outline.width;
-    let border_rect = layout.rect;
     let outer_rect = Rectangle {
         x: border_rect.x - width,
         y: border_rect.y - width,
@@ -1040,6 +1031,7 @@ fn paint_border_side(side: css::BorderSide, used_width: f32) -> PaintBorderSide 
 fn append_list_marker_primitive(
     layout: &LayoutBox<'_, '_>,
     source: PaintSource,
+    border_rect: Rectangle,
     primitives: &mut Vec<PaintPrimitive>,
 ) {
     let marker = match layout.list_marker {
@@ -1053,14 +1045,14 @@ fn append_list_marker_primitive(
 
     let metrics = layout.box_metrics();
     let marker_rect = Rectangle {
-        x: layout.rect.x,
-        y: layout.rect.y + metrics.padding_top,
+        x: border_rect.x,
+        y: border_rect.y + metrics.padding_top,
         width: metrics.padding_left,
         height: layout.content_height(),
     };
 
     primitives.push(PaintPrimitive::ListMarker(PaintListMarker {
-        border_y: layout.rect.y,
+        border_y: border_rect.y,
         padding_top: metrics.padding_top,
         source,
         rect: marker_rect,

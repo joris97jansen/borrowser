@@ -366,9 +366,13 @@ and inset functions or unsupported length units remain deferred.
 [AN3](rendering/an3-containing-block-resolution.md) resolves Layout-owned
 content, padding, initial and fixed viewport references and exposes used
 dimensions and supported percentage bases. Positioned inline fragment
-references fall back to the initial containing block. Final positioned
-geometry, float avoidance, clearance and fragment-aware output remain
-follow-on AN work.
+references fall back to the initial containing block.
+[AN4](rendering/an4-relative-positioning.md) resolves physical relative
+insets for in-flow blocks and flex items with used geometry. Paint uses
+visual positions while flow retains the original rectangles. Line-placed
+inline offsets, logical and writing-mode remapping, and offset-driven
+scrollable overflow remain deferred. Absolute, fixed and sticky placement,
+float avoidance, clearance and fragment-aware output remain follow-on AN work.
 
 Missing or incomplete:
 
@@ -2433,7 +2437,7 @@ horizontal margin distribution, `box-sizing`, CSS min/max-height, and
 percentage height in the specialized replaced and flex sizing paths remain
 deferred. Full BFC auto extent for overlapping margins remains future work.
 CSS computes `float` and `clear`. Float placement, avoidance and clearance
-remain follow-on Layout work. Relative/sticky offsets, final absolute/fixed
+remain follow-on Layout work. Inline relative and sticky offsets, final absolute/fixed
 placement and blockification, standalone `flow-root`, scrolling, and per-axis
 overflow remain deferred. Deferred positioned subtrees retain metadata and
 supply no used rectangles or clips to Paint and retained observations.

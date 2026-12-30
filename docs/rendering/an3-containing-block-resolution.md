@@ -59,8 +59,10 @@ padding-box dimensions are the reference dimensions even if the source
 box's height came from content. The viewport reference supplies the
 corresponding dimensions for fixed positioning. Horizontal inset percentages
 depend on reference width and vertical inset percentages on reference
-height for relative, absolute and fixed positioning. Insets remain
-computed inputs until the placement issues. Sticky insets use a scrollport
+height for relative, absolute and fixed positioning.
+[AN4 relative placement](an4-relative-positioning.md) uses the supported
+percentage bases and keeps this reference query in pre-offset coordinates.
+Sticky insets use a scrollport
 when scroll-dependent behavior is implemented. See
 [CSS Positioned Layout 3 §3.1](https://www.w3.org/TR/2025/WD-css-position-3-20251007/#insets).
 
