@@ -939,3 +939,23 @@ fn al3_native_button_label_keeps_descendant_separators() {
     // The test measurer returns 30 px for "A B", plus 18 px of button chrome.
     assert_eq!(sizes.max_content_inline_size().get(), 48.0);
 }
+
+#[test]
+fn textarea_forced_breaks_keep_utf8_ranges_and_blank_lines() {
+    let style = ComputedStyle::initial();
+    let rect = Rectangle {
+        x: 0.0,
+        y: 0.0,
+        width: 200.0,
+        height: 200.0,
+    };
+    let lines =
+        crate::inline::layout_textarea_value_for_paint(&TestMeasurer, rect, &style, "é\r\n\nb\rc");
+    let ranges: Vec<_> = lines.iter().map(|line| line.source_range).collect();
+    assert_eq!(
+        ranges,
+        [Some((0, 2)), Some((4, 4)), Some((5, 6)), Some((7, 8))]
+    );
+    assert!(lines[1].fragments.is_empty());
+    assert_eq!(lines[3].fragments[0].source_range, Some((7, 8)));
+}

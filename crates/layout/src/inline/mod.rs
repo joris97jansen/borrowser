@@ -4,6 +4,7 @@ mod dom_attrs;
 mod engine;
 mod geometry;
 mod intrinsic;
+mod items;
 mod metrics;
 mod options;
 mod refine;

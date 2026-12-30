@@ -3,6 +3,7 @@ use css::ComputedStyle;
 use crate::{Rectangle, TextMeasurer};
 
 use super::engine::layout_tokens_with_options;
+use super::items::InlineTextItem;
 use super::options::InlineLayoutOptions;
 use super::tokens::{InlineContext, InlineToken};
 use super::types::LineBox;
@@ -43,80 +44,41 @@ fn tokenize_textarea_value<'style_tree>(
     value: &str,
     style: &'style_tree ComputedStyle,
 ) -> Vec<InlineToken<'style_tree, 'static>> {
-    let mut tokens: Vec<InlineToken<'style_tree, 'static>> = Vec::new();
-    let ctx = InlineContext::default();
+    let mut tokens = Vec::new();
+    let token = |item, start, end| {
+        InlineToken::from_text_item(item, style, InlineContext::default(), Some((start, end)))
+    };
 
-    let mut word = String::new();
-    let mut word_start: Option<usize> = None;
-
-    fn flush_pending_word<'style_tree>(
-        word: &mut String,
-        word_start: &mut Option<usize>,
-        end: usize,
-        tokens: &mut Vec<InlineToken<'style_tree, 'static>>,
-        style: &'style_tree ComputedStyle,
-        ctx: &InlineContext,
-    ) {
-        let Some(start) = word_start.take() else {
-            debug_assert!(word.is_empty());
-            return;
+    let mut start = 0;
+    let mut separators = value.match_indices(['\n', '\r', ' ', '\t']).peekable();
+    while let Some((index, separator)) = separators.next() {
+        if start < index {
+            tokens.push(token(
+                InlineTextItem::Run(&value[start..index]),
+                start,
+                index,
+            ));
+        }
+        let mut end = index + 1;
+        let item = match separator {
+            "\r" => {
+                if separators.next_if_eq(&(end, "\n")).is_some() {
+                    end += 1;
+                }
+                InlineTextItem::ForcedBreak
+            }
+            "\n" => InlineTextItem::ForcedBreak,
+            _ => InlineTextItem::Space,
         };
-        if word.is_empty() {
-            return;
-        }
-        tokens.push(InlineToken::Word {
-            text: std::mem::take(word),
-            style,
-            ctx: ctx.clone(),
-            source_range: Some((start, end)),
-        });
+        tokens.push(token(item, index, end));
+        start = end;
     }
-
-    let mut it = value.char_indices().peekable();
-    while let Some((idx, ch)) = it.next() {
-        match ch {
-            '\n' => {
-                flush_pending_word(&mut word, &mut word_start, idx, &mut tokens, style, &ctx);
-                tokens.push(InlineToken::HardBreak {
-                    source_range: Some((idx, idx + 1)),
-                });
-            }
-            '\r' => {
-                flush_pending_word(&mut word, &mut word_start, idx, &mut tokens, style, &ctx);
-                let mut end = idx + 1;
-                if let Some((next_idx, '\n')) = it.peek().copied() {
-                    let _ = it.next();
-                    end = next_idx + 1;
-                }
-                tokens.push(InlineToken::HardBreak {
-                    source_range: Some((idx, end)),
-                });
-            }
-            ' ' | '\t' => {
-                flush_pending_word(&mut word, &mut word_start, idx, &mut tokens, style, &ctx);
-                tokens.push(InlineToken::Space {
-                    style,
-                    ctx: ctx.clone(),
-                    source_range: Some((idx, idx + ch.len_utf8())),
-                });
-            }
-            _ => {
-                if word_start.is_none() {
-                    word_start = Some(idx);
-                }
-                word.push(ch);
-            }
-        }
+    if start < value.len() {
+        tokens.push(token(
+            InlineTextItem::Run(&value[start..]),
+            start,
+            value.len(),
+        ));
     }
-
-    flush_pending_word(
-        &mut word,
-        &mut word_start,
-        value.len(),
-        &mut tokens,
-        style,
-        &ctx,
-    );
-
     tokens
 }

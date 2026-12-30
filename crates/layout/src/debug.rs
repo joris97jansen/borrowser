@@ -443,7 +443,7 @@ fn append_layout_advanced_flow_snapshot(
     next_index
 }
 
-fn box_id_debug_label(id: BoxId) -> String {
+pub(super) fn box_id_debug_label(id: BoxId) -> String {
     format!("b{}", id.index())
 }
 
@@ -583,7 +583,7 @@ fn bool_debug_label(value: bool) -> &'static str {
     if value { "yes" } else { "no" }
 }
 
-fn layout_box_source_debug_label(source: BoxSource<'_, '_>) -> String {
+pub(super) fn layout_box_source_debug_label(source: BoxSource<'_, '_>) -> String {
     match source {
         BoxSource::EmptyRoot => "empty-root".to_string(),
         BoxSource::DomNode(node) => format!("dom({})", node.node_id.0),

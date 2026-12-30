@@ -2432,3 +2432,18 @@ separate the relevant edges. Floats, clearance, standalone `flow-root`,
 fragmentation, authored minimum and maximum heights, and bottom or through
 collapse with percentage heights remain deferred. Retained inline boxes are
 conservative separators even when line layout contributes no height.
+
+## AL6 inline item collection (#1157)
+
+[Inline formatting contexts](rendering/w7-inline-formatting-context-foundations.md)
+collect source-associated text runs, collapsed spaces, paired inline box
+boundaries, atomic inline boxes and AK replaced elements. Intrinsic sizing
+and line-engine input read the same normalized sequence. Stable debug output
+records item order and source identity for fresh and materialized Layout
+output. In-flow block children nested inside an inline have an unsupported
+item in the outer sequence until block-in-inline fix-up is available.
+
+Authored `white-space` modes, language-dependent segment break processing,
+document `br` placement, and broader line breaking and inline fragments
+remain deferred. Textarea values preserve their existing explicit breaks
+and editing ranges.

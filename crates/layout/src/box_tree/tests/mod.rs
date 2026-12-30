@@ -5,6 +5,7 @@ mod display;
 mod formatting;
 mod generation;
 mod image_sizing;
+mod inline_items;
 mod margins;
 mod projection;
 mod support;
