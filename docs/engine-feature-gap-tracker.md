@@ -2472,7 +2472,23 @@ Layout output. Textarea retains its explicit breaks and editing ranges.
 
 Authored whitespace and wrap modes, language-dependent segment breaks,
 Unicode line breaking, hyphenation, bidi, vertical writing, ruby and advanced
-shaping remain deferred. Inline box decorations across lines, more complete
-baseline alignment and fuller overflow handling are separate follow-up work.
-Prelayout of inline blocks nested inside ordinary inline boxes still has the
+shaping remain deferred. Prelayout of inline blocks nested inside ordinary inline boxes still has the
 existing image-specific scope.
+
+
+## AL8 inline fragment placement (#1159)
+
+[Layout inline placement](rendering/w7-inline-formatting-context-foundations.md#inline-placement)
+produces ordered, source-associated text, ordinary inline, inline-block and
+replaced fragments with advance rectangles, paint rectangles and absolute
+baselines. Ordinary inline slices keep their outer inline edges only where the
+box starts or ends. Vertical padding and borders extend paint geometry
+outside the font box when needed. Replaced elements use the bottom margin
+edge for baseline alignment. Layout snapshots replay these positions for
+fresh and materialized boxes.
+
+Authored `line-height` and `vertical-align`, font-provided baselines,
+last-line inline-block baselines, and full inline overflow remain deferred.
+Paint consumes the Layout baseline for underlines. Painting ordinary inline
+backgrounds and borders from slice geometry and integrating the resulting
+Paint and retained-runtime conformance coverage remain downstream work.

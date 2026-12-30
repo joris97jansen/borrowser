@@ -59,39 +59,47 @@ pub struct InlineTextDecoration {
     pub underline_offset: f32,
 }
 
-/// The logical content carried by a line fragment.
-/// - `Text` is inline text
-/// - `Box` is inline-level replaced/box content (e.g., inline-block)
+/// The logical content carried by a placed line fragment.
 pub enum InlineFragment<'style_tree, 'dom> {
     Text {
         /// Enclosing generated container for painting a flattened DOM run.
         container: Option<crate::BoxId>,
+        /// Generated text-run box. Control values have no document source.
+        source: Option<crate::BoxId>,
         text: String,
         style: &'style_tree ComputedStyle,
         decoration: Option<InlineTextDecoration>,
         action: Option<InlineAction>,
     },
+    /// One slice of a non-replaced inline box, ordered before its descendants.
+    Container {
+        layout: &'style_tree LayoutBox<'style_tree, 'dom>,
+        /// These flags identify the slices that carry the inline-start and
+        /// inline-end margin, border and padding.
+        first: bool,
+        last: bool,
+    },
     Box {
         /// Style of the inline box (for color, etc.).
         style: &'style_tree ComputedStyle,
         action: Option<InlineAction>,
-        /// Layout box for this inline-level box, if we have one.
-        /// - `Some(..)` in the painting path
-        /// - `None` in the height computation path
+        /// Source box for a document inline-block.
         layout: Option<&'style_tree LayoutBox<'style_tree, 'dom>>,
     },
     Replaced {
         style: &'style_tree ComputedStyle,
         kind: ReplacedKind,
         action: Option<InlineAction>,
-        layout: Option<&'style_tree LayoutBox<'style_tree, 'dom>>, // usually None; future-proof (e.g. <button>)
+        /// Source box for a document replaced element.
+        layout: Option<&'style_tree LayoutBox<'style_tree, 'dom>>,
     },
 }
 
-// One fragment of text within a line (later this can be per <span>, <a>, etc.)
+/// A placed fragment of inline content on one line.
 pub struct LineFragment<'style_tree, 'dom> {
     pub kind: InlineFragment<'style_tree, 'dom>,
-    /// Rect used for inline layout advance (typically margin-box for inline boxes).
+    /// Layout bounds, usually the margin box for atomic inlines. For a
+    /// container slice these span its descendants and their advances.
     pub advance_rect: AdvanceRect,
     /// Rect used for painting/hit-testing (typically border-box for inline boxes).
     pub paint_rect: PaintRect,
@@ -100,18 +108,21 @@ pub struct LineFragment<'style_tree, 'dom> {
     /// This is `None` for DOM-driven inline layout, but can be populated by
     /// host controls like `<textarea>` that lay out their own internal text.
     pub source_range: Option<(usize, usize)>,
-    /// Distance from the fragment top edge to its baseline (CSS px).
+    /// Distance from the advance rectangle's top edge to the baseline (CSS px).
     pub ascent: f32,
-    /// Distance from the baseline to the fragment bottom edge (CSS px).
+    /// Distance from the baseline to the advance rectangle's bottom edge (CSS px).
     pub descent: f32,
-    /// Additional baseline shift applied during final positioning (CSS px).
-    ///
-    /// This is a forward-compatible hook for CSS `vertical-align` (e.g. `super`,
-    /// `sub`, `middle`, `top`, explicit lengths, etc).
-    ///
-    /// The fragment baseline in layout coordinates is
-    /// `advance_rect.rect().y + ascent + baseline_shift`.
-    pub baseline_shift: f32,
+    /// Absolute baseline in layout coordinates (CSS px).
+    pub baseline: f32,
+}
+
+impl LineFragment<'_, '_> {
+    /// Baseline anchored to the projected fragment. At large origins its
+    /// rounding can differ from the shared line baseline. Paint can use this
+    /// anchor for adornments that have to follow the projected fragment.
+    pub fn paint_baseline(&self) -> f32 {
+        (self.advance_rect.rect().y + self.ascent).clamp(-f32::MAX, f32::MAX)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

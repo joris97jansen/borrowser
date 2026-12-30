@@ -12,38 +12,28 @@ use super::super::types::{AdvanceRect, InlineFragment, LineFragment};
 use super::state::InlineLayoutEngine;
 
 impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
-    pub(super) fn layout_box_token(
-        &mut self,
+    pub(super) fn box_fragment(
+        &self,
         width: f32,
         height: f32,
         style: &'style_tree ComputedStyle,
         ctx: InlineContext,
         layout: Option<&'style_tree LayoutBox<'style_tree, 'dom>>,
-    ) {
+    ) -> LineFragment<'style_tree, 'dom> {
         let margins = FlowMargins::from_box_metrics(style.box_metrics())
             .expect("computed style must materialize finite flow margins");
-        let advance_width = margins
-            .margin_box_inline_size(css_px_from_size(width))
-            .get();
         let advance_height = margins
             .margin_box_block_size(css_px_from_size(height))
             .get();
 
-        if !self.prepare_document_run([advance_width]) {
-            return;
-        }
-
         let metrics = inline_block_baseline_metrics_placeholder_bottom_edge(advance_height);
         let (advance_rect, paint_rect) = split_margin_and_paint_rect(
-            Pos {
-                x: self.cursor_x,
-                y: self.cursor_y,
-            },
+            Pos { x: 0.0, y: 0.0 },
             BorderBoxSize { width, height },
             margins,
         );
 
-        self.line_fragments.push(LineFragment {
+        LineFragment {
             kind: InlineFragment::Box {
                 style,
                 action: ctx.to_action(),
@@ -54,22 +44,19 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             source_range: None,
             ascent: metrics.ascent,
             descent: metrics.descent,
-            baseline_shift: 0.0,
-        });
-        self.advance_inline(advance_width);
-        self.line_ascent = self.line_ascent.max(metrics.ascent);
-        self.line_descent = self.line_descent.max(metrics.descent);
+            baseline: 0.0,
+        }
     }
 
-    pub(super) fn layout_replaced_token(
-        &mut self,
+    pub(super) fn replaced_fragment(
+        &self,
         width: f32,
         height: f32,
         style: &'style_tree ComputedStyle,
         ctx: InlineContext,
         kind: ReplacedKind,
         layout: Option<&'style_tree LayoutBox<'style_tree, 'dom>>,
-    ) {
+    ) -> LineFragment<'style_tree, 'dom> {
         let edges = if kind == ReplacedKind::Img {
             image_metrics(style.box_metrics())
         } else {
@@ -91,16 +78,9 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             )
         };
 
-        if !self.prepare_document_run([advance_width]) {
-            return;
-        }
-
         let metrics = replaced_baseline_metrics_bottom_edge(advance_height);
         let (advance_rect, paint_rect) = split_margin_and_paint_rect(
-            Pos {
-                x: self.cursor_x,
-                y: self.cursor_y,
-            },
+            Pos { x: 0.0, y: 0.0 },
             BorderBoxSize { width, height },
             margins,
         );
@@ -112,7 +92,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             ..advance_rect.rect()
         });
 
-        self.line_fragments.push(LineFragment {
+        LineFragment {
             kind: InlineFragment::Replaced {
                 style,
                 kind,
@@ -124,11 +104,8 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             source_range: None,
             ascent: metrics.ascent,
             descent: metrics.descent,
-            baseline_shift: 0.0,
-        });
-        self.advance_inline(advance_width);
-        self.line_ascent = self.line_ascent.max(metrics.ascent);
-        self.line_descent = self.line_descent.max(metrics.descent);
+            baseline: 0.0,
+        }
     }
 }
 

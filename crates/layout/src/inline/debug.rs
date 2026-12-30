@@ -6,14 +6,14 @@ use crate::debug::{
 };
 use crate::{LayoutBox, LayoutPhaseOutput, TextMeasurer};
 
-use super::engine::layout_document_lines;
+use super::engine::layout_document_debug_lines;
 use super::{InlineFragment, LineEnd};
 
 impl LayoutPhaseOutput<'_, '_> {
     /// Internal evidence for document lines before the paint height limit.
     /// Replay uses the caller's layout measurer and omits document text.
     pub fn to_inline_lines_debug_snapshot(&self, measurer: &dyn TextMeasurer) -> String {
-        let mut out = String::from("version: 1\nlayout-inline-lines\n");
+        let mut out = String::from("version: 2\nlayout-inline-lines\n");
         append_inline_lines(&mut out, self.root(), measurer);
         out
     }
@@ -25,7 +25,7 @@ fn append_inline_lines(out: &mut String, owner: &LayoutBox<'_, '_>, measurer: &d
     }
     if owner.establishes_inline_formatting_context() {
         let rect = content_box_for_debug(owner);
-        let lines = layout_document_lines(measurer, rect, owner, None);
+        let lines = layout_document_debug_lines(measurer, rect, owner);
         writeln!(
             out,
             "context={} source={} width={:.2} lines={}",
@@ -53,11 +53,28 @@ fn append_inline_lines(out: &mut String, owner: &LayoutBox<'_, '_>, measurer: &d
             for fragment in line.fragments {
                 match fragment.kind {
                     InlineFragment::Text {
-                        container, text, ..
+                        container,
+                        source,
+                        text,
+                        ..
                     } => {
                         let container = box_id_debug_label(container.expect("document text owner"));
-                        write!(out, "    text container={container} bytes={}", text.len())
+                        let source = box_id_debug_label(source.expect("document text source"));
+                        write!(
+                            out,
+                            "    text box={source} container={container} bytes={}",
+                            text.len()
+                        )
                     }
+                    InlineFragment::Container {
+                        layout,
+                        first,
+                        last,
+                    } => write!(
+                        out,
+                        "    inline box={} first={first} last={last}",
+                        box_id_debug_label(layout.box_id()),
+                    ),
                     InlineFragment::Box { layout, .. } => {
                         let id = layout.expect("document atomic source").box_id();
                         write!(out, "    atomic box={}", box_id_debug_label(id))
@@ -73,8 +90,14 @@ fn append_inline_lines(out: &mut String, owner: &LayoutBox<'_, '_>, measurer: &d
                     }
                 }
                 .expect("write snapshot");
-                writeln!(out, " advance={:.2}", fragment.advance_rect.rect().width)
-                    .expect("write snapshot");
+                writeln!(
+                    out,
+                    " advance=({}) paint=({}) baseline={:.2}",
+                    rectangle_debug_label(fragment.advance_rect.rect()),
+                    rectangle_debug_label(fragment.paint_rect.rect()),
+                    fragment.baseline,
+                )
+                .expect("write snapshot");
             }
         }
     }

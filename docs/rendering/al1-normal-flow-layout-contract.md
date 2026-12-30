@@ -116,19 +116,21 @@ Layout's materialization contract.
 [Runtime reuse and planning](ac10-retained-rendering-runtime-closeout.md)
 
 **Layout to Paint.** `LayoutPhaseOutput` exposes the box tree with used
-rectangles, formatting metadata, and overflow policy. Layout builds temporary
-line boxes during refinement to measure inline content height. Neither the
-phase output nor retained layout boxes store those lines or their fragments.
-For both drawing and primitive generation, Paint calls Layout's
-`layout_inline_for_paint` with the text measurer, content rectangle, and
-layout box. Layout computes fresh line boxes and fragment placements for
-Paint to consume. A future phase output could carry precomputed lines and
-fragments directly. Paint uses the supplied clip and current eligible image draw
+rectangles, formatting metadata, and overflow policy. During inline height
+refinement Layout uses the line engine to measure the line stack. The frame
+and retained boxes do not store lines or fragments. Paint calls
+`layout_inline_content_for_paint` with the text measurer, content rectangle and
+layout box for text and atomic placement. `layout_inline_for_paint` exposes
+the full geometry, including ordinary inline slices. The fragment contract exposes absolute baselines and distinct
+advance and paint geometry for text, ordinary inline slices, and atomic
+inlines. A future phase output could carry precomputed lines and fragments
+directly. Paint uses the supplied clip and current eligible image draw
 input with the resolved replaced-element presentation. A single atomic
 inline placement supplies the draw position for that item. Paint applies
 computed paint properties and backend drawing policy without rebuilding
 boxes, breaking lines, collapsing margins, or re-resolving used sizes.
 [AL7 document line construction](w7-inline-formatting-context-foundations.md#line-construction) ·
+[AL8 inline placement](w7-inline-formatting-context-foundations.md#inline-placement) ·
 [Semantic paint input](aa1-paint-model-architecture-ordering-contracts.md#layout-to-paint-handoff)
 
 ## Exclusions and extension points

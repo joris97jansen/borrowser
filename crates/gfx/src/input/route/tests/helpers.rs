@@ -215,6 +215,7 @@ pub(super) fn find_link_fragment_rect<'layout, 'dom>(
             for line in layout::layout_inline_for_paint(measurer, block_rect, node) {
                 for frag in line.fragments {
                     let action = match &frag.kind {
+                        InlineFragment::Container { .. } => continue,
                         InlineFragment::Text { action, .. } => action,
                         InlineFragment::Box { action, .. } => action,
                         InlineFragment::Replaced { action, .. } => action,
@@ -262,7 +263,7 @@ pub(super) fn find_fragment_rect_for_node<'layout, 'dom>(
                     let layout_ref = match &frag.kind {
                         InlineFragment::Box { layout, .. } => *layout,
                         InlineFragment::Replaced { layout, .. } => *layout,
-                        InlineFragment::Text { .. } => None,
+                        InlineFragment::Text { .. } | InlineFragment::Container { .. } => None,
                     };
                     if layout_ref.is_some_and(|lb| lb.node_id() == node_id) {
                         return Some(frag.paint_rect.rect());

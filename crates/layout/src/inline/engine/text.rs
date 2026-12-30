@@ -10,14 +10,15 @@ use super::super::types::{
 };
 use super::state::{InlineLayoutEngine, measure_nonzero};
 
-pub(super) struct TextFragmentSpec<'style_tree> {
+struct TextFragmentSpec<'style_tree> {
     container: Option<crate::BoxId>,
+    source: Option<crate::BoxId>,
     text: String,
     style: &'style_tree ComputedStyle,
     decoration: Option<InlineTextDecoration>,
     action: Option<InlineAction>,
     source_range: Option<(usize, usize)>,
-    pub(super) width: f32,
+    width: f32,
     height: f32,
     ascent: f32,
     descent: f32,
@@ -27,7 +28,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
     pub(super) fn document_text_fragment(
         &self,
         token: InlineToken<'style_tree, 'dom>,
-    ) -> TextFragmentSpec<'style_tree> {
+    ) -> LineFragment<'style_tree, 'dom> {
         let (text, style, ctx) = match token {
             InlineToken::Word {
                 text, style, ctx, ..
@@ -36,9 +37,10 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             _ => unreachable!("only document text tokens have text metrics"),
         };
         let metrics = compute_text_metrics(self.measurer, style);
-        TextFragmentSpec {
+        self.text_fragment(TextFragmentSpec {
             width: measure_nonzero(self.measurer, &text, style),
             container: ctx.container,
+            source: ctx.text_source,
             text,
             style,
             decoration: text_decoration_for_fragment(style, &ctx, metrics.descent),
@@ -47,7 +49,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             height: metrics.height(),
             ascent: metrics.ascent,
             descent: metrics.descent,
-        }
+        })
     }
 
     pub(super) fn layout_space_token(
@@ -80,6 +82,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
 
         self.push_text_fragment(TextFragmentSpec {
             container: ctx.container,
+            source: ctx.text_source,
             text: " ".to_string(),
             style,
             decoration,
@@ -129,6 +132,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
                 );
                 self.push_text_fragment(TextFragmentSpec {
                     container: ctx.container,
+                    source: ctx.text_source,
                     text: remaining_text,
                     style,
                     decoration,
@@ -155,6 +159,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
                 );
                 self.push_text_fragment(TextFragmentSpec {
                     container: ctx.container,
+                    source: ctx.text_source,
                     text: remaining_text,
                     style,
                     decoration,
@@ -181,6 +186,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
 
             self.push_text_fragment(TextFragmentSpec {
                 container: ctx.container,
+                source: ctx.text_source,
                 text: prefix_text,
                 style,
                 decoration,
@@ -202,7 +208,14 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
         }
     }
 
-    pub(super) fn push_text_fragment(&mut self, spec: TextFragmentSpec<'style_tree>) {
+    fn push_text_fragment(&mut self, spec: TextFragmentSpec<'style_tree>) {
+        self.push_fragment(self.text_fragment(spec));
+    }
+
+    fn text_fragment(
+        &self,
+        spec: TextFragmentSpec<'style_tree>,
+    ) -> LineFragment<'style_tree, 'dom> {
         let rect = Rectangle {
             x: self.cursor_x,
             y: self.cursor_y,
@@ -210,9 +223,10 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             height: spec.height,
         };
 
-        self.line_fragments.push(LineFragment {
+        LineFragment {
             kind: InlineFragment::Text {
                 container: spec.container,
+                source: spec.source,
                 text: spec.text,
                 style: spec.style,
                 decoration: spec.decoration,
@@ -223,13 +237,8 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             source_range: spec.source_range,
             ascent: spec.ascent,
             descent: spec.descent,
-            baseline_shift: 0.0,
-        });
-
-        self.advance_inline(spec.width);
-        self.line_ascent = self.line_ascent.max(spec.ascent);
-        self.line_descent = self.line_descent.max(spec.descent);
-        self.note_source_range(spec.source_range);
+            baseline: 0.0,
+        }
     }
 }
 

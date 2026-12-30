@@ -80,18 +80,18 @@ fn nested_inline_items_keep_tree_order_and_first_space_style() {
     let fragments: Vec<_> = lines[0]
         .fragments
         .iter()
-        .map(|fragment| {
+        .filter_map(|fragment| {
             let InlineFragment::Text {
                 text, container, ..
             } = &fragment.kind
             else {
-                panic!("expected text");
+                return None;
             };
-            (
+            Some((
                 text.as_str(),
                 container.expect("text owner").index(),
                 fragment.advance_rect.rect().width,
-            )
+            ))
         })
         .collect();
     assert_eq!(

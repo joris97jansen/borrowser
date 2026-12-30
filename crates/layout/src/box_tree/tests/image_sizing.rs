@@ -1,4 +1,5 @@
 use super::support::*;
+use crate::inline::InlineFragment;
 use crate::{
     LayoutPhaseInput, LayoutPhaseOutput, Rectangle, RetainedLayoutArtifact, RetainedLayoutKeySeed,
     layout_document, layout_inline_for_paint,
@@ -479,11 +480,19 @@ fn image_flow_geometry(
         atomic_size: atomic.used_content_size,
         lines: lines
             .iter()
-            .map(|line| (line.rect, line.baseline, line.fragments.len()))
+            .map(|line| {
+                let content = line
+                    .fragments
+                    .iter()
+                    .filter(|f| !matches!(f.kind, InlineFragment::Container { .. }))
+                    .count();
+                (line.rect, line.baseline, content)
+            })
             .collect(),
         fragments: lines
             .iter()
             .flat_map(|line| &line.fragments)
+            .filter(|f| !matches!(f.kind, InlineFragment::Container { .. }))
             .map(|f| (f.advance_rect.rect(), f.paint_rect.rect()))
             .collect(),
     }
@@ -577,7 +586,11 @@ fn ak7_decorated_image_advances_once_and_wraps_in_text() {
     assert_eq!(image.rect.width, 72.);
     let lines = layout_inline_for_paint(&TestMeasurer, parent.rect, parent);
     assert_eq!(lines.len(), 2);
-    let fragment = &lines[1].fragments[0];
+    let fragment = lines[1]
+        .fragments
+        .iter()
+        .find(|f| matches!(f.kind, InlineFragment::Replaced { .. }))
+        .unwrap();
     assert_eq!(fragment.paint_rect.rect().width, 72.);
     assert_eq!(fragment.advance_rect.rect().width, 80.);
     assert_eq!(
@@ -1019,8 +1032,12 @@ fn assert_atomic_line(
     let lines = layout_inline_for_paint(&TestMeasurer, rect, container);
     assert_eq!(lines.len(), 1);
     let line = &lines[0];
-    assert_eq!(line.fragments.len(), 1);
-    let fragment = &line.fragments[0];
+    let mut content = line
+        .fragments
+        .iter()
+        .filter(|f| !matches!(f.kind, InlineFragment::Container { .. }));
+    let fragment = content.next().expect("atomic fragment");
+    assert!(content.next().is_none());
     let paint = fragment.paint_rect.rect();
     assert_eq!(
         (paint.width, paint.height),
