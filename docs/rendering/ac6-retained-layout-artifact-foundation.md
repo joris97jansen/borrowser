@@ -195,6 +195,12 @@ replaced metadata, and layout dirty state:
 - DOM IDs are provenance anchors only;
 - true minimal/subtree relayout remains unsupported.
 
+The [AN placement contract](an1-positioning-floats-fragmentation-contract.md#layout-to-paint-and-retained-rendering)
+extends these invariants to positioned boxes, floats and fragments. Runtime
+checks compatibility and schedules Layout when a placement input changes or
+reuse fails. Geometry and placement during recomputation or materialization
+remain Layout work.
+
 ## Deliberate Exclusions
 
 AC6 does not introduce:

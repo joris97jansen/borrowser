@@ -356,6 +356,12 @@ Major missing families remain:
 
 ## Layout
 
+[AN1](rendering/an1-positioning-floats-fragmentation-contract.md) defines the
+Layout-owned placement and fragment contract. Final positioned geometry,
+float avoidance, clearance and fragment-aware output remain follow-on AN
+work. The [existing positioned relationships and deferred participation](rendering/y6-out-of-flow-layout-participation-groundwork.md)
+provide the starting point.
+
 Missing or incomplete:
 
 - CSS Grid
@@ -366,6 +372,10 @@ Missing or incomplete:
   integer `z-index` and stacking-order execution subset
 - writing modes and logical-axis remapping
 - fragmentation and pagination
+- complete sticky scrolling and scroll containers
+- transforms and transform-created containing blocks, anchor positioning and
+  top layer
+- full multi-column layout, CSS regions and GPU/compositor positioning
 - full inline formatting behavior, including bidi and advanced line breaking
 - full replaced-element and intrinsic-size compatibility
 - margin/border/padding completeness across all formatting contexts and edge
