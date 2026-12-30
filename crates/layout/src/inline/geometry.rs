@@ -63,3 +63,34 @@ pub(super) fn split_margin_and_paint_rect(
 
     (AdvanceRect::new(advance_rect), PaintRect::new(paint_rect))
 }
+
+/// Computed horizontal edges of a non-replaced inline box. Keep margin
+/// separate from border and padding so placement can preserve signed margins.
+#[derive(Clone, Copy)]
+pub(super) struct InlineEdge {
+    pub(super) margin: f32,
+    pub(super) border: f32,
+    pub(super) padding: f32,
+}
+
+impl InlineEdge {
+    pub(super) fn start(metrics: css::BoxMetrics) -> Self {
+        Self {
+            margin: metrics.margin_left,
+            border: metrics.border_left,
+            padding: metrics.padding_left,
+        }
+    }
+
+    pub(super) fn end(metrics: css::BoxMetrics) -> Self {
+        Self {
+            margin: metrics.margin_right,
+            border: metrics.border_right,
+            padding: metrics.padding_right,
+        }
+    }
+
+    pub(super) fn widths(self) -> [f32; 3] {
+        [self.margin, self.border, self.padding]
+    }
+}

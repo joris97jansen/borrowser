@@ -1,6 +1,6 @@
 use crate::{
     BoxKind, BoxSource, LayoutBox, Rectangle, ReplacedKind, TextMeasurer,
-    inline::{InlineAction, InlineActionKind, InlineFragment, layout_inline_for_paint},
+    inline::{InlineAction, InlineActionKind, InlineFragment, layout_inline_content_for_paint},
 };
 use css::Display;
 use html::{Node, internal::Id};
@@ -109,7 +109,7 @@ fn hit_test_inline_fragments<'style_tree, 'dom>(
         return None;
     }
 
-    let lines = layout_inline_for_paint(measurer, block_rect, layout);
+    let lines = layout_inline_content_for_paint(measurer, block_rect, layout);
 
     for line in &lines {
         for frag in &line.fragments {
@@ -121,6 +121,7 @@ fn hit_test_inline_fragments<'style_tree, 'dom>(
             let local_pos = (point.0 - paint_rect.x, point.1 - paint_rect.y);
 
             match &frag.kind {
+                InlineFragment::Container { .. } => continue,
                 InlineFragment::Text { action, .. } => {
                     if let Some((link_id, href)) = as_link(action) {
                         return Some(HitResult {

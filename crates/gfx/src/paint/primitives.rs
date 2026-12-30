@@ -2,7 +2,7 @@ use std::fmt::Write;
 
 use css::{Display, Length, TextDecorationLine};
 use html::internal::Id;
-use layout::inline::{InlineFragment, layout_inline_for_paint};
+use layout::inline::{InlineFragment, layout_inline_content_for_paint};
 use layout::{LayoutBox, LayoutPhaseOutput, ListMarker, Rectangle, ReplacedKind, TextMeasurer};
 
 use super::PaintPhaseInput;
@@ -1147,11 +1147,10 @@ fn append_inline_primitives(
         height: layout.content_height(),
     };
 
-    for line in layout_inline_for_paint(measurer, block_rect, layout) {
+    for line in layout_inline_content_for_paint(measurer, block_rect, layout) {
         for fragment in line.fragments {
             let fragment_rect = fragment.paint_rect.rect();
-            let fragment_ascent = fragment.ascent;
-            let fragment_baseline_shift = fragment.baseline_shift;
+            let baseline = fragment.paint_baseline();
             match fragment.kind {
                 InlineFragment::Text {
                     container,
@@ -1173,14 +1172,14 @@ fn append_inline_primitives(
                         && let Some(primitive) = text_decoration_primitive_from_fragment(
                             layout,
                             fragment_rect,
-                            fragment_ascent,
-                            fragment_baseline_shift,
+                            baseline,
                             decoration,
                         )
                     {
                         primitives.push(PaintPrimitive::TextDecoration(primitive));
                     }
                 }
+                InlineFragment::Container { .. } => {}
                 InlineFragment::Box { style, layout, .. } => {
                     // A direct flex item is already placed by the flex algorithm.
                     if layout.is_some_and(|b| {
@@ -1217,8 +1216,7 @@ fn append_inline_primitives(
 fn text_decoration_primitive_from_fragment(
     layout: &LayoutBox<'_, '_>,
     text_rect: Rectangle,
-    fragment_ascent: f32,
-    fragment_baseline_shift: f32,
+    baseline: f32,
     decoration: layout::inline::InlineTextDecoration,
 ) -> Option<PaintTextDecoration> {
     if !matches!(decoration.line, TextDecorationLine::Underline) {
@@ -1229,7 +1227,6 @@ fn text_decoration_primitive_from_fragment(
         return None;
     }
 
-    let baseline = text_rect.y + fragment_ascent + fragment_baseline_shift;
     let rect = Rectangle {
         x: text_rect.x,
         y: baseline + decoration.underline_offset,
@@ -2492,7 +2489,7 @@ mod tests {
                     Id(3),
                     html::internal::html_name("span"),
                     Vec::new(),
-                    Vec::new(),
+                    vec![("padding-left".to_string(), "5px".to_string())],
                     vec![Node::Text {
                         id: Id(4),
                         text: "Child".to_string(),
@@ -2505,10 +2502,23 @@ mod tests {
         let layout = build_layout_for(&styled);
         let input = build_paint_input(&layout);
 
-        assert!(
-            first_node_with_primitive(input.tree().root(), PaintPrimitiveKind::TextDecoration)
-                .is_some()
-        );
+        let node = first_node_with_primitive(input.tree().root(), PaintPrimitiveKind::Text)
+            .expect("inline text paint node");
+        let [
+            PaintPrimitive::Text(text),
+            PaintPrimitive::TextDecoration(underline),
+        ] = node.primitives()
+        else {
+            panic!("expected text and its underline");
+        };
+        let block = &layout.root().children[0];
+        let lines = layout::layout_inline_for_paint(&TestMeasurer, block.rect, block);
+        let fragment = lines[0].fragments.last().expect("text fragment");
+
+        assert_eq!(text.rect.x, 9.0);
+        assert_eq!(text.rect, fragment.paint_rect.rect());
+        assert_eq!(underline.baseline, fragment.paint_baseline());
+        assert_eq!(underline.rect.x, text.rect.x);
         let span = styled
             .children
             .first()

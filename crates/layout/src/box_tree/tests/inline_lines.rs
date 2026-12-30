@@ -83,17 +83,22 @@ fn al7_wraps_at_spaces_and_preserves_nested_inline_ownership() {
         .materialize(&styled)
         .unwrap();
     let expected = concat!(
-        "version: 1\n",
+        "version: 2\n",
         "layout-inline-lines\n",
         "context=b1 source=dom(2) width=38.00 lines=4\n",
         "  line=0 x=4.00 y=4.00 w=15.00 h=12.00 baseline=13.00 ascent=9.00 descent=3.00 end=soft-wrap\n",
-        "    text container=b3 bytes=3 advance=15.00\n",
+        "    inline box=b2 first=true last=false advance=(x=4.00 y=4.00 w=15.00 h=12.00) paint=(x=4.00 y=5.00 w=15.00 h=10.00) baseline=13.00\n",
+        "    inline box=b3 first=true last=false advance=(x=4.00 y=4.00 w=15.00 h=12.00) paint=(x=4.00 y=5.00 w=15.00 h=10.00) baseline=13.00\n",
+        "    text box=b4 container=b3 bytes=3 advance=(x=4.00 y=4.00 w=15.00 h=12.00) paint=(x=4.00 y=4.00 w=15.00 h=12.00) baseline=13.00\n",
         "  line=1 x=4.00 y=16.00 w=15.00 h=12.00 baseline=25.00 ascent=9.00 descent=3.00 end=soft-wrap\n",
-        "    text container=b3 bytes=3 advance=15.00\n",
+        "    inline box=b2 first=false last=false advance=(x=4.00 y=16.00 w=15.00 h=12.00) paint=(x=4.00 y=17.00 w=15.00 h=10.00) baseline=25.00\n",
+        "    inline box=b3 first=false last=true advance=(x=4.00 y=16.00 w=15.00 h=12.00) paint=(x=4.00 y=17.00 w=15.00 h=10.00) baseline=25.00\n",
+        "    text box=b4 container=b3 bytes=3 advance=(x=4.00 y=16.00 w=15.00 h=12.00) paint=(x=4.00 y=16.00 w=15.00 h=12.00) baseline=25.00\n",
         "  line=2 x=4.00 y=28.00 w=40.00 h=12.00 baseline=37.00 ascent=9.00 descent=3.00 end=soft-wrap\n",
-        "    text container=b2 bytes=8 advance=40.00\n",
+        "    inline box=b2 first=false last=true advance=(x=4.00 y=28.00 w=40.00 h=12.00) paint=(x=4.00 y=29.00 w=40.00 h=10.00) baseline=37.00\n",
+        "    text box=b5 container=b2 bytes=8 advance=(x=4.00 y=28.00 w=40.00 h=12.00) paint=(x=4.00 y=28.00 w=40.00 h=12.00) baseline=37.00\n",
         "  line=3 x=4.00 y=40.00 w=5.00 h=12.00 baseline=49.00 ascent=9.00 descent=3.00 end=end-of-content\n",
-        "    text container=b1 bytes=1 advance=5.00\n",
+        "    text box=b6 container=b1 bytes=1 advance=(x=4.00 y=40.00 w=5.00 h=12.00) paint=(x=4.00 y=40.00 w=5.00 h=12.00) baseline=49.00\n",
     );
     for output in [&output, &retained] {
         assert_eq!(
@@ -109,7 +114,7 @@ fn al7_wraps_at_spaces_and_preserves_nested_inline_ownership() {
         );
         for line in &lines[..3] {
             assert!(matches!(
-                line.fragments[0].kind,
+                line.fragments.last().unwrap().kind,
                 InlineFragment::Text {
                     decoration: Some(_),
                     ..
@@ -147,7 +152,7 @@ fn al7_a_word_overflows_as_a_unit_across_style_boundaries() {
             second.rect.height,
             second.fragments.len()
         ),
-        (25.0, 24.0, 3)
+        (25.0, 24.0, 4)
     );
     assert_eq!(
         (second.baseline, second.ascent, second.descent),
@@ -308,8 +313,323 @@ fn al7_no_content_needs_no_line_even_with_nested_empty_boundaries() {
     assert_eq!(
         output.to_inline_lines_debug_snapshot(&TestMeasurer),
         concat!(
-            "version: 1\nlayout-inline-lines\n",
+            "version: 2\nlayout-inline-lines\n",
             "context=b1 source=dom(2) width=0.00 lines=0\n",
         )
     );
+}
+
+#[test]
+fn al8_nested_inline_slices_and_replaced_boxes_share_the_line_baseline() {
+    let dom = doc(vec![block(
+        "100px",
+        vec![
+            text(3, "a"),
+            element(
+                4,
+                "span",
+                vec![
+                    ("width", "999px"),
+                    ("height", "999px"),
+                    ("margin-top", "100px"),
+                    ("margin-bottom", "100px"),
+                    ("margin-left", "-2px"),
+                    ("margin-right", "4px"),
+                    ("padding-left", "3px"),
+                    ("padding-right", "2px"),
+                    ("padding-top", "3px"),
+                    ("padding-bottom", "4px"),
+                    ("border-left-width", "1px"),
+                    ("border-left-style", "solid"),
+                    ("border-right-width", "1px"),
+                    ("border-right-style", "solid"),
+                    ("border-top-width", "2px"),
+                    ("border-top-style", "solid"),
+                    ("border-bottom-width", "1px"),
+                    ("border-bottom-style", "solid"),
+                ],
+                vec![
+                    element(
+                        5,
+                        "em",
+                        vec![
+                            ("font-size", "20px"),
+                            ("padding-left", "2px"),
+                            ("border-right-width", "1px"),
+                            ("border-right-style", "solid"),
+                        ],
+                        vec![text(6, "b")],
+                    ),
+                    element(
+                        7,
+                        "img",
+                        vec![
+                            ("width", "12px"),
+                            ("height", "24px"),
+                            ("margin-left", "3px"),
+                            ("margin-right", "4px"),
+                            ("margin-top", "2px"),
+                            ("margin-bottom", "3px"),
+                            ("padding-left", "1px"),
+                            ("border-right-width", "1px"),
+                            ("border-right-style", "solid"),
+                        ],
+                        vec![],
+                    ),
+                ],
+            ),
+            text(8, "c"),
+        ],
+    )]);
+    let styled = css::build_style_tree(&dom, None);
+    let output = layout_document(LayoutPhaseInput::new(&styled, 320.0, &TestMeasurer, None));
+    let owner = &output.root().children[0];
+    let span = &owner.children[1];
+    let emphasis = &span.children[0];
+    let lines = layout_inline_for_paint(&TestMeasurer, owner.rect, owner);
+    let [line] = lines.as_slice() else {
+        panic!("expected one line");
+    };
+
+    let rect = |x, y, width, height| Rectangle {
+        x,
+        y,
+        width,
+        height,
+    };
+    assert_eq!(owner.rect.height, 43.0);
+    assert_eq!(line.rect, rect(4.0, 4.0, 53.0, 35.0));
+    assert_eq!(
+        (line.baseline, line.ascent, line.descent),
+        (33.0, 29.0, 6.0)
+    );
+
+    let [before, outer, inner, nested_text, image, after] = line.fragments.as_slice() else {
+        panic!("expected the parent slices before their descendants");
+    };
+    assert!(matches!(
+        outer.kind,
+        InlineFragment::Container { layout, first: true, last: true } if layout.box_id() == span.box_id()
+    ));
+    assert!(matches!(
+        inner.kind,
+        InlineFragment::Container { layout, first: true, last: true } if layout.box_id() == emphasis.box_id()
+    ));
+    assert!(matches!(
+        nested_text.kind,
+        InlineFragment::Text { container: Some(container), source: Some(source), .. }
+            if container == emphasis.box_id() && source == emphasis.children[0].box_id()
+    ));
+    assert!(matches!(
+        image.kind,
+        InlineFragment::Replaced { layout: Some(layout), kind: crate::ReplacedKind::Img, .. }
+            if layout.node_id() == Id(7)
+    ));
+
+    assert_eq!(before.paint_rect.rect(), rect(4.0, 24.0, 5.0, 12.0));
+    assert_eq!(outer.advance_rect.rect(), rect(9.0, 24.0, 43.0, 12.0));
+    assert_eq!(outer.paint_rect.rect(), rect(7.0, 20.0, 41.0, 20.0));
+    assert_eq!(inner.paint_rect.rect(), rect(11.0, 17.0, 13.0, 20.0));
+    assert_eq!(nested_text.paint_rect.rect(), rect(13.0, 15.0, 10.0, 24.0));
+    assert_eq!(image.advance_rect.rect(), rect(24.0, 4.0, 21.0, 29.0));
+    assert_eq!(image.paint_rect.rect(), rect(27.0, 6.0, 14.0, 24.0));
+    assert_eq!(after.paint_rect.rect(), rect(52.0, 24.0, 5.0, 12.0));
+    for fragment in &line.fragments {
+        assert_eq!(fragment.baseline, line.baseline);
+        assert_eq!(
+            fragment.advance_rect.rect().y + fragment.ascent,
+            line.baseline
+        );
+    }
+}
+
+#[test]
+fn al8_wraps_discard_spaces_and_keep_the_edges_of_each_inline_slice() {
+    let dom = doc(vec![block(
+        "26px",
+        vec![element(
+            3,
+            "span",
+            vec![("padding-left", "4px"), ("padding-right", "3px")],
+            vec![
+                element(
+                    4,
+                    "em",
+                    vec![
+                        ("border-right-width", "2px"),
+                        ("border-right-style", "solid"),
+                    ],
+                    vec![text(5, "ab ")],
+                ),
+                text(6, "cd ef"),
+            ],
+        )],
+    )]);
+    let styled = css::build_style_tree(&dom, None);
+    let output = layout_document(LayoutPhaseInput::new(&styled, 320.0, &TestMeasurer, None));
+    let owner = &output.root().children[0];
+    let outer = owner.children[0].box_id();
+    let inner = owner.children[0].children[0].box_id();
+    let lines = layout_inline_for_paint(&TestMeasurer, owner.rect, owner);
+
+    assert_eq!(owner.rect.height, 44.0);
+    assert_eq!(
+        lines.iter().map(line_text).collect::<Vec<_>>(),
+        ["ab", "cd", "ef"]
+    );
+    for (line, (width, first, last, text_x, baseline)) in lines.iter().zip([
+        (16.0, true, false, 8.0, 13.0),
+        (10.0, false, false, 4.0, 25.0),
+        (13.0, false, true, 4.0, 37.0),
+    ]) {
+        assert_eq!(line.rect.width, width);
+        assert_eq!(line.baseline, baseline);
+        let slice = &line.fragments[0];
+        assert!(matches!(
+            slice.kind,
+            InlineFragment::Container { layout, first: a, last: b } if layout.box_id() == outer && a == first && b == last
+        ));
+        assert_eq!(slice.paint_rect.rect().width, width);
+        assert_eq!(line.fragments.last().unwrap().paint_rect.rect().x, text_x);
+    }
+    assert!(matches!(
+        lines[0].fragments[1].kind,
+        InlineFragment::Container { layout, first: true, last: true } if layout.box_id() == inner
+    ));
+    assert_eq!(lines[0].fragments[1].paint_rect.rect().width, 12.0);
+}
+
+#[test]
+fn al8_moves_opening_edges_after_a_wrap_and_closes_before_a_trailing_break() {
+    let dom = doc(vec![block(
+        "25px",
+        vec![
+            text(3, "a"),
+            element(
+                4,
+                "span",
+                vec![("padding-left", "4px"), ("padding-right", "3px")],
+                vec![text(5, " bb"), element(6, "br", vec![], vec![])],
+            ),
+        ],
+    )]);
+    let styled = css::build_style_tree(&dom, None);
+    let output = layout_document(LayoutPhaseInput::new(&styled, 320.0, &TestMeasurer, None));
+    let owner = &output.root().children[0];
+    let lines = layout_inline_for_paint(&TestMeasurer, owner.rect, owner);
+    let [first, second] = lines.as_slice() else {
+        panic!("expected two lines, with the forced break terminating the last line");
+    };
+    assert_eq!(line_text(first), "a");
+    assert_eq!(first.rect.width, 5.0);
+    assert_eq!(first.fragments.len(), 1);
+    assert_eq!(line_text(second), "bb");
+    assert_eq!(second.end, LineEnd::ForcedBreak);
+    assert_eq!(second.rect.width, 17.0);
+    assert!(matches!(
+        second.fragments[0].kind,
+        InlineFragment::Container {
+            first: true,
+            last: true,
+            ..
+        }
+    ));
+    assert_eq!(second.fragments[0].paint_rect.rect().width, 17.0);
+    assert_eq!(second.fragments[1].paint_rect.rect().x, 8.0);
+}
+
+#[test]
+fn al8_uses_measured_line_height_and_falls_back_to_baseline_for_authored_alignment() {
+    struct TallLines;
+
+    impl crate::TextMeasurer for TallLines {
+        fn measure(&self, text: &str, style: &css::ComputedStyle) -> f32 {
+            crate::TextMeasurer::measure(&TestMeasurer, text, style)
+        }
+
+        fn line_height(&self, style: &css::ComputedStyle) -> f32 {
+            let css::Length::Px(font_size) = style.font_size();
+            font_size * 2.0
+        }
+    }
+
+    let layout_with = |authored| {
+        let mut style = vec![("font-size", "20px")];
+        if let Some(alignment) = authored {
+            style.extend([("vertical-align", alignment), ("line-height", "100px")]);
+        }
+        let dom = doc(vec![block(
+            "80px",
+            vec![text(3, "a"), element(4, "span", style, vec![text(5, "b")])],
+        )]);
+        let styled = css::build_style_tree(&dom, None);
+        let output = layout_document(LayoutPhaseInput::new(&styled, 320.0, &TallLines, None));
+        let owner = &output.root().children[0];
+        let lines = layout_inline_for_paint(&TallLines, owner.rect, owner);
+        let [line] = lines.as_slice() else {
+            panic!("expected one line")
+        };
+        assert_eq!((line.rect.height, line.baseline), (40.0, 30.0));
+        assert_eq!(owner.rect.height, 48.0);
+        let [small, slice, large] = line.fragments.as_slice() else {
+            panic!("expected span and text")
+        };
+        assert_eq!(
+            (small.paint_rect.rect().y, small.paint_rect.rect().height),
+            (17.0, 20.0)
+        );
+        assert_eq!(
+            (slice.paint_rect.rect().y, slice.paint_rect.rect().height),
+            (14.0, 20.0)
+        );
+        assert_eq!(
+            (large.paint_rect.rect().y, large.paint_rect.rect().height),
+            (4.0, 40.0)
+        );
+        output.to_inline_lines_debug_snapshot(&TallLines)
+    };
+
+    let baseline = layout_with(None);
+    for unsupported in ["top", "bottom", "middle", "sub", "super", "12px", "50%"] {
+        assert_eq!(layout_with(Some(unsupported)), baseline, "{unsupported}");
+    }
+}
+
+#[test]
+fn al8_content_replay_preserves_metrics_without_allocating_nested_slices() {
+    let source = "a ".repeat(32);
+    let mut child = text(43, &source);
+    for id in (3..43).rev() {
+        let style = if id == 12 {
+            vec![("font-size", "20px"), ("padding-left", "2px")]
+        } else if id == 42 {
+            vec![("font-size", "10px")]
+        } else {
+            vec![]
+        };
+        child = element(id, "span", style, vec![child]);
+    }
+    let dom = doc(vec![block("20px", vec![child])]);
+    let styled = css::build_style_tree(&dom, None);
+    let output = layout_document(LayoutPhaseInput::new(&styled, 320.0, &TestMeasurer, None));
+    let owner = &output.root().children[0];
+    let full = layout_inline_for_paint(&TestMeasurer, owner.rect, owner);
+    let content = crate::inline::layout_inline_content_for_paint(&TestMeasurer, owner.rect, owner);
+    assert_eq!(owner.rect.height, 32.0 * 24.0 + 8.0);
+    assert_eq!((full.len(), content.len()), (32, 32));
+
+    for (full_line, content_line) in full.iter().zip(&content) {
+        assert_eq!(full_line.fragments.len(), 41);
+        assert_eq!(full_line.rect, content_line.rect);
+        assert_eq!(full_line.baseline, content_line.baseline);
+        let [text] = content_line.fragments.as_slice() else {
+            panic!("content replay should produce exactly one fragment per line");
+        };
+        let full_text = full_line.fragments.last().expect("text in full replay");
+        assert!(matches!(&text.kind, InlineFragment::Text { text, .. } if text == "a"));
+        assert_eq!(text.paint_rect.rect().height, 12.0);
+        assert_eq!(text.advance_rect, full_text.advance_rect);
+        assert_eq!(text.paint_rect, full_text.paint_rect);
+        assert_eq!(text.baseline, full_text.baseline);
+    }
 }

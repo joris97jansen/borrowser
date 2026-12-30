@@ -14,6 +14,7 @@ use super::types::{InlineAction, InlineActionKind};
 pub(super) struct InlineContext {
     // The enclosing box owns this run, even when text copies its entire style.
     pub(super) container: Option<crate::BoxId>,
+    pub(super) text_source: Option<crate::BoxId>,
     pub(super) link_target: Option<Id>,
     /// Cloned per token; keep this cheap (shared string).
     pub(super) link_href: Option<Arc<str>>,
@@ -80,6 +81,8 @@ pub(super) enum InlineToken<'style_tree, 'dom> {
     HardBreak {
         source_range: Option<(usize, usize)>,
     },
+    Start(&'style_tree LayoutBox<'style_tree, 'dom>),
+    End(&'style_tree LayoutBox<'style_tree, 'dom>),
     /// A token representing an atomic inline-level box.
     /// Width/height are the actual border-box paint size in px.
     Box {
@@ -97,12 +100,6 @@ pub(super) enum InlineToken<'style_tree, 'dom> {
         kind: ReplacedKind,
         layout: Option<&'style_tree LayoutBox<'style_tree, 'dom>>,
     },
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(super) enum TokenCollectMode {
-    Height,
-    Paint,
 }
 
 impl<'style_tree, 'dom> InlineToken<'style_tree, 'dom> {
@@ -132,26 +129,12 @@ impl<'style_tree, 'dom> InlineToken<'style_tree, 'dom> {
 pub(super) fn collect_inline_tokens_for_block_layout<'style_tree, 'dom>(
     block: &'style_tree LayoutBox<'style_tree, 'dom>,
 ) -> Vec<InlineToken<'style_tree, 'dom>> {
-    collect_inline_tokens(block, TokenCollectMode::Height)
-}
-
-pub(super) fn collect_inline_tokens_for_block_layout_for_paint<'style_tree, 'dom>(
-    block: &'style_tree LayoutBox<'style_tree, 'dom>,
-) -> Vec<InlineToken<'style_tree, 'dom>> {
-    collect_inline_tokens(block, TokenCollectMode::Paint)
-}
-
-fn collect_inline_tokens<'style_tree, 'dom>(
-    block: &'style_tree LayoutBox<'style_tree, 'dom>,
-    mode: TokenCollectMode,
-) -> Vec<InlineToken<'style_tree, 'dom>> {
     let Some(context) = InlineFormattingContext::collect(block) else {
         return Vec::new();
     };
-    let for_paint = matches!(mode, TokenCollectMode::Paint);
     let mut contexts = vec![
         InlineContext {
-            container: for_paint.then(|| context.owner.box_id()),
+            container: Some(context.owner.box_id()),
             ..InlineContext::default()
         }
         .with_style_decoration(context.owner.style),
@@ -165,23 +148,25 @@ fn collect_inline_tokens<'style_tree, 'dom>(
         match item.kind {
             InlineItemKind::BoxStart => {
                 let mut next = ctx.clone().for_box(source);
-                if for_paint {
-                    next.container = Some(source.box_id());
-                }
+                next.container = Some(source.box_id());
                 contexts.push(next);
+                tokens.push(InlineToken::Start(source));
             }
             InlineItemKind::BoxEnd => {
                 contexts.pop();
+                tokens.push(InlineToken::End(source));
             }
             InlineItemKind::Text(text) => {
-                tokens.push(InlineToken::from_text_item(text, style, ctx.clone(), None));
+                let mut ctx = ctx.clone();
+                ctx.text_source = Some(source.box_id());
+                tokens.push(InlineToken::from_text_item(text, style, ctx, None));
             }
             InlineItemKind::AtomicInline => tokens.push(InlineToken::Box {
                 width: source.rect.width.max(0.0),
                 height: source.rect.height.max(0.0),
                 style,
                 ctx: ctx.clone().for_box(source),
-                layout: for_paint.then_some(source),
+                layout: Some(source),
             }),
             InlineItemKind::Replaced(kind) => tokens.push(InlineToken::Replaced {
                 width: source.rect.width.max(0.0),
@@ -189,7 +174,7 @@ fn collect_inline_tokens<'style_tree, 'dom>(
                 style,
                 ctx: ctx.clone().for_box(source),
                 kind,
-                layout: for_paint.then_some(source),
+                layout: Some(source),
             }),
             InlineItemKind::Unsupported => {}
         }

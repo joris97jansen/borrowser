@@ -9,7 +9,10 @@ use crate::{
     ReplacedKind, TextMeasurer,
 };
 
+use super::geometry::InlineEdge;
 use super::items::{InlineFormattingContext, InlineItemKind, InlineTextItem};
+use super::progress::Progress;
+use super::runs::{RunItem, document_runs};
 use super::{button::button_label_from_layout, dom_attrs::get_attr};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -126,26 +129,90 @@ fn inline_formatting_context_intrinsic_contributions(
     measurer: &dyn TextMeasurer,
     context: InlineFormattingContext<'_, '_>,
 ) -> InlineContributions {
-    let mut collector = InlineContributionCollector::default();
+    let mut kinds = Vec::new();
+    let mut advances = Vec::new();
     for item in context.items {
         let source = item.source;
-        match item.kind {
+        let (kind, advance) = match item.kind {
             InlineItemKind::Text(InlineTextItem::Run(text)) => {
-                collector.push_run(measurer, text, source.style);
+                let width = non_negative_measure(measurer, text, source.style);
+                (
+                    RunItem::Word,
+                    IntrinsicAdvance::Size {
+                        min: width,
+                        max: width,
+                    },
+                )
             }
-            InlineItemKind::Text(InlineTextItem::Space) => {
-                collector.push_space(measurer, source.style);
-            }
+            InlineItemKind::Text(InlineTextItem::Space) => (
+                RunItem::Space,
+                IntrinsicAdvance::Size {
+                    min: 0.0,
+                    max: non_negative_measure(measurer, " ", source.style),
+                },
+            ),
             InlineItemKind::AtomicInline | InlineItemKind::Replaced(_) => {
-                collector.push(outer_intrinsic_contribution(measurer, source));
+                let contribution = outer_intrinsic_contribution(measurer, source);
+                (
+                    RunItem::Atomic,
+                    IntrinsicAdvance::Size {
+                        min: contribution.min_content.get(),
+                        max: contribution.max_content.get(),
+                    },
+                )
             }
-            InlineItemKind::Text(InlineTextItem::ForcedBreak) => {
-                collector.finish_line();
-            }
-            InlineItemKind::BoxStart | InlineItemKind::BoxEnd | InlineItemKind::Unsupported => {}
+            InlineItemKind::Text(InlineTextItem::ForcedBreak) => (
+                RunItem::ForcedBreak,
+                IntrinsicAdvance::Size { min: 0.0, max: 0.0 },
+            ),
+            InlineItemKind::BoxStart => (
+                RunItem::Start,
+                IntrinsicAdvance::Edge(InlineEdge::start(source.box_metrics())),
+            ),
+            InlineItemKind::BoxEnd => (
+                RunItem::End,
+                IntrinsicAdvance::Edge(InlineEdge::end(source.box_metrics())),
+            ),
+            InlineItemKind::Unsupported => continue,
+        };
+        kinds.push(kind);
+        advances.push(advance);
+    }
+
+    let runs = document_runs(&kinds);
+    let mut min_content = 0.0f32;
+    let mut max_content = 0.0f32;
+    let mut line_start = 0;
+    for (index, run) in runs.iter().enumerate() {
+        let end = runs
+            .get(index + 1)
+            .map_or(advances.len(), |next| next.split);
+        min_content = min_content.max(sum_advances(&advances[run.split..end], |min, _| min));
+        if run.forced || index + 1 == runs.len() {
+            max_content = max_content.max(sum_advances(&advances[line_start..end], |_, max| max));
+            line_start = end;
         }
     }
-    collector.finish()
+
+    InlineContributions::new(
+        CssPx::saturating(min_content),
+        CssPx::saturating(max_content.max(min_content)),
+    )
+}
+
+enum IntrinsicAdvance {
+    Edge(InlineEdge),
+    Size { min: f32, max: f32 },
+}
+
+fn sum_advances(advances: &[IntrinsicAdvance], size: impl Fn(f32, f32) -> f32) -> f32 {
+    advances
+        .iter()
+        .fold(Progress::default(), |total, advance| match *advance {
+            IntrinsicAdvance::Edge(edge) => edge.widths().into_iter().fold(total, Progress::plus),
+            IntrinsicAdvance::Size { min, max } => total.plus(size(min, max)),
+        })
+        .px()
 }
 
 #[derive(Default)]
@@ -166,12 +233,6 @@ impl InlineContributionCollector {
 
     fn push_space(&mut self, measurer: &dyn TextMeasurer, style: &ComputedStyle) {
         self.line += non_negative_measure(measurer, " ", style);
-        self.word = 0.0;
-    }
-
-    fn push(&mut self, contribution: InlineContributions) {
-        self.line += contribution.max_content.get();
-        self.min_content = self.min_content.max(contribution.min_content.get());
         self.word = 0.0;
     }
 

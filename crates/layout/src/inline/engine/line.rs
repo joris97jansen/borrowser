@@ -1,36 +1,12 @@
 use crate::Rectangle;
 
-use super::super::types::{AdvanceRect, LineBox, LineEnd, LineFragment, PaintRect};
-use super::state::{DocumentFlow, InlineLayoutEngine, Progress};
+use super::super::progress::Progress;
+use super::super::types::{AdvanceRect, LineBox, LineEnd, PaintRect};
+use super::state::{DocumentFlow, InlineLayoutEngine, LineOutput};
 
 impl DocumentFlow {
     fn line_bottom(&self, ascent: f32, descent: f32) -> Progress {
         self.top.plus(ascent).plus(descent)
-    }
-
-    fn position_fragments(
-        &self,
-        fragments: &mut [LineFragment<'_, '_>],
-        padding: f32,
-        baseline: Progress,
-    ) -> f32 {
-        // Both rectangles are token-local until now. Align against the
-        // unrounded baseline and retain the signed paint offsets.
-        let mut inline = Progress::default();
-        for frag in fragments {
-            let x = inline.plus(padding).plus(self.rect.x);
-            let y = baseline.plus(-frag.ascent).plus(-frag.baseline_shift);
-            let mut advance = frag.advance_rect.rect();
-            let mut paint = frag.paint_rect.rect();
-            advance.x = x.px();
-            advance.y = y.px();
-            paint.x = x.plus(paint.x).px();
-            paint.y = y.plus(paint.y).px();
-            frag.advance_rect = AdvanceRect::new(advance);
-            frag.paint_rect = PaintRect::new(paint);
-            inline = inline.plus(advance.width);
-        }
-        inline.px()
     }
 }
 
@@ -54,10 +30,13 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
         let source_range = self.current_line_source_range();
         self.line_source_start = None;
         self.line_source_end = None;
-        if self.line_fragments.is_empty() && !allow_empty_line {
+        if self.is_first_in_line && !allow_empty_line {
             return;
         }
 
+        if self.document.is_some() && self.output == LineOutput::All {
+            self.finish_line_inlines();
+        }
         let (y, baseline, width) = if let Some(flow) = &self.document {
             let padding = self.options.padding;
             let top = flow.top.plus(flow.rect.y);
@@ -71,12 +50,26 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
                 return;
             }
             self.measured_height = bottom.plus(padding).px();
-            let width = flow.position_fragments(&mut self.line_fragments, padding, baseline);
-            (top.px(), baseline.px(), width)
+            if self.output == LineOutput::Height {
+                return;
+            }
+            let baseline_px = baseline.px();
+            for fragment in &mut self.line_fragments {
+                let mut advance = fragment.advance_rect.rect();
+                let mut paint = fragment.paint_rect.rect();
+                let top = baseline.plus(-fragment.ascent);
+                advance.y = top.px();
+                paint.y = top.plus(paint.y).px();
+                fragment.advance_rect = AdvanceRect::new(advance);
+                fragment.paint_rect = PaintRect::new(paint);
+                fragment.baseline = baseline_px;
+            }
+            (top.px(), baseline_px, flow.inline.px().max(0.0))
         } else {
             let baseline = self.cursor_y + self.line_ascent;
             for frag in &mut self.line_fragments {
-                let new_y = baseline - (frag.ascent + frag.baseline_shift);
+                let new_y = baseline - frag.ascent;
+                frag.baseline = baseline;
                 let mut advance = frag.advance_rect.rect();
                 let mut paint = frag.paint_rect.rect();
                 let delta = new_y - advance.y;
@@ -158,7 +151,6 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
     }
 
     pub(super) fn layout_hard_break(&mut self, source_range: Option<(usize, usize)>) {
-        self.pending_space = None;
         if let Some((newline_start, _)) = source_range
             && self.line_source_start.is_some()
         {

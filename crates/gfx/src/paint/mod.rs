@@ -391,6 +391,9 @@ mod tests {
             let mut visible = Vec::new();
             let mut suppressed = Vec::new();
             for fragment in &line.fragments {
+                if matches!(fragment.kind, InlineFragment::Container { .. }) {
+                    continue;
+                }
                 let InlineFragment::Text {
                     text,
                     style,

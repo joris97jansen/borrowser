@@ -1,7 +1,7 @@
 # W7: Inline Formatting Context Foundations
 
 Status: implemented inline formatting context foundations, AL6 item collection,
-and AL7 line construction
+AL7 line construction, and AL8 inline placement
 
 This document defines Borrowser's current inline formatting context foundation
 for the supported normal-flow inline layout subset.
@@ -171,21 +171,24 @@ layout boxes without adding new retained state.
 Layout fills each horizontal line in logical source order. The available width
 is the containing box's used content width minus the existing 4 CSS px inset
 at each side, with a minimum of zero. The current `TextMeasurer` supplies
-styled text advances and line heights. Layout preserves each run's enclosing
-box, link scope and decoration when flattening nested inline boxes across lines.
+styled text advances and line heights. Layout preserves each run's source,
+enclosing box, link scope and decoration as inline boxes split across lines.
 
 - Soft wraps occur at collapsed spaces and on either side of an atomic inline
   box. A collapsed space is measured and kept only between items on the same
   line. Ordinary inline box and text-node boundaries preserve styling within a
-  word. An unbreakable word overflows intact on an otherwise empty line, even
-  when the available width is zero.
+  word. Wrapping and intrinsic sizing account for inline edges on the side
+  of the break that owns them. Both preserve small advances when large
+  signed edges cancel. An unbreakable word overflows intact on an
+  otherwise empty line, even when the available width is zero.
 - Images and other atomics participate with their used margin-box advances.
   An oversized atomic stays whole on its own line. The box contributes ascent
   through the current bottom-margin-edge baseline approximation.
 - A forced break ends the current line, including an empty one. Consecutive
   breaks reserve successive lines. A trailing `br` has no following line.
-  Collapsible whitespace and undecorated empty inline boundaries alone produce
-  zero lines. Textarea preserves its separate space, wrap and editing rules.
+  Collapsible whitespace and empty ordinary inlines without margins, padding
+  or borders produce zero lines by themselves. Textarea preserves its separate
+  space, wrap and editing rules.
 
 Each line records the occupied width, block position, height, ascent, descent,
 absolute baseline and termination reason. A block-style strut provides the
@@ -200,6 +203,53 @@ paint and hit-test replay can omit lines that exceed the content height.
 This subset uses [CSS Text Level 3 §4.1.2 and §5](https://www.w3.org/TR/2026/CRD-css-text-3-20260608/#white-space-phase-2),
 [CSS 2.2 §9.4.2 and §10.8](https://www.w3.org/TR/CSS22/visudet.html#line-height),
 and [HTML §4.5.27](https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-br-element).
+
+## Inline Placement
+
+`layout_inline_for_paint` yields frame-local `LineBox` values containing placed
+`LineFragment` values. Fragment order is logical line order with each ordinary
+inline slice before its descendants. Text retains its generated text box and
+enclosing inline box associations. Container, inline-block and replaced
+fragments carry their originating layout boxes. Both line and fragment
+baselines are absolute CSS-pixel coordinates. For drawing relative to an
+already-projected fragment, Layout also exposes a paint baseline anchored
+to that rectangle. Independently rounded coordinates can differ at large
+origins.
+
+- Text has a rectangle using its measured advance and approximate line-height
+  metrics. The line strut and all participating text and ordinary inline boxes
+  contribute their respective ascent and descent. Their baselines coincide.
+- An ordinary inline uses its own font metrics for its vertical contribution.
+  Its paint rectangle uses a font-size-high em box with an approximate 80/20
+  baseline, extended by block-axis padding and borders. Block-axis margins and
+  the authored `width` and `height` of ordinary inlines do not affect placement.
+  Vertical padding and borders can extend beyond the line without increasing
+  the line height. Inline-axis margins are signed.
+- Each slice records whether it starts or ends the originating inline box.
+  Inline-start margin, padding and border apply only at the start, and
+  inline-end edges only at the end. Top and bottom padding and borders apply
+  to every slice. The slice's advance rectangle spans its contents and
+  attached edges, so it overlaps descendant advance rectangles. The paint
+  rectangle excludes the slice's own margins.
+- Replaced elements use their resolved margin box for advance and their
+  border box for paint. The bottom margin edge supplies their baseline.
+  Inline-block baseline placement retains the bottom-margin-edge approximation.
+- CSS does not currently compute authored `line-height` or `vertical-align`.
+  Layout uses the existing `TextMeasurer::line_height` input and baseline
+  alignment. Alignment keywords, lengths and percentages have no effect.
+  Font-provided baselines and last-line inline-block baselines are deferred.
+
+The geometry follows the supported horizontal subset of
+[CSS 2.2 §9.4.2](https://www.w3.org/TR/CSS22/visuren.html#inline-formatting) and
+[§10.6.1 and §10.8](https://www.w3.org/TR/CSS22/visudet.html#inline-non-replaced).
+The current Paint path consumes text and atomic positions and the Layout
+baseline for underlines. Paint and hit testing use
+`layout_inline_content_for_paint`, which retains the same advances and
+line metrics while producing only text and atomic fragments. Natural height
+measurement uses the same placement rules without materializing fragments
+for the line output. Painting ordinary inline backgrounds and borders
+from their slices, and using slices for hit testing, are downstream
+integration work.
 
 ## LayoutBox Projection
 
@@ -229,8 +279,8 @@ associations, item kinds, text byte lengths, and replaced kinds. It omits raw
 text, resource URLs, and measured geometry.
 
 `LayoutPhaseOutput::to_inline_lines_debug_snapshot(measurer)` records used line
-positions and metrics, break reasons, and ordered fragment advances with
-generated box associations. It replays line construction with the supplied
+positions and metrics, break reasons, and ordered fragment advance and paint
+rectangles with baselines, slice edges, and generated box associations. It replays line construction with the supplied
 Layout measurer and omits document text and URLs. The same measurer gives
 equivalent snapshots for fresh and materialized layout.
 
@@ -270,3 +320,6 @@ The layout crate tests cover:
   images, anonymous contexts, and unsupported block-in-inline content
 - matching inline item snapshots after retained layout materialization and
   unchanged textarea break ranges
+- nested inline slice geometry, sliced edges at wraps and forced breaks,
+  measured line heights, supported baseline alignment, and unsupported
+  authored alignment values

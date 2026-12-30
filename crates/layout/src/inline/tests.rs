@@ -94,7 +94,7 @@ fn text_decoration_metadata_is_carried_by_text_fragments_deterministically() {
     assert_approx_eq(decoration.thickness, 1.25);
     assert_approx_eq(decoration.underline_offset, 2.1);
     assert_approx_eq(
-        fragment.paint_rect.rect().y + fragment.ascent + fragment.baseline_shift,
+        fragment.paint_rect.rect().y + fragment.ascent,
         lines[0].baseline,
     );
 }
@@ -195,10 +195,7 @@ fn baseline_aligns_replaced_bottom_to_line_baseline() {
 
     for frag in &line.fragments {
         // All fragment baselines must match the line baseline.
-        assert_approx_eq(
-            frag.advance_rect.rect().y + frag.ascent + frag.baseline_shift,
-            line.baseline,
-        );
+        assert_approx_eq(frag.advance_rect.rect().y + frag.ascent, line.baseline);
 
         match &frag.kind {
             InlineFragment::Text { .. } => {
@@ -357,11 +354,8 @@ fn baseline_for_text_only_line_matches_strut() {
     assert_approx_eq(frag.advance_rect.rect().y, line_top);
     assert_approx_eq(frag.ascent, 9.0);
     assert_approx_eq(frag.descent, 3.0);
-    assert_approx_eq(frag.baseline_shift, 0.0);
-    assert_approx_eq(
-        frag.advance_rect.rect().y + frag.ascent + frag.baseline_shift,
-        line.baseline,
-    );
+    assert_approx_eq(frag.baseline, lines[0].baseline);
+    assert_approx_eq(frag.advance_rect.rect().y + frag.ascent, line.baseline);
     assert_approx_eq(frag.advance_rect.rect().height, 12.0);
 }
 
@@ -447,11 +441,10 @@ fn drop_leading_space_before_first_content() {
     let div = &layout.children[0];
 
     let tokens = super::tokens::collect_inline_tokens_for_block_layout(div);
-    assert_eq!(tokens.len(), 1);
-    match &tokens[0] {
-        InlineToken::Word { text, .. } => assert_eq!(text, "word"),
-        _ => panic!("expected word token"),
-    }
+    assert!(matches!(
+        tokens.as_slice(),
+        [InlineToken::Start(_), InlineToken::End(_), InlineToken::Word { text, .. }] if text == "word"
+    ));
 }
 
 #[test]
@@ -492,12 +485,12 @@ fn collapse_space_after_empty_inline_run() {
     let div = &layout.children[0];
 
     let tokens = super::tokens::collect_inline_tokens_for_block_layout(div);
-    assert_eq!(tokens.len(), 3);
-    match &tokens[0] {
-        InlineToken::Word { text, .. } => assert_eq!(text, "a"),
-        _ => panic!("expected word token"),
-    }
-    assert!(matches!(tokens[1], InlineToken::Space { .. }));
+    assert!(matches!(
+        tokens.as_slice(),
+        [InlineToken::Word { text: first, .. }, InlineToken::Start(_), InlineToken::Space { .. },
+            InlineToken::End(_), InlineToken::Word { text: last, .. }]
+            if first == "a" && last == "word"
+    ));
     let lines = crate::layout_inline_for_paint(
         &TestMeasurer,
         Rectangle {
@@ -509,21 +502,15 @@ fn collapse_space_after_empty_inline_run() {
     let owners: Vec<_> = lines
         .iter()
         .flat_map(|line| &line.fragments)
-        .map(|f| {
-            let InlineFragment::Text { container, .. } = &f.kind else {
-                panic!("text expected")
-            };
-            container.unwrap()
+        .filter_map(|f| match &f.kind {
+            InlineFragment::Text { container, .. } => *container,
+            _ => None,
         })
         .collect();
     assert_eq!(
         owners,
         [div.box_id(), div.children[1].box_id(), div.box_id()]
     );
-    match &tokens[2] {
-        InlineToken::Word { text, .. } => assert_eq!(text, "word"),
-        _ => panic!("expected word token"),
-    }
 }
 
 #[test]
@@ -876,11 +863,11 @@ fn al3_standalone_separator_preserves_inline_and_intrinsic_measurement() {
             let fragments: Vec<_> = line
                 .fragments
                 .iter()
-                .map(|fragment| {
-                    let InlineFragment::Text { text, .. } = &fragment.kind else {
-                        panic!("expected text fragments");
-                    };
-                    (text.as_str(), fragment.paint_rect.rect())
+                .filter_map(|fragment| match &fragment.kind {
+                    InlineFragment::Text { text, .. } => {
+                        Some((text.as_str(), fragment.paint_rect.rect()))
+                    }
+                    _ => None,
                 })
                 .collect();
             let text: Vec<_> = fragments.iter().map(|(text, _)| *text).collect();
@@ -959,4 +946,58 @@ fn textarea_forced_breaks_keep_utf8_ranges_and_blank_lines() {
     );
     assert!(lines[1].fragments.is_empty());
     assert_eq!(lines[3].fragments[0].source_range, Some((7, 8)));
+}
+
+#[test]
+fn al8_intrinsic_sizing_assigns_inline_edges_to_the_run_on_their_side_of_the_break() {
+    for (mut style, min, max) in [
+        (vec![("padding-left".into(), "7px".into())], 20.0, 35.0),
+        (
+            vec![
+                ("margin-left".into(), "-1e30px".into()),
+                ("border-left-width".into(), "3px".into()),
+                ("border-left-style".into(), "solid".into()),
+                ("padding-left".into(), "1e30px".into()),
+            ],
+            16.0,
+            31.0,
+        ),
+    ] {
+        style.push(("margin-right".into(), "3px".into()));
+        let span = html::internal::node_element_from_parts(
+            Id(2),
+            html::internal::html_name("span"),
+            Vec::new(),
+            style,
+            vec![Node::Text {
+                id: Id(3),
+                text: "a ".into(),
+            }],
+        );
+        let dom = html::internal::node_element_from_parts(
+            Id(1),
+            html::internal::html_name("div"),
+            Vec::new(),
+            Vec::new(),
+            vec![
+                span,
+                Node::Text {
+                    id: Id(4),
+                    text: "b".into(),
+                },
+            ],
+        );
+        let styled = css::build_style_tree(&dom, None);
+        let block = crate::layout_block_tree(&styled, min + 8.0, &SpaceWidthMeasurer, None);
+        let (sizes, _) =
+            super::intrinsic::intrinsic_sizes_for_layout_box(&SpaceWidthMeasurer, &block);
+        assert_eq!(sizes.min_content_inline_size().get(), min);
+        assert_eq!(sizes.max_content_inline_size().get(), max);
+        let lines = super::layout_inline_for_paint(&SpaceWidthMeasurer, block.rect, &block);
+        let [first, second] = lines.as_slice() else {
+            panic!("expected the trailing space to wrap");
+        };
+        assert_eq!(first.rect.width, min);
+        assert_eq!(second.rect.width, 10.0);
+    }
 }
