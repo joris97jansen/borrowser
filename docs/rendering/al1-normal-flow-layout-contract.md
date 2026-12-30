@@ -177,25 +177,21 @@ contracts and have no authority over rendering.
 
 The AG catalogue checks block sizing in `layout/normal-block-flow` and
 adjoining margins in `layout/margin-collapse`. `layout/normal-inline-flow`
-checks mixed block and inline layout using block rectangles around a wrapped
-anonymous run containing text and two explicitly sized images. Its guarded
-canvas observation also checks that the fixture's painted content leaves the
-sample unobstructed. The first two blocks contribute 8px, a collapsed 6px gap
-and 4px. The anonymous run adds 8px of line inset and two lines of 24px image
-ascent plus 3px text descent, placing the following block at y=80px.
-The Browser runtime test uses those same fixture bytes
-to assert immediate slice backgrounds, image rectangles and the following
-block fill across recoloring, rewrap and no-op reuse. GFX's exact line and
-paint operation snapshots cover the anonymous host, line baselines, slice
-rectangles, one-sided continuation edges, text, clipping and later block
-paint.
+contains a wrapped anonymous run of text and two explicitly sized images
+between blocks. Its common projection checks the fixed-size host, the two
+blocks before the run, the inline's computed background color, and a guarded
+canvas sample clear of the host. The positions of the selected blocks are
+independent of each engine's line inset and font metrics.
 
-AG's common layout projection observes the selected DOM-backed block
-rectangles. The anonymous tree, individual inline slice rectangles, image
-draw operations and glyph positions are covered by internal evidence. The
-inline fixture's expected heights use Borrowser's current line inset and
-bundled text metrics. It is a Borrowser regression baseline and carries no
-Chromium equality claim. The guarded sample covers one canvas pixel.
+The Browser runtime test uses those same fixture bytes to check immediate
+slice backgrounds, image rectangles and the following block fill across
+recoloring, rewrap and no-op reuse. The first two blocks contribute 8px,
+a collapsed 6px gap and 4px. In Borrowser the anonymous run adds 8px of line
+inset and two lines of 24px image ascent plus 3px text descent. The following
+block starts at y=80px and moves to y=53px after the run fits on one line.
+GFX's exact line and paint operation snapshots cover the anonymous host,
+line baselines, slice rectangles, one-sided continuation edges, text,
+clipping and later block paint.
 
 Use these existing evidence surfaces when extending the contract:
 

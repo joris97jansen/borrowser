@@ -1827,7 +1827,8 @@ fn al9_normal_flow_repaints_current_geometry_and_reuses_no_op_frames() {
     assert_eq!(wide.inline_backgrounds.len(), 1);
     assert_eq!(wide.images[0].min.y, wide.images[1].min.y);
     assert!(wide.images[0].min.x < wide.images[1].min.x);
-    assert!(wide.following.min.y < narrow.following.min.y);
+    assert_eq!(narrow.following.min.y, 80.0);
+    assert_eq!(wide.following.min.y, 53.0);
 
     assert_eq!(draw(&mut tab, tint), wide);
     let replayed = tab.page.retained_render_state_debug_snapshot();

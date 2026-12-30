@@ -4,7 +4,10 @@
   "requires_javascript": false,
   "classification": { "kind": "runnable" },
   "observations": {
-    "layout": { "kind": "compare", "targets": ["host", "first", "second", "following"] },
+    "styles": [
+      { "target": "run", "property": "background-color", "selection": { "kind": "compare" } }
+    ],
+    "layout": { "kind": "compare", "targets": ["host", "first", "second"] },
     "canvas": { "kind": "compare" }
   },
   "expectation": { "kind": "match" },
