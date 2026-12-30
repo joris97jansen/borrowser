@@ -38,7 +38,7 @@ inside the box tree, before geometry projection:
 ```text
 StyledNode
   -> DisplayBoxGeneration
-  -> principal BoxNode stream
+  -> principal box candidates
   -> anonymous box normalization
   -> BoxTree
   -> LayoutBox geometry projection
@@ -46,32 +46,55 @@ StyledNode
 
 ## Supported Rule
 
-For the current supported subset, Borrowser generates anonymous block boxes for
-mixed in-flow block-level and inline-level direct children of a block container.
+Layout normalizes direct children of the document-element, ordinary block and
+list-item boxes in the supported W4 subset. Each generated in-flow block child
+ends the preceding inline segment. Subtree-suppressed sources are absent from
+the child stream. Absolute and fixed children generate boxes in source order
+and contribute no evidence to the segment or the container's flow categories.
 
-The rule is:
+An inline segment survives if it contains an authored inline-level box or
+direct text with a character outside the current HTML-like collapse set.
+Authored empty inline boxes, atomic inline-blocks and replaced inline boxes
+qualify, including an image whose intrinsic inputs are unavailable. A segment
+consisting entirely of empty or collapsible direct text contributes no text-run
+boxes. All direct text nodes in a surviving segment keep their original
+sources and order, including standalone separators and leading and trailing
+text. DOM and styled-tree contents are preserved.
 
-- A supported block container with both in-flow categories wraps each in-flow
-  inline run. An in-flow inline child opens a wrapper and an in-flow block
-  child closes it.
-- A container with only one in-flow category needs no wrapper. An all-inline
-  group uses the existing direct inline formatting path.
-- Suppressed children generate no boxes and do not affect either lookahead.
-- Absolute and fixed children still generate boxes. During mixed-run routing
-  they join the current wrapper while it is open and stay under the original
-  container otherwise. They never open or close a wrapper. The static wrapper
-  leaves the Y6 positioned containing-block rules in force. List marker
-  ordinals follow the original styled list parent and generated source order.
+- Only effective inline content uses the container's own inline formatting
+  context. Block-only and empty containers establish no inline formatting
+  context.
+- Mixed effective block and inline content gets one anonymous block per
+  surviving segment. The wrapper opens at its first retained inline child
+  and owns the segment's inline formatting context.
+- Positioned children join an open wrapper and otherwise stay under the
+  original container. This includes all positioned children in a discarded
+  segment and those preceding the first retained inline child of a surviving
+  segment. They never open or close a wrapper. The static wrapper leaves Y6
+  positioned containing-block targets in force. List ordinals follow the
+  original styled list parent and generated source order.
+- Native atomic button labels still flatten generated descendant text for sizing
+  and painting. Their subtrees use the legacy generation rule so a discarded
+  text box cannot remove a label separator. A button rendered as an ordinary
+  block uses the ordinary block rule.
 
-Inline-level children for this rule are:
+### Collapsible text
 
-- `DisplayBoxBehavior::Inline`
-- `DisplayBoxBehavior::InlineBlock`
-- `DisplayBoxBehavior::ReplacedInline`
-- `DisplayBoxBehavior::TextRun`
+The shared Layout predicate covers SPACE (U+0020), TAB (U+0009), LF (U+000A),
+CR (U+000D), and FF (U+000C). Empty text also contributes no effective content
+to a segment by itself. NBSP, other Unicode spaces such as EM SPACE, and VT
+are outside this set. FF remains collapsible for compatibility with the
+existing token and intrinsic collectors. CSS Text Level 3 normally requires
+a visible glyph for FF in HTML. Ordinary HTML source CR and CRLF are
+normalized by parsing, while a CR present in the DOM is handled by the
+predicate.
 
-Block-level children for this rule are in-flow principal boxes with block-level
-display behavior in the supported subset.
+[CSS 2.2 §9.2.1.1](https://www.w3.org/TR/CSS22/visuren.html#anonymous-block-level)
+describes mixed-child grouping. [§9.2.2.1](https://www.w3.org/TR/CSS22/visuren.html#anonymous)
+specifies that whitespace which collapses away generates no anonymous inline boxes. [CSS Text Level 3](https://www.w3.org/TR/css-text-3/#white-space-processing)
+explains removal of all-collapsible anonymous blocks. Borrowser's existing
+line-edge handling and authored whitespace modes are outside this structural
+rule.
 
 ## Representation
 
@@ -115,13 +138,16 @@ Anonymous boxes are inserted deterministically during child generation:
 - `BoxId`s are assigned in dense preorder, including the positioned boxes that
   the Y6 registry visits in the same order.
 - Child order is preserved.
-- Each inline run receives exactly one anonymous block wrapper.
+- Each surviving inline run in a mixed container receives exactly one wrapper.
 - Wrapped children and their generated wrapper carry reciprocal parent/child
   links, including positioned children routed into the wrapper.
 
 `BoxTree::to_debug_snapshot()` exposes anonymous boxes with `source-id=none`,
 the anchor source label, role `anonymous-block`, kind `block`, display `block`,
-and behavior `anonymous`.
+and behavior `anonymous`. The wrapper's ordered child IDs link to each child's
+source record. Discarded text and wrappers consume no IDs and have no generated
+snapshot records. Retained Layout can reconstruct the projected geometry
+through private ordinals and source anchors.
 
 ## Deferred Work
 
@@ -131,6 +157,8 @@ W4 intentionally does not implement:
 - anonymous table boxes
 - independent marker boxes
 - `display: contents`
+- authored `white-space` modes and broader line-edge processing
+- mixed block/inline interiors of ordinary inline-block boxes
 - full CSS block-in-inline splitting
 - a separate inherited-only anonymous computed style object
 - retained identity for anonymous boxes across layout generations
@@ -140,7 +168,7 @@ Those must extend `BoxGenerationRole`, `AnonymousBoxKind`,
 
 ## Regression Surface
 
-The layout crate tests cover:
+Layout and Browser regression coverage includes:
 
 - mixed inline/block child runs generating anonymous block wrappers
 - all-inline children not generating anonymous block wrappers
@@ -148,5 +176,7 @@ The layout crate tests cover:
 - deterministic parent/child links through anonymous wrappers
 - `LayoutBox` projection accepting anonymous boxes as layout participants
 - mixed runs with interleaved positioned children and retained Paint replay
-- collapsed separators through positioned children and trimming at in-flow
-  boundaries
+- omission of collapsible-only segments and preservation of standalone
+  separators in surviving segments
+- block sibling adjacency across indentation and native button label separators
+- fresh and retained Browser frames as direct text changes participation

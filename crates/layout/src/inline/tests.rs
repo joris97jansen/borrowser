@@ -826,3 +826,116 @@ fn al2_positioned_children_preserve_separator_for_intrinsic_and_line_layout() {
     assert_eq!(unspaced.2.len(), 2);
     assert_approx_eq(unspaced.2[1].1.x - unspaced.2[0].1.x, 10.0);
 }
+
+#[test]
+fn al3_standalone_separator_preserves_inline_and_intrinsic_measurement() {
+    let element = |id, name, display: &str, children| {
+        html::internal::node_element_from_parts(
+            Id(id),
+            html::internal::html_name(name),
+            Vec::new(),
+            vec![("display".into(), display.into())],
+            children,
+        )
+    };
+    let text = |id, value: &str| Node::Text {
+        id: Id(id),
+        text: value.into(),
+    };
+
+    for mixed in [false, true] {
+        for separator in [false, true] {
+            let mut children = vec![element(2, "span", "inline", vec![text(3, "A")])];
+            if separator {
+                children.push(text(4, " \t\n"));
+            }
+            children.push(element(5, "span", "inline", vec![text(6, "B")]));
+            if mixed {
+                children.push(element(7, "div", "block", vec![]));
+            }
+            let dom = element(1, "div", "block", children);
+            let styled = css::build_style_tree(&dom, None);
+            let root = crate::layout_block_tree(&styled, 500.0, &SpaceWidthMeasurer, None);
+            let inline_root = if mixed {
+                assert!(root.children[0].is_anonymous());
+                &root.children[0]
+            } else {
+                &root
+            };
+            assert!(inline_root.establishes_inline_formatting_context());
+            if separator {
+                assert_eq!(inline_root.children[1].direct_node_id(), Some(Id(4)));
+            }
+            let (sizes, _) =
+                super::intrinsic::intrinsic_sizes_for_layout_box(&SpaceWidthMeasurer, inline_root);
+            let lines =
+                super::layout_inline_for_paint(&SpaceWidthMeasurer, inline_root.rect, inline_root);
+            let [line] = lines.as_slice() else {
+                panic!("expected one line");
+            };
+            let fragments: Vec<_> = line
+                .fragments
+                .iter()
+                .map(|fragment| {
+                    let InlineFragment::Text { text, .. } = &fragment.kind else {
+                        panic!("expected text fragments");
+                    };
+                    (text.as_str(), fragment.paint_rect.rect())
+                })
+                .collect();
+            let text: Vec<_> = fragments.iter().map(|(text, _)| *text).collect();
+            if separator {
+                assert_eq!(text, ["A", " ", "B"]);
+                assert_approx_eq(fragments[1].1.width, 5.0);
+                assert_approx_eq(fragments[2].1.x - fragments[0].1.x, 15.0);
+                assert_eq!(sizes.max_content_inline_size().get(), 25.0);
+            } else {
+                assert_eq!(text, ["A", "B"]);
+                assert_approx_eq(fragments[1].1.x - fragments[0].1.x, 10.0);
+                assert_eq!(sizes.max_content_inline_size().get(), 20.0);
+            }
+            assert_eq!(sizes.min_content_inline_size().get(), 10.0);
+        }
+    }
+}
+
+#[test]
+fn al3_native_button_label_keeps_descendant_separators() {
+    let element = |id, name, display: &str, children| {
+        html::internal::node_element_from_parts(
+            Id(id),
+            html::internal::html_name(name),
+            Vec::new(),
+            vec![("display".into(), display.into())],
+            children,
+        )
+    };
+    let text = |id, value: &str| Node::Text {
+        id: Id(id),
+        text: value.into(),
+    };
+    let dom = element(
+        1,
+        "div",
+        "block",
+        vec![element(
+            2,
+            "button",
+            "inline-block",
+            vec![
+                text(3, "A"),
+                element(4, "span", "block", vec![text(5, " ")]),
+                text(6, "B"),
+            ],
+        )],
+    );
+    let styled = css::build_style_tree(&dom, None);
+    let root = crate::layout_block_tree(&styled, 500.0, &SpaceWidthMeasurer, None);
+    let button = &root.children[0];
+    assert_eq!(button.replaced, Some(ReplacedKind::Button));
+    assert_eq!(super::button_label_from_layout(button), "A B");
+
+    let (sizes, _) = super::intrinsic::intrinsic_sizes_for_layout_box(&SpaceWidthMeasurer, button);
+    // The test measurer returns 30 px for "A B", plus 18 px of button chrome.
+    assert_eq!(sizes.max_content_inline_size().get(), 48.0);
+}

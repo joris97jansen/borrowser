@@ -2,7 +2,8 @@
 
 use crate::{
     BoxKind, FlowParticipation, ListMarker, PositionedContainingBlockStrategy, PositioningScheme,
-    ReplacedElementInfoProvider, ReplacedElementPresentation, replaced_element_presentation,
+    ReplacedElementInfoProvider, ReplacedElementPresentation, ReplacedKind,
+    replaced_element_presentation, text::is_html_ascii_whitespace,
 };
 use css::{Display, StyledNode};
 use html::Node;
@@ -15,7 +16,7 @@ use super::formatting::{
     BlockFormattingParticipation, FlexFormattingParticipation, FormattingContextKind,
     InlineFormattingParticipation, principal_block_formatting_participation,
     principal_establishes_containing_block, principal_establishes_formatting_context,
-    principal_establishes_inline_formatting_context, principal_inline_formatting_participation,
+    principal_inline_formatting_participation,
 };
 use super::ids::{
     BoxId, ContainingBlockId, FormattingContextId, InlineFormattingContextId,
@@ -38,6 +39,64 @@ fn is_video(presentation: Option<&ReplacedElementPresentation>) -> bool {
     matches!(presentation, Some(ReplacedElementPresentation::Image(p)) if p.is_video_poster())
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DirectChildFlow {
+    NoInline,
+    InlineOnly,
+    Mixed,
+}
+
+#[derive(Clone, Copy)]
+enum InlineRun {
+    Closed,
+    Omitted,
+    Open(BoxId),
+}
+
+fn generated_children<'style_tree, 'dom>(
+    styled: &'style_tree StyledNode<'dom>,
+    parent_role: BoxGenerationRole,
+) -> impl Iterator<Item = (&'style_tree StyledNode<'dom>, PrincipalBox)> + Clone {
+    styled.children.iter().filter_map(move |child| {
+        match display_box_generation(child, Some(parent_role)) {
+            DisplayBoxGeneration::GeneratePrincipalBox(principal) => Some((child, principal)),
+            DisplayBoxGeneration::SuppressSubtree(_) => None,
+        }
+    })
+}
+
+fn is_collapsible_text(node: &Node) -> bool {
+    matches!(node, Node::Text { text, .. } if text.chars().all(is_html_ascii_whitespace))
+}
+
+fn direct_child_flow<'style_tree, 'dom: 'style_tree>(
+    children: impl Iterator<Item = (&'style_tree StyledNode<'dom>, PrincipalBox)>,
+    elide_collapsible_text: bool,
+) -> DirectChildFlow {
+    let mut has_inline = false;
+    let mut has_block = false;
+
+    for (child, principal) in children {
+        match principal.parent_flow() {
+            ParentFlow::Inline if !(elide_collapsible_text && is_collapsible_text(child.node)) => {
+                has_inline = true;
+            }
+            ParentFlow::Block => has_block = true,
+            ParentFlow::Inline | ParentFlow::OutOfFlow => {}
+        }
+
+        if has_inline && has_block {
+            return DirectChildFlow::Mixed;
+        }
+    }
+
+    if has_inline {
+        DirectChildFlow::InlineOnly
+    } else {
+        DirectChildFlow::NoInline
+    }
+}
+
 struct BoxTreeBuilder<'style_tree, 'dom> {
     nodes: Vec<BoxNode<'style_tree, 'dom>>,
 }
@@ -50,7 +109,7 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
     ) -> BoxId {
         match display_box_generation(styled, None) {
             DisplayBoxGeneration::GeneratePrincipalBox(principal) => {
-                self.build_styled_subtree(styled, None, principal, replaced_info)
+                self.build_styled_subtree(styled, None, principal, replaced_info, false)
             }
             DisplayBoxGeneration::SuppressSubtree(_) => self.push_empty_root(),
         }
@@ -62,13 +121,18 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
         parent: Option<BoxId>,
         principal: PrincipalBox,
         replaced_info: Option<&dyn ReplacedElementInfoProvider>,
+        preserve_button_label_text: bool,
     ) -> BoxId {
         let id = self.push_dom_backed_box(styled, parent, principal, replaced_info);
 
         if matches!(styled.node, Node::Document { .. } | Node::Element { .. })
             && !is_video(self.node(id).replaced_presentation())
         {
-            self.build_generated_children(id, styled, replaced_info);
+            // Native button sizing and Paint flatten the generated descendants for the label.
+            let preserve_button_label_text = preserve_button_label_text
+                || (principal.kind() == BoxKind::ReplacedInline
+                    && principal.replaced_kind() == Some(ReplacedKind::Button));
+            self.build_generated_children(id, styled, replaced_info, preserve_button_label_text);
         }
 
         id
@@ -79,37 +143,87 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
         parent_id: BoxId,
         styled: &'style_tree StyledNode<'dom>,
         replaced_info: Option<&dyn ReplacedElementInfoProvider>,
+        preserve_button_label_text: bool,
     ) {
+        let parent = self.node(parent_id);
+        let supports_wrapping = supports_anonymous_block_children(parent);
+        let elide_collapsible_text = supports_wrapping && !preserve_button_label_text;
+        let mut children = generated_children(styled, parent.role());
+        let child_flow =
+            if supports_wrapping || parent.display_behavior() == DisplayBoxBehavior::InlineBlock {
+                direct_child_flow(children.clone(), elide_collapsible_text)
+            } else {
+                DirectChildFlow::NoInline
+            };
+        self.node_mut(parent_id)
+            .establishes_inline_formatting_context = child_flow == DirectChildFlow::InlineOnly;
+
         let (is_ul, is_ol) = list_container_kind(styled.node);
         let mut next_ol_index: u32 = 1;
-        let wrap_inline_runs = self.requires_anonymous_block_wrapping(parent_id, styled);
-        let mut current_anonymous_block: Option<BoxId> = None;
+        let wrap_inline_runs = supports_wrapping && child_flow == DirectChildFlow::Mixed;
+        let mut run = InlineRun::Closed;
 
-        let parent_role = Some(self.node(parent_id).role());
-        for child in &styled.children {
-            let DisplayBoxGeneration::GeneratePrincipalBox(principal) =
-                display_box_generation(child, parent_role)
-            else {
+        while let Some((child, principal)) = children.next() {
+            let flow = principal.parent_flow();
+            if elide_collapsible_text
+                && child_flow == DirectChildFlow::NoInline
+                && matches!(flow, ParentFlow::Inline)
+            {
                 continue;
-            };
+            }
 
             let target_parent = if wrap_inline_runs {
-                match principal.parent_flow() {
-                    ParentFlow::Inline => *current_anonymous_block
-                        .get_or_insert_with(|| self.push_anonymous_block_box(parent_id, styled)),
+                match flow {
                     ParentFlow::Block => {
-                        current_anonymous_block = None;
+                        run = InlineRun::Closed;
                         parent_id
                     }
-                    // Keep interleaved positioned boxes in preorder without splitting the run.
-                    ParentFlow::OutOfFlow => current_anonymous_block.unwrap_or(parent_id),
+                    ParentFlow::Inline => {
+                        if matches!(run, InlineRun::Closed) {
+                            // Decide once per segment before allocating a wrapper. Leading
+                            // text in a surviving segment opens it at the same place as AL2.
+                            let omit = elide_collapsible_text
+                                && is_collapsible_text(child.node)
+                                && !children
+                                    .clone()
+                                    .take_while(|(_, next)| {
+                                        !matches!(next.parent_flow(), ParentFlow::Block)
+                                    })
+                                    .any(|(next_child, next)| {
+                                        matches!(next.parent_flow(), ParentFlow::Inline)
+                                            && !is_collapsible_text(next_child.node)
+                                    });
+                            run = if omit {
+                                InlineRun::Omitted
+                            } else {
+                                InlineRun::Open(self.push_anonymous_block_box(parent_id, styled))
+                            };
+                        }
+                        match run {
+                            InlineRun::Open(wrapper) => wrapper,
+                            InlineRun::Omitted => continue,
+                            InlineRun::Closed => {
+                                unreachable!("an inline child decides its segment")
+                            }
+                        }
+                    }
+                    // Positioned children join only a wrapper that already exists.
+                    ParentFlow::OutOfFlow => match run {
+                        InlineRun::Open(wrapper) => wrapper,
+                        InlineRun::Closed | InlineRun::Omitted => parent_id,
+                    },
                 }
             } else {
                 parent_id
             };
 
-            let child_id =
-                self.build_styled_subtree(child, Some(target_parent), principal, replaced_info);
+            let child_id = self.build_styled_subtree(
+                child,
+                Some(target_parent),
+                principal,
+                replaced_info,
+                preserve_button_label_text,
+            );
 
             if principal.behavior() == DisplayBoxBehavior::ListItem {
                 if is_ul {
@@ -122,39 +236,6 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
 
             self.node_mut(target_parent).children.push(child_id);
         }
-    }
-
-    fn requires_anonymous_block_wrapping(
-        &self,
-        parent_id: BoxId,
-        styled: &'style_tree StyledNode<'dom>,
-    ) -> bool {
-        if !supports_anonymous_block_children(self.node(parent_id)) {
-            return false;
-        }
-
-        let mut has_inline_level = false;
-        let mut has_block_level = false;
-
-        let parent_role = Some(self.node(parent_id).role());
-        for child in &styled.children {
-            let DisplayBoxGeneration::GeneratePrincipalBox(principal) =
-                display_box_generation(child, parent_role)
-            else {
-                continue;
-            };
-            match principal.parent_flow() {
-                ParentFlow::Inline => has_inline_level = true,
-                ParentFlow::Block => has_block_level = true,
-                ParentFlow::OutOfFlow => {}
-            }
-
-            if has_inline_level && has_block_level {
-                return true;
-            }
-        }
-
-        false
     }
 
     fn push_dom_backed_box(
@@ -218,8 +299,7 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
             flex_formatting_participation: self
                 .flex_formatting_participation_for_child(parent, flow_participation),
             inline_formatting_context: self.inline_formatting_context_for_child(parent, principal),
-            establishes_inline_formatting_context: !is_video(replaced_presentation.as_ref())
-                && principal_establishes_inline_formatting_context(principal, styled),
+            establishes_inline_formatting_context: false,
             inline_formatting_participation: principal_inline_formatting_participation(principal),
             list_marker: None,
             replaced,

@@ -3,10 +3,7 @@
 use crate::OverflowPolicy;
 use css::StyledNode;
 
-use super::display::{
-    BoxGenerationRole, DisplayBoxBehavior, DisplayBoxGeneration, ParentFlow, PrincipalBox,
-    display_box_generation,
-};
+use super::display::{DisplayBoxBehavior, PrincipalBox};
 
 /// Formatting-context kinds modeled by the current layout subset.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -116,29 +113,6 @@ pub(super) fn principal_block_formatting_participation(
     }
 }
 
-pub(super) fn principal_establishes_inline_formatting_context(
-    principal: PrincipalBox,
-    styled: &StyledNode<'_>,
-) -> bool {
-    match principal.behavior() {
-        DisplayBoxBehavior::DocumentElement
-        | DisplayBoxBehavior::Block
-        | DisplayBoxBehavior::ListItem => {
-            styled_children_form_direct_inline_formatting_context(styled, principal.role())
-        }
-        DisplayBoxBehavior::InlineBlock => {
-            styled_children_form_direct_inline_formatting_context(styled, principal.role())
-        }
-        DisplayBoxBehavior::DocumentRoot
-        | DisplayBoxBehavior::FlexContainer
-        | DisplayBoxBehavior::Inline
-        | DisplayBoxBehavior::TextRun
-        | DisplayBoxBehavior::ReplacedInline
-        | DisplayBoxBehavior::Anonymous
-        | DisplayBoxBehavior::Marker => false,
-    }
-}
-
 pub(super) fn principal_inline_formatting_participation(
     principal: PrincipalBox,
 ) -> InlineFormattingParticipation {
@@ -156,31 +130,4 @@ pub(super) fn principal_inline_formatting_participation(
         | DisplayBoxBehavior::Anonymous
         | DisplayBoxBehavior::Marker => InlineFormattingParticipation::None,
     }
-}
-
-fn styled_children_form_direct_inline_formatting_context(
-    styled: &StyledNode<'_>,
-    parent_role: BoxGenerationRole,
-) -> bool {
-    let mut has_inline_level = false;
-    let mut has_block_level = false;
-
-    for child in &styled.children {
-        let DisplayBoxGeneration::GeneratePrincipalBox(principal) =
-            display_box_generation(child, Some(parent_role))
-        else {
-            continue;
-        };
-        match principal.parent_flow() {
-            ParentFlow::Inline => has_inline_level = true,
-            ParentFlow::Block => has_block_level = true,
-            ParentFlow::OutOfFlow => {}
-        }
-
-        if has_inline_level && has_block_level {
-            return false;
-        }
-    }
-
-    has_inline_level
 }

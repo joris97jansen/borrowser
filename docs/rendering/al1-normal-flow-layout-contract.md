@@ -13,10 +13,12 @@ supported subset, and the extension points describe where later work belongs.
 - **Box generation.** Layout maps supported computed display values to box
   roles in document order. A five-child sequence of inline, text, block,
   inline, and inline produces two anonymous block wrappers around the inline
-  runs, with the block between them. Suppressed children produce no boxes and
-  do not split runs. An inline-only child set uses the container's own inline
-  context where supported. Anonymous wrappers have no direct DOM identity,
-  use the parent as an inherited-style anchor, and have neutral box metrics.
+  runs, with the block between them. W4 omits collapsible text standing alone
+  in a segment and preserves it in surviving runs. Suppressed children produce
+  no boxes and do not split runs. An effective inline-only child set uses the
+  container's own inline context where supported. Anonymous wrappers have no
+  direct DOM identity, use the parent as an inherited-style anchor, and have
+  neutral box metrics.
   [Display mapping](w3-display-to-box-generation-behavior.md) ·
   [Anonymous box generation](w4-anonymous-box-generation-supported-subset.md)
 - **Block flow.** Layout assigns containing blocks and formatting contexts
