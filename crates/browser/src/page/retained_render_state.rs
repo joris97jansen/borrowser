@@ -341,11 +341,11 @@ impl RetainedRenderState {
 
     pub(super) fn reusable_layout_artifact(&self) -> Option<&RetainedLayoutArtifact> {
         self.layout_cache.as_ref().filter(|artifact| {
-            let width = artifact.source_viewport_width();
             !self.layout_dirty()
-                && width.is_finite()
-                && width >= 0.0
-                && artifact.key() == self.retained_layout_key_seed().for_viewport_width(width)
+                && artifact.key()
+                    == self
+                        .retained_layout_key_seed()
+                        .for_initial_containing_block(artifact.initial_containing_block())
         })
     }
 

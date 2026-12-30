@@ -363,10 +363,12 @@ insets, float and clear, and page/column break controls. The `inset` shorthand
 and legacy `page-break-*` aliases participate in the cascade. Logical
 insets and logical float/clear, region break values and newer break syntax,
 and inset functions or unsupported length units remain deferred.
-Final positioned geometry, float avoidance, clearance and fragment-aware
-output remain follow-on AN work. The
-[existing positioned relationships and deferred participation](rendering/y6-out-of-flow-layout-participation-groundwork.md)
-provide the starting point.
+[AN3](rendering/an3-containing-block-resolution.md) resolves Layout-owned
+content, padding, initial and fixed viewport references and exposes used
+dimensions and supported percentage bases. Positioned inline fragment
+references fall back to the initial containing block. Final positioned
+geometry, float avoidance, clearance and fragment-aware output remain
+follow-on AN work.
 
 Missing or incomplete:
 

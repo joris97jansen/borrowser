@@ -4,12 +4,12 @@ use css::StyledNode;
 use html::internal::Id;
 
 use crate::{
-    BlockFlowBlockPlacement, BlockFormattingParticipation, BoxId, BoxKind, BoxSource,
-    ContainingBlockId, DisplayBoxBehavior, FlexFormattingParticipation, FlowParticipation,
-    FormattingContextId, FormattingContextKind, InlineFormattingContextId,
-    InlineFormattingParticipation, LayoutBox, LayoutPhaseOutput, ListMarker, OverflowPolicy,
-    PositionedContainingBlockId, PositioningScheme, Rectangle, ReplacedElementPresentation,
-    ReplacedKind, UsedContentSize,
+    AvailableSize, BlockFlowBlockPlacement, BlockFormattingParticipation, BoxId, BoxKind,
+    BoxSource, ContainingBlockId, CssPx, DisplayBoxBehavior, FlexFormattingParticipation,
+    FlowParticipation, FormattingContextId, FormattingContextKind, InitialContainingBlock,
+    InlineFormattingContextId, InlineFormattingParticipation, LayoutBox, LayoutPhaseOutput,
+    ListMarker, OverflowPolicy, PositionedContainingBlockId, PositioningScheme, Rectangle,
+    ReplacedElementPresentation, ReplacedKind, UsedContentSize,
     flex::{
         FlexContainerCrossAxisLayout, FlexContainerMainAxisLayout, FlexItemCrossAxisLayout,
         FlexItemMainAxisLayout,
@@ -43,11 +43,20 @@ pub struct RetainedLayoutKeySeed {
 
 impl RetainedLayoutKeySeed {
     pub fn for_viewport_width(self, width: f32) -> RetainedLayoutKey {
+        self.for_viewport(width, None)
+    }
+
+    pub fn for_initial_containing_block(self, block: InitialContainingBlock) -> RetainedLayoutKey {
+        self.for_viewport(block.width().get(), block.height().definite_value())
+    }
+
+    pub fn for_viewport(self, width: f32, height: Option<CssPx>) -> RetainedLayoutKey {
         RetainedLayoutKey {
             identity_domain: self.identity_domain,
             layout_input_generation: self.layout_input_generation,
             layout_style_generation: self.layout_style_generation,
             viewport_width: RetainedViewportWidthKey::from_css_px(width),
+            viewport_height_bits: height.map(|h| h.get().to_bits()),
             text_measurement_generation: self.text_measurement_generation,
             replaced_metadata_generation: self.replaced_metadata_generation,
         }
@@ -60,6 +69,7 @@ pub struct RetainedLayoutKey {
     pub layout_input_generation: u64,
     pub layout_style_generation: u64,
     pub viewport_width: RetainedViewportWidthKey,
+    viewport_height_bits: Option<u32>,
     pub text_measurement_generation: u64,
     pub replaced_metadata_generation: u64,
 }
@@ -88,7 +98,7 @@ pub struct RetainedLayoutFrameResult {
 
 #[derive(Clone, Debug)]
 pub struct RetainedLayoutArtifact {
-    source_viewport_width: f32,
+    initial_containing_block: InitialContainingBlock,
     key: RetainedLayoutKey,
     root: RetainedLayoutBox,
 }
@@ -104,13 +114,17 @@ impl RetainedLayoutArtifact {
         Self {
             key,
             root: RetainedLayoutBox::from_layout(output.root()),
-            source_viewport_width: output.viewport_width(),
+            initial_containing_block: output.initial_containing_block(),
         }
     }
 
     /// Unquantized constraint used when this geometry was computed.
     pub fn source_viewport_width(&self) -> f32 {
-        self.source_viewport_width
+        self.initial_containing_block.width().get()
+    }
+
+    pub fn initial_containing_block(&self) -> InitialContainingBlock {
+        self.initial_containing_block
     }
 
     pub fn key(&self) -> RetainedLayoutKey {
@@ -124,9 +138,10 @@ impl RetainedLayoutArtifact {
         let mut anchors = HashMap::new();
         collect_styled_nodes(style_root, &mut anchors);
         let root = self.root.materialize(&anchors)?;
-        Ok(LayoutPhaseOutput::new(
+        Ok(LayoutPhaseOutput::with_initial_containing_block(
             root,
             self.key.viewport_width.value() as f32 / 2.0,
+            self.initial_containing_block,
         ))
     }
 
@@ -197,6 +212,7 @@ struct RetainedLayoutBox {
     replaced_presentation: Option<ReplacedElementPresentation>,
     replaced_intrinsic: Option<IntrinsicSize>,
     used_content_size: Option<UsedContentSize>,
+    child_block_percentage_basis: AvailableSize,
     image_sizing: Option<crate::replaced::size::ImageSizing>,
     contains_image: bool,
     block_flow_placement: Option<BlockFlowBlockPlacement>,
@@ -246,6 +262,7 @@ impl RetainedLayoutBox {
             replaced_presentation: layout.replaced_presentation.clone(),
             replaced_intrinsic: layout.replaced_intrinsic,
             used_content_size: layout.used_content_size,
+            child_block_percentage_basis: layout.child_block_percentage_basis,
             image_sizing: layout.image_sizing,
             contains_image: layout.contains_image,
             block_flow_placement: layout.block_flow_placement,
@@ -306,6 +323,7 @@ impl RetainedLayoutBox {
             replaced_presentation: self.replaced_presentation.clone(),
             replaced_intrinsic: self.replaced_intrinsic,
             used_content_size: self.used_content_size,
+            child_block_percentage_basis: self.child_block_percentage_basis,
             image_sizing: self.image_sizing,
             contains_image: self.contains_image,
             block_flow_placement: self.block_flow_placement,

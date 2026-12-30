@@ -1677,7 +1677,7 @@ fn optional_containing_block_debug_label(value: Option<ContainingBlockId>) -> St
         .unwrap_or_else(|| "none".to_string())
 }
 
-fn available_size_debug_label(value: AvailableSize) -> String {
+pub(crate) fn available_size_debug_label(value: AvailableSize) -> String {
     match value {
         AvailableSize::Definite(value) => css_px_debug_label(value),
         AvailableSize::Indefinite => "indefinite".to_string(),

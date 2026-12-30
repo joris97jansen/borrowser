@@ -51,17 +51,32 @@ pub enum FlexFormattingParticipation {
     FlexItem,
 }
 
-pub(super) fn principal_establishes_containing_block(principal: PrincipalBox) -> bool {
-    matches!(
-        principal.behavior(),
+pub(super) fn principal_establishes_containing_block(
+    principal: PrincipalBox,
+    flex_participation: FlexFormattingParticipation,
+) -> bool {
+    match principal.behavior() {
+        DisplayBoxBehavior::Inline => {
+            // Inline flex items and out-of-flow inline elements are block
+            // containers for their descendants. Placement keeps its own scope.
+            flex_participation == FlexFormattingParticipation::FlexItem
+                || principal
+                    .positioning_scheme()
+                    .flow_participation()
+                    .out_of_flow_kind()
+                    .is_some()
+        }
         DisplayBoxBehavior::DocumentRoot
-            | DisplayBoxBehavior::DocumentElement
-            | DisplayBoxBehavior::Block
-            | DisplayBoxBehavior::FlexContainer
-            | DisplayBoxBehavior::InlineBlock
-            | DisplayBoxBehavior::ListItem
-            | DisplayBoxBehavior::Anonymous
-    )
+        | DisplayBoxBehavior::DocumentElement
+        | DisplayBoxBehavior::Block
+        | DisplayBoxBehavior::FlexContainer
+        | DisplayBoxBehavior::InlineBlock
+        | DisplayBoxBehavior::ListItem
+        | DisplayBoxBehavior::Anonymous => true,
+        DisplayBoxBehavior::TextRun
+        | DisplayBoxBehavior::ReplacedInline
+        | DisplayBoxBehavior::Marker => false,
+    }
 }
 
 pub(super) fn principal_establishes_formatting_context(

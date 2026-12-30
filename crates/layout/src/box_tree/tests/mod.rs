@@ -1,5 +1,6 @@
 mod anonymous;
 mod block;
+mod containing_blocks;
 mod debug;
 mod display;
 mod formatting;
