@@ -5,10 +5,11 @@ use css::{ComputedStyle, Length};
 use html::Node;
 
 use crate::{
-    AspectRatio, BlockFormattingParticipation, BoxKind, CssPx, InlineFormattingParticipation,
-    IntrinsicSizes, LayoutBox, ReplacedKind, TextMeasurer,
+    AspectRatio, BlockFormattingParticipation, BoxKind, CssPx, IntrinsicSizes, LayoutBox,
+    ReplacedKind, TextMeasurer,
 };
 
+use super::items::{InlineFormattingContext, InlineItemKind, InlineTextItem};
 use super::{button::button_label_from_layout, dom_attrs::get_attr};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -100,11 +101,10 @@ fn intrinsic_contributions_for_layout_box(
                 return replaced_intrinsic_contributions(measurer, node);
             }
 
-            let inline = if node.establishes_inline_formatting_context() {
-                inline_formatting_context_intrinsic_contributions(measurer, node)
-            } else {
-                InlineContributions::ZERO
-            };
+            let inline = InlineFormattingContext::collect(node)
+                .map_or(InlineContributions::ZERO, |context| {
+                    inline_formatting_context_intrinsic_contributions(measurer, context)
+                });
 
             let block_children = node
                 .children
@@ -124,127 +124,53 @@ fn intrinsic_contributions_for_layout_box(
 
 fn inline_formatting_context_intrinsic_contributions(
     measurer: &dyn TextMeasurer,
-    node: &LayoutBox<'_, '_>,
+    context: InlineFormattingContext<'_, '_>,
 ) -> InlineContributions {
     let mut collector = InlineContributionCollector::default();
-    for child in &node.children {
-        collect_inline_contributions(measurer, child, &mut collector);
+    for item in context.items {
+        let source = item.source;
+        match item.kind {
+            InlineItemKind::Text(InlineTextItem::Run(text)) => {
+                collector.push_run(measurer, text, source.style);
+            }
+            InlineItemKind::Text(InlineTextItem::Space) => {
+                collector.push_space(measurer, source.style);
+            }
+            InlineItemKind::AtomicInline | InlineItemKind::Replaced(_) => {
+                collector.push(outer_intrinsic_contribution(measurer, source));
+            }
+            InlineItemKind::Text(InlineTextItem::ForcedBreak) => {
+                unreachable!("only text controls collect forced breaks");
+            }
+            InlineItemKind::BoxStart | InlineItemKind::BoxEnd | InlineItemKind::Unsupported => {}
+        }
     }
     collector.finish()
-}
-
-fn collect_inline_contributions(
-    measurer: &dyn TextMeasurer,
-    node: &LayoutBox<'_, '_>,
-    collector: &mut InlineContributionCollector,
-) {
-    // A positioned child is absent from the surrounding text sequence.
-    if !node.flow_participation().contributes_to_parent_flow() {
-        return;
-    }
-
-    match node.node.node {
-        Node::Text { text, .. } => {
-            debug_assert_eq!(
-                node.inline_formatting_participation(),
-                InlineFormattingParticipation::TextRun
-            );
-            collector.push_text(measurer, text, node.style);
-        }
-        Node::Comment { .. } | Node::ProcessingInstruction { .. } | Node::DocumentType { .. } => {
-            collector.reset_pending_space()
-        }
-        Node::Document { .. } | Node::Element { .. } => {
-            match node.inline_formatting_participation() {
-                InlineFormattingParticipation::InlineContainer => {
-                    for child in &node.children {
-                        collect_inline_contributions(measurer, child, collector);
-                    }
-                }
-                InlineFormattingParticipation::AtomicInline => {
-                    collector.flush_pending_space();
-                    collector.push_atomic(outer_intrinsic_contribution(measurer, node));
-                }
-                InlineFormattingParticipation::None => collector.reset_pending_space(),
-                InlineFormattingParticipation::TextRun => {
-                    debug_assert!(
-                        false,
-                        "text-run inline participation should be represented by text nodes"
-                    );
-                }
-            }
-        }
-    }
 }
 
 #[derive(Default)]
 struct InlineContributionCollector {
     max_content: f32,
     min_content: f32,
-    pending_space_width: Option<f32>,
-    has_emitted_content: bool,
 }
 
 impl InlineContributionCollector {
-    fn push_text(&mut self, measurer: &dyn TextMeasurer, text: &str, style: &ComputedStyle) {
-        let mut current_word = String::new();
-
-        for ch in text.chars() {
-            if is_html_ascii_whitespace(ch) {
-                self.flush_word(measurer, &mut current_word, style);
-                if self.pending_space_width.is_none() {
-                    self.pending_space_width = Some(non_negative_measure(measurer, " ", style));
-                }
-            } else {
-                self.flush_pending_space();
-                current_word.push(ch);
-            }
-        }
-
-        self.flush_word(measurer, &mut current_word, style);
-    }
-
-    fn push_atomic(&mut self, contribution: InlineContributions) {
-        self.flush_pending_space();
-        let width = contribution.max_content.get();
-        self.max_content += width;
-        self.min_content = self.min_content.max(contribution.min_content.get());
-        self.has_emitted_content = true;
-    }
-
-    fn flush_word(
-        &mut self,
-        measurer: &dyn TextMeasurer,
-        current_word: &mut String,
-        style: &ComputedStyle,
-    ) {
-        if current_word.is_empty() {
-            return;
-        }
-
-        let width = non_negative_measure(measurer, current_word, style);
+    fn push_run(&mut self, measurer: &dyn TextMeasurer, text: &str, style: &ComputedStyle) {
+        let width = non_negative_measure(measurer, text, style);
         self.max_content += width;
         self.min_content = self.min_content.max(width);
-        self.has_emitted_content = true;
-        current_word.clear();
     }
 
-    fn flush_pending_space(&mut self) {
-        if let Some(space_width) = self.pending_space_width.take() {
-            if self.has_emitted_content {
-                self.max_content += space_width;
-            } else {
-                self.pending_space_width = Some(space_width);
-            }
-        }
+    fn push_space(&mut self, measurer: &dyn TextMeasurer, style: &ComputedStyle) {
+        self.max_content += non_negative_measure(measurer, " ", style);
     }
 
-    fn reset_pending_space(&mut self) {
-        self.pending_space_width = None;
+    fn push(&mut self, contribution: InlineContributions) {
+        self.max_content += contribution.max_content.get();
+        self.min_content = self.min_content.max(contribution.min_content.get());
     }
 
-    fn finish(mut self) -> InlineContributions {
-        self.reset_pending_space();
+    fn finish(self) -> InlineContributions {
         InlineContributions::new(
             css_px(self.min_content),
             css_px(self.max_content.max(self.min_content)),
@@ -258,7 +184,16 @@ fn text_intrinsic_contributions(
     style: &ComputedStyle,
 ) -> InlineContributions {
     let mut collector = InlineContributionCollector::default();
-    collector.push_text(measurer, text, style);
+    let mut runs = text
+        .split(is_html_ascii_whitespace)
+        .filter(|run| !run.is_empty())
+        .peekable();
+    while let Some(run) = runs.next() {
+        collector.push_run(measurer, run, style);
+        if runs.peek().is_some() {
+            collector.push_space(measurer, style);
+        }
+    }
     collector.finish()
 }
 

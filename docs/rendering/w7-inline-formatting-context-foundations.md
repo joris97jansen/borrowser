@@ -1,14 +1,14 @@
 # W7: Inline Formatting Context Foundations
 
-Last updated: 2026-05-04
-Status: implemented inline formatting context foundations for Milestone W issue 7
+Status: implemented inline formatting context foundations and AL6 item collection
 
 This document defines Borrowser's current inline formatting context foundation
 for the supported normal-flow inline layout subset.
 
 Related code:
-- `crates/layout/src/box_tree.rs`
+- `crates/layout/src/box_tree/`
 - `crates/layout/src/lib.rs`
+- `crates/layout/src/inline/items.rs`
 - `crates/layout/src/inline/tokens.rs`
 - `crates/layout/src/inline/refine.rs`
 
@@ -41,8 +41,8 @@ StyledNode
   -> DisplayBoxGeneration
   -> BoxTree with parent/child, containing-block, block-context, and inline-context links
   -> LayoutBox geometry projection
-  -> inline token collection
-  -> line box construction
+  -> inline formatting context and normalized items
+  -> intrinsic contributions or line-engine input
   -> block/inline geometry refinement
 ```
 
@@ -63,7 +63,7 @@ Each generated `BoxNode` records:
 distinct from DOM node ID, parent `BoxId`, `ContainingBlockId`, and
 `FormattingContextId`.
 
-The metadata is projected into `LayoutBox` so inline token collection and later
+The metadata is projected into `LayoutBox` so inline item collection and later
 geometry algorithms can use the same contract without rebuilding `BoxTree`.
 
 ## Establishment Rules
@@ -116,21 +116,54 @@ This metadata is separate from `BlockFormattingParticipation`. A box can be
 block-level in its parent block formatting context while also establishing an
 inline formatting context for its own inline children.
 
-## Line Building Contract
+## Inline Item Collection
 
-`collect_inline_tokens_for_block_layout(...)` only emits tokens when the layout
-box establishes an inline formatting context. Token collection then uses
-`InlineFormattingParticipation` for each descendant:
+Layout constructs an `InlineFormattingContext` from the generated box that
+establishes it and an ordered sequence of normalized items. Each item borrows
+its source `LayoutBox`. Text slices borrow the source text. Box boundaries use
+the same generated box for both ends, preserving the computed style and the
+nesting needed by line fragments and Paint. Anonymous contexts keep their
+separate generated identity and inherited-style anchor.
 
-- `InlineContainer` recurses into inline descendants.
-- `TextRun` emits text tokens from the sourced text node.
-- `AtomicInline` emits a single atomic inline token and does not descend into
-  children for the parent line.
-- `None` terminates the current inline run boundary for whitespace handling.
+- Text runs are contiguous spans of non-collapsible text. They stay separate
+  across source nodes. The line engine determines break opportunities.
+- Inline boxes contribute balanced start and end items, including empty boxes.
+  Their inline descendants are collected between the boundaries.
+- An inline-block or replaced inline box contributes one atomic item to the
+  parent sequence. Replaced items carry the kind and refer to the existing AK
+  presentation and sizing data through their source box. An inline-block's
+  descendants are collected only in its own context when it establishes one.
+- An in-flow block encountered inside an ordinary inline contributes an
+  unsupported item. It drops preceding pending whitespace and contributes no
+  content to the enclosing line. Full block-in-inline splitting is deferred.
+  Out-of-flow children are skipped without interrupting whitespace collapse.
+- Forced breaks are supported for the synthetic textarea value source. A CRLF
+  pair, lone CR, or lone LF contributes one break with its byte range. Document
+  line-break elements such as `br` still have the existing empty-inline behavior.
 
-This prevents line-building code from relying on incidental DOM shape or the
-temporary fact that text-run geometry currently projects through
-`BoxKind::Block`.
+The document whitespace policy uses the existing normal-like collapse set of
+space, tab, LF, CR, and form feed. Layout drops leading and trailing runs and
+keeps one space between content, including across nested box boundaries. The
+first contributing text box supplies the space's style and source position.
+NBSP and other characters outside that set remain text. CSS currently has no
+computed `white-space` modes. Authored values therefore all use this same
+subset, including values that would preserve spaces or disable wrapping in a
+full implementation.
+
+This follows the inline participation and atomic box distinction in
+[CSS 2.2 §9.2.2 and §9.4.2](https://www.w3.org/TR/CSS22/visuren.html#inline-boxes)
+and the separation of whitespace collapsing from line-edge processing in
+[CSS Text Level 3 §4.1](https://www.w3.org/TR/css-text-3/#white-space-processing).
+Borrowser's collapse character set and context-edge handling are the current
+subset. Language-dependent segment break transformation and soft-wrap edge
+processing belong to later text work.
+
+Intrinsic sizing reads the same document item sequence as the line-engine
+adapters used by height refinement and Paint's Layout entry point. The adapters
+apply the style and link scopes from box boundaries and read used sizes from
+atomic boxes. Item collection itself uses no geometry or text measurement.
+Items are frame-local and are collected from both fresh and materialized
+layout boxes without adding new retained state.
 
 ## LayoutBox Projection
 
@@ -154,17 +187,20 @@ include:
 - `inline-participation=<none|inline-container|text-run|atomic-inline>`
 
 These fields are part of the deterministic regression surface for W7.
+`LayoutPhaseOutput::to_inline_items_debug_snapshot()` adds AL6 context and
+item evidence in generated tree order. It records frame-local box IDs, source
+associations, item kinds, text byte lengths, and replaced kinds. It omits raw
+text, resource URLs, and measured geometry.
 
 ## Deferred Work
 
-W7 intentionally does not implement:
+Deferred inline work includes:
 
 - full CSS inline formatting context correctness
 - line box tree or fragment tree separation
 - bidi reordering
 - vertical writing modes
 - full whitespace, wrapping, and text shaping behavior
-- intrinsic inline sizing
 - inline overflow and clipping behavior
 - ruby, text decoration propagation, or generated-content layout
 - retained inline formatting context identity across layout generations
@@ -187,4 +223,7 @@ The layout crate tests cover:
 - anonymous block boxes establishing inline formatting contexts for wrapped
   inline runs
 - projection of inline-context metadata into `LayoutBox`
-- deterministic debug snapshots exposing inline-context metadata
+- exact normalized item order and source identity, including nested whitespace,
+  images, anonymous contexts, and unsupported block-in-inline content
+- matching inline item snapshots after retained layout materialization and
+  unchanged textarea break ranges

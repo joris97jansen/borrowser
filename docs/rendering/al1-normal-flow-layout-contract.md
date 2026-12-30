@@ -32,9 +32,9 @@ supported subset, and the extension points describe where later work belongs.
   generated box's role and supported overflow policy. [Containing blocks](w5-containing-block-relationships.md) ·
   [Block formatting](w6-block-formatting-context-foundations.md)
 - **Inline flow.** Layout collects text and inline participants in the
-  owning context, handles supported whitespace and break opportunities,
-  measures content, and assigns line breaks, line metrics, and fragment
-  positions. Inline-blocks and supported inline replaced elements each occupy
+  owning context as an ordered stream of source-associated items. It
+  normalizes supported whitespace before measurement, line breaking, and
+  fragment placement. Inline-blocks and supported inline replaced elements each occupy
   one atomic position in the outer line. The inline-block's contents are
   laid out in its own scope. [Inline formatting](w7-inline-formatting-context-foundations.md)
 - **Margins and overflow.** Margins affect placement outside the border box.
@@ -67,6 +67,7 @@ supported subset, and the extension points describe where later work belongs.
 | Anonymous layout box | A synthesized layout box that supplies structure required by formatting, such as a block wrapper for a contiguous inline run. Its source records its relationship to the generating parent. |
 | Block formatting context | A scope that governs block-flow placement and margin interactions. A box can participate in an outer context while establishing a separate inner context. |
 | Inline formatting context | A scope that collects and places inline content into successive lines within available inline space. |
+| Inline item | An ordered entry in a formatting context before measurement, such as a text run, space, style boundary, or atomic box. |
 | Line box | The Layout-owned region for one line in an inline formatting context, with the position and metrics that govern the placement of that line's contents. |
 | Fragment | A placed piece of layout content, such as the portion of a text run on one line or the placement of an atomic inline item. An inline box can contribute pieces to several lines. |
 | Paint input | The semantic handoff of current layout output to Paint, including the geometry and metadata used for drawing. Backend execution parameters travel separately. |
@@ -170,6 +171,7 @@ Use these existing evidence surfaces when extending the contract:
 | Boundary or invariant | Evidence |
 | --- | --- |
 | Computed display drives generation, with deterministic anonymous wrapping and context assignment | [Display tests](../../crates/layout/src/box_tree/tests/display.rs), [anonymous box tests](../../crates/layout/src/box_tree/tests/anonymous.rs), and [formatting tests](../../crates/layout/src/box_tree/tests/formatting.rs). |
+| Layout collects normalized inline items with stable box and source identities | [Inline item tests](../../crates/layout/src/box_tree/tests/inline_items.rs). |
 | Layout owns line placement, used sizes, and block-flow effects | [Inline tests](../../crates/layout/src/inline/tests.rs), [geometry projection tests](../../crates/layout/src/box_tree/tests/projection.rs), and [sizing snapshots](x9-deterministic-sizing-debug-regressions.md). |
 | Paint applies the clip supplied by Layout | [AA6 clip behavior and regression coverage](aa6-overflow-clipping-paint-behavior.md). |
 | Runtime coordinates work and retained artifact reuse using phase inputs and outputs | [Browser rendering contract tests](../../crates/browser/src/rendering/tests/contracts.rs), [work-plan tests](../../crates/browser/src/rendering/tests/work_plan.rs), and [retained-state tests](../../crates/browser/src/rendering/tests/runtime_state.rs). |
