@@ -68,11 +68,10 @@ layout metadata for block/list-item boxes. Full BFC behavior for float
 containment, parent/child margin-collapse boundaries, and fragmentation is
 deferred.
 
-Overflow effects apply only to boxes whose current layout participation can
-produce stable clipping geometry: root boxes, block-level boxes, and atomic
-inline boxes. Ordinary non-replaced inline boxes retain their overflow policy
-for debug and future layout work, but they do not produce `OverflowClip`
-metadata in Y4.
+Overflow clips apply to in-flow root, block-level, and atomic inline boxes.
+Ordinary non-replaced inline boxes and boxes within deferred positioned
+subtrees retain their overflow policy as metadata. Deferred subtrees await
+final positioning before they can supply clip geometry.
 
 ## Layout Sizing
 

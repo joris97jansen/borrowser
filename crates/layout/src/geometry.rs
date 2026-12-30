@@ -9,6 +9,15 @@ pub struct Rectangle {
     pub height: f32,
 }
 
+/// Used rectangles for a laid-out block box, in document coordinates.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BlockBoxGeometry {
+    pub content: Rectangle,
+    pub padding: Rectangle,
+    pub border: Rectangle,
+    pub margin: Rectangle,
+}
+
 impl Rectangle {
     pub fn approx_eq(self, other: Self, eps: f32) -> bool {
         (self.x - other.x).abs() <= eps

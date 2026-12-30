@@ -33,47 +33,42 @@ pub fn layout_document<'style_tree, 'dom>(
     let mut root_box = layout_box_from_generated_tree(
         &box_tree,
         box_tree.root_id(),
-        0.0,
-        0.0,
         input.available_width(),
+        false,
     );
 
     // 2) Single authoritative geometry pass: inline + block layout.
     //
-    //    This computes x/y/width/height for *all* LayoutBoxes,
-    //    using the same inline token / LineBox pipeline that painting uses.
+    //    This places in-flow blocks and measures their inline contents using
+    //    the same line-building pipeline that painting uses.
     crate::inline::refine_layout_with_inline(input.measurer(), &mut root_box);
 
     LayoutPhaseOutput::new(root_box, input.available_width())
 }
 
-/// Internal recursive function:
-/// - `x`, `y` = top-left of this box
-/// - `width`  = available width
-///
 fn layout_box_from_generated_tree<'style_tree, 'dom>(
     box_tree: &BoxTree<'style_tree, 'dom>,
     box_id: BoxId,
-    x: f32,
-    y: f32,
     width: f32,
+    ancestor_deferred: bool,
 ) -> LayoutBox<'style_tree, 'dom> {
     let box_node = box_tree.node(box_id);
     let source = box_node.source();
     let styled = source.anchor_styled_node();
+    let positioning_deferred =
+        ancestor_deferred || !box_node.flow_participation().contributes_to_parent_flow();
     let children_boxes: Vec<_> = box_node
         .children()
         .iter()
-        .map(|child| layout_box_from_generated_tree(box_tree, *child, x, y, width))
+        .map(|child| layout_box_from_generated_tree(box_tree, *child, width, positioning_deferred))
         .collect();
 
-    // Border-box rect: x/y/width are authoritative here.
-    //    Height is always 0.0 in this phase; it will be computed by
-    //    the inline-aware layout pass (recompute_block_heights).
+    // Keep the normal inline projection seed. A deferred subtree has no
+    // geometry input until a positioning pass lays it out.
     let rect = Rectangle {
-        x,
-        y,
-        width,
+        x: 0.0,
+        y: 0.0,
+        width: if positioning_deferred { 0.0 } else { width },
         height: 0.0,
     };
 
@@ -91,6 +86,7 @@ fn layout_box_from_generated_tree<'style_tree, 'dom>(
         source,
         node: styled,
         rect,
+        positioning_deferred,
         image_sizing: None,
         contains_image: matches!(
             box_node.replaced_presentation(),

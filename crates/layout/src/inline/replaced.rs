@@ -40,6 +40,10 @@ pub(crate) fn size_replaced_inline_children<'style_tree, 'dom>(
     content_width: f32,
 ) {
     for child in &mut parent.children {
+        if !child.flow_participation().contributes_to_parent_flow() {
+            continue;
+        }
+
         match child.kind {
             BoxKind::ReplacedInline => {
                 // Position relative to this block's content box.

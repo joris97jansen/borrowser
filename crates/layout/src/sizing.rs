@@ -30,6 +30,10 @@ impl CssPx {
     pub fn get(self) -> f32 {
         self.0
     }
+
+    pub(crate) fn saturating(value: f32) -> Self {
+        Self::new(value.clamp(0.0, f32::MAX)).expect("size arithmetic must not produce NaN")
+    }
 }
 
 /// Finite CSS px scalar that may be negative.
@@ -52,6 +56,11 @@ impl SignedCssPx {
 
     pub fn get(self) -> f32 {
         self.0
+    }
+
+    pub(crate) fn saturating(value: f32) -> Self {
+        Self::new(value.clamp(-f32::MAX, f32::MAX))
+            .expect("position arithmetic must not produce NaN")
     }
 }
 
@@ -88,7 +97,7 @@ impl Percentage {
     pub fn resolve_against(self, basis: AvailableSize) -> Option<CssPx> {
         basis
             .definite_value()
-            .and_then(|basis| CssPx::new(basis.get() * self.fraction()))
+            .map(|basis| CssPx::saturating(basis.get() * self.fraction()))
     }
 }
 
@@ -1654,7 +1663,7 @@ fn signed_length(
 }
 
 fn css_px_sum(a: CssPx, b: CssPx) -> CssPx {
-    CssPx::new(a.get() + b.get()).expect("sum of finite non-negative CSS px values is valid")
+    CssPx::saturating(a.get() + b.get())
 }
 
 fn subtract_css_px(value: CssPx, amount: CssPx) -> CssPx {

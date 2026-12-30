@@ -398,9 +398,11 @@ impl PaintNode {
     fn from_layout(layout: &LayoutBox<'_, '_>, measurer: &dyn TextMeasurer) -> Self {
         let source = PaintSource::from_layout(layout);
         let mut primitives = Vec::new();
-        append_box_primitives(layout, measurer, &mut primitives);
         let mut post_primitives = Vec::new();
-        append_post_child_primitives(layout, source, &mut post_primitives);
+        if layout.border_box().is_some() {
+            append_box_primitives(layout, measurer, &mut primitives);
+            append_post_child_primitives(layout, source, &mut post_primitives);
+        }
 
         let children = layout
             .children

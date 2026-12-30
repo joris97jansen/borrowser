@@ -2,12 +2,12 @@ use css::{BoxMetrics, ComputedStyle, StyledNode};
 use html::internal::Id;
 
 use crate::{
-    BlockFlowBlockPlacement, BlockFormattingParticipation, BoxId, BoxKind, BoxSource,
-    ContainingBlockId, DisplayBoxBehavior, FlexFormattingParticipation, FlowMargins,
-    FlowParticipation, FormattingContextId, FormattingContextKind, InlineFormattingContextId,
-    InlineFormattingParticipation, ListMarker, OverflowClip, OverflowKeyword, OverflowPolicy,
-    PositionedContainingBlockId, PositioningScheme, Rectangle, ReplacedElementPresentation,
-    ReplacedKind, UsedAxisSize, UsedContentSize,
+    BlockBoxGeometry, BlockFlowBlockPlacement, BlockFormattingParticipation, BoxId, BoxKind,
+    BoxSource, ContainingBlockId, CssPx, DisplayBoxBehavior, FlexFormattingParticipation,
+    FlowMargins, FlowParticipation, FormattingContextId, FormattingContextKind,
+    InlineFormattingContextId, InlineFormattingParticipation, ListMarker, OverflowClip,
+    OverflowKeyword, OverflowPolicy, PositionedContainingBlockId, PositioningScheme, Rectangle,
+    ReplacedElementPresentation, ReplacedKind, SignedCssPx, UsedAxisSize, UsedContentSize,
     flex::{
         FlexContainerCrossAxisLayout, FlexContainerMainAxisLayout, FlexItemCrossAxisLayout,
         FlexItemMainAxisLayout,
@@ -135,6 +135,7 @@ pub struct LayoutBox<'style_tree, 'dom> {
     pub source: BoxSource<'style_tree, 'dom>,
     pub node: &'style_tree StyledNode<'dom>,
     pub rect: Rectangle,
+    pub(crate) positioning_deferred: bool,
     pub children: Vec<LayoutBox<'style_tree, 'dom>>,
     pub containing_block: Option<ContainingBlockId>,
     pub establishes_containing_block: bool,
@@ -277,6 +278,61 @@ impl<'style_tree, 'dom> LayoutBox<'style_tree, 'dom> {
         self.block_flow_placement
     }
 
+    /// Projected border geometry, absent throughout a deferred positioned
+    /// subtree. Inline participants may still need placement by their line.
+    pub fn border_box(&self) -> Option<Rectangle> {
+        (!self.positioning_deferred).then_some(self.rect)
+    }
+
+    /// Used normal-flow block edges. The margin rectangle uses this box's
+    /// own signed margins, while sibling collapse affects its placement.
+    pub fn block_box_geometry(&self) -> Option<BlockBoxGeometry> {
+        if !matches!(
+            self.block_formatting_participation(),
+            BlockFormattingParticipation::Root | BlockFormattingParticipation::BlockLevel
+        ) {
+            return None;
+        }
+
+        self.used_content_size?;
+        let metrics = self.box_metrics();
+        let border = self.border_box()?;
+        let (x, width) = self.content_x_and_width();
+        let content = Rectangle {
+            x,
+            y: self.content_y(),
+            width,
+            height: self.content_height(),
+        };
+        let padding = Rectangle {
+            x: SignedCssPx::saturating(border.x + metrics.border_left).get(),
+            y: SignedCssPx::saturating(border.y + metrics.border_top).get(),
+            width: CssPx::saturating(content.width + metrics.padding_left + metrics.padding_right)
+                .get(),
+            height: CssPx::saturating(
+                content.height + metrics.padding_top + metrics.padding_bottom,
+            )
+            .get(),
+        };
+        let margins = self.flow_margins();
+        let margin = Rectangle {
+            x: SignedCssPx::saturating(border.x - margins.left().get()).get(),
+            y: SignedCssPx::saturating(border.y - margins.top().get()).get(),
+            width: margins
+                .margin_box_inline_size(crate::CssPx::new(border.width)?)
+                .get(),
+            height: margins
+                .margin_box_block_size(crate::CssPx::new(border.height)?)
+                .get(),
+        };
+        Some(BlockBoxGeometry {
+            content,
+            padding,
+            border,
+            margin,
+        })
+    }
+
     pub fn overflow_policy(&self) -> OverflowPolicy {
         if self.is_anonymous() {
             OverflowPolicy::uniform(OverflowKeyword::Visible)
@@ -290,7 +346,7 @@ impl<'style_tree, 'dom> LayoutBox<'style_tree, 'dom> {
             return None;
         }
 
-        OverflowClip::from_policy_and_border_box(self.overflow_policy(), self.rect)
+        OverflowClip::from_policy_and_border_box(self.overflow_policy(), self.border_box()?)
     }
 
     fn overflow_effects_apply(&self) -> bool {
@@ -374,13 +430,10 @@ impl<'style_tree, 'dom> LayoutBox<'style_tree, 'dom> {
         let content_x = if self.is_image() {
             image_inset(self.rect.x, bm.border_left, bm.padding_left)
         } else {
-            self.rect.x + bm.border_left + bm.padding_left
+            SignedCssPx::saturating(self.rect.x + bm.border_left + bm.padding_left).get()
         };
-        // The rounded border cannot recover an image's size or the
-        // containing width used to resolve its percentages.
-        if self.contains_image
-            && let Some(axis) = inline
-        {
+        // Keep the used width before edge expansion and rounding.
+        if let Some(axis) = inline {
             return (content_x, axis.value().get());
         }
         let content_width = (self.rect.width
@@ -397,16 +450,12 @@ impl<'style_tree, 'dom> LayoutBox<'style_tree, 'dom> {
         if self.is_image() {
             image_inset(self.rect.y, bm.border_top, bm.padding_top)
         } else {
-            self.rect.y + bm.border_top + bm.padding_top
+            SignedCssPx::saturating(self.rect.y + bm.border_top + bm.padding_top).get()
         }
     }
 
     pub fn content_height(&self) -> f32 {
-        // Reconstructing the height from a rounded border box can clip an
-        // exactly fitting line when paint or hit testing replays the box.
-        if self.contains_image
-            && let Some(size) = self.used_content_size
-        {
+        if let Some(size) = self.used_content_size {
             return size.block().value().get();
         }
         let bm = self.box_metrics();

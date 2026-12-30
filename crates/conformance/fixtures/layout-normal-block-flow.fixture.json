@@ -1,0 +1,21 @@
+{
+  "id": "layout/normal-block-flow",
+  "input": "layout-normal-block-flow.html",
+  "requires_javascript": false,
+  "classification": {
+    "kind": "runnable"
+  },
+  "observations": {
+    "layout": {
+      "kind": "compare",
+      "targets": ["host", "half", "inside", "fill", "auto", "fallback"]
+    }
+  },
+  "expectation": {
+    "kind": "match"
+  },
+  "expected": {
+    "kind": "projection",
+    "path": "layout-normal-block-flow.expected.json"
+  }
+}

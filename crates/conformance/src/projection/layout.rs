@@ -32,8 +32,10 @@ pub(crate) fn borrowser(
         id: html::internal::Id,
         boxes: &mut Vec<BorderBox>,
     ) -> Result<(), HarnessError> {
+        let Some(r) = node.border_box() else {
+            return Ok(());
+        };
         if node.direct_node_id() == Some(id) {
-            let r = node.rect();
             // Widen exact production values before adding edges. Do not use
             // Rectangle::PartialEq, round coordinates, or add presentation origin.
             boxes.push(rect([

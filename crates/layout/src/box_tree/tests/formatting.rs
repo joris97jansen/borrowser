@@ -605,7 +605,7 @@ fn flex_container_establishes_flex_context_and_marks_direct_in_flow_children_as_
         FlexFormattingParticipation::FlexItem
     );
 
-    assert_eq!(formatting_context_box_id(aside), Some(section.id()));
+    assert_eq!(formatting_context_box_id(aside), None);
     assert_eq!(
         aside.flex_formatting_participation(),
         FlexFormattingParticipation::None

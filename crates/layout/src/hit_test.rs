@@ -46,7 +46,8 @@ fn hit_test_box<'style_tree, 'dom>(
     point: (f32, f32),
     measurer: &dyn TextMeasurer,
 ) -> Option<HitResult> {
-    if matches!(node.source, BoxSource::EmptyRoot) || !point_in_rect(point, node.rect) {
+    let rect = node.border_box()?;
+    if matches!(node.source, BoxSource::EmptyRoot) || !point_in_rect(point, rect) {
         return None;
     }
 

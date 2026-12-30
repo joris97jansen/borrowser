@@ -152,8 +152,8 @@ impl<'a> RetainedBoxView<'a> {
         }
     }
 
-    pub fn rect(&self) -> Rectangle {
-        self.0.rect
+    pub fn border_box(&self) -> Option<Rectangle> {
+        (!self.0.positioning_deferred).then_some(self.0.rect)
     }
 
     pub fn children(&self) -> impl ExactSizeIterator<Item = RetainedBoxView<'a>> + 'a {
@@ -173,6 +173,7 @@ struct RetainedLayoutBox {
     display_behavior: DisplayBoxBehavior,
     source: RetainedBoxSource,
     rect: Rectangle,
+    positioning_deferred: bool,
     children: Vec<RetainedLayoutBox>,
     containing_block: Option<RetainedLayoutArtifactBoxOrdinal>,
     establishes_containing_block: bool,
@@ -212,6 +213,7 @@ impl RetainedLayoutBox {
             display_behavior: layout.display_behavior,
             source: RetainedBoxSource::from_box_source(layout.source),
             rect: layout.rect,
+            positioning_deferred: layout.positioning_deferred,
             children: layout.children.iter().map(Self::from_layout).collect(),
             containing_block: layout
                 .containing_block
@@ -270,6 +272,7 @@ impl RetainedLayoutBox {
             source,
             node: anchor,
             rect: self.rect,
+            positioning_deferred: self.positioning_deferred,
             children,
             containing_block: self
                 .containing_block
@@ -563,8 +566,9 @@ mod tests {
         assert_eq!(artifact.root().direct_node_id(), Some(Id(1)));
         fn compare_view(view: RetainedBoxView<'_>, original: &crate::LayoutBox<'_, '_>) {
             assert_eq!(view.direct_node_id(), original.direct_node_id());
-            assert_eq!(view.rect().x.to_bits(), original.rect.x.to_bits());
-            assert_eq!(view.rect().width.to_bits(), original.rect.width.to_bits());
+            let rect = view.border_box().unwrap();
+            assert_eq!(rect.x.to_bits(), original.rect.x.to_bits());
+            assert_eq!(rect.width.to_bits(), original.rect.width.to_bits());
             assert_eq!(view.children().len(), original.children.len());
             for (view, original) in view.children().zip(&original.children) {
                 compare_view(view, original);

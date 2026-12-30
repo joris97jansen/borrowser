@@ -336,7 +336,7 @@ mod tests {
 
     fn box_width(node: layout::RetainedBoxView<'_>, owner: html::internal::Id) -> Option<f32> {
         if node.direct_node_id() == Some(owner) {
-            Some(node.rect().width)
+            node.border_box().map(|rect| rect.width)
         } else {
             node.children().find_map(|child| box_width(child, owner))
         }

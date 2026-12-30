@@ -278,8 +278,10 @@ fn geometry(frame: &CompletedPageFrame<'_>, id: Id) -> Result<Option<[f32; 4]>> 
         budget = budget
             .checked_sub(1)
             .ok_or_else(|| invalid("image layout limit"))?;
+        let Some(r) = node.border_box() else {
+            continue;
+        };
         if node.direct_node_id() == Some(id) {
-            let r = node.rect();
             let rect = [r.x, r.y, r.width, r.height];
             if rect.iter().any(|n| !n.is_finite()) || found.replace(rect).is_some() {
                 return Err(invalid("ambiguous image geometry"));

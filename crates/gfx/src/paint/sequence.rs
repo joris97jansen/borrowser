@@ -146,6 +146,11 @@ impl<'a, 's, 'd> Sequence<'a, 's, 'd> {
                 entry.layout.replaced_presentation(),
                 Some(layout::ReplacedElementPresentation::Image(_))
             );
+            if entry.layout.border_box().is_none() {
+                self.entries[id].omitted = true;
+                unplaced += usize::from(image);
+                continue;
+            }
             if let Some((marker, host)) = entry.marker {
                 let rect = match marker {
                     P::InlineBox(b) => b.rect,

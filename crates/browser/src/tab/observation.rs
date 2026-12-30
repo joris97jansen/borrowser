@@ -847,7 +847,9 @@ fn snapshot_layout(
         .work
         .checked_add(1)
         .ok_or(AssemblyObservationError::CounterOverflow)?;
-    let rect = node.rect();
+    let Some(rect) = node.border_box() else {
+        return Ok(());
+    };
     finite_geometry(
         [rect.x, rect.y, rect.width, rect.height],
         AssemblyEvidence::Layout,

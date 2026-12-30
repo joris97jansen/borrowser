@@ -690,11 +690,13 @@ fn scan_layout(
     boxes: &mut Vec<BorderBox>,
 ) -> Result<()> {
     visit(remaining)?;
+    let Some(rect) = node.border_box() else {
+        return Ok(());
+    };
     if node.direct_node_id() == Some(target) {
         if boxes.len() >= 4 {
             return Err(inconsistent("target layout row limit"));
         }
-        let rect = node.rect();
         let [x, y, w, h] = geometry([rect.x, rect.y, rect.width, rect.height])?;
         boxes.push(BorderBox {
             left: x,

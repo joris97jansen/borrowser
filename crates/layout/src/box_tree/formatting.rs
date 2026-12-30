@@ -8,7 +8,7 @@ use super::display::{DisplayBoxBehavior, PrincipalBox};
 /// Formatting-context kinds modeled by the current layout subset.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FormattingContextKind {
-    /// Borrowser's W6 normal-flow block formatting scope.
+    /// An independent normal-flow block formatting scope.
     Block,
     /// Borrowser's Z2 flex formatting scope.
     Flex,
@@ -19,11 +19,11 @@ pub enum FormattingContextKind {
 pub enum BlockFormattingParticipation {
     /// The document/root generated box that seeds the initial block context.
     Root,
-    /// A block-level normal-flow participant in an ancestor block context.
+    /// A generated block-level role. Flow participation governs placement.
     BlockLevel,
     /// Inline-level content participating inside a block container's inline flow.
     InlineLevel,
-    /// Atomic inline-level participant whose descendants use its own block scope.
+    /// A generated atomic inline-level role.
     AtomicInline,
     /// Reserved for generated boxes that are not current block-flow participants.
     None,
@@ -67,6 +67,7 @@ pub(super) fn principal_establishes_containing_block(principal: PrincipalBox) ->
 pub(super) fn principal_establishes_formatting_context(
     principal: PrincipalBox,
     styled: &StyledNode<'_>,
+    is_layout_root: bool,
 ) -> Option<FormattingContextKind> {
     match principal.behavior() {
         DisplayBoxBehavior::FlexContainer => Some(FormattingContextKind::Flex),
@@ -74,7 +75,7 @@ pub(super) fn principal_establishes_formatting_context(
         | DisplayBoxBehavior::DocumentElement
         | DisplayBoxBehavior::InlineBlock => Some(FormattingContextKind::Block),
         DisplayBoxBehavior::Block | DisplayBoxBehavior::ListItem
-            if overflow_establishes_formatting_context(styled) =>
+            if is_layout_root || overflow_establishes_formatting_context(styled) =>
         {
             Some(FormattingContextKind::Block)
         }

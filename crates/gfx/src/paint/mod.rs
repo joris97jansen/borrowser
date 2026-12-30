@@ -727,6 +727,79 @@ mod tests {
     }
 
     #[test]
+    fn al4_deferred_positioned_subtree_emits_no_outline_or_child_paint() {
+        let block = |id, style: &[(&str, &str)], children| {
+            html::internal::node_element_from_parts(
+                Id(id),
+                html::internal::html_name("div"),
+                Vec::new(),
+                style
+                    .iter()
+                    .map(|(name, value)| (name.to_string(), value.to_string()))
+                    .collect(),
+                children,
+            )
+        };
+        for position in ["absolute", "fixed"] {
+            let dom = Node::Document {
+                id: Id(1),
+                doctype: None,
+                children: vec![block(
+                    2,
+                    &[],
+                    vec![
+                        block(
+                            3,
+                            &[
+                                ("position", position),
+                                ("height", "20px"),
+                                ("outline-width", "4px"),
+                                ("outline-style", "solid"),
+                                ("outline-color", "#ff0000"),
+                            ],
+                            vec![block(
+                                4,
+                                &[
+                                    ("height", "30px"),
+                                    ("overflow", "hidden"),
+                                    ("background-color", "#00ff00"),
+                                ],
+                                vec![],
+                            )],
+                        ),
+                        block(
+                            5,
+                            &[
+                                ("width", "20px"),
+                                ("height", "10px"),
+                                ("background-color", "#0000ff"),
+                            ],
+                            vec![],
+                        ),
+                    ],
+                )],
+            };
+            let shapes = paint_shapes_for_dom(&dom);
+            let fills: Vec<_> = shapes
+                .iter()
+                .filter_map(|shape| match &shape.shape {
+                    Shape::Rect(rect) if rect.fill != Color32::TRANSPARENT => {
+                        Some((rect.fill, rect.rect, shape.clip_rect))
+                    }
+                    _ => None,
+                })
+                .collect();
+            let expected_rect = Rect::from_min_size(Pos2::ZERO, Vec2::new(20.0, 10.0));
+            let page_clip = Rect::from_min_size(Pos2::new(-100.0, -100.0), Vec2::splat(400.0));
+            assert_eq!(
+                fills,
+                [(Color32::BLUE, expected_rect, page_clip)],
+                "{position}"
+            );
+        }
+    }
+
+    #[test]
     fn immediate_paint_preserves_layout_sibling_order() {
         let dom = Node::Document {
             id: Id(1),

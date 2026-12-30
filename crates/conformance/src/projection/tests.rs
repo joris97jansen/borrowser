@@ -294,3 +294,44 @@ fn al2_canvas_respects_suppression_in_the_same_accepted_frame_as_layout() {
         }
     }
 }
+
+#[test]
+fn al4_layout_projection_omits_deferred_subtree_rectangles() {
+    let input = r#"<!doctype html>
+        <style>
+            body { margin-left: 0; margin-top: 0 }
+            #positioned { position: absolute; outline-width: 4px; outline-style: solid }
+            #nested { height: 30px; overflow: hidden }
+            #sibling { width: 20px; height: 10px }
+        </style>
+        <div id="positioned"><div id="nested"></div></div><div id="sibling"></div>"#;
+    let capture = observe(
+        input,
+        ObservationRequest {
+            layout: Request::Compare(&["positioned", "nested", "sibling"]),
+            ..ObservationRequest::NONE
+        },
+    );
+    assert_eq!(
+        capture.observations.layout,
+        Observation::Observed(vec![
+            LayoutObservation {
+                target: "positioned".into(),
+                value: TargetValue::Present(vec![]),
+            },
+            LayoutObservation {
+                target: "nested".into(),
+                value: TargetValue::Present(vec![]),
+            },
+            LayoutObservation {
+                target: "sibling".into(),
+                value: TargetValue::Present(vec![BorderBox {
+                    left: 0.0,
+                    top: 0.0,
+                    right: 20.0,
+                    bottom: 10.0,
+                }]),
+            },
+        ])
+    );
+}
