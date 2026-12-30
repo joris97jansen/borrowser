@@ -49,8 +49,9 @@ Browser interface.
 Logical insets and logical float/clear keywords require direction and
 writing-mode support. Region break values, newer break grammars outside
 Level 3, inset functions such as `calc()` and `anchor()`, and lengths
-outside the existing CSS subset are deferred. Used inset resolution,
-positioned and float placement, clearance, and actual fragmentation are
-follow-on work. Paint supports the existing positioned integer stacking
+outside the existing CSS subset are deferred. Layout resolves these insets
+for [supported relative boxes](../rendering/an4-relative-positioning.md).
+Absolute, fixed, sticky and float placement, clearance, and actual
+fragmentation are follow-on work. Paint supports the existing positioned integer stacking
 subset, including its current limits for automatic fixed/sticky stacking.
 [Engine feature gaps](../engine-feature-gap-tracker.md)

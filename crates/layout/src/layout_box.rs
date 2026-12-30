@@ -134,7 +134,9 @@ pub struct LayoutBox<'style_tree, 'dom> {
     pub style: &'style_tree ComputedStyle,
     pub source: BoxSource<'style_tree, 'dom>,
     pub node: &'style_tree StyledNode<'dom>,
+    /// Border rectangle from normal-flow layout, before relative movement.
     pub rect: Rectangle,
+    pub(crate) relative_placement: crate::relative::RelativePlacement,
     pub(crate) positioning_deferred: bool,
     pub children: Vec<LayoutBox<'style_tree, 'dom>>,
     pub containing_block: Option<ContainingBlockId>,
@@ -280,10 +282,33 @@ impl<'style_tree, 'dom> LayoutBox<'style_tree, 'dom> {
         self.block_flow_placement
     }
 
-    /// Projected border geometry, absent throughout a deferred positioned
-    /// subtree. Inline participants may still need placement by their line.
-    pub fn border_box(&self) -> Option<Rectangle> {
+    /// Flow border geometry, absent throughout a deferred positioned subtree.
+    /// Inline participants may still need placement by their line.
+    pub fn flow_border_box(&self) -> Option<Rectangle> {
         (!self.positioning_deferred).then_some(self.rect)
+    }
+
+    /// Visual border geometry in the same coordinate space as the flow box.
+    /// Inline participants may still need placement by their line.
+    pub fn border_box(&self) -> Option<Rectangle> {
+        self.flow_border_box()
+            .map(|rect| self.relative_placement.translate(rect))
+    }
+
+    /// Content geometry for replaying a block's inline fragments for display.
+    pub fn visual_content_rect(&self) -> Rectangle {
+        let (x, width) = self.content_x_and_width();
+        self.relative_placement.translate(Rectangle {
+            x,
+            y: self.content_y(),
+            width,
+            height: self.content_height(),
+        })
+    }
+
+    pub(crate) fn is_line_placed_atomic(&self) -> bool {
+        self.inline_formatting_participation == InlineFormattingParticipation::AtomicInline
+            && self.flex_formatting_participation != FlexFormattingParticipation::FlexItem
     }
 
     /// Used normal-flow block edges. The margin rectangle uses this box's
@@ -296,7 +321,7 @@ impl<'style_tree, 'dom> LayoutBox<'style_tree, 'dom> {
             return None;
         }
 
-        let border = self.border_box()?;
+        let border = self.flow_border_box()?;
         let (content, padding) = self.content_and_padding_boxes()?;
         let margins = self.flow_margins();
         let margin = Rectangle {
@@ -320,7 +345,7 @@ impl<'style_tree, 'dom> LayoutBox<'style_tree, 'dom> {
     pub(crate) fn content_and_padding_boxes(&self) -> Option<(Rectangle, Rectangle)> {
         self.used_content_size?;
         let metrics = self.box_metrics();
-        let border = self.border_box()?;
+        let border = self.flow_border_box()?;
         let (x, width) = self.content_x_and_width();
         let content = Rectangle {
             x,
