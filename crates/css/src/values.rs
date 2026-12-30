@@ -648,6 +648,96 @@ pub enum Position {
     Sticky,
 }
 
+/// CSS `float` value for the supported physical sides.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Float {
+    None,
+    Left,
+    Right,
+}
+
+impl Float {
+    pub(crate) fn as_css_keyword(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Left => "left",
+            Self::Right => "right",
+        }
+    }
+}
+
+/// CSS `clear` value for the supported physical sides.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Clear {
+    None,
+    Left,
+    Right,
+    Both,
+}
+
+impl Clear {
+    pub(crate) fn as_css_keyword(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Left => "left",
+            Self::Right => "right",
+            Self::Both => "both",
+        }
+    }
+}
+
+/// CSS `break-before` and `break-after` values for the supported fragmentation types.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BreakBetween {
+    Auto,
+    Avoid,
+    AvoidPage,
+    Page,
+    Left,
+    Right,
+    Recto,
+    Verso,
+    AvoidColumn,
+    Column,
+}
+
+impl BreakBetween {
+    pub(crate) fn as_css_keyword(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Avoid => "avoid",
+            Self::AvoidPage => "avoid-page",
+            Self::Page => "page",
+            Self::Left => "left",
+            Self::Right => "right",
+            Self::Recto => "recto",
+            Self::Verso => "verso",
+            Self::AvoidColumn => "avoid-column",
+            Self::Column => "column",
+        }
+    }
+}
+
+/// CSS `break-inside` value. Only avoidance and automatic breaking apply inside a box.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BreakInside {
+    Auto,
+    Avoid,
+    AvoidPage,
+    AvoidColumn,
+}
+
+impl BreakInside {
+    pub(crate) fn as_css_keyword(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Avoid => "avoid",
+            Self::AvoidPage => "avoid-page",
+            Self::AvoidColumn => "avoid-column",
+        }
+    }
+}
+
 /// CSS `z-index` value for the current stacking subset.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ZIndex {

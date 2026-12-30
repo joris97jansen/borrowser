@@ -215,6 +215,12 @@ pub fn property_invalidation_classification_debug_snapshot() -> String {
         .expect("write snapshot");
         writeln!(
             &mut output,
+            "  affects-fragmentation: {}",
+            impact.affects_fragmentation()
+        )
+        .expect("write snapshot");
+        writeln!(
+            &mut output,
             "  affects-future-compositor: {}",
             impact.affects_future_compositor()
         )

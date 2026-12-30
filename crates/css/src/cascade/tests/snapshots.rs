@@ -51,6 +51,15 @@ fn resolved_document_style_debug_snapshot_is_stable() {
             "    text-decoration-line: initial(none)\n",
             "    width: initial(auto)\n",
             "    z-index: initial(auto)\n",
+            "    bottom: initial(auto)\n",
+            "    break-after: initial(auto)\n",
+            "    break-before: initial(auto)\n",
+            "    break-inside: initial(auto)\n",
+            "    clear: initial(none)\n",
+            "    float: initial(none)\n",
+            "    left: initial(auto)\n",
+            "    right: initial(auto)\n",
+            "    top: initial(auto)\n",
         )
     );
 }
@@ -121,6 +130,15 @@ fn document_style_resolution_debug_snapshot_covers_override_inheritance_and_defa
             "    text-decoration-line: initial(none)\n",
             "    width: initial(auto)\n",
             "    z-index: initial(auto)\n",
+            "    bottom: initial(auto)\n",
+            "    break-after: initial(auto)\n",
+            "    break-before: initial(auto)\n",
+            "    break-inside: initial(auto)\n",
+            "    clear: initial(none)\n",
+            "    float: initial(none)\n",
+            "    left: initial(auto)\n",
+            "    right: initial(auto)\n",
+            "    top: initial(auto)\n",
             "element[1]: selector-id=2 namespace=html name=\"div\"\n",
             "  inheritance-parent: selector-id=1\n",
             "  cascade-evaluation\n",
@@ -173,6 +191,15 @@ fn document_style_resolution_debug_snapshot_covers_override_inheritance_and_defa
             "    text-decoration-line: initial(none)\n",
             "    width: initial(auto)\n",
             "    z-index: initial(auto)\n",
+            "    bottom: initial(auto)\n",
+            "    break-after: initial(auto)\n",
+            "    break-before: initial(auto)\n",
+            "    break-inside: initial(auto)\n",
+            "    clear: initial(none)\n",
+            "    float: initial(none)\n",
+            "    left: initial(auto)\n",
+            "    right: initial(auto)\n",
+            "    top: initial(auto)\n",
         )
     );
 }

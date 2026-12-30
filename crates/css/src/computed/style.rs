@@ -5,8 +5,8 @@ use crate::{
     cascade::ResolvedStyle,
     property_registry,
     values::{
-        BorderStyle, Display, Length, LengthPercentage, OutlineStyle, Overflow, Position,
-        TextDecorationLine, ZIndex,
+        BorderStyle, BreakBetween, BreakInside, Clear, Display, Float, Length, LengthPercentage,
+        OutlineStyle, Overflow, Position, TextDecorationLine, ZIndex,
     },
 };
 
@@ -179,6 +179,18 @@ pub struct ComputedStyle {
     /// CSS `position` keyword after computed-value resolution.
     pub(super) position: Position,
 
+    // Physical insets preserve percentages and represent `auto` as None.
+    pub(super) top: Option<LengthPercentage>,
+    pub(super) right: Option<LengthPercentage>,
+    pub(super) bottom: Option<LengthPercentage>,
+    pub(super) left: Option<LengthPercentage>,
+
+    pub(super) float: Float,
+    pub(super) clear: Clear,
+    pub(super) break_before: BreakBetween,
+    pub(super) break_after: BreakBetween,
+    pub(super) break_inside: BreakInside,
+
     /// CSS `z-index` value after computed-value resolution.
     pub(super) z_index: ZIndex,
 
@@ -285,6 +297,55 @@ impl ComputedStyle {
     /// Returns the computed `position` keyword.
     pub fn position(&self) -> Position {
         self.position
+    }
+
+    /// Returns the computed `top` inset. `None` represents `auto`.
+    pub fn top(&self) -> Option<LengthPercentage> {
+        self.top
+    }
+
+    /// Returns the computed `right` inset. `None` represents `auto`.
+    pub fn right(&self) -> Option<LengthPercentage> {
+        self.right
+    }
+
+    /// Returns the computed `bottom` inset. `None` represents `auto`.
+    pub fn bottom(&self) -> Option<LengthPercentage> {
+        self.bottom
+    }
+
+    /// Returns the computed `left` inset. `None` represents `auto`.
+    pub fn left(&self) -> Option<LengthPercentage> {
+        self.left
+    }
+
+    pub fn float(&self) -> Float {
+        self.float
+    }
+
+    pub fn clear(&self) -> Clear {
+        self.clear
+    }
+
+    pub fn break_before(&self) -> BreakBetween {
+        self.break_before
+    }
+
+    pub fn break_after(&self) -> BreakBetween {
+        self.break_after
+    }
+
+    pub fn break_inside(&self) -> BreakInside {
+        self.break_inside
+    }
+
+    pub(super) fn compute_float(&mut self) {
+        // CSS 2.2 §9.7 suppresses floats on absolutely positioned boxes.
+        if self.display != Display::None
+            && matches!(self.position, Position::Absolute | Position::Fixed)
+        {
+            self.float = Float::None;
+        }
     }
 
     /// Returns the computed `z-index` value.
@@ -402,6 +463,15 @@ impl ComputedStyle {
             PropertyId::OutlineStyle => ComputedValue::OutlineStyle(self.outline.style),
             PropertyId::OutlineWidth => ComputedValue::Length(Length::Px(self.outline.width)),
             PropertyId::Position => ComputedValue::Position(self.position),
+            PropertyId::Top => ComputedValue::LengthPercentageOrAuto(self.top),
+            PropertyId::Right => ComputedValue::LengthPercentageOrAuto(self.right),
+            PropertyId::Bottom => ComputedValue::LengthPercentageOrAuto(self.bottom),
+            PropertyId::Left => ComputedValue::LengthPercentageOrAuto(self.left),
+            PropertyId::Float => ComputedValue::Float(self.float),
+            PropertyId::Clear => ComputedValue::Clear(self.clear),
+            PropertyId::BreakBefore => ComputedValue::BreakBetween(self.break_before),
+            PropertyId::BreakAfter => ComputedValue::BreakBetween(self.break_after),
+            PropertyId::BreakInside => ComputedValue::BreakInside(self.break_inside),
             PropertyId::ZIndex => ComputedValue::ZIndex(self.z_index),
             PropertyId::PaddingBottom => {
                 ComputedValue::Length(Length::Px(self.box_metrics.padding_bottom))

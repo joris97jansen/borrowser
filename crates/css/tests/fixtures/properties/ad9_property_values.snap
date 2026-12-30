@@ -1,6 +1,6 @@
 version: 1
 property-value-parsing
-properties: 35
+properties: 44
 property[0]: background-color
   property: background-color
   specified-contract: color
@@ -316,3 +316,84 @@ property[34]: z-index
   specified: -4
   computed-kind: z-index
   computed: -4
+property[35]: bottom
+  property: bottom
+  specified-contract: length-percentage-or-auto
+  computed-contract: length-percentage-or-auto
+  conversion: length-percentage-or-auto-preserving-percentages
+  specified-kind: length-percentage-or-auto
+  specified: -3px
+  computed-kind: length-percentage-or-auto
+  computed: -3px
+property[36]: break-after
+  property: break-after
+  specified-contract: break-between-keyword
+  computed-contract: break-between-keyword
+  conversion: keyword-to-computed-enum
+  specified-kind: break-between-keyword
+  specified: right
+  computed-kind: break-between
+  computed: right
+property[37]: break-before
+  property: break-before
+  specified-contract: break-between-keyword
+  computed-contract: break-between-keyword
+  conversion: keyword-to-computed-enum
+  specified-kind: break-between-keyword
+  specified: avoid-page
+  computed-kind: break-between
+  computed: avoid-page
+property[38]: break-inside
+  property: break-inside
+  specified-contract: break-inside-keyword
+  computed-contract: break-inside-keyword
+  conversion: keyword-to-computed-enum
+  specified-kind: break-inside-keyword
+  specified: avoid-column
+  computed-kind: break-inside
+  computed: avoid-column
+property[39]: clear
+  property: clear
+  specified-contract: clear-keyword
+  computed-contract: clear-keyword
+  conversion: keyword-to-computed-enum
+  specified-kind: clear-keyword
+  specified: both
+  computed-kind: clear
+  computed: both
+property[40]: float
+  property: float
+  specified-contract: float-keyword
+  computed-contract: float-keyword
+  conversion: keyword-to-computed-enum
+  specified-kind: float-keyword
+  specified: right
+  computed-kind: float
+  computed: right
+property[41]: left
+  property: left
+  specified-contract: length-percentage-or-auto
+  computed-contract: length-percentage-or-auto
+  conversion: length-percentage-or-auto-preserving-percentages
+  specified-kind: length-percentage-or-auto
+  specified: -20%
+  computed-kind: length-percentage-or-auto
+  computed: -20%
+property[42]: right
+  property: right
+  specified-contract: length-percentage-or-auto
+  computed-contract: length-percentage-or-auto
+  conversion: length-percentage-or-auto-preserving-percentages
+  specified-kind: length-percentage-or-auto
+  specified: auto
+  computed-kind: length-percentage-or-auto
+  computed: auto
+property[43]: top
+  property: top
+  specified-contract: length-percentage-or-auto
+  computed-contract: length-percentage-or-auto
+  conversion: length-percentage-or-auto-preserving-percentages
+  specified-kind: length-percentage-or-auto
+  specified: 0
+  computed-kind: length-percentage-or-auto
+  computed: 0px

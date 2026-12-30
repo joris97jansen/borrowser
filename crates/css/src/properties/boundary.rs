@@ -158,6 +158,16 @@ fn specified_to_computed_conversion_rule(
         | (
             PropertySpecifiedValueKind::PositionKeyword,
             PropertyComputedValueKind::PositionKeyword,
+        )
+        | (PropertySpecifiedValueKind::FloatKeyword, PropertyComputedValueKind::FloatKeyword)
+        | (PropertySpecifiedValueKind::ClearKeyword, PropertyComputedValueKind::ClearKeyword)
+        | (
+            PropertySpecifiedValueKind::BreakBetweenKeyword,
+            PropertyComputedValueKind::BreakBetweenKeyword,
+        )
+        | (
+            PropertySpecifiedValueKind::BreakInsideKeyword,
+            PropertyComputedValueKind::BreakInsideKeyword,
         ) => SpecifiedToComputedConversionRule::KeywordToComputedEnum,
         (PropertySpecifiedValueKind::ZIndex, PropertyComputedValueKind::ZIndex) => {
             SpecifiedToComputedConversionRule::ZIndexAutoOrInteger

@@ -5,4 +5,11 @@
   outline: 1px 2px;
   outline: dashed;
   outline: revert;
+  inset: -2px auto 25%;
+  inset: initial;
+  inset: auto initial;
+  page-break-before: ALWAYS;
+  page-break-after: right;
+  page-break-inside: avoid;
+  page-break-inside: left;
 }

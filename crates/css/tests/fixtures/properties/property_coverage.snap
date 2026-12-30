@@ -1,6 +1,6 @@
 version: 1
 property-coverage
-properties: 35
+properties: 44
 property[0]: background-color
   supported: yes
   inherited-by-default: not-inherited
@@ -255,7 +255,7 @@ property[31]: position
   initial: static
   specified-value: position-keyword
   computed-value: position-keyword
-  invalidation-impact: layout+paint+paint-order
+  invalidation-impact: layout+paint+paint-order+overflow-clip
   shorthand-membership: none
 property[32]: text-decoration-line
   supported: yes
@@ -281,3 +281,75 @@ property[34]: z-index
   computed-value: z-index
   invalidation-impact: layout+paint+paint-order+conservative
   shorthand-membership: none
+property[35]: bottom
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: auto
+  specified-value: length-percentage-or-auto
+  computed-value: length-percentage-or-auto
+  invalidation-impact: layout+paint+overflow-clip
+  shorthand-membership: inset[2]
+property[36]: break-after
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: auto
+  specified-value: break-between-keyword
+  computed-value: break-between-keyword
+  invalidation-impact: layout+paint+fragmentation
+  shorthand-membership: page-break-after[0]
+property[37]: break-before
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: auto
+  specified-value: break-between-keyword
+  computed-value: break-between-keyword
+  invalidation-impact: layout+paint+fragmentation
+  shorthand-membership: page-break-before[0]
+property[38]: break-inside
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: auto
+  specified-value: break-inside-keyword
+  computed-value: break-inside-keyword
+  invalidation-impact: layout+paint+fragmentation
+  shorthand-membership: page-break-inside[0]
+property[39]: clear
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: none
+  specified-value: clear-keyword
+  computed-value: clear-keyword
+  invalidation-impact: layout+paint
+  shorthand-membership: none
+property[40]: float
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: none
+  specified-value: float-keyword
+  computed-value: float-keyword
+  invalidation-impact: layout+paint+paint-order
+  shorthand-membership: none
+property[41]: left
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: auto
+  specified-value: length-percentage-or-auto
+  computed-value: length-percentage-or-auto
+  invalidation-impact: layout+paint+overflow-clip
+  shorthand-membership: inset[3]
+property[42]: right
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: auto
+  specified-value: length-percentage-or-auto
+  computed-value: length-percentage-or-auto
+  invalidation-impact: layout+paint+overflow-clip
+  shorthand-membership: inset[1]
+property[43]: top
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: auto
+  specified-value: length-percentage-or-auto
+  computed-value: length-percentage-or-auto
+  invalidation-impact: layout+paint+overflow-clip
+  shorthand-membership: inset[0]

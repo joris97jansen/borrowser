@@ -226,6 +226,10 @@ fn write_specified_value(
         SpecifiedValue::Display(value) => writer.write_str(value.to_css_text()),
         SpecifiedValue::Overflow(value) => writer.write_str(value.to_css_text()),
         SpecifiedValue::Position(value) => writer.write_str(value.to_css_text()),
+        SpecifiedValue::Float { keyword, .. } => writer.write_str(keyword.as_css_keyword()),
+        SpecifiedValue::Clear { keyword, .. } => writer.write_str(keyword.as_css_keyword()),
+        SpecifiedValue::BreakBetween { keyword, .. } => writer.write_str(keyword.as_css_keyword()),
+        SpecifiedValue::BreakInside { keyword, .. } => writer.write_str(keyword.as_css_keyword()),
         SpecifiedValue::ZIndex(value) => match value.value() {
             SpecifiedZIndexValue::Auto { .. } => writer.write_str("auto"),
             SpecifiedZIndexValue::Integer(value) => writer.write_str(value.to_css_text()),

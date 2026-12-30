@@ -1,6 +1,6 @@
 version: 1
 property-registry-metadata
-properties: 35
+properties: 44
 property[0]: background-color
   inheritance: not-inherited
   initial: transparent
@@ -256,7 +256,7 @@ property[31]: position
   computed-value: position-keyword
   invalid-value-policy: reject-declaration
   length-sign: not-length
-  invalidation-impact: layout+paint+paint-order
+  invalidation-impact: layout+paint+paint-order+overflow-clip
 property[32]: text-decoration-line
   inheritance: not-inherited
   initial: none
@@ -281,3 +281,75 @@ property[34]: z-index
   invalid-value-policy: reject-declaration
   length-sign: not-length
   invalidation-impact: layout+paint+paint-order+conservative
+property[35]: bottom
+  inheritance: not-inherited
+  initial: auto
+  specified-value: length-percentage-or-auto
+  computed-value: length-percentage-or-auto
+  invalid-value-policy: reject-declaration
+  length-sign: allow-negative
+  invalidation-impact: layout+paint+overflow-clip
+property[36]: break-after
+  inheritance: not-inherited
+  initial: auto
+  specified-value: break-between-keyword
+  computed-value: break-between-keyword
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: layout+paint+fragmentation
+property[37]: break-before
+  inheritance: not-inherited
+  initial: auto
+  specified-value: break-between-keyword
+  computed-value: break-between-keyword
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: layout+paint+fragmentation
+property[38]: break-inside
+  inheritance: not-inherited
+  initial: auto
+  specified-value: break-inside-keyword
+  computed-value: break-inside-keyword
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: layout+paint+fragmentation
+property[39]: clear
+  inheritance: not-inherited
+  initial: none
+  specified-value: clear-keyword
+  computed-value: clear-keyword
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: layout+paint
+property[40]: float
+  inheritance: not-inherited
+  initial: none
+  specified-value: float-keyword
+  computed-value: float-keyword
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: layout+paint+paint-order
+property[41]: left
+  inheritance: not-inherited
+  initial: auto
+  specified-value: length-percentage-or-auto
+  computed-value: length-percentage-or-auto
+  invalid-value-policy: reject-declaration
+  length-sign: allow-negative
+  invalidation-impact: layout+paint+overflow-clip
+property[42]: right
+  inheritance: not-inherited
+  initial: auto
+  specified-value: length-percentage-or-auto
+  computed-value: length-percentage-or-auto
+  invalid-value-policy: reject-declaration
+  length-sign: allow-negative
+  invalidation-impact: layout+paint+overflow-clip
+property[43]: top
+  inheritance: not-inherited
+  initial: auto
+  specified-value: length-percentage-or-auto
+  computed-value: length-percentage-or-auto
+  invalid-value-policy: reject-declaration
+  length-sign: allow-negative
+  invalidation-impact: layout+paint+overflow-clip

@@ -3,9 +3,9 @@ use crate::{
     properties::{PropertyId, PropertySpecifiedValueKind},
     syntax::CssSpan,
     values::{
-        CssColorKeyword, CssColorSyntax, CssColorValue, CssHexColor, CssIntegerValue,
-        CssLengthPercentageValue, CssLengthUnit, CssLengthValue, CssPercentageValue,
-        CssWideKeywordValue,
+        BreakBetween, BreakInside, Clear, CssColorKeyword, CssColorSyntax, CssColorValue,
+        CssHexColor, CssIntegerValue, CssLengthPercentageValue, CssLengthUnit, CssLengthValue,
+        CssPercentageValue, CssWideKeywordValue, Float,
     },
 };
 
@@ -120,6 +120,22 @@ pub enum SpecifiedValue {
     Display(SpecifiedDisplay),
     Overflow(SpecifiedOverflow),
     Position(SpecifiedPosition),
+    Float {
+        keyword: Float,
+        span: CssSpan,
+    },
+    Clear {
+        keyword: Clear,
+        span: CssSpan,
+    },
+    BreakBetween {
+        keyword: BreakBetween,
+        span: CssSpan,
+    },
+    BreakInside {
+        keyword: BreakInside,
+        span: CssSpan,
+    },
     ZIndex(SpecifiedZIndex),
     Length(SpecifiedLength),
     LengthPercentageOrAuto(SpecifiedLengthPercentageOrAuto),
@@ -155,6 +171,10 @@ impl SpecifiedValue {
             Self::Display(_) => PropertySpecifiedValueKind::DisplayKeyword,
             Self::Overflow(_) => PropertySpecifiedValueKind::OverflowKeyword,
             Self::Position(_) => PropertySpecifiedValueKind::PositionKeyword,
+            Self::Float { .. } => PropertySpecifiedValueKind::FloatKeyword,
+            Self::Clear { .. } => PropertySpecifiedValueKind::ClearKeyword,
+            Self::BreakBetween { .. } => PropertySpecifiedValueKind::BreakBetweenKeyword,
+            Self::BreakInside { .. } => PropertySpecifiedValueKind::BreakInsideKeyword,
             Self::ZIndex(_) => PropertySpecifiedValueKind::ZIndex,
             Self::Length(_) => PropertySpecifiedValueKind::Length,
             Self::LengthPercentageOrAuto(_) => PropertySpecifiedValueKind::LengthPercentageOrAuto,
@@ -171,6 +191,10 @@ impl SpecifiedValue {
             Self::Display(display) => display.span(),
             Self::Overflow(overflow) => overflow.span(),
             Self::Position(position) => position.span(),
+            Self::Float { span, .. }
+            | Self::Clear { span, .. }
+            | Self::BreakBetween { span, .. }
+            | Self::BreakInside { span, .. } => *span,
             Self::ZIndex(z_index) => z_index.span(),
             Self::Length(length) => length.span(),
             Self::LengthPercentageOrAuto(value) => value.span(),
@@ -189,6 +213,10 @@ impl SpecifiedValue {
             Self::Display(display) => display.to_css_text().to_string(),
             Self::Overflow(overflow) => overflow.to_css_text().to_string(),
             Self::Position(position) => position.to_css_text().to_string(),
+            Self::Float { keyword, .. } => keyword.as_css_keyword().to_string(),
+            Self::Clear { keyword, .. } => keyword.as_css_keyword().to_string(),
+            Self::BreakBetween { keyword, .. } => keyword.as_css_keyword().to_string(),
+            Self::BreakInside { keyword, .. } => keyword.as_css_keyword().to_string(),
             Self::ZIndex(z_index) => z_index.to_css_text(),
             Self::Length(length) => length.to_css_text(),
             Self::LengthPercentageOrAuto(value) => value.to_css_text(),

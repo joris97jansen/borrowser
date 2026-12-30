@@ -215,6 +215,60 @@ fn supported_property_metadata_matches_current_subset_contract() {
             InitialStyleValue::ZIndexAuto,
             CascadePropertyLengthSignPolicy::NotLength,
         ),
+        (
+            CascadePropertyId::Bottom,
+            CascadeInheritance::NotInherited,
+            InitialStyleValue::AutoKeyword,
+            CascadePropertyLengthSignPolicy::AllowNegative,
+        ),
+        (
+            CascadePropertyId::BreakAfter,
+            CascadeInheritance::NotInherited,
+            InitialStyleValue::BreakBetweenAuto,
+            CascadePropertyLengthSignPolicy::NotLength,
+        ),
+        (
+            CascadePropertyId::BreakBefore,
+            CascadeInheritance::NotInherited,
+            InitialStyleValue::BreakBetweenAuto,
+            CascadePropertyLengthSignPolicy::NotLength,
+        ),
+        (
+            CascadePropertyId::BreakInside,
+            CascadeInheritance::NotInherited,
+            InitialStyleValue::BreakInsideAuto,
+            CascadePropertyLengthSignPolicy::NotLength,
+        ),
+        (
+            CascadePropertyId::Clear,
+            CascadeInheritance::NotInherited,
+            InitialStyleValue::ClearNone,
+            CascadePropertyLengthSignPolicy::NotLength,
+        ),
+        (
+            CascadePropertyId::Float,
+            CascadeInheritance::NotInherited,
+            InitialStyleValue::FloatNone,
+            CascadePropertyLengthSignPolicy::NotLength,
+        ),
+        (
+            CascadePropertyId::Left,
+            CascadeInheritance::NotInherited,
+            InitialStyleValue::AutoKeyword,
+            CascadePropertyLengthSignPolicy::AllowNegative,
+        ),
+        (
+            CascadePropertyId::Right,
+            CascadeInheritance::NotInherited,
+            InitialStyleValue::AutoKeyword,
+            CascadePropertyLengthSignPolicy::AllowNegative,
+        ),
+        (
+            CascadePropertyId::Top,
+            CascadeInheritance::NotInherited,
+            InitialStyleValue::AutoKeyword,
+            CascadePropertyLengthSignPolicy::AllowNegative,
+        ),
     ];
 
     assert_eq!(CascadePropertyId::ALL.len(), expected.len());

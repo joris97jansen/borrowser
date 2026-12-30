@@ -878,6 +878,15 @@ fn computed_document_style_snapshot_is_deterministic() {
             "  text-decoration-line: none\n",
             "  width: 12px\n",
             "  z-index: auto\n",
+            "  bottom: auto\n",
+            "  break-after: auto\n",
+            "  break-before: auto\n",
+            "  break-inside: auto\n",
+            "  clear: none\n",
+            "  float: none\n",
+            "  left: auto\n",
+            "  right: auto\n",
+            "  top: auto\n",
             "element[1]: selector-id=2 namespace=html name=\"span\"\n",
             "  background-color: rgba(0, 0, 0, 0)\n",
             "  border-bottom-color: rgba(0, 0, 0, 0)\n",
@@ -914,6 +923,15 @@ fn computed_document_style_snapshot_is_deterministic() {
             "  text-decoration-line: none\n",
             "  width: auto\n",
             "  z-index: auto\n",
+            "  bottom: auto\n",
+            "  break-after: auto\n",
+            "  break-before: auto\n",
+            "  break-inside: auto\n",
+            "  clear: none\n",
+            "  float: none\n",
+            "  left: auto\n",
+            "  right: auto\n",
+            "  top: auto\n",
         )
     );
 }
@@ -1158,4 +1176,5 @@ fn aq4_resolved_and_computed_prefixes_require_independent_media_compatibility() 
     }
 }
 
+mod placement;
 mod viewport;

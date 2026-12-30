@@ -2,8 +2,8 @@ use crate::{
     InitialStyleValue, PropertyComputedValueKind, PropertyId,
     specified::{SpecifiedPropertyValue, SpecifiedValue},
     values::{
-        BorderStyle, Display, Length, LengthPercentage, OutlineStyle, Overflow, Position,
-        TextDecorationLine, ZIndex,
+        BorderStyle, BreakBetween, BreakInside, Clear, Display, Float, Length, LengthPercentage,
+        OutlineStyle, Overflow, Position, TextDecorationLine, ZIndex,
     },
 };
 
@@ -26,6 +26,10 @@ pub enum ComputedValue {
     Display(Display),
     Overflow(Overflow),
     Position(Position),
+    Float(Float),
+    Clear(Clear),
+    BreakBetween(BreakBetween),
+    BreakInside(BreakInside),
     ZIndex(ZIndex),
     Length(Length),
     LengthPercentageOrAuto(Option<LengthPercentage>),
@@ -42,6 +46,10 @@ impl ComputedValue {
             Self::Display(_) => ComputedValueDiscriminant::Display,
             Self::Overflow(_) => ComputedValueDiscriminant::Overflow,
             Self::Position(_) => ComputedValueDiscriminant::Position,
+            Self::Float(_) => ComputedValueDiscriminant::Float,
+            Self::Clear(_) => ComputedValueDiscriminant::Clear,
+            Self::BreakBetween(_) => ComputedValueDiscriminant::BreakBetween,
+            Self::BreakInside(_) => ComputedValueDiscriminant::BreakInside,
             Self::ZIndex(_) => ComputedValueDiscriminant::ZIndex,
             Self::Length(_) => ComputedValueDiscriminant::Length,
             Self::LengthPercentageOrAuto(_) => ComputedValueDiscriminant::LengthPercentageOrAuto,
@@ -66,6 +74,10 @@ impl ComputedValue {
             InitialStyleValue::OverflowVisible => Self::Overflow(Overflow::Visible),
             InitialStyleValue::PositionStatic => Self::Position(Position::Static),
             InitialStyleValue::ZIndexAuto => Self::ZIndex(ZIndex::Auto),
+            InitialStyleValue::FloatNone => Self::Float(Float::None),
+            InitialStyleValue::ClearNone => Self::Clear(Clear::None),
+            InitialStyleValue::BreakBetweenAuto => Self::BreakBetween(BreakBetween::Auto),
+            InitialStyleValue::BreakInsideAuto => Self::BreakInside(BreakInside::Auto),
         }
     }
 
@@ -104,6 +116,10 @@ impl ComputedValue {
             SpecifiedValue::Position(position) => {
                 Self::Position(normalize_position(position.keyword()))
             }
+            SpecifiedValue::Float { keyword, .. } => Self::Float(*keyword),
+            SpecifiedValue::Clear { keyword, .. } => Self::Clear(*keyword),
+            SpecifiedValue::BreakBetween { keyword, .. } => Self::BreakBetween(*keyword),
+            SpecifiedValue::BreakInside { keyword, .. } => Self::BreakInside(*keyword),
             SpecifiedValue::ZIndex(z_index) => Self::ZIndex(normalize_z_index(z_index.value())),
             SpecifiedValue::Length(length) => {
                 Self::Length(normalize_length(property, length, basis)?)
@@ -141,6 +157,10 @@ impl ComputedValue {
             Self::Display(display) => display_keyword(display).to_string(),
             Self::Overflow(overflow) => overflow_keyword(overflow).to_string(),
             Self::Position(position) => position_keyword(position).to_string(),
+            Self::Float(value) => value.as_css_keyword().to_string(),
+            Self::Clear(value) => value.as_css_keyword().to_string(),
+            Self::BreakBetween(value) => value.as_css_keyword().to_string(),
+            Self::BreakInside(value) => value.as_css_keyword().to_string(),
             Self::ZIndex(z_index) => z_index_debug_label(z_index),
             Self::Length(length) => format_length(length),
             Self::LengthPercentageOrAuto(Some(value)) => format_length_percentage(value),
@@ -216,6 +236,10 @@ pub enum ComputedValueDiscriminant {
     Display,
     Overflow,
     Position,
+    Float,
+    Clear,
+    BreakBetween,
+    BreakInside,
     ZIndex,
     Length,
     LengthPercentageOrAuto,
@@ -232,6 +256,10 @@ impl ComputedValueDiscriminant {
             Self::Display => "display",
             Self::Overflow => "overflow",
             Self::Position => "position",
+            Self::Float => "float",
+            Self::Clear => "clear",
+            Self::BreakBetween => "break-between",
+            Self::BreakInside => "break-inside",
             Self::ZIndex => "z-index",
             Self::Length => "length",
             Self::LengthPercentageOrAuto => "length-percentage-or-auto",
@@ -259,6 +287,10 @@ pub(super) fn computed_value_discriminant(
         PropertyComputedValueKind::DisplayKeyword => ComputedValueDiscriminant::Display,
         PropertyComputedValueKind::OverflowKeyword => ComputedValueDiscriminant::Overflow,
         PropertyComputedValueKind::PositionKeyword => ComputedValueDiscriminant::Position,
+        PropertyComputedValueKind::FloatKeyword => ComputedValueDiscriminant::Float,
+        PropertyComputedValueKind::ClearKeyword => ComputedValueDiscriminant::Clear,
+        PropertyComputedValueKind::BreakBetweenKeyword => ComputedValueDiscriminant::BreakBetween,
+        PropertyComputedValueKind::BreakInsideKeyword => ComputedValueDiscriminant::BreakInside,
         PropertyComputedValueKind::ZIndex => ComputedValueDiscriminant::ZIndex,
         PropertyComputedValueKind::AbsoluteLength => ComputedValueDiscriminant::Length,
         PropertyComputedValueKind::LengthPercentageOrAuto => {

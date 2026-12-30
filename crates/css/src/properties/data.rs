@@ -6,7 +6,7 @@ use super::{
     },
 };
 
-pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; 35] = [
+pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; 44] = [
     PropertyRegistration::new(
         PropertyId::BackgroundColor,
         "background-color",
@@ -328,7 +328,7 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; 35] = [
             InitialStyleValue::PositionStatic,
             PropertySpecifiedValueKind::PositionKeyword,
             PropertyComputedValueKind::PositionKeyword,
-            PropertyInvalidationImpact::layout_paint_order_paint(),
+            PropertyInvalidationImpact::positioned_layout_paint(),
         ),
     ),
     PropertyRegistration::new(
@@ -361,9 +361,103 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; 35] = [
             PropertyInvalidationImpact::conservative_layout_paint_order_paint(),
         ),
     ),
+    PropertyRegistration::new(
+        PropertyId::Bottom,
+        "bottom",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AutoKeyword,
+            PropertySpecifiedValueKind::LengthPercentageOrAuto,
+            PropertyComputedValueKind::LengthPercentageOrAuto,
+            PropertyInvalidationImpact::overflow_clip_layout_paint(),
+        )
+        .with_length_sign(PropertyLengthSignPolicy::AllowNegative),
+    ),
+    PropertyRegistration::new(
+        PropertyId::BreakAfter,
+        "break-after",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::BreakBetweenAuto,
+            PropertySpecifiedValueKind::BreakBetweenKeyword,
+            PropertyComputedValueKind::BreakBetweenKeyword,
+            PropertyInvalidationImpact::fragmentation_layout_paint(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::BreakBefore,
+        "break-before",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::BreakBetweenAuto,
+            PropertySpecifiedValueKind::BreakBetweenKeyword,
+            PropertyComputedValueKind::BreakBetweenKeyword,
+            PropertyInvalidationImpact::fragmentation_layout_paint(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::BreakInside,
+        "break-inside",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::BreakInsideAuto,
+            PropertySpecifiedValueKind::BreakInsideKeyword,
+            PropertyComputedValueKind::BreakInsideKeyword,
+            PropertyInvalidationImpact::fragmentation_layout_paint(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::Clear,
+        "clear",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::ClearNone,
+            PropertySpecifiedValueKind::ClearKeyword,
+            PropertyComputedValueKind::ClearKeyword,
+            PropertyInvalidationImpact::layout_and_paint(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::Float,
+        "float",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::FloatNone,
+            PropertySpecifiedValueKind::FloatKeyword,
+            PropertyComputedValueKind::FloatKeyword,
+            PropertyInvalidationImpact::layout_paint_order_paint(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::Left,
+        "left",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AutoKeyword,
+            PropertySpecifiedValueKind::LengthPercentageOrAuto,
+            PropertyComputedValueKind::LengthPercentageOrAuto,
+            PropertyInvalidationImpact::overflow_clip_layout_paint(),
+        )
+        .with_length_sign(PropertyLengthSignPolicy::AllowNegative),
+    ),
+    PropertyRegistration::new(
+        PropertyId::Right,
+        "right",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AutoKeyword,
+            PropertySpecifiedValueKind::LengthPercentageOrAuto,
+            PropertyComputedValueKind::LengthPercentageOrAuto,
+            PropertyInvalidationImpact::overflow_clip_layout_paint(),
+        )
+        .with_length_sign(PropertyLengthSignPolicy::AllowNegative),
+    ),
+    PropertyRegistration::new(
+        PropertyId::Top,
+        "top",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AutoKeyword,
+            PropertySpecifiedValueKind::LengthPercentageOrAuto,
+            PropertyComputedValueKind::LengthPercentageOrAuto,
+            PropertyInvalidationImpact::overflow_clip_layout_paint(),
+        )
+        .with_length_sign(PropertyLengthSignPolicy::AllowNegative),
+    ),
 ];
 
-pub(super) const PROPERTY_LOOKUP_BY_NAME: [PropertyNameLookupEntry; 35] = [
+pub(super) const PROPERTY_LOOKUP_BY_NAME: [PropertyNameLookupEntry; 44] = [
     PropertyNameLookupEntry::new("background-color", PropertyId::BackgroundColor),
     PropertyNameLookupEntry::new("border-bottom-color", PropertyId::BorderBottomColor),
     PropertyNameLookupEntry::new("border-bottom-style", PropertyId::BorderBottomStyle),
@@ -377,10 +471,17 @@ pub(super) const PROPERTY_LOOKUP_BY_NAME: [PropertyNameLookupEntry; 35] = [
     PropertyNameLookupEntry::new("border-top-color", PropertyId::BorderTopColor),
     PropertyNameLookupEntry::new("border-top-style", PropertyId::BorderTopStyle),
     PropertyNameLookupEntry::new("border-top-width", PropertyId::BorderTopWidth),
+    PropertyNameLookupEntry::new("bottom", PropertyId::Bottom),
+    PropertyNameLookupEntry::new("break-after", PropertyId::BreakAfter),
+    PropertyNameLookupEntry::new("break-before", PropertyId::BreakBefore),
+    PropertyNameLookupEntry::new("break-inside", PropertyId::BreakInside),
+    PropertyNameLookupEntry::new("clear", PropertyId::Clear),
     PropertyNameLookupEntry::new("color", PropertyId::Color),
     PropertyNameLookupEntry::new("display", PropertyId::Display),
+    PropertyNameLookupEntry::new("float", PropertyId::Float),
     PropertyNameLookupEntry::new("font-size", PropertyId::FontSize),
     PropertyNameLookupEntry::new("height", PropertyId::Height),
+    PropertyNameLookupEntry::new("left", PropertyId::Left),
     PropertyNameLookupEntry::new("margin-bottom", PropertyId::MarginBottom),
     PropertyNameLookupEntry::new("margin-left", PropertyId::MarginLeft),
     PropertyNameLookupEntry::new("margin-right", PropertyId::MarginRight),
@@ -396,7 +497,9 @@ pub(super) const PROPERTY_LOOKUP_BY_NAME: [PropertyNameLookupEntry; 35] = [
     PropertyNameLookupEntry::new("padding-right", PropertyId::PaddingRight),
     PropertyNameLookupEntry::new("padding-top", PropertyId::PaddingTop),
     PropertyNameLookupEntry::new("position", PropertyId::Position),
+    PropertyNameLookupEntry::new("right", PropertyId::Right),
     PropertyNameLookupEntry::new("text-decoration-line", PropertyId::TextDecorationLine),
+    PropertyNameLookupEntry::new("top", PropertyId::Top),
     PropertyNameLookupEntry::new("width", PropertyId::Width),
     PropertyNameLookupEntry::new("z-index", PropertyId::ZIndex),
 ];

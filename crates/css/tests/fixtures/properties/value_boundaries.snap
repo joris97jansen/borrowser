@@ -1,6 +1,6 @@
 version: 1
 property-value-boundaries
-properties: 35
+properties: 44
 property[0]: BackgroundColor (background-color)
   specified-value: color
   computed-value: absolute-color
@@ -211,3 +211,57 @@ property[34]: ZIndex (z-index)
   inheritance: not-inherited
   initial: auto
   conversion: z-index-auto-or-integer
+property[35]: Bottom (bottom)
+  specified-value: length-percentage-or-auto
+  computed-value: length-percentage-or-auto
+  inheritance: not-inherited
+  initial: auto
+  conversion: length-percentage-or-auto-preserving-percentages
+property[36]: BreakAfter (break-after)
+  specified-value: break-between-keyword
+  computed-value: break-between-keyword
+  inheritance: not-inherited
+  initial: auto
+  conversion: keyword-to-computed-enum
+property[37]: BreakBefore (break-before)
+  specified-value: break-between-keyword
+  computed-value: break-between-keyword
+  inheritance: not-inherited
+  initial: auto
+  conversion: keyword-to-computed-enum
+property[38]: BreakInside (break-inside)
+  specified-value: break-inside-keyword
+  computed-value: break-inside-keyword
+  inheritance: not-inherited
+  initial: auto
+  conversion: keyword-to-computed-enum
+property[39]: Clear (clear)
+  specified-value: clear-keyword
+  computed-value: clear-keyword
+  inheritance: not-inherited
+  initial: none
+  conversion: keyword-to-computed-enum
+property[40]: Float (float)
+  specified-value: float-keyword
+  computed-value: float-keyword
+  inheritance: not-inherited
+  initial: none
+  conversion: keyword-to-computed-enum
+property[41]: Left (left)
+  specified-value: length-percentage-or-auto
+  computed-value: length-percentage-or-auto
+  inheritance: not-inherited
+  initial: auto
+  conversion: length-percentage-or-auto-preserving-percentages
+property[42]: Right (right)
+  specified-value: length-percentage-or-auto
+  computed-value: length-percentage-or-auto
+  inheritance: not-inherited
+  initial: auto
+  conversion: length-percentage-or-auto-preserving-percentages
+property[43]: Top (top)
+  specified-value: length-percentage-or-auto
+  computed-value: length-percentage-or-auto
+  inheritance: not-inherited
+  initial: auto
+  conversion: length-percentage-or-auto-preserving-percentages

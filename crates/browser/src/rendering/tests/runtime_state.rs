@@ -608,6 +608,55 @@ fn layout_affecting_style_change_forces_paint_recompute_planning() {
 }
 
 #[test]
+fn an2_placement_input_changes_rebuild_retained_layout_and_paint() {
+    for changed_style in [
+        "position: relative; inset: -2px 25%;",
+        "position: relative; float: right;",
+        "position: relative; clear: both;",
+        "position: relative; page-break-before: always;",
+    ] {
+        let initial_style = "position: relative;";
+        let mut page = page_with_dom("<!doctype html><div style='position: relative;'>x</div>");
+        seed_retained_paint_for_test(&mut page);
+        page.clear_all_dirty_for_tests();
+
+        let dirty_id = set_first_element_attr(
+            page.dom.as_deref_mut().expect("document"),
+            "div",
+            "style",
+            Some(changed_style.to_string()),
+        );
+        page.mark_dom_changed_for_tests(DomMutationFacts::attribute_transition_for_tests(
+            dirty_id,
+            html::ElementNamespace::Html,
+            vec![html::internal::unqualified_attribute(
+                "style",
+                initial_style,
+            )],
+            vec![html::internal::unqualified_attribute(
+                "style",
+                changed_style,
+            )],
+        ));
+
+        let prepared = page
+            .prepare_style_phase_for_frame(&PendingRenderWork::default())
+            .expect("frame preparation")
+            .expect("document frame");
+        assert_eq!(
+            prepared.work_plan.relayout_execution,
+            RelayoutExecution::FullDocument,
+            "{changed_style}"
+        );
+        assert_eq!(
+            prepared.work_plan.repaint_execution,
+            RepaintExecution::FullDocument,
+            "{changed_style}"
+        );
+    }
+}
+
+#[test]
 fn stacking_order_affecting_style_change_invalidates_retained_paint() {
     let mut page = page_with_dom(
         "<!doctype html><html><body><div style=\"position: relative; z-index: 1;\">One</div><div style=\"position: relative; z-index: 2;\">Two</div></body></html>",

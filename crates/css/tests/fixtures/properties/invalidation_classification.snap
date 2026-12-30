@@ -1,6 +1,6 @@
 version: 1
 property-invalidation-classification
-properties: 35
+properties: 44
 property[0]: background-color
   css-impact: paint
   computed-style-projection: paint-only
@@ -11,6 +11,7 @@ property[0]: background-color
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: false
@@ -25,6 +26,7 @@ property[1]: border-bottom-color
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: false
@@ -39,6 +41,7 @@ property[2]: border-bottom-style
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: true
@@ -53,6 +56,7 @@ property[3]: border-bottom-width
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: true
@@ -67,6 +71,7 @@ property[4]: border-left-color
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: false
@@ -81,6 +86,7 @@ property[5]: border-left-style
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: true
@@ -95,6 +101,7 @@ property[6]: border-left-width
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: true
@@ -109,6 +116,7 @@ property[7]: border-right-color
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: false
@@ -123,6 +131,7 @@ property[8]: border-right-style
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: true
@@ -137,6 +146,7 @@ property[9]: border-right-width
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: true
@@ -151,6 +161,7 @@ property[10]: border-top-color
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: false
@@ -165,6 +176,7 @@ property[11]: border-top-style
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: true
@@ -179,6 +191,7 @@ property[12]: border-top-width
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: true
@@ -193,6 +206,7 @@ property[13]: color
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: false
@@ -207,6 +221,7 @@ property[14]: display
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: true
@@ -221,6 +236,7 @@ property[15]: font-size
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: true
@@ -235,6 +251,7 @@ property[16]: height
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: true
@@ -249,6 +266,7 @@ property[17]: margin-bottom
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: true
@@ -263,6 +281,7 @@ property[18]: margin-left
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: true
@@ -277,6 +296,7 @@ property[19]: margin-right
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: true
@@ -291,6 +311,7 @@ property[20]: margin-top
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: true
@@ -305,6 +326,7 @@ property[21]: max-width
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: true
@@ -319,6 +341,7 @@ property[22]: min-width
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: true
@@ -333,6 +356,7 @@ property[23]: overflow
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: true
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: true
@@ -347,6 +371,7 @@ property[24]: outline-color
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: false
@@ -361,6 +386,7 @@ property[25]: outline-style
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: false
@@ -375,6 +401,7 @@ property[26]: outline-width
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: false
@@ -389,6 +416,7 @@ property[27]: padding-bottom
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: true
@@ -403,6 +431,7 @@ property[28]: padding-left
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: true
@@ -417,6 +446,7 @@ property[29]: padding-right
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: true
@@ -431,12 +461,13 @@ property[30]: padding-top
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: true
   runtime-requires-paint: true
 property[31]: position
-  css-impact: layout+paint+paint-order
+  css-impact: layout+paint+paint-order+overflow-clip
   computed-style-projection: layout-affecting
   affects-inherited-style: false
   affects-box-tree: false
@@ -444,7 +475,8 @@ property[31]: position
   affects-text-metrics: false
   affects-paint: true
   affects-paint-order: true
-  affects-overflow-clip: false
+  affects-overflow-clip: true
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: true
@@ -459,6 +491,7 @@ property[32]: text-decoration-line
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: false
@@ -473,6 +506,7 @@ property[33]: width
   affects-paint: true
   affects-paint-order: false
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: true
@@ -487,7 +521,143 @@ property[34]: z-index
   affects-paint: true
   affects-paint-order: true
   affects-overflow-clip: false
+  affects-fragmentation: false
   affects-future-compositor: false
   conservative: true
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[35]: bottom
+  css-impact: layout+paint+overflow-clip
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: true
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[36]: break-after
+  css-impact: layout+paint+fragmentation
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: true
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[37]: break-before
+  css-impact: layout+paint+fragmentation
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: true
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[38]: break-inside
+  css-impact: layout+paint+fragmentation
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: true
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[39]: clear
+  css-impact: layout+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[40]: float
+  css-impact: layout+paint+paint-order
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: true
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[41]: left
+  css-impact: layout+paint+overflow-clip
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: true
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[42]: right
+  css-impact: layout+paint+overflow-clip
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: true
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[43]: top
+  css-impact: layout+paint+overflow-clip
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: true
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
   runtime-requires-layout: true
   runtime-requires-paint: true

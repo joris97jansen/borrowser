@@ -1,8 +1,23 @@
 version: 1
 shorthand-registry
-shorthands: 1
+shorthands: 5
 shorthand[0]: outline
   longhands: 3
   longhand[0]: outline-color
   longhand[1]: outline-style
   longhand[2]: outline-width
+shorthand[1]: inset
+  longhands: 4
+  longhand[0]: top
+  longhand[1]: right
+  longhand[2]: bottom
+  longhand[3]: left
+shorthand[2]: page-break-after
+  longhands: 1
+  longhand[0]: break-after
+shorthand[3]: page-break-before
+  longhands: 1
+  longhand[0]: break-before
+shorthand[4]: page-break-inside
+  longhands: 1
+  longhand[0]: break-inside

@@ -10,14 +10,28 @@ use std::fmt::Write;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Ord, PartialOrd)]
 pub enum ShorthandId {
     Outline,
+    Inset,
+    PageBreakAfter,
+    PageBreakBefore,
+    PageBreakInside,
 }
 
 impl ShorthandId {
-    pub const ALL: [Self; 1] = [Self::Outline];
+    pub const ALL: [Self; 5] = [
+        Self::Outline,
+        Self::Inset,
+        Self::PageBreakAfter,
+        Self::PageBreakBefore,
+        Self::PageBreakInside,
+    ];
 
     pub const fn as_index(self) -> usize {
         match self {
             Self::Outline => 0,
+            Self::Inset => 1,
+            Self::PageBreakAfter => 2,
+            Self::PageBreakBefore => 3,
+            Self::PageBreakInside => 4,
         }
     }
 
@@ -166,16 +180,40 @@ const OUTLINE_LONGHANDS: [PropertyId; 3] = [
     PropertyId::OutlineWidth,
 ];
 
-const SHORTHAND_REGISTRATION_DATA: [ShorthandRegistration; 1] = [ShorthandRegistration::new(
-    ShorthandId::Outline,
-    "outline",
-    &OUTLINE_LONGHANDS,
-)];
+const INSET_LONGHANDS: [PropertyId; 4] = [
+    PropertyId::Top,
+    PropertyId::Right,
+    PropertyId::Bottom,
+    PropertyId::Left,
+];
 
-const SHORTHAND_LOOKUP_BY_NAME: [ShorthandNameLookupEntry; 1] = [ShorthandNameLookupEntry::new(
-    "outline",
-    ShorthandId::Outline,
-)];
+const SHORTHAND_REGISTRATION_DATA: [ShorthandRegistration; ShorthandId::ALL.len()] = [
+    ShorthandRegistration::new(ShorthandId::Outline, "outline", &OUTLINE_LONGHANDS),
+    ShorthandRegistration::new(ShorthandId::Inset, "inset", &INSET_LONGHANDS),
+    ShorthandRegistration::new(
+        ShorthandId::PageBreakAfter,
+        "page-break-after",
+        &[PropertyId::BreakAfter],
+    ),
+    ShorthandRegistration::new(
+        ShorthandId::PageBreakBefore,
+        "page-break-before",
+        &[PropertyId::BreakBefore],
+    ),
+    ShorthandRegistration::new(
+        ShorthandId::PageBreakInside,
+        "page-break-inside",
+        &[PropertyId::BreakInside],
+    ),
+];
+
+const SHORTHAND_LOOKUP_BY_NAME: [ShorthandNameLookupEntry; ShorthandId::ALL.len()] = [
+    ShorthandNameLookupEntry::new("inset", ShorthandId::Inset),
+    ShorthandNameLookupEntry::new("outline", ShorthandId::Outline),
+    ShorthandNameLookupEntry::new("page-break-after", ShorthandId::PageBreakAfter),
+    ShorthandNameLookupEntry::new("page-break-before", ShorthandId::PageBreakBefore),
+    ShorthandNameLookupEntry::new("page-break-inside", ShorthandId::PageBreakInside),
+];
 
 static SHORTHAND_REGISTRY: ShorthandRegistry =
     ShorthandRegistry::new(&SHORTHAND_REGISTRATION_DATA, &SHORTHAND_LOOKUP_BY_NAME);

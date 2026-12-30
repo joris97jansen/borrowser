@@ -672,3 +672,30 @@ fn seeded_inheritance_and_image_hint_bypass_keep_the_pass_basis() {
     assert_eq!(result.reuse_stats.misses, 1);
     assert_same_document_and_observations(&result.computed, &computed);
 }
+
+#[test]
+fn an2_viewport_insets_update_and_fall_back_as_one_declaration() {
+    let dom = document_element("div", vec![], vec![]);
+    let css = "div { inset: -3px; inset: -10vw 25% 5vh auto !important; }";
+    let unavailable = compute(&dom, css, None);
+    let style = unavailable.entries()[0].style();
+    assert_eq!(
+        [style.top(), style.right(), style.bottom(), style.left()],
+        [px(-3.); 4]
+    );
+
+    for (width, height) in [(800., 600.), (640., 400.)] {
+        let doc = compute(&dom, css, screen(width, height));
+        let style = doc.entries()[0].style();
+        assert_eq!(style.top(), px(-width / 10.));
+        assert_eq!(
+            style.right(),
+            Percentage::from_percent(25.).map(LengthPercentage::Percentage)
+        );
+        assert_eq!(style.bottom(), px(height / 20.));
+        assert_eq!(style.left(), None);
+        assert!(style.depends_on_viewport(PropertyId::Top));
+        assert!(style.depends_on_viewport(PropertyId::Bottom));
+        assert!(!style.depends_on_viewport(PropertyId::Right));
+    }
+}

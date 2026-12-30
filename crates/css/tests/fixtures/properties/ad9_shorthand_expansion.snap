@@ -1,6 +1,6 @@
 version: 1
 shorthand-expansion-cases
-cases: 6
+cases: 13
 case[0]: outline
   shorthand: outline
   result: expanded
@@ -71,3 +71,88 @@ case[5]: outline
   shorthand: outline
   result: rejected
   error: unsupported-css-wide-keyword
+case[6]: inset
+  shorthand: inset
+  result: expanded
+  longhands: 4
+  longhand[0]: top
+    expansion-order: 0
+    longhand-parse: accepted
+    specified-kind: length-percentage-or-auto
+    specified: -2px
+  longhand[1]: right
+    expansion-order: 1
+    longhand-parse: accepted
+    specified-kind: length-percentage-or-auto
+    specified: auto
+  longhand[2]: bottom
+    expansion-order: 2
+    longhand-parse: accepted
+    specified-kind: length-percentage-or-auto
+    specified: 25%
+  longhand[3]: left
+    expansion-order: 3
+    longhand-parse: accepted
+    specified-kind: length-percentage-or-auto
+    specified: auto
+case[7]: inset
+  shorthand: inset
+  result: expanded
+  longhands: 4
+  longhand[0]: top
+    expansion-order: 0
+    longhand-parse: accepted
+    specified-kind: css-wide-keyword
+    specified: initial
+  longhand[1]: right
+    expansion-order: 1
+    longhand-parse: accepted
+    specified-kind: css-wide-keyword
+    specified: initial
+  longhand[2]: bottom
+    expansion-order: 2
+    longhand-parse: accepted
+    specified-kind: css-wide-keyword
+    specified: initial
+  longhand[3]: left
+    expansion-order: 3
+    longhand-parse: accepted
+    specified-kind: css-wide-keyword
+    specified: initial
+case[8]: inset
+  shorthand: inset
+  result: rejected
+  error: longhand-value-rejected
+  error-property: right
+  longhand-error: unsupported-keyword
+case[9]: page-break-before
+  shorthand: page-break-before
+  result: expanded
+  longhands: 1
+  longhand[0]: break-before
+    expansion-order: 0
+    longhand-parse: accepted
+    specified-kind: break-between-keyword
+    specified: page
+case[10]: page-break-after
+  shorthand: page-break-after
+  result: expanded
+  longhands: 1
+  longhand[0]: break-after
+    expansion-order: 0
+    longhand-parse: accepted
+    specified-kind: break-between-keyword
+    specified: right
+case[11]: page-break-inside
+  shorthand: page-break-inside
+  result: expanded
+  longhands: 1
+  longhand[0]: break-inside
+    expansion-order: 0
+    longhand-parse: accepted
+    specified-kind: break-inside-keyword
+    specified: avoid
+case[12]: page-break-inside
+  shorthand: page-break-inside
+  result: rejected
+  error: unsupported-component

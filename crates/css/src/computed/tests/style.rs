@@ -1,6 +1,9 @@
 use super::support::*;
 use super::*;
-use crate::{BorderSide, ComputedStyleInvalidationImpact, computed::Outline};
+use crate::{
+    BorderSide, BreakBetween, BreakInside, Clear, ComputedStyleInvalidationImpact, Float,
+    computed::Outline,
+};
 
 #[test]
 fn computed_style_initial_is_total_and_registry_derived() {
@@ -70,6 +73,15 @@ fn computed_style_initial_snapshot_is_total_and_canonical() {
             "  text-decoration-line: none\n",
             "  width: auto\n",
             "  z-index: auto\n",
+            "  bottom: auto\n",
+            "  break-after: auto\n",
+            "  break-before: auto\n",
+            "  break-inside: auto\n",
+            "  clear: none\n",
+            "  float: none\n",
+            "  left: auto\n",
+            "  right: auto\n",
+            "  top: auto\n",
         )
     );
 }
@@ -534,6 +546,24 @@ fn computed_style_get_round_trips_all_builder_supported_properties_losslessly() 
             PropertyId::ZIndex,
             ComputedValue::ZIndex(ZIndex::Integer(-2)),
         ),
+        (PropertyId::Bottom, length_percentage_or_auto_px(-3.0)),
+        (
+            PropertyId::BreakAfter,
+            ComputedValue::BreakBetween(BreakBetween::Column),
+        ),
+        (
+            PropertyId::BreakBefore,
+            ComputedValue::BreakBetween(BreakBetween::Verso),
+        ),
+        (
+            PropertyId::BreakInside,
+            ComputedValue::BreakInside(BreakInside::AvoidPage),
+        ),
+        (PropertyId::Clear, ComputedValue::Clear(Clear::Both)),
+        (PropertyId::Float, ComputedValue::Float(Float::Left)),
+        (PropertyId::Left, length_percentage_or_auto_px(2.0)),
+        (PropertyId::Right, length_percentage_or_auto_px(3.0)),
+        (PropertyId::Top, length_percentage_or_auto_px(4.0)),
     ];
 
     let mut builder = builder_with_initials_except(PropertyId::ALL.as_slice());

@@ -136,6 +136,10 @@ pub fn expand_shorthand_declaration(
 ) -> Result<ShorthandExpansion, ShorthandExpansionError> {
     match shorthand {
         ShorthandId::Outline => expand_outline(value),
+        ShorthandId::Inset => expand_inset(value),
+        ShorthandId::PageBreakAfter
+        | ShorthandId::PageBreakBefore
+        | ShorthandId::PageBreakInside => expand_page_break_alias(shorthand, value),
     }
 }
 
@@ -221,9 +225,88 @@ fn append_shorthand_expansion_error(output: &mut String, error: &ShorthandExpans
     }
 }
 
+fn expand_inset(value: &DeclarationValue) -> Result<ShorthandExpansion, ShorthandExpansionError> {
+    let shorthand = ShorthandId::Inset;
+    let components = non_trivia_components(shorthand, value)?;
+    let sides = match *components.as_slice() {
+        [top] => [top; 4],
+        [top, right] => [top, right, top, right],
+        [top, right, bottom] => [top, right, bottom, right],
+        [top, right, bottom, left] => [top, right, bottom, left],
+        _ => {
+            return Err(ShorthandExpansionError::new(
+                shorthand,
+                ShorthandExpansionErrorKind::UnsupportedComponent,
+            ));
+        }
+    };
+    let css_wide = css_wide_shorthand_value(shorthand, &components)?;
+    let mut expanded = Vec::with_capacity(sides.len());
+
+    for (index, (&property, component)) in shorthand.longhands().iter().zip(sides).enumerate() {
+        let value = if let Some(css_wide) = &css_wide {
+            css_wide.clone()
+        } else {
+            let value = component_value(component);
+            parse_specified_value(property, &value).map_err(|error| {
+                ShorthandExpansionError::new(
+                    shorthand,
+                    ShorthandExpansionErrorKind::LonghandValueRejected {
+                        property,
+                        kind: error.kind(),
+                    },
+                )
+            })?;
+            value
+        };
+        expanded.push(ExpandedLonghandDeclaration::new(
+            property,
+            value,
+            index as u16,
+        ));
+    }
+    Ok(ShorthandExpansion::new(shorthand, expanded))
+}
+
+fn expand_page_break_alias(
+    shorthand: ShorthandId,
+    value: &DeclarationValue,
+) -> Result<ShorthandExpansion, ShorthandExpansionError> {
+    let unsupported = || {
+        ShorthandExpansionError::new(shorthand, ShorthandExpansionErrorKind::UnsupportedComponent)
+    };
+    let components = non_trivia_components(shorthand, value)?;
+    let expanded = if let Some(css_wide) = css_wide_shorthand_value(shorthand, &components)? {
+        css_wide
+    } else {
+        let [component @ ValueComponent::Token(ValueToken::Ident { span, text })] =
+            components.as_slice()
+        else {
+            return Err(unsupported());
+        };
+        let keyword = text.text.as_deref().ok_or_else(unsupported)?;
+        match keyword.to_ascii_lowercase().as_str() {
+            "auto" | "avoid" => component_value(component),
+            "left" | "right" if shorthand != ShorthandId::PageBreakInside => {
+                component_value(component)
+            }
+            "always" if shorthand != ShorthandId::PageBreakInside => ident_value(*span, "page"),
+            _ => return Err(unsupported()),
+        }
+    };
+    Ok(ShorthandExpansion::new(
+        shorthand,
+        vec![ExpandedLonghandDeclaration::new(
+            shorthand.longhands()[0],
+            expanded,
+            DEFAULT_EXPANSION_ORDER,
+        )],
+    ))
+}
+
 fn expand_outline(value: &DeclarationValue) -> Result<ShorthandExpansion, ShorthandExpansionError> {
     let components = non_trivia_components(ShorthandId::Outline, value)?;
-    if let Some(css_wide) = css_wide_shorthand_value(&components)? {
+    if let Some(css_wide) = css_wide_shorthand_value(ShorthandId::Outline, &components)? {
         return Ok(outline_expansion(
             value,
             css_wide.clone(),
@@ -414,6 +497,7 @@ fn non_trivia_components(
 }
 
 fn css_wide_shorthand_value(
+    shorthand: ShorthandId,
     components: &[&ValueComponent],
 ) -> Result<Option<DeclarationValue>, ShorthandExpansionError> {
     let [component] = components else {
@@ -431,7 +515,7 @@ fn css_wide_shorthand_value(
 
     if !keyword.is_supported_for_current_cascade() {
         return Err(ShorthandExpansionError::new(
-            ShorthandId::Outline,
+            shorthand,
             ShorthandExpansionErrorKind::UnsupportedCssWideKeyword,
         ));
     }
@@ -450,13 +534,17 @@ fn component_value(component: &ValueComponent) -> DeclarationValue {
 }
 
 fn initial_reset_value(span: crate::syntax::CssSpan) -> DeclarationValue {
+    ident_value(span, "initial")
+}
+
+fn ident_value(span: crate::syntax::CssSpan, keyword: &str) -> DeclarationValue {
     DeclarationValue {
         span,
         components: vec![ValueComponent::Token(ValueToken::Ident {
             span,
             text: ValueText {
                 span: Some(span),
-                text: Some("initial".to_string()),
+                text: Some(keyword.to_string()),
             },
         })],
     }

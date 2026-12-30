@@ -34,4 +34,13 @@
   text-decoration-line: underline;
   width: 50%;
   z-index: -4;
+  bottom: -3px;
+  break-after: right;
+  break-before: avoid-page;
+  break-inside: avoid-column;
+  clear: both;
+  float: right;
+  left: -20%;
+  right: auto;
+  top: 0;
 }

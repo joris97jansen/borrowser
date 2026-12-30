@@ -317,7 +317,7 @@ fn property_registry_entries_are_total_canonical_and_metadata_backed() {
             PropertySpecifiedValueKind::PositionKeyword,
             PropertyComputedValueKind::PositionKeyword,
             PropertyLengthSignPolicy::NotLength,
-            PropertyInvalidationImpact::layout_paint_order_paint(),
+            PropertyInvalidationImpact::positioned_layout_paint(),
         ),
         (
             PropertyId::TextDecorationLine,
@@ -345,6 +345,87 @@ fn property_registry_entries_are_total_canonical_and_metadata_backed() {
             PropertyComputedValueKind::ZIndex,
             PropertyLengthSignPolicy::NotLength,
             PropertyInvalidationImpact::conservative_layout_paint_order_paint(),
+        ),
+        (
+            PropertyId::Bottom,
+            PropertyInheritance::NotInherited,
+            InitialStyleValue::AutoKeyword,
+            PropertySpecifiedValueKind::LengthPercentageOrAuto,
+            PropertyComputedValueKind::LengthPercentageOrAuto,
+            PropertyLengthSignPolicy::AllowNegative,
+            PropertyInvalidationImpact::overflow_clip_layout_paint(),
+        ),
+        (
+            PropertyId::BreakAfter,
+            PropertyInheritance::NotInherited,
+            InitialStyleValue::BreakBetweenAuto,
+            PropertySpecifiedValueKind::BreakBetweenKeyword,
+            PropertyComputedValueKind::BreakBetweenKeyword,
+            PropertyLengthSignPolicy::NotLength,
+            PropertyInvalidationImpact::fragmentation_layout_paint(),
+        ),
+        (
+            PropertyId::BreakBefore,
+            PropertyInheritance::NotInherited,
+            InitialStyleValue::BreakBetweenAuto,
+            PropertySpecifiedValueKind::BreakBetweenKeyword,
+            PropertyComputedValueKind::BreakBetweenKeyword,
+            PropertyLengthSignPolicy::NotLength,
+            PropertyInvalidationImpact::fragmentation_layout_paint(),
+        ),
+        (
+            PropertyId::BreakInside,
+            PropertyInheritance::NotInherited,
+            InitialStyleValue::BreakInsideAuto,
+            PropertySpecifiedValueKind::BreakInsideKeyword,
+            PropertyComputedValueKind::BreakInsideKeyword,
+            PropertyLengthSignPolicy::NotLength,
+            PropertyInvalidationImpact::fragmentation_layout_paint(),
+        ),
+        (
+            PropertyId::Clear,
+            PropertyInheritance::NotInherited,
+            InitialStyleValue::ClearNone,
+            PropertySpecifiedValueKind::ClearKeyword,
+            PropertyComputedValueKind::ClearKeyword,
+            PropertyLengthSignPolicy::NotLength,
+            PropertyInvalidationImpact::layout_and_paint(),
+        ),
+        (
+            PropertyId::Float,
+            PropertyInheritance::NotInherited,
+            InitialStyleValue::FloatNone,
+            PropertySpecifiedValueKind::FloatKeyword,
+            PropertyComputedValueKind::FloatKeyword,
+            PropertyLengthSignPolicy::NotLength,
+            PropertyInvalidationImpact::layout_paint_order_paint(),
+        ),
+        (
+            PropertyId::Left,
+            PropertyInheritance::NotInherited,
+            InitialStyleValue::AutoKeyword,
+            PropertySpecifiedValueKind::LengthPercentageOrAuto,
+            PropertyComputedValueKind::LengthPercentageOrAuto,
+            PropertyLengthSignPolicy::AllowNegative,
+            PropertyInvalidationImpact::overflow_clip_layout_paint(),
+        ),
+        (
+            PropertyId::Right,
+            PropertyInheritance::NotInherited,
+            InitialStyleValue::AutoKeyword,
+            PropertySpecifiedValueKind::LengthPercentageOrAuto,
+            PropertyComputedValueKind::LengthPercentageOrAuto,
+            PropertyLengthSignPolicy::AllowNegative,
+            PropertyInvalidationImpact::overflow_clip_layout_paint(),
+        ),
+        (
+            PropertyId::Top,
+            PropertyInheritance::NotInherited,
+            InitialStyleValue::AutoKeyword,
+            PropertySpecifiedValueKind::LengthPercentageOrAuto,
+            PropertyComputedValueKind::LengthPercentageOrAuto,
+            PropertyLengthSignPolicy::AllowNegative,
+            PropertyInvalidationImpact::overflow_clip_layout_paint(),
         ),
     ];
 
@@ -541,10 +622,23 @@ fn property_registry_invalidation_impact_is_explicit_for_every_supported_longhan
         PropertyId::PaddingRight,
         PropertyId::PaddingTop,
         PropertyId::Width,
+        PropertyId::Clear,
+    ];
+    let overflow_clip = [
+        PropertyId::Overflow,
+        PropertyId::Top,
+        PropertyId::Right,
+        PropertyId::Bottom,
+        PropertyId::Left,
+    ];
+    let fragmentation = [
+        PropertyId::BreakBefore,
+        PropertyId::BreakAfter,
+        PropertyId::BreakInside,
     ];
 
     assert_eq!(
-        paint_only.len() + 1 + layout_and_paint.len() + 1 + 1 + 1 + 1 + 1,
+        paint_only.len() + layout_and_paint.len() + overflow_clip.len() + fragmentation.len() + 6,
         property_registry().entries().len()
     );
 
@@ -570,13 +664,32 @@ fn property_registry_invalidation_impact_is_explicit_for_every_supported_longhan
         PropertyId::FontSize.metadata().invalidation_impact,
         PropertyInvalidationImpact::inherited_text_metrics_layout_paint()
     );
-    assert_eq!(
-        PropertyId::Overflow.metadata().invalidation_impact,
-        PropertyInvalidationImpact::overflow_clip_layout_paint()
+    for property in overflow_clip {
+        let impact = property.metadata().invalidation_impact;
+        assert_eq!(
+            impact,
+            PropertyInvalidationImpact::overflow_clip_layout_paint()
+        );
+        assert!(impact.affects_overflow_clip());
+    }
+    for property in fragmentation {
+        let impact = property.metadata().invalidation_impact;
+        assert_eq!(
+            impact,
+            PropertyInvalidationImpact::fragmentation_layout_paint()
+        );
+        assert!(impact.affects_fragmentation());
+        assert!(impact.requires_runtime_layout());
+    }
+    assert!(
+        PropertyId::Float
+            .metadata()
+            .invalidation_impact
+            .affects_paint_order()
     );
     assert_eq!(
         PropertyId::Position.metadata().invalidation_impact,
-        PropertyInvalidationImpact::layout_paint_order_paint()
+        PropertyInvalidationImpact::positioned_layout_paint()
     );
     assert_eq!(
         PropertyId::ZIndex.metadata().invalidation_impact,

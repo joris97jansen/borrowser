@@ -47,7 +47,9 @@ pub fn compute_style(
         result = replace_computed_property(result, property, value);
     }
 
-    apply_legacy_ua_defaults(tag_name, result, has_valid_color_decl)
+    let mut result = apply_legacy_ua_defaults(tag_name, result, has_valid_color_decl);
+    result.compute_float();
+    result
 }
 
 fn legacy_base_computed_style(parent: Option<&ComputedStyle>) -> ComputedStyle {

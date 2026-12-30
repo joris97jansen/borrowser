@@ -229,7 +229,7 @@ pub(super) fn render_cascade_summary(
     out
 }
 
-pub(super) fn render_values_summary(
+pub(crate) fn render_values_summary(
     tool: CssFuzzRegressionTool,
     profile: CssFuzzRegressionProfile,
     summary: &CssValueFuzzSummary,
