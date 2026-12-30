@@ -1,5 +1,6 @@
 use crate::replaced::length::Range as ImageRange;
 use crate::replaced::size::intrinsic_image;
+use crate::text::is_html_ascii_whitespace;
 use css::{ComputedStyle, Length};
 use html::Node;
 
@@ -379,10 +380,6 @@ fn participates_in_parent_inline_flow(node: &LayoutBox<'_, '_>) -> bool {
         node.block_formatting_participation(),
         BlockFormattingParticipation::InlineLevel | BlockFormattingParticipation::AtomicInline
     )
-}
-
-fn is_html_ascii_whitespace(ch: char) -> bool {
-    matches!(ch, ' ' | '\n' | '\t' | '\r' | '\u{0C}')
 }
 
 fn non_negative_measure(measurer: &dyn TextMeasurer, text: &str, style: &ComputedStyle) -> f32 {

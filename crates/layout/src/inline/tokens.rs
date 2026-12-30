@@ -14,6 +14,7 @@ use css::{ComputedStyle, TextDecorationLine};
 use html::{Node, internal::Id};
 use std::sync::Arc;
 
+use crate::text::is_html_ascii_whitespace;
 use crate::{BoxKind, InlineFormattingParticipation, LayoutBox, ReplacedKind};
 
 use super::get_attr;
@@ -109,11 +110,6 @@ struct PendingSpace<'style_tree> {
     style: &'style_tree ComputedStyle,
     ctx: InlineContext,
     source_range: Option<(usize, usize)>,
-}
-
-// ASCII whitespace set used for HTML-like collapsing (excludes NBSP and Unicode spaces).
-fn is_html_ascii_whitespace(ch: char) -> bool {
-    matches!(ch, ' ' | '\n' | '\t' | '\r' | '\u{0C}')
 }
 
 fn push_text_as_tokens<'style_tree, 'dom>(

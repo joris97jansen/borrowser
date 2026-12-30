@@ -35,13 +35,18 @@ first step of box generation explicit:
 ```text
 StyledNode + computed display and position + source role
   -> DisplayBoxGeneration decision
-  -> principal BoxNode or subtree suppression
+  -> principal box candidate or subtree suppression
 ```
 
 CSS owns parsing, cascade and computation. Layout classifies the typed result
-when generating boxes, before geometry runs. Allocation, anonymous grouping and
-the direct inline-context lookahead share the suppression and principal-box
-decision. The two lookaheads classify only in-flow principal boxes.
+before geometry runs. Subtree suppression removes that source from the generated
+child stream. A principal candidate supplies the source role and parent-flow
+category for that stream. The builder uses the same direct-child classification
+for anonymous block wrapping and direct inline-context establishment. In the
+[W4 subset](w4-anonymous-box-generation-supported-subset.md), a direct text
+candidate can be omitted from emission when its entire segment collapses away.
+The text source still exists in the DOM and styled tree and still classifies as
+a text-run candidate.
 
 ## Supported Display Behavior
 

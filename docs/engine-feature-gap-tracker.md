@@ -2373,3 +2373,14 @@ list-item and the current replaced-element subset remain supported. Unsupported
 syntax use the supported cascade winner or effective default. Final positioned
 placement, contextual blockification, expanded anonymous fix-up and broader
 canvas propagation remain deferred.
+
+## AL3 effective anonymous runs (#1154)
+
+[Anonymous block generation](rendering/w4-anonymous-box-generation-supported-subset.md)
+omits direct text segments consisting entirely of empty or collapsible text
+before geometry, using the existing Layout ASCII collapse set. Surviving
+segments keep source text and their existing absolute and fixed child order.
+Ordinary nested block containers normalize independently. Native atomic button
+label descendants keep legacy generation. Authored `white-space` modes,
+broader line-edge processing, mixed ordinary inline-block interiors, and full
+block-in-inline splitting remain deferred.

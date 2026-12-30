@@ -123,7 +123,8 @@ For the supported subset:
 - `display: none` element subtrees do not generate boxes
 - document root and document element roles are context-based
 - ordinary element display behavior comes from computed `display`
-- text nodes generate text-run boxes in the current bridge model
+- text nodes classify as text-run candidates. W4 can omit direct text boxes
+  when their entire segment collapses away, preserving the DOM and styled tree
 - replaced element classification is layout-owned intrinsic element semantics,
   not a UA display-default shortcut
 - generated boxes are assigned deterministic preorder `BoxId`s
@@ -148,12 +149,14 @@ child subset.
 
 Current rules:
 
-- mixed block-level and inline-level direct children of supported block
-  containers are normalized by wrapping each contiguous inline-level run in an
-  anonymous block box
-- all-inline child sets remain direct inline formatting content
-- all-block child sets do not generate anonymous blocks
-- suppressed children do not split anonymous runs
+- mixed effective block-level and inline-level direct children of supported
+  block containers receive a wrapper for each surviving inline-level run
+- effective inline-only child sets remain direct inline formatting content
+- block-only and empty effective child sets generate no anonymous blocks
+- suppressed children and positioned children contribute no grouping evidence.
+  Positioned boxes retain source order and join only an already-open wrapper
+- the [W4 run rules](w4-anonymous-box-generation-supported-subset.md) define
+  collapsible text and native button compatibility
 - anonymous boxes are `BoxSource::Anonymous`, not fake DOM nodes
 - anonymous boxes have deterministic source anchors and `source-id=none` in
   box-tree debug output
@@ -204,8 +207,8 @@ Block formatting invariants:
 Inline formatting invariants:
 
 - `InlineFormattingContextId` wraps the establishing `BoxId`
-- block/list-item/document-element boxes establish an IFC only when their
-  direct supported child set is inline-only
+- block/list-item/document-element boxes establish a direct IFC for an
+  effective inline-only child set under the W4 rules
 - W4 anonymous block boxes establish IFCs for wrapped inline runs
 - inline-block boxes participate atomically in the parent IFC
 - inline-block boxes establish an internal IFC only when their supported child

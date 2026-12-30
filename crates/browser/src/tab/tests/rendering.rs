@@ -1447,3 +1447,176 @@ fn al2_positioned_mixed_runs_keep_separator_in_fresh_and_retained_paint() {
         );
     }
 }
+
+#[test]
+fn al3_text_mutations_rebuild_then_reuse_normalized_frames() {
+    use super::support::{element_id, publish_addressing_patches};
+    use html::{DomPatch, Node, PatchKey, internal::Id};
+    use layout::RetainedBoxView;
+
+    #[derive(Debug, PartialEq)]
+    struct Frame {
+        // Direct layout children identified by fixture role across separate documents.
+        children: Vec<&'static str>,
+        wrapper_height: Option<f32>,
+        following_y: f32,
+        host_height: f32,
+        glyphs: Vec<egui::Pos2>,
+    }
+
+    fn find_node(node: &Node, id: Id) -> Option<&Node> {
+        if node.id() == id {
+            return Some(node);
+        }
+        node.children()?
+            .iter()
+            .find_map(|child| find_node(child, id))
+    }
+
+    fn find_box(node: RetainedBoxView<'_>, id: Id) -> Option<RetainedBoxView<'_>> {
+        if node.direct_node_id() == Some(id) {
+            return Some(node);
+        }
+        node.children().find_map(|child| find_box(child, id))
+    }
+
+    let fixture = |middle: &str| {
+        tab_with_render_document(&format!(
+            "<!doctype html><div id=host style='width:200px'>\
+             <div id=first style='height:10px;margin-bottom:30px'></div>{middle}\
+             <div id=second style='height:1px;margin-top:20px'></div></div>"
+        ))
+    };
+    let ids = |tab: &Tab| {
+        let dom = tab.page.dom.as_deref().unwrap();
+        ["host", "first", "second"].map(|role| element_id(dom, role))
+    };
+    let draw = |tab: &mut Tab, ctx: &Context, text_id: Option<Id>| {
+        let output = aq5_frame(tab, ctx, aq2_input(800., 600., 1.));
+        let glyphs = output
+            .shapes
+            .into_iter()
+            .filter_map(|shape| match shape.shape {
+                egui::Shape::Text(text) if text.galley.text() == "AL3" => Some(text.pos),
+                _ => None,
+            })
+            .collect();
+
+        let [host_id, first_id, second_id] = ids(tab);
+        let retained = tab.page.retained_layout_artifact().unwrap();
+        let host = find_box(retained.root(), host_id).unwrap();
+        let mut wrapper_height = None;
+        let children = host
+            .children()
+            .map(|child| match child.direct_node_id() {
+                Some(id) if id == first_id => "first",
+                Some(id) if id == second_id => "second",
+                None => {
+                    let wrapped_sources: Vec<_> = child
+                        .children()
+                        .map(|entry| entry.direct_node_id())
+                        .collect();
+                    assert_eq!(wrapped_sources, [text_id]);
+                    assert!(wrapper_height.replace(child.rect().height).is_none());
+                    "anonymous"
+                }
+                other => panic!("unexpected direct host child {other:?}"),
+            })
+            .collect();
+        let second = find_box(host, second_id).unwrap();
+        Frame {
+            children,
+            wrapper_height,
+            following_y: second.rect().y - host.rect().y,
+            host_height: host.rect().height,
+            glyphs,
+        }
+    };
+
+    let control = draw(&mut fixture(""), &Context::default(), None);
+    assert_eq!(control.children, ["first", "second"]);
+    assert_eq!((control.following_y, control.host_height), (40.0, 41.0));
+
+    let indentation = "\n  \t";
+    let mut tab = fixture(indentation);
+    let context = Context::default();
+    let dom_ids = ids(&tab);
+    let current_text_id = |tab: &Tab, expected: &str| {
+        let dom = tab.page.dom.as_deref().unwrap();
+        let host = find_node(dom, dom_ids[0]).unwrap();
+        let [first, Node::Text { id, text }, second] = host.children().unwrap() else {
+            panic!("expected two block siblings and a direct text node");
+        };
+        assert_eq!([first.id(), second.id()], [dom_ids[1], dom_ids[2]]);
+        assert_eq!(text, expected);
+        *id
+    };
+    let text_id = current_text_id(&tab, indentation);
+
+    for (generation, value) in [indentation, "AL3", indentation].into_iter().enumerate() {
+        let before = tab.page.retained_render_state_debug_snapshot();
+        if generation != 0 {
+            publish_addressing_patches(
+                &mut tab,
+                vec![DomPatch::SetText {
+                    key: PatchKey::from_id(text_id),
+                    text: value.into(),
+                }],
+            )
+            .unwrap();
+            assert!(tab.pending_render_work.requests().iter().any(|request| {
+                request.entry_point() == RenderInvalidationEntryPoint::DomTextChanged
+            }));
+        }
+        assert_eq!(current_text_id(&tab, value), text_id);
+        let fresh = draw(&mut tab, &context, Some(text_id));
+        let drawn = tab.page.retained_render_state_debug_snapshot();
+        assert_eq!(ids(&tab), dom_ids);
+        let layout_key = drawn.layout_artifacts.key.unwrap();
+        assert_eq!(drawn.paint_artifacts.key.unwrap().layout_key, layout_key);
+        assert!(drawn.dirty_state.entries.is_empty());
+        assert_eq!(
+            drawn.layout_artifacts.stats.recompute_count,
+            before.layout_artifacts.stats.recompute_count + 1
+        );
+        assert_eq!(
+            drawn.paint_artifacts.stats.recompute_count,
+            before.paint_artifacts.stats.recompute_count + 1
+        );
+        if let Some(old_key) = before.layout_artifacts.key {
+            assert_eq!(layout_key.identity_domain, old_key.identity_domain);
+            assert!(layout_key.layout_input_generation > old_key.layout_input_generation);
+        }
+
+        if value == "AL3" {
+            assert_eq!(fresh.children, ["first", "anonymous", "second"]);
+            assert_eq!(fresh.glyphs.len(), 1);
+            let wrapper_height = fresh.wrapper_height.unwrap();
+            assert!(wrapper_height > 0.0);
+            assert!((fresh.following_y - (60.0 + wrapper_height)).abs() < 0.001);
+        } else {
+            assert_eq!(fresh, control);
+        }
+
+        assert_eq!(draw(&mut tab, &context, Some(text_id)), fresh);
+        let replayed = tab.page.retained_render_state_debug_snapshot();
+        assert_eq!(replayed.layout_artifacts.key, drawn.layout_artifacts.key);
+        assert_eq!(replayed.paint_artifacts.key, drawn.paint_artifacts.key);
+        assert_eq!(
+            replayed.layout_artifacts.stats.reuse_count,
+            drawn.layout_artifacts.stats.reuse_count + 1
+        );
+        assert_eq!(
+            replayed.paint_artifacts.stats.reuse_count,
+            drawn.paint_artifacts.stats.reuse_count + 1
+        );
+        assert_eq!(
+            replayed.layout_artifacts.stats.recompute_count,
+            drawn.layout_artifacts.stats.recompute_count
+        );
+        assert_eq!(
+            replayed.paint_artifacts.stats.recompute_count,
+            drawn.paint_artifacts.stats.recompute_count
+        );
+    }
+}

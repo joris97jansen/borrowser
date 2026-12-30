@@ -3164,3 +3164,60 @@ fn al2_suppressed_standalone_root_has_no_authored_geometry_or_hit() {
         }
     }
 }
+
+#[test]
+fn al3_indentation_preserves_adjacent_block_margins() {
+    for (case, middle) in [
+        ("unindented", None),
+        ("text", Some("AL3")),
+        ("indentation", Some("\n  \t")),
+    ] {
+        let mut children = vec![element(
+            11,
+            "div",
+            vec![("height", "10px"), ("margin-bottom", "30px")],
+            vec![],
+        )];
+        children.extend(middle.map(|value| text(12, value)));
+        children.push(element(
+            13,
+            "div",
+            vec![("height", "1px"), ("margin-top", "20px")],
+            vec![],
+        ));
+
+        let dom = element(10, "div", vec![], children);
+        let styled = css::build_style_tree(&dom, None);
+        let root = crate::layout_block_tree(&styled, 500.0, &TestMeasurer, None);
+        let following = find_layout_by_direct_node_id(&root, Id(13)).unwrap();
+        let wrappers: Vec<_> = root
+            .children
+            .iter()
+            .filter(|child| child.is_anonymous())
+            .collect();
+        let y = following.rect.y - root.content_y();
+        let height = root.rect.height;
+        eprintln!(
+            "{case}: wrappers={}, following_y={y}, host_height={height}",
+            wrappers.len()
+        );
+
+        if case == "text" {
+            let [wrapper] = wrappers.as_slice() else {
+                panic!("substantive text must have exactly one wrapper");
+            };
+            assert_eq!(wrapper.children[0].direct_node_id(), Some(Id(12)));
+            assert!(wrapper.rect.height > 0.0);
+            assert!((y - (60.0 + wrapper.rect.height)).abs() < 0.001);
+            assert!((height - (y + 1.0)).abs() < 0.001);
+        } else {
+            assert_eq!((wrappers.len(), y, height), (0, 40.0, 41.0), "{case}");
+            let sources: Vec<_> = root
+                .children
+                .iter()
+                .map(crate::LayoutBox::direct_node_id)
+                .collect();
+            assert_eq!(sources, [Some(Id(11)), Some(Id(13))]);
+        }
+    }
+}
