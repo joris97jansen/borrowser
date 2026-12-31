@@ -17,22 +17,6 @@
       "value": { "state": "observed", "value": { "state": "present", "value": { "kind": "css_px", "value": 10.0 } } }
     }
   ],
-  "layout": {
-    "state": "observed",
-    "value": [
-      {
-        "target": "named",
-        "value": { "state": "present", "value": [{ "left": 0.0, "top": 0.0, "right": 640.0, "bottom": 36.0 }] }
-      },
-      {
-        "target": "generic",
-        "value": { "state": "present", "value": [{ "left": 0.0, "top": 36.0, "right": 640.0, "bottom": 58.0 }] }
-      },
-      {
-        "target": "default",
-        "value": { "state": "present", "value": [{ "left": 0.0, "top": 58.0, "right": 640.0, "bottom": 80.0 }] }
-      }
-    ]
-  },
+  "layout": { "state": "not_requested" },
   "canvas": { "state": "not_requested" }
 }

@@ -6,11 +6,11 @@
 Select `typography/font-selection`, `typography/whitespace`,
 `typography/wrapping` or `typography/alignment-decoration` by exact ID. All
 four also run in the default catalogue. The shared AG projection checks
-computed font sizes and selected used block sizes.
-Companion snapshots cover face selection, advances, whitespace and wrap
-decisions, baselines, decoration propagation and paint operations. Run
+computed font sizes and selected colors. Local regressions check exact used
+block geometry, face selection, advances, whitespace and wrap decisions,
+baselines, decoration propagation and paint operations. Run
 `cargo test -p borrowser-conformance -p text --locked am10_` for the
-snapshots. See the [AM typography closeout](../../docs/rendering/am10-typography-closeout.md)
+local regressions. See the [AM typography closeout](../../docs/rendering/am10-typography-closeout.md)
 for each fixture's observation scope.
 
 ## AI9 local networking fixtures

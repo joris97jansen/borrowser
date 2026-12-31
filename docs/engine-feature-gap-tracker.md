@@ -2658,8 +2658,9 @@ where subsequent milestones extend the foundation. The
 The [AM closeout](rendering/am10-typography-closeout.md) links the font,
 whitespace, wrapping, alignment and decoration contracts, the Layout/Paint
 handoff, and the four AG typography fixtures. The AG projections cover
-computed sizes and block geometry. Internal snapshots cover face matching
-and metrics, text processing, line fitting, placement and semantic painting.
+computed font sizes and selected colors. Local regressions cover exact block
+geometry, face matching and metrics, text processing, line fitting, placement
+and semantic painting.
 
 - Font acquisition and rasterization still need web font loading, host font
   discovery, full glyph and cluster fallback, variable and color font

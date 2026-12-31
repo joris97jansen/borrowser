@@ -7,9 +7,10 @@
     "styles": [
       { "target": "centered", "property": "font-size", "selection": { "kind": "compare" } },
       { "target": "large", "property": "font-size", "selection": { "kind": "compare" } },
-      { "target": "right", "property": "font-size", "selection": { "kind": "compare" } }
-    ],
-    "layout": { "kind": "compare", "targets": ["centered", "right"] }
+      { "target": "right", "property": "font-size", "selection": { "kind": "compare" } },
+      { "target": "centered", "property": "color", "selection": { "kind": "compare" } },
+      { "target": "large", "property": "color", "selection": { "kind": "compare" } }
+    ]
   },
   "expectation": { "kind": "match" },
   "expected": { "kind": "projection", "path": "alignment-decoration.expected.json" }

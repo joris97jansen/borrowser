@@ -61,3 +61,67 @@ fn am10_alignment_and_decorations_reach_paint() {
         include_str!("../../fixtures/typography/alignment-decoration.snap")
     );
 }
+
+#[test]
+fn am10_used_block_geometry_includes_borrowser_inline_insets() {
+    // These are exact local border boxes from the accepted production frame.
+    // The inline engine's insets contribute to each host's natural height.
+    type BlockExpectation = (&'static str, f64, f64);
+    let cases: &[(&str, &[BlockExpectation])] = &[
+        (
+            "typography/font-selection",
+            &[
+                ("named", 640.0, 36.0),
+                ("generic", 640.0, 22.0),
+                ("default", 640.0, 22.0),
+            ],
+        ),
+        (
+            "typography/whitespace",
+            &[
+                ("normal", 160.0, 28.0),
+                ("pre", 24.0, 48.0),
+                ("pre-wrap", 24.0, 88.0),
+                ("pre-line", 160.0, 48.0),
+            ],
+        ),
+        (
+            "typography/wrapping",
+            &[
+                ("ordinary", 39.0, 48.0),
+                ("overflow", 32.0, 28.0),
+                ("anywhere", 32.0, 48.0),
+                ("break-word", 32.0, 48.0),
+                ("break-all", 32.0, 48.0),
+            ],
+        ),
+        (
+            "typography/alignment-decoration",
+            &[("centered", 160.0, 43.0), ("right", 160.0, 48.0)],
+        ),
+    ];
+    for &(id, boxes) in cases {
+        let (input, _) = fixture(id).phase().unwrap();
+        observe_fixture(input.html, |frame, _| {
+            let mut top = 0.0;
+            for &(target, width, height) in boxes {
+                let element =
+                    super::dom::target(frame.document(), target)?.expect("fixture block has an id");
+                let bottom = top + height;
+                assert_eq!(
+                    super::layout::borrowser(frame.layout(), element.id())?,
+                    [super::BorderBox {
+                        left: 0.0,
+                        top,
+                        right: width,
+                        bottom,
+                    }],
+                    "{id} #{target}"
+                );
+                top = bottom;
+            }
+            Ok(())
+        })
+        .unwrap();
+    }
+}

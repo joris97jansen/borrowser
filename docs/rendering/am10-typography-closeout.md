@@ -78,23 +78,23 @@ current computed styles change a decoration.
 ## AG fixtures and regression snapshots
 
 The AG catalogue discovers the four engine-authored `typography/` fixtures.
-Its shared phase projection checks authored expectations on an accepted
-production Browser frame. The internal snapshots exercise the same HTML
-inputs with the relevant font or rendering adapter. They pin engine
-decisions and semantic paint operations. The AG comparisons are limited to
-the selected shared fields. The block-height expectations include Borrowser's
-existing 4 CSS px line inset at each end of the block axis. They record local
-geometry, which can differ from another engine. [Inline line construction](w7-inline-formatting-context-foundations.md#line-construction) · [AG phase projection](../conformance/ag5-phase-comparison-projections.md)
+Its shared phase projection checks computed font sizes and selected colors
+on accepted Borrowser frames and in Chromium. A local regression exercises
+the exact block rectangles from the same fixtures. Natural block heights
+include Borrowser's existing 4 CSS px line inset at each end of the block
+axis. Internal snapshots pin the font, line and painting decisions behind
+that geometry. [Inline line construction](w7-inline-formatting-context-foundations.md#line-construction) ·
+[AG phase projection](../conformance/ag5-phase-comparison-projections.md)
 
-| Fixture | AG projection | Internal snapshot |
+| Fixture | AG projection | Local geometry and snapshot evidence |
 | --- | --- | --- |
-| [`typography/font-selection`](../../crates/conformance/fixtures/typography/font-selection.fixture.json) | Computed font sizes and block heights with explicit line height. | Named family, later generic, style and weight substitution, default fallback, OpenType and synthetic metrics, and mapped, zero and missing glyph advances from the portable inventory. |
-| [`typography/whitespace`](../../crates/conformance/fixtures/typography/whitespace.fixture.json) | Block heights for normal, pre, pre-wrap and pre-line. | Source and processed spans, collapsed and preserved spaces, forced breaks, expansion of ß under uppercase, a deferred combining-mark run, and run and break boundaries. |
-| [`typography/wrapping`](../../crates/conformance/fixtures/typography/wrapping.fixture.json) | Block heights for ordinary punctuation wrapping, an overwide word under normal wrapping, emergency wrapping and break-all. | Candidate and selected boundaries distinguish ordinary, emergency and suppressed wrapping. |
-| [`typography/alignment-decoration`](../../crates/conformance/fixtures/typography/alignment-decoration.fixture.json) | Computed font sizes and host block heights for length and unitless line heights. | Struts, line boxes, baselines, horizontal alignment offsets, baseline/top/bottom placement for inline images, independent decoration origins and ordered text/decorations in Paint. |
+| [`typography/font-selection`](../../crates/conformance/fixtures/typography/font-selection.fixture.json) | Computed font sizes. | Block heights with explicit line height. Named family, later generic, style and weight substitution, default fallback, OpenType and synthetic metrics, and mapped, zero and missing glyph advances from the portable inventory. |
+| [`typography/whitespace`](../../crates/conformance/fixtures/typography/whitespace.fixture.json) | Inherited font sizes in the four whitespace hosts. | Block heights for normal, pre, pre-wrap and pre-line. Source and processed spans, collapsed and preserved spaces, forced breaks, expansion of ß under uppercase, a deferred combining-mark run, and run and break boundaries. |
+| [`typography/wrapping`](../../crates/conformance/fixtures/typography/wrapping.fixture.json) | Inherited font sizes in the five wrapping hosts. | Block heights and chosen breaks for ordinary punctuation wrapping, an overwide word under normal wrapping, emergency wrapping and break-all. |
+| [`typography/alignment-decoration`](../../crates/conformance/fixtures/typography/alignment-decoration.fixture.json) | Computed font sizes and origin colors. | Block heights for length and unitless line heights. Struts, line boxes, baselines, horizontal alignment offsets, baseline/top/bottom placement for inline images, independent decoration origins and ordered text/decorations in Paint. |
 
 Run one fixture with `cargo run -p borrowser-conformance --locked -- typography/wrapping`.
-Run the focused snapshots with
+Run the focused geometry and snapshot regressions with
 `cargo test -p borrowser-conformance -p text --locked am10_`.
 The font fixture uses the existing engine-authored OpenType test data.
 Layout and Paint snapshots use egui's bundled fonts at a fixed scale. These
