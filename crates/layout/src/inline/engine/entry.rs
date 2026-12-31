@@ -26,6 +26,26 @@ pub fn layout_inline_content_for_paint<'style_tree, 'dom>(
     layout_for_paint(measurer, rect, block, LineOutput::Content)
 }
 
+/// Project the formatting host's lines from its visual content rectangle. Include
+/// text, atomic inlines and ordinary inline slices with backgrounds or borders.
+pub fn layout_inline_paint_fragments<'style_tree, 'dom>(
+    measurer: &dyn TextMeasurer,
+    block: &'style_tree LayoutBox<'style_tree, 'dom>,
+) -> Vec<LineBox<'style_tree, 'dom>> {
+    if !block.establishes_inline_formatting_context()
+        || block.used_content_size.is_none()
+        || block.flow_border_box().is_none()
+    {
+        return Vec::new();
+    }
+    layout_for_paint(
+        measurer,
+        block.visual_content_rect(),
+        block,
+        LineOutput::Paint,
+    )
+}
+
 fn layout_for_paint<'style_tree, 'dom>(
     measurer: &dyn TextMeasurer,
     rect: Rectangle,

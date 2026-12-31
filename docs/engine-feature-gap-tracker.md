@@ -2495,6 +2495,14 @@ fresh and materialized boxes.
 
 Authored `line-height` and `vertical-align`, font-provided baselines,
 last-line inline-block baselines, and full inline overflow remain deferred.
-Paint consumes the Layout baseline for underlines. Painting ordinary inline
-backgrounds and borders from slice geometry and integrating the resulting
-Paint and retained-runtime conformance coverage remain downstream work.
+
+## AL9 Layout, Paint and retained frames (#1160)
+
+[Normal-flow handoff](rendering/al1-normal-flow-layout-contract.md#evidence)
+uses Layout's line baselines for text decoration, ordered slices for inline
+backgrounds and solid borders, and AK used size and placement for images.
+Paint-only changes use current styles with retained Layout; CSS layout
+impact invalidates geometry and Paint. The fixture and snapshot coverage
+includes mixed content, wraps, anonymous blocks and adjoining margins.
+Inline outlines, slice hit testing and general cross-engine inline geometry
+comparison remain deferred.

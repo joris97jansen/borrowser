@@ -220,8 +220,13 @@ fn aj10_suite_inventory_and_fresh_process_snapshots() {
     assert_eq!(catalogue.status.code(), Some(3));
     support::assert_local_summary_exit(&catalogue);
     let output = std::str::from_utf8(&catalogue.stdout).unwrap();
+    assert!(
+        output
+            .lines()
+            .any(|line| line == "PASS layout/normal-inline-flow")
+    );
     assert!(output.ends_with(
-        "SUMMARY PASS=69 FAIL=0 XFAIL=0 XPASS=0 UNSUPPORTED=6 SKIP=0 ERROR=0 INCOMPLETE=2\n"
+        "SUMMARY PASS=70 FAIL=0 XFAIL=0 XPASS=0 UNSUPPORTED=6 SKIP=0 ERROR=0 INCOMPLETE=2\n"
     ));
 }
 

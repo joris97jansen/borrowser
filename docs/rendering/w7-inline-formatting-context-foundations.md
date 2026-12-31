@@ -242,14 +242,12 @@ origins.
 The geometry follows the supported horizontal subset of
 [CSS 2.2 §9.4.2](https://www.w3.org/TR/CSS22/visuren.html#inline-formatting) and
 [§10.6.1 and §10.8](https://www.w3.org/TR/CSS22/visudet.html#inline-non-replaced).
-The current Paint path consumes text and atomic positions and the Layout
-baseline for underlines. Paint and hit testing use
-`layout_inline_content_for_paint`, which retains the same advances and
-line metrics while producing only text and atomic fragments. Natural height
-measurement uses the same placement rules without materializing fragments
-for the line output. Painting ordinary inline backgrounds and borders
-from their slices, and using slices for hit testing, are downstream
-integration work.
+Paint calls `layout_inline_paint_fragments` for text and atomic positions,
+text baselines for underlines, and slices carrying visible backgrounds or
+borders. Layout projects these from the formatting host's used content box.
+Hit testing uses the content-only replay. Natural height measurement uses
+the same placement rules without materializing fragments. Inline slice hit
+testing and inline outlines are deferred.
 
 ## LayoutBox Projection
 

@@ -23,6 +23,14 @@ pub(super) struct OpenInline<'layout, 'dom> {
     start: Option<SliceStart>,
 }
 
+fn paints_inline_slice(layout: &LayoutBox<'_, '_>) -> bool {
+    let edges = layout.style.border_edges();
+    layout.style.background_color().3 != 0
+        || [edges.top, edges.right, edges.bottom, edges.left]
+            .into_iter()
+            .any(css::BorderSide::is_paint_visible)
+}
+
 enum Piece<'layout, 'dom> {
     Fragment(LineFragment<'layout, 'dom>),
     Space(LineFragment<'layout, 'dom>),
@@ -208,6 +216,7 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
                 ascent: parent.active_metrics.ascent.max(metrics.ascent),
                 descent: parent.active_metrics.descent.max(metrics.descent),
             });
+        let index = self.open_inlines.len();
         self.open_inlines.push(OpenInline {
             layout,
             metrics,
@@ -227,8 +236,11 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
             && metrics.border_bottom == 0.0
             && metrics.padding_top == 0.0
             && metrics.padding_bottom == 0.0;
-        if self.output == LineOutput::All {
-            self.start_slice(advance, border, true);
+        if self.output == LineOutput::All
+            || (self.output == LineOutput::Paint && paints_inline_slice(layout))
+        {
+            self.slice_owners.push(index);
+            self.start_slice(index, advance, border, true);
         }
     }
 
@@ -241,9 +253,12 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
         let flow = self.document.as_mut().expect("document flow");
         let border_end = flow.inline.plus(edge.padding).plus(edge.border);
         flow.inline = border_end.plus(edge.margin);
-        if index < self.placed_inlines {
-            self.finish_slice(index, border_end, true);
-            self.placed_inlines -= 1;
+        if self.slice_owners.last() == Some(&index) {
+            if self.placed_slices == self.slice_owners.len() {
+                self.finish_slice(index, border_end, true);
+                self.placed_slices -= 1;
+            }
+            self.slice_owners.pop();
         }
         self.open_inlines.pop();
     }
@@ -253,16 +268,18 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
             let metrics = inline.active_metrics;
             self.include_line_metrics(metrics.ascent, metrics.descent);
         }
-        if self.output == LineOutput::All {
+        if self.placed_slices < self.slice_owners.len() {
             let position = self.document.as_ref().expect("document flow").inline;
-            while self.placed_inlines < self.open_inlines.len() {
-                self.start_slice(position, position, false);
+            while self.placed_slices < self.slice_owners.len() {
+                let index = self.slice_owners[self.placed_slices];
+                self.start_slice(index, position, position, false);
             }
         }
     }
 
-    fn start_slice(&mut self, advance: Progress, border: Progress, first: bool) {
-        let inline = &mut self.open_inlines[self.placed_inlines];
+    fn start_slice(&mut self, index: usize, advance: Progress, border: Progress, first: bool) {
+        let inline = &mut self.open_inlines[index];
+        self.placed_slices += 1;
         let layout = inline.layout;
         let metrics = layout.box_metrics();
         let flow = self.document.as_ref().expect("document flow");
@@ -309,7 +326,6 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
             descent: inline.metrics.descent,
             baseline: 0.0,
         });
-        self.placed_inlines += 1;
     }
 
     fn finish_slice(&mut self, index: usize, border_end: Progress, closes: bool) {
@@ -333,10 +349,10 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
 
     pub(super) fn finish_line_inlines(&mut self) {
         let end = self.document.as_ref().expect("document flow").inline;
-        for index in 0..self.placed_inlines {
-            self.finish_slice(index, end, false);
+        for placed in 0..self.placed_slices {
+            self.finish_slice(self.slice_owners[placed], end, false);
         }
-        self.placed_inlines = 0;
+        self.placed_slices = 0;
     }
 }
 
