@@ -132,7 +132,7 @@ the left content edge.
 
 Layout visits generated in-flow block children in order. It advances locally
 from the parent's content start, applies
-[Y3's existing adjacent-sibling collapse](y3-margin-collapsing-supported-subset.md),
+[Y3's adjoining margin groups](y3-margin-collapsing-supported-subset.md),
 and projects each child's border start into document coordinates. An auto
 height uses measured inline content where applicable and the block progression
 through the final in-flow child's bottom margin, floored at zero. Explicit
@@ -140,8 +140,9 @@ height sets the content-box height while descendants still lay out. A
 percentage height can use a parent's authored fixed height or resolved
 percentage height, including zero, before its children are measured.
 An indefinite basis falls back to auto content height and records the
-deferred sizing reason. The initial containing block supplies width only
-through the current layout phase input.
+deferred sizing reason. With
+[AN3 initial containing-block geometry](an3-containing-block-resolution.md#geometry-and-percentage-bases),
+a supplied viewport height also resolves supported root percentages.
 
 AL3 wrappers enter the same placement pass as other block children.
 Their inherited text inputs feed the current inline engine. Their own
@@ -158,8 +159,11 @@ unrepresentable size and position arithmetic.
 
 [Y4 overflow](y4-overflow-semantics-supported-subset.md) exposes the computed
 policy and derives supported clipping from the laid-out border box. Scroll
-behavior remains deferred. CSS ignores unsupported `float` and `clear`
-declarations. Relative and sticky boxes keep their normal-flow positions.
+behavior, float placement and clearance remain deferred after
+[AN2 computed placement inputs](../css/an2-placement-property-inputs.md).
+Relative and sticky boxes keep their normal-flow positions. Supported
+[AN4 relative offsets](an4-relative-positioning.md) move the visual geometry
+of relative boxes.
 Absolute and fixed boxes contribute no block height. Layout marks the whole
 subtree as deferred and includes its source and positioning relationships in
 debug output. Paint, hit testing, and retained geometry consumers receive

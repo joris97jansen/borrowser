@@ -356,6 +356,16 @@ Major missing families remain:
 
 ## Layout
 
+[Milestone AL is complete](rendering/al10-normal-flow-layout-closeout.md) for
+the supported horizontal normal-flow subset. Layout maps computed display to
+generated boxes, normalizes mixed children, and places block containers with
+used box-model geometry and supported adjoining margin collapse. Inline
+contexts collect normalized items and produce measured lines and fragments,
+including atomic inline images. AK also supplies replaced sizing for block
+images. Layout owns the geometry Paint consumes and that Browser can reuse
+in compatible frames. Internal snapshots and the three AG normal-flow
+fixtures document the covered behavior.
+
 [AN1](rendering/an1-positioning-floats-fragmentation-contract.md) defines the
 Layout-owned placement and fragment contract.
 [AN2](css/an2-placement-property-inputs.md) supplies typed CSS inputs for physical
@@ -374,24 +384,31 @@ inline offsets, logical and writing-mode remapping, and offset-driven
 scrollable overflow remain deferred. Absolute, fixed and sticky placement,
 float avoidance, clearance and fragment-aware output remain follow-on AN work.
 
-Missing or incomplete:
+Missing or incomplete after AL:
 
-- CSS Grid
-- table layout
-- floats and clear
-- full positioned layout geometry
-- full CSS stacking/compositing beyond the AB3/AB4 supported positioned
-  integer `z-index` and stacking-order execution subset
-- writing modes and logical-axis remapping
+- float placement and avoidance, `clear` and clearance
+- absolute and fixed placement and sticky positioning
 - fragmentation and pagination
-- complete sticky scrolling and scroll containers
+- writing modes and logical-axis remapping
+- CSS Grid, table layout, multi-column layout, CSS regions and broader
+  flexbox behavior beyond the [Z subset](rendering/z1-flex-layout-architecture-contract.md)
+- authored whitespace and wrap modes, advanced Unicode line breaking,
+  hyphenation, bidi, shaping, font fallback, and authored `line-height` and
+  `vertical-align`
+- full block-in-inline fix-up, `display: contents` and standalone `flow-root`
+- full inline decoration propagation, inline outlines, slice hit testing and
+  inline overflow
+- full replaced-element and intrinsic-size compatibility, including more
+  general percentage height and aspect-ratio behavior
+- percentage margins and padding, automatic horizontal margin distribution,
+  `box-sizing`, CSS min/max-height and remaining margin-collapse cases
+- scrolling, scroll containers, scrollbars and per-axis overflow
 - transforms and transform-created containing blocks, anchor positioning and
   top layer
-- full multi-column layout, CSS regions and GPU/compositor positioning
-- full inline formatting behavior, including bidi and advanced line breaking
-- full replaced-element and intrinsic-size compatibility
-- margin/border/padding completeness across all formatting contexts and edge
-  cases
+- full CSS stacking/compositing beyond the AB3/AB4 supported positioned
+  integer `z-index` and stacking-order execution subset, including
+  GPU/compositor positioning
+- full CSS layout compatibility across formatting contexts and edge cases
 
 ## Paint / GFX
 
@@ -2432,15 +2449,18 @@ rectangles and keeps the existing overflow clip and adjacent-sibling margin
 collapse subset. A percentage block-child height uses a definite parent
 content height, with an auto-content fallback when its basis is indefinite.
 
-Viewport-height percentage bases, percentage margins and padding, automatic
-horizontal margin distribution, `box-sizing`, CSS min/max-height, and
-percentage height in the specialized replaced and flex sizing paths remain
-deferred. Full BFC auto extent for overlapping margins remains future work.
+With [AN3](rendering/an3-containing-block-resolution.md), a supplied viewport
+height is a definite basis for supported root percentages. Percentage
+margins and padding, automatic horizontal margin distribution,
+`box-sizing`, CSS min/max-height, and percentage height in the specialized
+replaced and flex sizing paths remain deferred. Full BFC auto extent for
+overlapping margins remains future work.
 CSS computes `float` and `clear`. Float placement, avoidance and clearance
-remain follow-on Layout work. Inline relative and sticky offsets, final absolute/fixed
-placement and blockification, standalone `flow-root`, scrolling, and per-axis
-overflow remain deferred. Deferred positioned subtrees retain metadata and
-supply no used rectangles or clips to Paint and retained observations.
+remain follow-on Layout work. Inline relative and sticky offsets, final
+absolute/fixed placement and full blockification, standalone `flow-root`,
+scrolling, and per-axis overflow remain deferred. Deferred positioned
+subtrees retain metadata and supply no used rectangles or clips to Paint
+and retained observations.
 Geometry uses the current finite `f32` coordinate range.
 Large projected coordinates may lose subpixel separation.
 
@@ -2506,3 +2526,10 @@ impact invalidates geometry and Paint. The fixture and snapshot coverage
 includes mixed content, wraps, anonymous blocks and adjoining margins.
 Inline outlines, slice hit testing and general cross-engine inline geometry
 comparison remain deferred.
+
+## AL10 normal-flow layout closeout (#1161)
+
+The [AL closeout](rendering/al10-normal-flow-layout-closeout.md) links the
+block and inline contracts, Layout snapshots and AG fixtures, and identifies
+where subsequent milestones extend the foundation. The
+[Layout gaps](#layout) track the outstanding features and edge cases.

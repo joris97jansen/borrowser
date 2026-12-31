@@ -9,6 +9,8 @@ document through the geometry Paint consumes. This contract builds on the
 [Y flow model](y1-advanced-flow-layout-architecture-contract.md). AL1 establishes
 the boundaries for subsequent AL work. The baseline below describes the
 supported subset, and the extension points describe where later work belongs.
+The [AL closeout](al10-normal-flow-layout-closeout.md) summarizes the delivered
+behavior, regression evidence and remaining gaps.
 
 - **Box generation.** Layout maps supported computed display values to box
   roles in document order. A five-child sequence of inline, text, block,
@@ -94,13 +96,11 @@ prepares layout-facing presentation such as applicable alternative text. An
 unavailable image supplies no natural size from a failed candidate, and
 fallback data cannot restore a sizing hint that lost the cascade.
 
-The approved base uses the transitional bridge documented in AK1. The
-inline replaced path consumes available decoded intrinsic input or uses a
-DOM-attribute fallback, with the existing default-size helper when dimensions
-and ratio are unavailable. Density-corrected metadata and CSS-owned
-presentational hints describe the AK contract direction. Future AL work
-consumes that handoff as its inputs become available.
-[AK intrinsic metadata and handoff](../platform/ak1-image-media-resource-loading-contract.md#6-intrinsic-metadata-and-layoutpaint-handoffs)
+AK7 supplies this handoff for supported images. Inline images use the
+resolved margin-box advance and block images use the block placement path.
+Current association and sizing inputs determine whether Layout uses
+density-corrected dimensions, a ratio transfer or independent fallback axes.
+[AK replaced sizing and invalidation](../platform/ak7-image-replaced-element-sizing.md)
 
 **Runtime to Layout.** Browser/runtime combines CSS impact with document,
 viewport, and resource changes to decide what work to schedule. An image
