@@ -102,6 +102,7 @@ fn resolved_document_style_debug_snapshot_is_stable() {
             "    column-rule-width: initial(medium)\n",
             "    column-rule-style: initial(none)\n",
             "    column-rule-color: initial(currentcolor)\n",
+            "    vertical-align: initial(baseline)\n",
         )
     );
 }
@@ -223,6 +224,7 @@ fn document_style_resolution_debug_snapshot_covers_override_inheritance_and_defa
             "    column-rule-width: initial(medium)\n",
             "    column-rule-style: initial(none)\n",
             "    column-rule-color: initial(currentcolor)\n",
+            "    vertical-align: initial(baseline)\n",
             "element[1]: selector-id=2 namespace=html name=\"div\"\n",
             "  inheritance-parent: selector-id=1\n",
             "  cascade-evaluation\n",
@@ -326,6 +328,7 @@ fn document_style_resolution_debug_snapshot_covers_override_inheritance_and_defa
             "    column-rule-width: initial(medium)\n",
             "    column-rule-style: initial(none)\n",
             "    column-rule-color: initial(currentcolor)\n",
+            "    vertical-align: initial(baseline)\n",
         )
     );
 }

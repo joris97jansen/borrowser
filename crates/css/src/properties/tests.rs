@@ -508,17 +508,29 @@ fn property_registry_entries_are_total_canonical_and_metadata_backed() {
             PropertyLengthSignPolicy::NotLength,
             PropertyInvalidationImpact::inherited_layout_paint(),
         ),
+        (
+            PropertyId::VerticalAlign,
+            PropertyInheritance::NotInherited,
+            InitialStyleValue::VerticalAlignBaseline,
+            PropertySpecifiedValueKind::VerticalAlign,
+            PropertyComputedValueKind::VerticalAlign,
+            PropertyLengthSignPolicy::NotLength,
+            PropertyInvalidationImpact::layout_and_paint(),
+        ),
     ];
 
     let registry = property_registry();
-    assert!(
-        registry.entries()[expected.len()..]
-            .iter()
-            .all(|entry| matches!(
+    let simple = registry
+        .entries()
+        .iter()
+        .filter(|entry| {
+            !matches!(
                 entry.metadata().specified_value,
                 PropertySpecifiedValueKind::AdvancedLayout(_)
-            ))
-    );
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(simple.len(), expected.len());
 
     for (
         index,
@@ -533,9 +545,7 @@ fn property_registry_entries_are_total_canonical_and_metadata_backed() {
         ),
     ) in expected.into_iter().enumerate()
     {
-        assert_eq!(PropertyId::ALL[index], property);
-
-        let registration = &registry.entries()[index];
+        let registration = simple[index];
         assert_eq!(registration.id(), property);
         assert_eq!(registration.name(), property.name());
         assert_eq!(PropertyId::from_name(property.name()), Some(property));
@@ -710,6 +720,7 @@ fn property_registry_invalidation_impact_is_explicit_for_every_supported_longhan
         PropertyId::PaddingTop,
         PropertyId::Width,
         PropertyId::Clear,
+        PropertyId::VerticalAlign,
     ];
     let overflow_clip = [
         PropertyId::Overflow,

@@ -1,5 +1,7 @@
 use std::fmt::Write;
 
+use css::{ComputedStyle, ComputedValue};
+
 use crate::debug::{
     box_id_debug_label, content_box_for_debug, layout_box_source_debug_label,
     rectangle_debug_label, replaced_kind_debug_label,
@@ -7,6 +9,7 @@ use crate::debug::{
 use crate::{LayoutBox, LayoutPhaseOutput, TextMeasurer};
 
 use super::engine::{layout_document_break_trace, layout_document_debug_lines};
+use super::metrics::compute_text_metrics;
 use super::{InlineFragment, LineBox, LineEnd};
 
 impl LayoutPhaseOutput<'_, '_> {
@@ -39,7 +42,7 @@ impl LayoutPhaseOutput<'_, '_> {
     /// Internal evidence for document lines before atomic paint placement.
     /// Replay uses the caller's layout measurer and omits document text.
     pub fn to_inline_lines_debug_snapshot(&self, measurer: &dyn TextMeasurer) -> String {
-        let mut out = String::from("version: 2\nlayout-inline-lines\n");
+        let mut out = String::from("version: 3\nlayout-inline-lines\n");
         append_inline_lines(&mut out, self.root(), measurer);
         out
     }
@@ -61,7 +64,18 @@ fn append_inline_lines(out: &mut String, owner: &LayoutBox<'_, '_>, measurer: &d
             lines.len(),
         )
         .expect("write snapshot");
-        append_lines_debug(out, &lines);
+        if !lines.is_empty() {
+            write!(
+                out,
+                "  strut text-align={}",
+                owner.style.text_align().as_css_keyword()
+            )
+            .expect("write snapshot");
+            let strut = compute_text_metrics(measurer, owner.style);
+            append_text_metrics(out, measurer, owner.style, strut.height);
+            out.push('\n');
+        }
+        append_lines(out, &lines, Some(measurer));
     }
     for child in &owner.children {
         append_inline_lines(out, child, measurer);
@@ -69,6 +83,32 @@ fn append_inline_lines(out: &mut String, owner: &LayoutBox<'_, '_>, measurer: &d
 }
 
 pub(crate) fn append_lines_debug(out: &mut String, lines: &[LineBox<'_, '_>]) {
+    append_lines(out, lines, None);
+}
+
+fn append_text_metrics(
+    out: &mut String,
+    measurer: &dyn TextMeasurer,
+    style: &ComputedStyle,
+    height: f32,
+) {
+    let font = measurer.font_metrics(style);
+    write!(
+        out,
+        " line-height={} used={height:.2} font-ascent={:.2} font-descent={:.2} leading={:.2}",
+        ComputedValue::LineHeight(style.line_height()).to_debug_label(),
+        font.ascent,
+        font.descent,
+        height - (font.ascent + font.descent),
+    )
+    .expect("write snapshot");
+}
+
+fn append_lines(
+    out: &mut String,
+    lines: &[LineBox<'_, '_>],
+    typography: Option<&dyn TextMeasurer>,
+) {
     for (index, line) in lines.iter().enumerate() {
         let end = match line.end {
             LineEnd::SoftWrap => "soft-wrap",
@@ -86,6 +126,9 @@ pub(crate) fn append_lines_debug(out: &mut String, lines: &[LineBox<'_, '_>]) {
         .expect("write snapshot");
         if let Some(band) = line.float_available {
             write!(out, " available=({})", rectangle_debug_label(band)).expect("write snapshot");
+        }
+        if typography.is_some() {
+            write!(out, " align-offset={:.2}", line.alignment_offset).expect("write snapshot");
         }
         out.push('\n');
         for fragment in &line.fragments {
@@ -128,7 +171,7 @@ pub(crate) fn append_lines_debug(out: &mut String, lines: &[LineBox<'_, '_>]) {
                 }
             }
             .expect("write snapshot");
-            writeln!(
+            write!(
                 out,
                 " advance=({}) paint=({}) baseline={:.2}",
                 rectangle_debug_label(fragment.advance_rect.rect()),
@@ -136,6 +179,25 @@ pub(crate) fn append_lines_debug(out: &mut String, lines: &[LineBox<'_, '_>]) {
                 fragment.baseline,
             )
             .expect("write snapshot");
+            if let Some(measurer) = typography {
+                write!(
+                    out,
+                    " vertical-align={} ascent={:.2} descent={:.2}",
+                    fragment.vertical_alignment().as_css_keyword(),
+                    fragment.ascent,
+                    fragment.descent,
+                )
+                .expect("write snapshot");
+                let style = match fragment.kind {
+                    InlineFragment::Text { style, .. } => Some(style),
+                    InlineFragment::Container { layout, .. } => Some(layout.style),
+                    _ => None,
+                };
+                if let Some(style) = style {
+                    append_text_metrics(out, measurer, style, fragment.advance_rect.rect().height);
+                }
+            }
+            out.push('\n');
         }
     }
 }

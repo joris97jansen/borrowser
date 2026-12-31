@@ -12,7 +12,7 @@ use crate::{
     },
     values::{
         FontFamilyList, FontStyle, FontWeight, LineHeight, OverflowWrap, TextAlign, TextTransform,
-        WhiteSpace, WordBreak,
+        VerticalAlign, WhiteSpace, WordBreak,
     },
 };
 
@@ -166,6 +166,7 @@ pub struct ComputedStyle {
     pub(super) line_height: LineHeight,
     pub(super) overflow_wrap: OverflowWrap,
     pub(super) text_align: TextAlign,
+    pub(super) vertical_align: VerticalAlign,
     pub(super) text_transform: TextTransform,
     pub(super) white_space: WhiteSpace,
     pub(super) word_break: WordBreak,
@@ -307,6 +308,10 @@ impl ComputedStyle {
 
     pub fn text_align(&self) -> TextAlign {
         self.text_align
+    }
+
+    pub fn vertical_align(&self) -> VerticalAlign {
+        self.vertical_align
     }
 
     pub fn text_transform(&self) -> TextTransform {
@@ -542,6 +547,7 @@ impl ComputedStyle {
             PropertyId::LineHeight => ComputedValue::LineHeight(self.line_height),
             PropertyId::OverflowWrap => ComputedValue::OverflowWrap(self.overflow_wrap),
             PropertyId::TextAlign => ComputedValue::TextAlign(self.text_align),
+            PropertyId::VerticalAlign => ComputedValue::VerticalAlign(self.vertical_align),
             PropertyId::TextTransform => ComputedValue::TextTransform(self.text_transform),
             PropertyId::WhiteSpace => ComputedValue::WhiteSpace(self.white_space),
             PropertyId::WordBreak => ComputedValue::WordBreak(self.word_break),

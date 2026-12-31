@@ -1,18 +1,19 @@
 use std::{collections::VecDeque, fmt::Write};
 
-use css::{ComputedStyle, Length};
+use css::{ComputedStyle, values::VerticalAlign};
 
 use crate::float::{AvailableBand, coordinate};
 use crate::{LayoutBox, Rectangle};
 
 use super::super::breaks::{BreakAt, visible_text};
 use super::super::geometry::InlineEdge;
-use super::super::metrics::{FragmentMetrics, compute_text_metrics};
+use super::super::metrics::{BaselineMetrics, FragmentMetrics, compute_text_metrics};
 use super::super::progress::{FittingAdvance, Progress};
 use super::super::runs::{PreservedSpace, Run, RunItem, document_runs};
 use super::super::tokens::{InlineContext, InlineToken};
 use super::super::types::{AdvanceRect, InlineFragment, LineFragment, PaintRect};
 use super::super::whitespace::allows_wrap;
+use super::line::InlineOffset;
 use super::state::{DocumentFlow, InlineLayoutEngine, LineOutput};
 
 struct SliceStart {
@@ -24,7 +25,7 @@ struct SliceStart {
 pub(super) struct OpenInline<'layout, 'dom> {
     layout: &'layout LayoutBox<'layout, 'dom>,
     metrics: FragmentMetrics,
-    active_metrics: FragmentMetrics,
+    active_metrics: BaselineMetrics,
     start: Option<SliceStart>,
 }
 
@@ -137,20 +138,33 @@ fn last_fitting_run(start: usize, limit: usize, mut fits: impl FnMut(usize) -> b
 }
 
 impl DocumentFlow {
-    fn x(&self, inline: Progress, padding: f32, offset: f32) -> f32 {
-        inline
-            .plus(padding)
-            .plus(self.inline_start)
-            .plus(self.rect.x)
-            .plus(offset)
-            .px()
+    pub(super) fn x(
+        &self,
+        position: Progress,
+        padding: f32,
+        paint_offset: f32,
+        alignment: InlineOffset,
+    ) -> f32 {
+        alignment.project(
+            position
+                .plus(padding)
+                .plus(self.inline_start)
+                .plus(self.rect.x)
+                .plus(paint_offset),
+        )
     }
 
-    pub(super) fn place_inline(&self, fragment: &mut LineFragment<'_, '_>, padding: f32) {
+    pub(super) fn project_inline(
+        &self,
+        fragment: &mut LineFragment<'_, '_>,
+        advance_start: Progress,
+        padding: f32,
+        alignment: InlineOffset,
+    ) {
         let mut advance = fragment.advance_rect.rect();
         let mut paint = fragment.paint_rect.rect();
-        advance.x = self.x(self.inline, padding, 0.0);
-        paint.x = self.x(self.inline, padding, paint.x);
+        advance.x = self.x(advance_start, padding, 0.0, alignment);
+        paint.x = self.x(advance_start, padding, paint.x, alignment);
         fragment.advance_rect = AdvanceRect::new(advance);
         fragment.paint_rect = PaintRect::new(paint);
     }
@@ -329,7 +343,7 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
                             .filter(|_| last + 2 == runs.len()),
                     );
                 !self
-                    .joined_advance(flow.inline.plus(padding), input, closing, joined_text)
+                    .joined_advance(flow.inline.with_inset(padding), input, closing, joined_text)
                     .minus(credit)
                     .exceeds(available.max(padding))
             };
@@ -463,7 +477,7 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
 
     fn joined_advance<'piece>(
         &self,
-        start: Progress,
+        mut extent: FittingAdvance,
         input: impl Iterator<Item = &'piece Piece<'layout, 'dom>>,
         closing: impl Iterator<Item = InlineEdge>,
         text: &mut String,
@@ -472,7 +486,6 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
         'layout: 'piece,
         'dom: 'piece,
     {
-        let mut extent = FittingAdvance::new(start);
         let mut pieces = input.peekable();
         while let Some(piece) = pieces.next() {
             if let Some((source, first, style)) = piece.text()
@@ -626,31 +639,34 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
         'layout: 'piece,
         'dom: 'piece,
     {
-        let mut ascent = self.line_ascent;
-        let mut descent = self.line_descent;
+        let mut line = self.line_metrics;
         if let Some(inline) = self.open_inlines.last() {
-            ascent = ascent.max(inline.active_metrics.ascent);
-            descent = descent.max(inline.active_metrics.descent);
+            line.baseline.include(inline.active_metrics);
         }
         for piece in pieces {
-            let metrics = match piece {
+            let (metrics, align) = match piece {
                 Piece::Fragment(fragment)
                 | Piece::Word(fragment)
                 | Piece::Text(Some(fragment), _)
                 | Piece::Space(fragment)
-                | Piece::HangingSpace(fragment) => FragmentMetrics {
-                    ascent: fragment.ascent,
-                    descent: fragment.descent,
-                },
-                Piece::Start(layout) => compute_text_metrics(self.measurer, layout.style),
+                | Piece::HangingSpace(fragment) => (
+                    FragmentMetrics {
+                        ascent: fragment.ascent,
+                        height: fragment.advance_rect.rect().height,
+                    },
+                    fragment.vertical_alignment(),
+                ),
+                Piece::Start(layout) => (
+                    compute_text_metrics(self.measurer, layout.style),
+                    VerticalAlign::Baseline,
+                ),
                 Piece::End(_) | Piece::Break(_) | Piece::Invisible | Piece::Text(None, _) => {
                     continue;
                 }
             };
-            ascent = ascent.max(metrics.ascent);
-            descent = descent.max(metrics.descent);
+            line.include(metrics, align);
         }
-        f64::from(ascent) + f64::from(descent)
+        line.resolved().height.px_f64()
     }
 
     fn float_band(&self, top: f64, height: f64) -> AvailableBand {
@@ -667,7 +683,7 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
     ) {
         let height = self.prospective_height(content.iter());
         let width = self.joined_advance(
-            Progress::default().plus(2.0 * self.options.padding),
+            FittingAdvance::default().with_inset(2.0 * self.options.padding),
             content.iter(),
             closing_edges.iter().copied(),
             text,
@@ -757,13 +773,14 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
     }
 
     fn place_piece(&mut self, piece: Piece<'layout, 'dom>) {
+        let hangs = matches!(piece, Piece::HangingSpace(_));
         match piece {
             Piece::Fragment(fragment)
             | Piece::Word(fragment)
             | Piece::Text(Some(fragment), _)
             | Piece::Space(fragment)
             | Piece::HangingSpace(fragment) => {
-                self.push_fragment(fragment);
+                self.push_fragment(fragment, hangs);
             }
             Piece::Start(layout) => self.open_inline(layout),
             Piece::End(layout) => self.close_inline(InlineEdge::end(layout.box_metrics())),
@@ -775,13 +792,12 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
     fn open_inline(&mut self, layout: &'layout LayoutBox<'layout, 'dom>) {
         self.resume_inlines();
         let metrics = compute_text_metrics(self.measurer, layout.style);
-        let active_metrics = self
+        let baseline = BaselineMetrics::new(metrics);
+        let mut active_metrics = self
             .open_inlines
             .last()
-            .map_or(metrics, |parent| FragmentMetrics {
-                ascent: parent.active_metrics.ascent.max(metrics.ascent),
-                descent: parent.active_metrics.descent.max(metrics.descent),
-            });
+            .map_or(baseline, |parent| parent.active_metrics);
+        active_metrics.include(baseline);
         let index = self.open_inlines.len();
         self.open_inlines.push(OpenInline {
             layout,
@@ -789,14 +805,13 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
             active_metrics,
             start: None,
         });
-        self.include_line_metrics(metrics.ascent, metrics.descent);
+        self.line_metrics.include(metrics, VerticalAlign::Baseline);
 
         let metrics = layout.box_metrics();
         let edge = InlineEdge::start(metrics);
         let flow = self.document.as_mut().expect("document flow");
-        let advance = flow.inline;
-        let border = advance.plus(edge.margin);
-        flow.inline = border.plus(edge.border).plus(edge.padding);
+        let advance = flow.inline.full;
+        flow.inline = flow.inline.edge(edge);
         self.is_first_in_line &= edge.widths().iter().all(|&width| width == 0.0)
             && metrics.border_top == 0.0
             && metrics.border_bottom == 0.0
@@ -806,7 +821,7 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
             || (self.output == LineOutput::Paint && paints_inline_slice(layout))
         {
             self.slice_owners.push(index);
-            self.start_slice(index, advance, border, true);
+            self.start_slice(index, advance, edge.margin, true);
         }
     }
 
@@ -817,8 +832,8 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
             self.is_first_in_line = false;
         }
         let flow = self.document.as_mut().expect("document flow");
-        let border_end = flow.inline.plus(edge.padding).plus(edge.border);
-        flow.inline = border_end.plus(edge.margin);
+        let border_end = flow.inline.full.plus(edge.padding).plus(edge.border);
+        flow.inline = flow.inline.edge(edge);
         if self.slice_owners.last() == Some(&index) {
             if self.placed_slices == self.slice_owners.len() {
                 self.finish_slice(index, border_end, true);
@@ -832,42 +847,41 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
     pub(super) fn resume_inlines(&mut self) {
         if let Some(inline) = self.open_inlines.last() {
             let metrics = inline.active_metrics;
-            self.include_line_metrics(metrics.ascent, metrics.descent);
+            self.line_metrics.baseline.include(metrics);
         }
         if self.placed_slices < self.slice_owners.len() {
-            let position = self.document.as_ref().expect("document flow").inline;
+            let position = self.document.as_ref().expect("document flow").inline.full;
             while self.placed_slices < self.slice_owners.len() {
                 let index = self.slice_owners[self.placed_slices];
-                self.start_slice(index, position, position, false);
+                self.start_slice(index, position, 0.0, false);
             }
         }
     }
 
-    fn start_slice(&mut self, index: usize, advance: Progress, border: Progress, first: bool) {
+    fn start_slice(&mut self, index: usize, advance: Progress, margin: f32, first: bool) {
         let inline = &mut self.open_inlines[index];
         self.placed_slices += 1;
         let layout = inline.layout;
         let metrics = layout.box_metrics();
-        let flow = self.document.as_ref().expect("document flow");
-        let Length::Px(font_size) = layout.style.font_size();
-        let font_ascent = font_size * 0.8;
+        let font = self.measurer.font_metrics(layout.style);
         let advance_rect = Rectangle {
-            x: flow.x(advance, self.options.padding, 0.0),
+            x: 0.0,
             y: 0.0,
             width: 0.0,
-            height: inline.metrics.height(),
+            height: inline.metrics.height,
         };
         let paint_rect = Rectangle {
-            x: flow.x(border, self.options.padding, 0.0),
+            x: margin,
             y: finite_px(
                 f64::from(inline.metrics.ascent)
-                    - f64::from(font_ascent)
+                    - f64::from(font.ascent)
                     - f64::from(metrics.padding_top)
                     - f64::from(metrics.border_top),
             ),
             width: 0.0,
             height: finite_px(
-                f64::from(font_size)
+                f64::from(font.ascent)
+                    + f64::from(font.descent)
                     + f64::from(metrics.padding_top)
                     + f64::from(metrics.padding_bottom)
                     + f64::from(metrics.border_top)
@@ -877,9 +891,9 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
         inline.start = Some(SliceStart {
             fragment: self.line_fragments.len(),
             advance,
-            border,
+            border: advance.plus(margin),
         });
-        self.line_fragments.push(LineFragment {
+        let mut fragment = LineFragment {
             kind: InlineFragment::Container {
                 layout,
                 first,
@@ -889,9 +903,11 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
             paint_rect: PaintRect::new(paint_rect),
             source_range: None,
             ascent: inline.metrics.ascent,
-            descent: inline.metrics.descent,
+            descent: inline.metrics.descent(),
             baseline: 0.0,
-        });
+        };
+        self.prepare_inline_projection(&mut fragment, advance);
+        self.line_fragments.push(fragment);
     }
 
     fn finish_slice(&mut self, index: usize, border_end: Progress, closes: bool) {
@@ -907,14 +923,14 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
         *last = closes;
         let mut advance = fragment.advance_rect.rect();
         let mut paint = fragment.paint_rect.rect();
-        advance.width = flow.inline.minus(start.advance).px().max(0.0);
+        advance.width = flow.inline.full.minus(start.advance).px().max(0.0);
         paint.width = border_end.minus(start.border).px().max(0.0);
         fragment.advance_rect = AdvanceRect::new(advance);
         fragment.paint_rect = PaintRect::new(paint);
     }
 
     pub(super) fn finish_line_inlines(&mut self) {
-        let end = self.document.as_ref().expect("document flow").inline;
+        let end = self.document.as_ref().expect("document flow").inline.full;
         for placed in 0..self.placed_slices {
             self.finish_slice(self.slice_owners[placed], end, false);
         }

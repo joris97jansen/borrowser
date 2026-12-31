@@ -1,6 +1,6 @@
 version: 1
 property-value-boundaries
-properties: 86
+properties: 87
 property[0]: BackgroundColor (background-color)
   specified-value: color
   computed-value: absolute-color
@@ -517,3 +517,9 @@ property[85]: ColumnRuleColor (column-rule-color)
   inheritance: not-inherited
   initial: currentcolor
   conversion: normalize-advanced-layout-components
+property[86]: VerticalAlign (vertical-align)
+  specified-value: vertical-align
+  computed-value: vertical-align
+  inheritance: not-inherited
+  initial: baseline
+  conversion: keyword-to-computed-enum

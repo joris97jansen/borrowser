@@ -1,6 +1,6 @@
 version: 1
 property-invalidation-classification
-properties: 86
+properties: 87
 property[0]: background-color
   css-impact: paint
   computed-style-projection: paint-only
@@ -1290,4 +1290,19 @@ property[85]: column-rule-color
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: false
+  runtime-requires-paint: true
+property[86]: vertical-align
+  css-impact: layout+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
   runtime-requires-paint: true

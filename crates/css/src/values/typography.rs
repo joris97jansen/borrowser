@@ -155,6 +155,12 @@ typography_keywords!(TextAlign {
     Justify => "justify",
 });
 
+typography_keywords!(VerticalAlign {
+    Baseline => "baseline",
+    Top => "top",
+    Bottom => "bottom",
+});
+
 typography_keywords!(OverflowWrap {
     Normal => "normal",
     Anywhere => "anywhere",

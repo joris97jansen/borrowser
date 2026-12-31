@@ -1,14 +1,18 @@
-use css::{ComputedStyle, values::WhiteSpace};
+use css::{
+    ComputedStyle,
+    values::{TextAlign, VerticalAlign, WhiteSpace},
+};
 
 use crate::float::FloatExclusions;
 use crate::{Rectangle, TextMeasurer};
 
-use super::super::metrics::compute_strut_metrics;
+use super::super::metrics::{FragmentMetrics, LineMetrics, compute_strut_metrics};
 use super::super::options::InlineLayoutOptions;
-use super::super::progress::Progress;
+use super::super::progress::{FittingAdvance, Progress};
 use super::super::tokens::InlineToken;
 use super::super::types::{LineBox, LineFragment};
 use super::document::OpenInline;
+use super::line::InlineOffset;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum LineOutput {
@@ -20,9 +24,10 @@ pub(super) enum LineOutput {
 
 pub(super) struct DocumentFlow {
     pub(super) white_space: WhiteSpace,
+    pub(super) text_align: TextAlign,
     pub(super) rect: Rectangle,
     pub(super) top: Progress,
-    pub(super) inline: Progress,
+    pub(super) inline: FittingAdvance,
     pub(super) inline_start: f32,
     pub(super) inline_size: f32,
 }
@@ -39,14 +44,14 @@ pub(super) struct InlineLayoutEngine<'m, 'style_tree, 'dom> {
     pub(super) measured_height: f32,
     pub(super) output: LineOutput,
     pub(super) base_line_height: f32,
-    pub(super) base_ascent: f32,
-    pub(super) base_descent: f32,
+    pub(super) base_strut: FragmentMetrics,
     pub(super) lines: Vec<LineBox<'style_tree, 'dom>>,
     pub(super) line_fragments: Vec<LineFragment<'style_tree, 'dom>>,
+    // The local advance of each fragment when this line may shift on alignment.
+    pub(super) pending_inline_positions: Vec<Progress>,
     pub(super) cursor_x: f32,
     pub(super) cursor_y: f32,
-    pub(super) line_ascent: f32,
-    pub(super) line_descent: f32,
+    pub(super) line_metrics: LineMetrics,
     pub(super) is_first_in_line: bool,
     pub(super) current_line_start_idx: usize,
     pub(super) line_source_start: Option<usize>,
@@ -109,14 +114,13 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             measured_height: 0.0,
             output: LineOutput::All,
             base_line_height,
-            base_ascent: base_strut.ascent,
-            base_descent: base_strut.descent,
+            base_strut,
             lines: Vec::new(),
             line_fragments: Vec::new(),
+            pending_inline_positions: Vec::new(),
             cursor_x: line_start_x,
             cursor_y: rect.y + padding,
-            line_ascent: base_strut.ascent,
-            line_descent: base_strut.descent,
+            line_metrics: LineMetrics::new(base_strut),
             is_first_in_line: true,
             current_line_start_idx: 0,
             line_source_start: None,
@@ -138,9 +142,10 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
         let mut engine = Self::new(measurer, rect, block_style, options, height);
         engine.document = Some(DocumentFlow {
             white_space: block_style.white_space(),
+            text_align: block_style.text_align(),
             rect,
             top: Progress::default().plus(options.padding),
-            inline: Progress::default(),
+            inline: FittingAdvance::default(),
             inline_start: 0.0,
             inline_size: rect.width,
         });
@@ -155,7 +160,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
 
     pub(super) fn reset_inline_cursor(&mut self) {
         if let Some(flow) = &mut self.document {
-            flow.inline = Progress::default();
+            flow.inline = FittingAdvance::default();
             flow.inline_start = 0.0;
             flow.inline_size = flow.rect.width;
         } else {
@@ -163,30 +168,51 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
         }
     }
 
-    pub(super) fn push_fragment(&mut self, mut fragment: LineFragment<'style_tree, 'dom>) {
+    pub(super) fn push_fragment(
+        &mut self,
+        mut fragment: LineFragment<'style_tree, 'dom>,
+        hangs: bool,
+    ) {
         let advance = fragment.advance_rect.rect();
-        if self.document.is_some() {
+        let alignment = if self.document.is_some() {
             self.resume_inlines();
             let flow = self.document.as_mut().expect("document flow");
+            let position = flow.inline.full;
+            flow.inline = flow.inline.text(advance.width, hangs);
             if self.output != LineOutput::Height {
-                flow.place_inline(&mut fragment, self.options.padding);
+                self.prepare_inline_projection(&mut fragment, position);
             }
-            flow.inline = flow.inline.plus(advance.width);
+            fragment.vertical_alignment()
         } else {
             self.cursor_x += advance.width;
-        }
+            VerticalAlign::Baseline
+        };
 
         self.is_first_in_line = false;
-        self.include_line_metrics(fragment.ascent, fragment.descent);
+        self.line_metrics.include(
+            FragmentMetrics {
+                ascent: fragment.ascent,
+                height: advance.height,
+            },
+            alignment,
+        );
         self.note_source_range(fragment.source_range);
         if self.output != LineOutput::Height {
             self.line_fragments.push(fragment);
         }
     }
 
-    pub(super) fn include_line_metrics(&mut self, ascent: f32, descent: f32) {
-        self.line_ascent = self.line_ascent.max(ascent);
-        self.line_descent = self.line_descent.max(descent);
+    pub(super) fn prepare_inline_projection(
+        &mut self,
+        fragment: &mut LineFragment<'_, '_>,
+        position: Progress,
+    ) {
+        let flow = self.document.as_ref().expect("document flow");
+        if flow.may_shift() {
+            self.pending_inline_positions.push(position);
+        } else {
+            flow.project_inline(fragment, position, self.options.padding, InlineOffset::None);
+        }
     }
 
     pub(super) fn layout(mut self, tokens: Vec<InlineToken<'style_tree, 'dom>>) -> Self {

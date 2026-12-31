@@ -1,6 +1,6 @@
 version: 1
 property-value-parsing
-properties: 86
+properties: 87
 property[0]: background-color
   property: background-color
   specified-contract: color
@@ -775,3 +775,12 @@ property[85]: column-rule-color
   specified: currentcolor
   computed-kind: column-rule-color
   computed: currentcolor
+property[86]: vertical-align
+  property: vertical-align
+  specified-contract: vertical-align
+  computed-contract: vertical-align
+  conversion: keyword-to-computed-enum
+  specified-kind: vertical-align
+  specified: top
+  computed-kind: vertical-align
+  computed: top

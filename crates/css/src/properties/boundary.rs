@@ -186,6 +186,7 @@ fn specified_to_computed_conversion_rule(
         | (PropertySpecifiedValueKind::OverflowWrap, PropertyComputedValueKind::OverflowWrap)
         | (PropertySpecifiedValueKind::WordBreak, PropertyComputedValueKind::WordBreak)
         | (PropertySpecifiedValueKind::TextAlign, PropertyComputedValueKind::TextAlign)
+        | (PropertySpecifiedValueKind::VerticalAlign, PropertyComputedValueKind::VerticalAlign)
         | (PropertySpecifiedValueKind::TextTransform, PropertyComputedValueKind::TextTransform) => {
             SpecifiedToComputedConversionRule::KeywordToComputedEnum
         }

@@ -93,10 +93,11 @@ pub enum PropertyId {
     ColumnRuleWidth,
     ColumnRuleStyle,
     ColumnRuleColor,
+    VerticalAlign,
 }
 
 impl PropertyId {
-    pub const ALL: [Self; 86] = [
+    pub const ALL: [Self; 87] = [
         Self::BackgroundColor,
         Self::BorderBottomColor,
         Self::BorderBottomStyle,
@@ -183,6 +184,7 @@ impl PropertyId {
         Self::ColumnRuleWidth,
         Self::ColumnRuleStyle,
         Self::ColumnRuleColor,
+        Self::VerticalAlign,
     ];
 
     pub const fn as_index(self) -> usize {
@@ -273,6 +275,7 @@ impl PropertyId {
             Self::ColumnRuleWidth => 83,
             Self::ColumnRuleStyle => 84,
             Self::ColumnRuleColor => 85,
+            Self::VerticalAlign => 86,
         }
     }
 
@@ -382,6 +385,7 @@ const fn default_length_sign_policy(
         | PropertySpecifiedValueKind::FontWeight
         | PropertySpecifiedValueKind::OverflowWrap
         | PropertySpecifiedValueKind::TextAlign
+        | PropertySpecifiedValueKind::VerticalAlign
         | PropertySpecifiedValueKind::TextTransform
         | PropertySpecifiedValueKind::WhiteSpace
         | PropertySpecifiedValueKind::WordBreak
@@ -428,6 +432,7 @@ pub enum PropertySpecifiedValueKind {
     LineHeight,
     OverflowWrap,
     TextAlign,
+    VerticalAlign,
     TextTransform,
     WhiteSpace,
     WordBreak,
@@ -458,6 +463,7 @@ impl PropertySpecifiedValueKind {
             Self::LineHeight => "line-height",
             Self::OverflowWrap => "overflow-wrap",
             Self::TextAlign => "text-align",
+            Self::VerticalAlign => "vertical-align",
             Self::TextTransform => "text-transform",
             Self::WhiteSpace => "white-space",
             Self::WordBreak => "word-break",
@@ -495,6 +501,7 @@ pub enum PropertyComputedValueKind {
     LineHeight,
     OverflowWrap,
     TextAlign,
+    VerticalAlign,
     TextTransform,
     WhiteSpace,
     WordBreak,
@@ -525,6 +532,7 @@ impl PropertyComputedValueKind {
             Self::LineHeight => "line-height",
             Self::OverflowWrap => "overflow-wrap",
             Self::TextAlign => "text-align",
+            Self::VerticalAlign => "vertical-align",
             Self::TextTransform => "text-transform",
             Self::WhiteSpace => "white-space",
             Self::WordBreak => "word-break",
@@ -801,6 +809,7 @@ pub enum InitialStyleValue {
     LineHeightNormal,
     OverflowWrapNormal,
     TextAlignStart,
+    VerticalAlignBaseline,
     TextTransformNone,
     WhiteSpaceNormal,
     WordBreakNormal,
@@ -833,6 +842,7 @@ impl InitialStyleValue {
             Self::LineHeightNormal => "normal",
             Self::OverflowWrapNormal => "normal",
             Self::TextAlignStart => "start",
+            Self::VerticalAlignBaseline => "baseline",
             Self::TextTransformNone => "none",
             Self::WhiteSpaceNormal => "normal",
             Self::WordBreakNormal => "normal",

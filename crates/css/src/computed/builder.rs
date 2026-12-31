@@ -129,6 +129,10 @@ impl ComputedStyleBuilder {
         let ComputedValue::TextAlign(text_align) = self.entries[&PropertyId::TextAlign] else {
             unreachable!("text-align must have its registered computed value kind");
         };
+        let ComputedValue::VerticalAlign(vertical_align) = self.entries[&PropertyId::VerticalAlign]
+        else {
+            unreachable!("vertical-align must have its registered computed value kind");
+        };
         let ComputedValue::TextTransform(text_transform) = self.entries[&PropertyId::TextTransform]
         else {
             unreachable!("text-transform must have its registered computed value kind");
@@ -154,6 +158,7 @@ impl ComputedStyleBuilder {
             line_height,
             overflow_wrap,
             text_align,
+            vertical_align,
             text_transform,
             white_space,
             word_break,

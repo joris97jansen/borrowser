@@ -364,6 +364,7 @@ fn computed_value_normalization_matches_property_metadata_for_supported_subset()
             PropertyId::ColumnRuleColor,
             "column-rule-color: currentcolor",
         ),
+        (PropertyId::VerticalAlign, "vertical-align: top"),
     ];
 
     for property in property_registry().ids() {

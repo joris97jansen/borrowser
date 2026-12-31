@@ -126,6 +126,7 @@ fn parse_specified_value_component(
         PropertySpecifiedValueKind::FontStyle
         | PropertySpecifiedValueKind::OverflowWrap
         | PropertySpecifiedValueKind::TextAlign
+        | PropertySpecifiedValueKind::VerticalAlign
         | PropertySpecifiedValueKind::TextTransform
         | PropertySpecifiedValueKind::WhiteSpace
         | PropertySpecifiedValueKind::WordBreak => parse_typography_keyword(property, component)?,

@@ -493,15 +493,16 @@ mod tests {
         assert_eq!(
             lines,
             concat!(
-                "version: 2\n",
+                "version: 3\n",
                 "layout-inline-lines\n",
                 "context=b2 source=anonymous-block(anchor=2) width=120.00 lines=2\n",
-                "  line=0 x=4.00 y=6.00 w=65.00 h=24.00 baseline=24.00 ascent=18.00 descent=6.00 end=soft-wrap\n",
-                "    inline box=b3 first=true last=false advance=(x=4.00 y=6.00 w=65.00 h=24.00) paint=(x=4.00 y=8.00 w=65.00 h=20.00) baseline=24.00\n",
-                "    text box=b4 container=b3 bytes=8 advance=(x=5.00 y=6.00 w=64.00 h=24.00) paint=(x=5.00 y=6.00 w=64.00 h=24.00) baseline=24.00\n",
-                "  line=1 x=4.00 y=30.00 w=66.00 h=24.00 baseline=48.00 ascent=18.00 descent=6.00 end=end-of-content\n",
-                "    inline box=b3 first=false last=true advance=(x=4.00 y=30.00 w=66.00 h=24.00) paint=(x=4.00 y=32.00 w=66.00 h=20.00) baseline=48.00\n",
-                "    text box=b4 container=b3 bytes=8 advance=(x=4.00 y=30.00 w=64.00 h=24.00) paint=(x=4.00 y=30.00 w=64.00 h=24.00) baseline=48.00\n",
+                "  strut text-align=start line-height=normal used=24.00 font-ascent=16.00 font-descent=4.00 leading=4.00\n",
+                "  line=0 x=4.00 y=6.00 w=65.00 h=24.00 baseline=24.00 ascent=18.00 descent=6.00 end=soft-wrap align-offset=0.00\n",
+                "    inline box=b3 first=true last=false advance=(x=4.00 y=6.00 w=65.00 h=24.00) paint=(x=4.00 y=8.00 w=65.00 h=20.00) baseline=24.00 vertical-align=baseline ascent=18.00 descent=6.00 line-height=normal used=24.00 font-ascent=16.00 font-descent=4.00 leading=4.00\n",
+                "    text box=b4 container=b3 bytes=8 advance=(x=5.00 y=6.00 w=64.00 h=24.00) paint=(x=5.00 y=6.00 w=64.00 h=24.00) baseline=24.00 vertical-align=baseline ascent=18.00 descent=6.00 line-height=normal used=24.00 font-ascent=16.00 font-descent=4.00 leading=4.00\n",
+                "  line=1 x=4.00 y=30.00 w=66.00 h=24.00 baseline=48.00 ascent=18.00 descent=6.00 end=end-of-content align-offset=0.00\n",
+                "    inline box=b3 first=false last=true advance=(x=4.00 y=30.00 w=66.00 h=24.00) paint=(x=4.00 y=32.00 w=66.00 h=20.00) baseline=48.00 vertical-align=baseline ascent=18.00 descent=6.00 line-height=normal used=24.00 font-ascent=16.00 font-descent=4.00 leading=4.00\n",
+                "    text box=b4 container=b3 bytes=8 advance=(x=4.00 y=30.00 w=64.00 h=24.00) paint=(x=4.00 y=30.00 w=64.00 h=24.00) baseline=48.00 vertical-align=baseline ascent=18.00 descent=6.00 line-height=normal used=24.00 font-ascent=16.00 font-descent=4.00 leading=4.00\n",
             )
         );
         let snapshot = super::super::PaintPhaseInput::new(&layout)

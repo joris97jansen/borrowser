@@ -76,7 +76,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             source: ctx.text_source,
             text,
             style,
-            decoration: text_decoration_for_fragment(style, &ctx, paint_metrics.descent),
+            decoration: text_decoration_for_fragment(style, &ctx, paint_metrics.descent()),
             action: ctx.to_action(),
             source_range: None,
             line_metrics,
@@ -111,7 +111,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
         let line_metrics = compute_text_metrics(self.measurer, style);
         let paint_metrics = compute_text_paint_metrics(self.measurer, style, line_metrics);
         let action = ctx.to_action();
-        let decoration = text_decoration_for_fragment(style, &ctx, paint_metrics.descent);
+        let decoration = text_decoration_for_fragment(style, &ctx, paint_metrics.descent());
 
         self.push_text_fragment(TextFragmentSpec {
             container: ctx.container,
@@ -137,7 +137,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
         let line_metrics = compute_text_metrics(self.measurer, style);
         let paint_metrics = compute_text_paint_metrics(self.measurer, style, line_metrics);
         let action = ctx.to_action();
-        let decoration = text_decoration_for_fragment(style, &ctx, paint_metrics.descent);
+        let decoration = text_decoration_for_fragment(style, &ctx, paint_metrics.descent());
 
         let mut remaining_text = text;
         let mut remaining_source_start = source_range.map(|(start, _)| start);
@@ -236,7 +236,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
     }
 
     fn push_text_fragment(&mut self, spec: TextFragmentSpec<'style_tree>) {
-        self.push_fragment(self.text_fragment(spec));
+        self.push_fragment(self.text_fragment(spec), false);
     }
 
     fn text_fragment(
@@ -247,7 +247,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             x: self.cursor_x,
             y: self.cursor_y,
             width: spec.width,
-            height: spec.line_metrics.height(),
+            height: spec.line_metrics.height,
         };
 
         LineFragment {
@@ -262,12 +262,12 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             advance_rect: AdvanceRect::new(advance),
             paint_rect: PaintRect::new(Rectangle {
                 y: advance.y + (spec.line_metrics.ascent - spec.paint_metrics.ascent),
-                height: spec.paint_metrics.height(),
+                height: spec.paint_metrics.height,
                 ..advance
             }),
             source_range: spec.source_range,
             ascent: spec.line_metrics.ascent,
-            descent: spec.line_metrics.descent,
+            descent: spec.line_metrics.descent(),
             baseline: 0.0,
         }
     }

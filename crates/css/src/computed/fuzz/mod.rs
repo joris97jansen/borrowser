@@ -413,6 +413,7 @@ fn property_computed_kind_label(kind: PropertyComputedValueKind) -> &'static str
         PropertyComputedValueKind::LineHeight => kind.as_debug_label(),
         PropertyComputedValueKind::OverflowWrap => kind.as_debug_label(),
         PropertyComputedValueKind::TextAlign => kind.as_debug_label(),
+        PropertyComputedValueKind::VerticalAlign => kind.as_debug_label(),
         PropertyComputedValueKind::TextTransform => kind.as_debug_label(),
         PropertyComputedValueKind::WhiteSpace => kind.as_debug_label(),
         PropertyComputedValueKind::WordBreak => kind.as_debug_label(),

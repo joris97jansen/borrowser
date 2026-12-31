@@ -1,6 +1,6 @@
 version: 1
 property-registry-metadata
-properties: 86
+properties: 87
 property[0]: background-color
   inheritance: not-inherited
   initial: transparent
@@ -689,3 +689,11 @@ property[85]: column-rule-color
   invalid-value-policy: reject-declaration
   length-sign: not-length
   invalidation-impact: paint
+property[86]: vertical-align
+  inheritance: not-inherited
+  initial: baseline
+  specified-value: vertical-align
+  computed-value: vertical-align
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: layout+paint

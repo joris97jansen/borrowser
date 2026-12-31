@@ -43,7 +43,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             paint_rect,
             source_range: None,
             ascent: metrics.ascent,
-            descent: metrics.descent,
+            descent: metrics.descent(),
             baseline: 0.0,
         }
     }
@@ -103,7 +103,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             paint_rect,
             source_range: None,
             ascent: metrics.ascent,
-            descent: metrics.descent,
+            descent: metrics.descent(),
             baseline: 0.0,
         }
     }

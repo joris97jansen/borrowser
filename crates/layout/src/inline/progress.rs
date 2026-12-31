@@ -48,6 +48,14 @@ impl Progress {
     }
 
     pub(super) fn px(self) -> f32 {
+        self.scaled_px(0)
+    }
+
+    pub(super) fn half_px(self) -> f32 {
+        self.scaled_px(1)
+    }
+
+    fn scaled_px(self, extra_shift: u64) -> f32 {
         let Some(high) = self.0.iter().rposition(|&digit| digit != 0) else {
             return 0.0;
         };
@@ -66,8 +74,27 @@ impl Progress {
         // Each low digit skipped scales by 2^32. The extra bit halves
         // the 2^-149 unit. Use an exact normal binary64 power of two so
         // even the smallest subnormal pixel survives rescaling.
-        let scale = f64::from_bits((1023 - 150 + 32 * low as u64) << 52);
+        let scale = f64::from_bits((1023 - 150 - extra_shift + 32 * low as u64) << 52);
         ((f64::from(rounded) * scale) as f32).clamp(-f32::MAX, f32::MAX)
+    }
+
+    pub(super) fn px_f64(self) -> f64 {
+        // The float band uses f64 to retain small extents next to large coordinates.
+        let integer = self.0.iter().rev().fold(0.0, |head, &digit| {
+            head * 4_294_967_296.0 + f64::from(digit)
+        });
+        integer * f64::from(f32::from_bits(1))
+    }
+
+    pub(super) fn sum(mut self, other: Self) -> Self {
+        let mut carry = 0i64;
+        for (digit, other) in self.0.iter_mut().zip(other.0) {
+            carry += i64::from(*digit) + i64::from(other);
+            *digit = carry as i32;
+            carry = (carry - i64::from(*digit)) >> 32;
+        }
+        debug_assert_eq!(carry, 0);
+        self
     }
 
     pub(super) fn exceeds(self, limit: f32) -> bool {
@@ -88,8 +115,9 @@ impl Progress {
 
 /// Keep preserved trailing whitespace in the placed advance while excluding
 /// it from fit and min-content calculations.
+#[derive(Clone, Copy, Default)]
 pub(super) struct FittingAdvance {
-    full: Progress,
+    pub(super) full: Progress,
     pub(super) fitting: Progress,
 }
 
@@ -98,6 +126,13 @@ impl FittingAdvance {
         Self {
             full: start,
             fitting: start,
+        }
+    }
+
+    pub(super) fn with_inset(self, inset: f32) -> Self {
+        Self {
+            full: self.full.plus(inset),
+            fitting: self.fitting.plus(inset),
         }
     }
 

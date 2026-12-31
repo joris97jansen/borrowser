@@ -85,4 +85,5 @@
   column-rule-width: thick;
   column-rule-style: dashed;
   column-rule-color: currentcolor;
+  vertical-align: top;
 }
