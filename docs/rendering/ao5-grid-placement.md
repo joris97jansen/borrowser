@@ -59,9 +59,8 @@ track. A requested `dense` flow uses sparse placement on the requested axis.
 Item generation for `display: contents` and generated pseudo-elements follows
 the engine's current box generation limits.
 
-[AO6](https://github.com/joris97jansen/borrowser/issues/1187) covers track
-sizes, intrinsic contributions, gap resolution, alignment and final item
-rectangles. The current paint handoff uses normal-flow geometry.
+[AO6](ao6-grid-sizing.md) sizes the tracks and gutters, determines item
+alignment and hands final item rectangles to Paint through ordinary box geometry.
 Grid-area containing blocks for positioned children and order-modified
 painting are part of the later AO integration work.
 

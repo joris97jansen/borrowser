@@ -61,10 +61,16 @@ It expands numeric explicit templates, supports sparse row and column
 auto-placement, creates implicit tracks on either side, and exposes the
 results in a retained Layout snapshot.
 
+[AO6](rendering/ao6-grid-sizing.md) sizes explicit and implicit Grid tracks
+using fixed, percentage, fractional and intrinsic bounds, resolves the scoped
+spanning contributions and gutters, and lays out and aligns items against
+their areas. The retained Grid snapshot exposes used tracks and item geometry.
+
 Missing:
 
 - named line definitions and named line and area placement, dense packing, and automatic repeats
-- track and item sizing, intrinsic contributions, gap resolution and alignment
+- subgrid and masonry, mixed-function spanning redistribution, baseline sharing, auto margins,
+  orthogonal writing modes, and block-dependent column remeasurement
 - grid-area containing blocks for positioned children, order-modified painting and fragmentation
 - item generation for `display: contents` and generated pseudo-elements
 

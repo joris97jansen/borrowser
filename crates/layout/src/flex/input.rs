@@ -125,6 +125,7 @@ pub(crate) fn definite_inline_basis(size: UsedAxisSize) -> Option<CssPx> {
             | SizeResolutionReason::PercentageOfDefiniteContainingBlock
             | SizeResolutionReason::AutoStretchToContainingBlock
             | SizeResolutionReason::FlexDistributed
+            | SizeResolutionReason::GridStretch
     )
     .then_some(size.value())
 }

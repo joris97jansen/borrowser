@@ -2104,6 +2104,11 @@ fn ao5_runtime_paints_grid_children_across_retained_frames() {
             .map(|(text, _)| text.as_str())
             .collect::<Vec<_>>(),
         ["A", "B", "C", "D"],
+        "{}",
+        tab.page
+            .retained_paint_artifact()
+            .unwrap()
+            .to_debug_snapshot(),
     );
     let before = tab.page.retained_render_state_debug_snapshot();
     assert_eq!(draw(&mut tab), fresh);
@@ -2112,6 +2117,60 @@ fn ao5_runtime_paints_grid_children_across_retained_frames() {
         after.layout_artifacts.stats.reuse_count,
         before.layout_artifacts.stats.reuse_count + 1
     );
+    assert_eq!(
+        after.paint_artifacts.stats.reuse_count,
+        before.paint_artifacts.stats.reuse_count + 1
+    );
+}
+
+#[test]
+fn ao6_grid_paints_aligned_items_and_replays_current_geometry() {
+    use super::support::{element_id, publish_addressing_patches};
+    use html::{DomPatch, PatchKey};
+
+    let mut tab = tab_with_render_document(include_str!(
+        "../../../../conformance/fixtures/layout-grid-sizing.html"
+    ));
+    let ctx = Context::default();
+    let item = element_id(tab.page.dom.as_deref().unwrap(), "item");
+    let draw = |tab: &mut Tab| {
+        let output = aq5_frame(tab, &ctx, aq2_input(640., 480., 1.));
+        let color = egui::Color32::from_rgb(136, 68, 170);
+        let filled: Vec<_> = output
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Rect(rect) if rect.fill == color => Some(rect.rect),
+                _ => None,
+            })
+            .collect();
+        let [rect]: [_; 1] = filled.try_into().expect("single Grid item fill");
+        rect
+    };
+    let expected = |x| egui::Rect::from_min_size(egui::pos2(x, 15.), egui::vec2(20., 10.));
+    assert_eq!(draw(&mut tab), expected(40.));
+
+    publish_addressing_patches(
+        &mut tab,
+        vec![DomPatch::SetAttributes {
+            key: PatchKey::from_id(item),
+            attributes: vec![
+                html::internal::unqualified_attribute("id", "item"),
+                html::internal::unqualified_attribute("class", "end"),
+            ],
+        }],
+    )
+    .unwrap();
+    assert_eq!(draw(&mut tab), expected(120.));
+    let before = tab.page.retained_render_state_debug_snapshot();
+    assert_eq!(draw(&mut tab), expected(120.));
+    let after = tab.page.retained_render_state_debug_snapshot();
+    assert_eq!(before.layout_artifacts.key, after.layout_artifacts.key);
+    assert_eq!(
+        after.layout_artifacts.stats.reuse_count,
+        before.layout_artifacts.stats.reuse_count + 1
+    );
+    assert_eq!(before.paint_artifacts.key, after.paint_artifacts.key);
     assert_eq!(
         after.paint_artifacts.stats.reuse_count,
         before.paint_artifacts.stats.reuse_count + 1

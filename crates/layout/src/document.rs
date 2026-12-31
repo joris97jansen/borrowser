@@ -120,6 +120,8 @@ fn layout_box_from_generated_tree<'style_tree, 'dom>(
         flex_item_cross_axis: None,
         flex_lines: Box::default(),
         grid,
+        grid_layout: None,
+        grid_area: None,
         list_marker: box_node.list_marker(),
         replaced: box_node.replaced(),
         replaced_presentation: box_node.replaced_presentation().cloned(),

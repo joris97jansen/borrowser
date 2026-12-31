@@ -1,0 +1,11 @@
+{
+  "id": "layout/grid-sizing",
+  "input": "layout-grid-sizing.html",
+  "requires_javascript": false,
+  "classification": { "kind": "runnable" },
+  "observations": {
+    "layout": { "kind": "compare", "targets": ["grid", "item"] }
+  },
+  "expectation": { "kind": "match" },
+  "expected": { "kind": "projection", "path": "layout-grid-sizing.expected.json" }
+}

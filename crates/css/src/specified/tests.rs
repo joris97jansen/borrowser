@@ -544,6 +544,8 @@ fn supported_property_metadata_matches_emitted_specified_value_kinds() {
         (PropertyId::AlignContent, "align-content: last baseline"),
         (PropertyId::AlignItems, "align-items: safe center"),
         (PropertyId::AlignSelf, "align-self: stretch"),
+        (PropertyId::JustifyItems, "justify-items: safe right"),
+        (PropertyId::JustifySelf, "justify-self: auto"),
         (PropertyId::RowGap, "row-gap: normal"),
         (PropertyId::ColumnGap, "column-gap: 12%"),
         (

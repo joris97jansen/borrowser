@@ -99,10 +99,12 @@ pub enum PropertyId {
     TextDecorationThickness,
     TextUnderlineOffset,
     TextUnderlinePosition,
+    JustifyItems,
+    JustifySelf,
 }
 
 impl PropertyId {
-    pub const ALL: [Self; 92] = [
+    pub const ALL: [Self; 94] = [
         Self::BackgroundColor,
         Self::BorderBottomColor,
         Self::BorderBottomStyle,
@@ -195,6 +197,8 @@ impl PropertyId {
         Self::TextDecorationThickness,
         Self::TextUnderlineOffset,
         Self::TextUnderlinePosition,
+        Self::JustifyItems,
+        Self::JustifySelf,
     ];
 
     pub const fn as_index(self) -> usize {
@@ -291,6 +295,8 @@ impl PropertyId {
             Self::TextDecorationThickness => 89,
             Self::TextUnderlineOffset => 90,
             Self::TextUnderlinePosition => 91,
+            Self::JustifyItems => 92,
+            Self::JustifySelf => 93,
         }
     }
 

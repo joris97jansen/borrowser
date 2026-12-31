@@ -1,6 +1,6 @@
 use css::ComputedStyle;
 
-use crate::{LayoutBox, Rectangle, TextMeasurer};
+use crate::{LayoutBox, Rectangle, SizeResolutionReason, TextMeasurer};
 
 use super::super::options::InlineLayoutOptions;
 use super::super::tokens::{InlineToken, collect_inline_tokens_for_block_layout};
@@ -66,14 +66,18 @@ fn layout_for_paint<'style_tree, 'dom>(
 ) -> Vec<LineBox<'style_tree, 'dom>> {
     // A definite height limits atomic placement, while the overflow
     // policy clips positioned text and ordinary inline slices in Paint.
-    let natural = block
-        .used_content_size
-        .is_some_and(|size| size.block().is_natural_block_size());
+    // Grid stretch sets the box height, while its inline content still
+    // produces fragments that can overflow the item and reach Paint.
+    let can_overflow = block.used_content_size.is_some_and(|size| {
+        let block = size.block();
+        block.is_natural_block_size()
+            || block.preferred_reason() == SizeResolutionReason::GridStretch
+    });
     layout_document_lines(
         measurer,
         rect,
         block,
-        (!natural).then_some(rect.height),
+        (!can_overflow).then_some(rect.height),
         output,
     )
 }

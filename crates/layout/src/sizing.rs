@@ -1381,6 +1381,7 @@ pub enum SizeResolutionReason {
     IntrinsicAspectRatioTransfer,
     ShrinkToFit,
     FlexDistributed,
+    GridStretch,
     DeferredIndefinitePercentage,
     UnsupportedDeferred,
 }
@@ -1396,6 +1397,7 @@ impl SizeResolutionReason {
             Self::IntrinsicAspectRatioTransfer => "intrinsic-aspect-ratio-transfer",
             Self::ShrinkToFit => "shrink-to-fit",
             Self::FlexDistributed => "flex-distributed",
+            Self::GridStretch => "grid-stretch",
             Self::DeferredIndefinitePercentage => "deferred-indefinite-percentage",
             Self::UnsupportedDeferred => "unsupported-deferred",
         }

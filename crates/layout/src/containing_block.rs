@@ -56,6 +56,7 @@ pub enum ContainingBlockReference {
     Initial,
     FixedViewport,
     ContentBox(BoxId),
+    GridArea { grid: BoxId, item: BoxId },
     PaddingBox(BoxId),
 }
 
@@ -111,6 +112,7 @@ impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
                 else {
                     return initial.flow_reference();
                 };
+                reference = flow_reference_for_box(layout, reference);
                 if layout.inline_formatting_participation() != InlineFormattingParticipation::None {
                     reference.percentage_block_basis = AvailableSize::Indefinite;
                 }
@@ -167,6 +169,34 @@ pub(crate) fn flow_reference_for_children(
     (layout.establishes_containing_block()
         && layout.display_behavior() != DisplayBoxBehavior::DocumentRoot)
         .then(|| reference_for_box(layout, BoxEdge::Content, has_origin))
+}
+
+/// A Grid item's normal-flow reference is its own area within the parent.
+pub(crate) fn flow_reference_for_box(
+    child: &LayoutBox<'_, '_>,
+    parent: ContainingBlock,
+) -> ContainingBlock {
+    let (Some(area), ContainingBlockReference::ContentBox(grid)) = (child.grid_area, parent.id)
+    else {
+        return parent;
+    };
+    let block_size = AvailableSize::Definite(CssPx::saturating(area.height));
+    ContainingBlock {
+        id: ContainingBlockReference::GridArea {
+            grid,
+            item: child.box_id(),
+        },
+        origin: parent.origin.map(|[x, y]| {
+            [
+                SignedCssPx::saturating(x + area.x).get(),
+                SignedCssPx::saturating(y + area.y).get(),
+            ]
+        }),
+        inline_size: AvailableSize::Definite(CssPx::saturating(area.width)),
+        block_size,
+        percentage_block_basis: block_size,
+        unsupported_inline_ancestor: None,
+    }
 }
 
 enum BoxEdge {

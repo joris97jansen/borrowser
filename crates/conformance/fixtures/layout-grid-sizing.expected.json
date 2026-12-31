@@ -1,0 +1,24 @@
+{
+  "dom": { "state": "not_requested" },
+  "styles": [],
+  "layout": {
+    "state": "observed",
+    "value": [
+      {
+        "target": "grid",
+        "value": {
+          "state": "present",
+          "value": [{ "left": 0.0, "top": 0.0, "right": 140.0, "bottom": 40.0 }]
+        }
+      },
+      {
+        "target": "item",
+        "value": {
+          "state": "present",
+          "value": [{ "left": 40.0, "top": 15.0, "right": 60.0, "bottom": 25.0 }]
+        }
+      }
+    ]
+  },
+  "canvas": { "state": "not_requested" }
+}

@@ -947,6 +947,26 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; PropertyId::
             PropertyInvalidationImpact::inherited_paint(),
         ),
     ),
+    PropertyRegistration::new(
+        PropertyId::JustifyItems,
+        "justify-items",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::NormalItems),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::ItemAlignment),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::ItemAlignment),
+            PropertyInvalidationImpact::layout_and_paint(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::JustifySelf,
+        "justify-self",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::AutoSelf),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::ItemAlignment),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::ItemAlignment),
+            PropertyInvalidationImpact::layout_and_paint(),
+        ),
+    ),
 ];
 
 pub(super) const PROPERTY_LOOKUP_BY_NAME: [PropertyNameLookupEntry; PropertyId::ALL.len()] = [
@@ -1006,6 +1026,8 @@ pub(super) const PROPERTY_LOOKUP_BY_NAME: [PropertyNameLookupEntry; PropertyId::
     PropertyNameLookupEntry::new("grid-template-rows", PropertyId::GridTemplateRows),
     PropertyNameLookupEntry::new("height", PropertyId::Height),
     PropertyNameLookupEntry::new("justify-content", PropertyId::JustifyContent),
+    PropertyNameLookupEntry::new("justify-items", PropertyId::JustifyItems),
+    PropertyNameLookupEntry::new("justify-self", PropertyId::JustifySelf),
     PropertyNameLookupEntry::new("left", PropertyId::Left),
     PropertyNameLookupEntry::new("line-height", PropertyId::LineHeight),
     PropertyNameLookupEntry::new("margin-bottom", PropertyId::MarginBottom),

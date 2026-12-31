@@ -11,7 +11,7 @@ use crate::{
     InlineFormattingParticipation, LayoutBox, LayoutPhaseInput, LayoutPhaseOutput, ListMarker,
     PositionedContainingBlockId, PositioningScheme, Rectangle, ReplacedKind,
     flex::input::FlexFormattingContext,
-    grid::{PlacementPhase, TrackAxis},
+    grid::{PlacementPhase, TrackAxis, sizing::AxisLayout},
     replaced::intrinsic::IntrinsicSize,
     sizing::{available_size_debug_label, used_content_size_debug_label},
 };
@@ -290,9 +290,9 @@ impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
         append_layout_flex_snapshot(&mut out, self.root(), &mut next_container_index);
         out
     }
-    /// Internal evidence of Grid track definitions and logical item placement.
+    /// Internal evidence of Grid track sizing, item placement and alignment.
     pub fn to_grid_debug_snapshot(&self) -> String {
-        let mut out = String::from("version: 1\nlayout-grid\n");
+        let mut out = String::from("version: 2\nlayout-grid\n");
         append_layout_grid_snapshot(&mut out, self.root(), &mut 0);
         out
     }
@@ -336,6 +336,9 @@ fn containing_block_reference_debug_label(id: ContainingBlockReference) -> Strin
         ContainingBlockReference::Initial => "initial".to_string(),
         ContainingBlockReference::FixedViewport => "fixed-viewport".to_string(),
         ContainingBlockReference::ContentBox(source) => format!("content:b{}", source.index()),
+        ContainingBlockReference::GridArea { grid, item } => {
+            format!("grid-area:b{}/b{}", grid.index(), item.index())
+        }
         ContainingBlockReference::PaddingBox(source) => format!("padding:b{}", source.index()),
     }
 }
@@ -657,6 +660,10 @@ fn append_layout_grid_snapshot(
         .expect("write snapshot");
         append_grid_axis_snapshot(out, "rows", &grid.rows);
         append_grid_axis_snapshot(out, "columns", &grid.columns);
+        if let Some(used) = &layout.grid_layout {
+            append_grid_used_axis(out, "rows", &used.rows, grid.rows.bounds.start);
+            append_grid_used_axis(out, "columns", &used.columns, grid.columns.bounds.start);
+        }
 
         for (index, item) in grid.items.iter().enumerate() {
             let child = &layout.children[item.source_index];
@@ -681,6 +688,37 @@ fn append_layout_grid_snapshot(
                 item.columns.end,
             )
             .expect("write snapshot");
+            if let Some(used) = &layout.grid_layout {
+                let item = &used.items[index];
+                let Rectangle {
+                    x,
+                    y,
+                    width,
+                    height,
+                } = child.grid_area.expect("a laid-out Grid item has an area");
+                let [inline, block] = item.contributions;
+                let block = item.measured.map_or_else(
+                    || "unmeasured".to_string(),
+                    |_| {
+                        format!(
+                            "({:.2}/{:.2}/{:.2})",
+                            block.minimum, block.min_content, block.max_content
+                        )
+                    },
+                );
+                let [justify, align] = item.alignment.map(|value| {
+                    advanced_layout_value_label(ComputedAdvancedLayoutValue::ItemAlignment(value))
+                });
+                let [inline_stretch, block_stretch] = item.stretched;
+                let [dx, dy] = item.inset;
+                writeln!(
+                    out,
+                    "    intrinsic inline=({:.2}/{:.2}/{:.2}) block={block} area=({x:.2},{y:.2},{width:.2},{height:.2}) justify-self={justify} align-self={align} stretch=({inline_stretch},{block_stretch}) inset=({dx:.2},{dy:.2}) rect={}",
+                    inline.minimum, inline.min_content, inline.max_content,
+                    rectangle_debug_label(child.rect),
+                )
+                .expect("write snapshot");
+            }
         }
     }
     for child in &layout.children {
@@ -714,6 +752,30 @@ fn append_grid_axis_snapshot(out: &mut String, name: &str, axis: &TrackAxis) {
         advanced_layout_value_label(ComputedAdvancedLayoutValue::Gap(axis.gap)),
     )
     .expect("write snapshot");
+}
+
+fn append_grid_used_axis(out: &mut String, name: &str, axis: &AxisLayout, first: i32) {
+    let basis = axis
+        .basis
+        .map_or_else(|| "indefinite".to_string(), |size| format!("{size:.2}px"));
+    let alignment = advanced_layout_value_label(ComputedAdvancedLayoutValue::ContentAlignment(
+        axis.alignment,
+    ));
+    writeln!(
+        out,
+        "  used-{name}: sizing-space={basis} gap={:.2}px offset={:.2}px extra-gap={:.2}px alignment={alignment}",
+        axis.gap, axis.offset, axis.extra_gap,
+    )
+    .expect("write snapshot");
+    for (index, track) in axis.tracks.iter().enumerate() {
+        let logical = first + index as i32;
+        writeln!(
+            out,
+            "    track[{logical}]: start={:.2}px size={:.2}px",
+            track.start, track.size
+        )
+        .expect("write snapshot");
+    }
 }
 
 fn append_layout_sizing_snapshot(
