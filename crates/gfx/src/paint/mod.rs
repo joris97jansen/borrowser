@@ -730,7 +730,7 @@ mod tests {
     }
 
     #[test]
-    fn al4_deferred_fixed_subtree_emits_no_outline_or_child_paint() {
+    fn an6_fixed_geometry_paints_above_sticky_with_an_integer_z_index() {
         let block = |id, style: &[(&str, &str)], children| {
             html::internal::node_element_from_parts(
                 Id(id),
@@ -754,24 +754,25 @@ mod tests {
                         3,
                         &[
                             ("position", "fixed"),
+                            ("z-index", "2"),
+                            ("top", "0px"),
+                            ("left", "5px"),
+                            ("width", "20px"),
                             ("height", "20px"),
-                            ("outline-width", "4px"),
-                            ("outline-style", "solid"),
-                            ("outline-color", "#ff0000"),
+                            ("background-color", "#ff0000"),
                         ],
                         vec![block(
                             4,
-                            &[
-                                ("height", "30px"),
-                                ("overflow", "hidden"),
-                                ("background-color", "#00ff00"),
-                            ],
+                            &[("height", "10px"), ("background-color", "#00ff00")],
                             vec![],
                         )],
                     ),
                     block(
                         5,
                         &[
+                            ("position", "sticky"),
+                            ("z-index", "1"),
+                            ("top", "50px"),
                             ("width", "20px"),
                             ("height", "10px"),
                             ("background-color", "#0000ff"),
@@ -791,9 +792,16 @@ mod tests {
                 _ => None,
             })
             .collect();
-        let expected_rect = Rect::from_min_size(Pos2::ZERO, Vec2::new(20.0, 10.0));
         let page_clip = Rect::from_min_size(Pos2::new(-100.0, -100.0), Vec2::splat(400.0));
-        assert_eq!(fills, [(Color32::BLUE, expected_rect, page_clip)]);
+        let rect = |x, height| Rect::from_min_size(Pos2::new(x, 0.0), Vec2::new(20.0, height));
+        assert_eq!(
+            fills,
+            [
+                (Color32::BLUE, rect(0.0, 10.0), page_clip),
+                (Color32::RED, rect(5.0, 20.0), page_clip),
+                (Color32::GREEN, rect(5.0, 10.0), page_clip),
+            ]
+        );
     }
 
     #[test]

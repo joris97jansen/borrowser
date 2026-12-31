@@ -225,8 +225,13 @@ fn aj10_suite_inventory_and_fresh_process_snapshots() {
             .lines()
             .any(|line| line == "PASS layout/normal-inline-flow")
     );
+    assert!(
+        output
+            .lines()
+            .any(|line| line == "PASS layout/static-positioning")
+    );
     assert!(output.ends_with(
-        "SUMMARY PASS=70 FAIL=0 XFAIL=0 XPASS=0 UNSUPPORTED=6 SKIP=0 ERROR=0 INCOMPLETE=2\n"
+        "SUMMARY PASS=71 FAIL=0 XFAIL=0 XPASS=0 UNSUPPORTED=6 SKIP=0 ERROR=0 INCOMPLETE=2\n"
     ));
 }
 

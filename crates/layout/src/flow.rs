@@ -25,11 +25,11 @@ pub enum PositioningScheme {
     /// `position: absolute`; removed from normal-flow sizing and block
     /// stacking, then laid out against a positioned containing block.
     Absolute,
-    /// `position: fixed`; removed from normal flow and currently defined
-    /// against the initial containing block until viewport/transform rules are
-    /// introduced.
+    /// `position: fixed`; removed from normal flow and placed against the
+    /// viewport reference in continuous layout.
     Fixed,
-    /// `position: sticky`; in-flow layout with later scroll-dependent offsets.
+    /// `position: sticky`; keeps normal-flow placement until scrollport
+    /// constraints can supply a visual offset.
     Sticky,
 }
 
@@ -50,6 +50,10 @@ impl PositioningScheme {
             Self::Fixed => FlowParticipation::OutOfFlow(OutOfFlowKind::FixedPositioned),
             Self::Static | Self::Relative | Self::Sticky => FlowParticipation::InFlow,
         }
+    }
+
+    pub(crate) fn is_absolutely_positioned(self) -> bool {
+        matches!(self, Self::Absolute | Self::Fixed)
     }
 
     /// Whether this box can establish the containing block for positioned
@@ -183,8 +187,8 @@ pub enum PositionedContainingBlockStrategy {
     /// positioned containing block. The initial containing block is the
     /// fallback when no such ancestor exists.
     NearestPositionedAncestor,
-    /// Fixed positioned boxes resolve against the initial containing block in
-    /// the current supported subset.
+    /// The generated tree uses its initial containing block ID for fixed
+    /// boxes. Used layout resolves their distinct viewport reference.
     InitialContainingBlock,
 }
 

@@ -95,6 +95,8 @@ unsupported case.
   behavior. Sticky boxes retain their normal-flow placement and
   containing-block relationship. A static representation records sticky
   intent and the deferral of scroll-dependent adjustment.
+  [AN6 fixed and sticky placement](an6-fixed-sticky-positioning.md) records
+  the viewport, inset and Paint contracts for this subset.
 
 References for the placement model are
 [CSS 2.2 §10.1](https://www.w3.org/TR/CSS22/visudet.html#containing-block-details)

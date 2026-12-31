@@ -283,7 +283,7 @@ impl<'style_tree, 'dom> LayoutBox<'style_tree, 'dom> {
         self.block_flow_placement
     }
 
-    /// Whether Layout supplied a box-owned absolute placement for Paint.
+    /// Whether Layout supplied box-owned placement for an absolute or fixed box.
     pub fn has_absolute_placement(&self) -> bool {
         matches!(
             self.absolute_position,

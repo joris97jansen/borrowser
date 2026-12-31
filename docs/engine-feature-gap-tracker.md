@@ -387,13 +387,18 @@ boxes and image replacements against used containing blocks. The subset
 includes physical insets, auto anchors, opposing-inset fill and existing
 intrinsic shrink-to-fit contributions. Full shrink-to-fit compatibility,
 line-accurate static positions, cross-scope inline placement, overflow clip
-escape and distributed auto margins remain open. Fixed and sticky placement,
-float avoidance, clearance and fragment-aware output remain follow-on AN work.
+escape and distributed auto margins remain open.
+[AN6](rendering/an6-fixed-sticky-positioning.md) places supported fixed boxes
+out of flow against the static viewport. Sticky boxes stay in flow with
+computed insets available for future scrollport constraints. Dynamic fixed
+attachment, sticky adjustment, transform and paged references, and
+automatic stacking contexts remain deferred. Float avoidance, clearance and
+fragment-aware output remain follow-on AN work.
 
 Missing or incomplete after AL:
 
 - float placement and avoidance, `clear` and clearance
-- absolute and fixed placement and sticky positioning
+- complete absolute and fixed placement and scroll-dependent sticky adjustment
 - fragmentation and pagination
 - writing modes and logical-axis remapping
 - CSS Grid, table layout, multi-column layout, CSS regions and broader
@@ -2462,8 +2467,8 @@ margins and padding, automatic horizontal margin distribution,
 replaced and flex sizing paths remain deferred. Full BFC auto extent for
 overlapping margins remains future work.
 CSS computes `float` and `clear`. Float placement, avoidance and clearance
-remain follow-on Layout work. Inline relative and sticky offsets, final
-absolute/fixed placement and full blockification, standalone `flow-root`,
+remain follow-on Layout work. Inline relative offsets, scroll-dependent sticky
+offsets, full absolute/fixed placement and blockification, standalone `flow-root`,
 scrolling, and per-axis overflow remain deferred. Deferred positioned
 subtrees retain metadata and supply no used rectangles or clips to Paint
 and retained observations.

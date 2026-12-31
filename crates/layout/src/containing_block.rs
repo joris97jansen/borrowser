@@ -34,6 +34,10 @@ impl InitialContainingBlock {
         self.reference(ContainingBlockReference::Initial)
     }
 
+    pub(crate) fn fixed_reference(self) -> ContainingBlock {
+        self.reference(ContainingBlockReference::FixedViewport)
+    }
+
     fn reference(self, id: ContainingBlockReference) -> ContainingBlock {
         ContainingBlock {
             id,
@@ -85,7 +89,7 @@ impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
         let initial = self.initial_containing_block();
         let scheme = layout.positioning_scheme();
         match scheme {
-            PositioningScheme::Fixed => initial.reference(ContainingBlockReference::FixedViewport),
+            PositioningScheme::Fixed => initial.fixed_reference(),
             PositioningScheme::Absolute => {
                 let ancestor = layout
                     .positioned_containing_block()
