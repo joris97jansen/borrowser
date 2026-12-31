@@ -233,13 +233,14 @@ fn aj10_suite_inventory_and_fresh_process_snapshots() {
     for id in [
         "layout/continuous-fragments",
         "layout/float-clear-paint",
+        "layout/grid-sizing",
         "layout/positioning-paint",
     ] {
         let expected = format!("PASS {id}");
         assert!(output.lines().any(|line| line == expected), "{output}");
     }
     assert!(output.ends_with(
-        "SUMMARY PASS=74 FAIL=0 XFAIL=0 XPASS=0 UNSUPPORTED=6 SKIP=0 ERROR=0 INCOMPLETE=2\n"
+        "SUMMARY PASS=75 FAIL=0 XFAIL=0 XPASS=0 UNSUPPORTED=6 SKIP=0 ERROR=0 INCOMPLETE=2\n"
     ));
 }
 
