@@ -50,6 +50,7 @@ pub(super) fn segments(
     let preserve_breaks = preserves_breaks(mode);
     let classify = move |ch| match ch {
         '\n' if preserve_breaks => Segment::Break,
+        '\u{000b}' | '\u{0085}' | '\u{2028}' | '\u{2029}' => Segment::Break,
         '\t' if preserve_spaces => Segment::Tab,
         '\r' if preserve_spaces => Segment::CarriageReturn,
         ' ' if preserve_spaces => Segment::Preserved,

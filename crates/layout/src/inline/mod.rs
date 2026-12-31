@@ -1,4 +1,5 @@
 mod breaker;
+mod breaks;
 mod button;
 mod debug;
 mod dom_attrs;

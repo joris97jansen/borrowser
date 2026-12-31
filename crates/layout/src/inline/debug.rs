@@ -6,8 +6,34 @@ use crate::debug::{
 };
 use crate::{LayoutBox, LayoutPhaseOutput, TextMeasurer};
 
-use super::engine::layout_document_debug_lines;
+use super::engine::{layout_document_break_trace, layout_document_debug_lines};
 use super::{InlineFragment, LineBox, LineEnd};
+
+impl LayoutPhaseOutput<'_, '_> {
+    /// Internal evidence for possible and chosen document line breaks.
+    pub fn to_inline_breaks_debug_snapshot(&self, measurer: &dyn TextMeasurer) -> String {
+        let mut out = String::from("version: 1\nlayout-inline-breaks\n");
+        append_breaks_debug(&mut out, self.root(), measurer);
+        out
+    }
+}
+
+fn append_breaks_debug(out: &mut String, owner: &LayoutBox<'_, '_>, measurer: &dyn TextMeasurer) {
+    if owner.flow_participation().out_of_flow_kind().is_some() {
+        return;
+    }
+    if owner.establishes_inline_formatting_context() {
+        writeln!(out, "context={}", box_id_debug_label(owner.box_id())).expect("write snapshot");
+        out.push_str(&layout_document_break_trace(
+            measurer,
+            content_box_for_debug(owner),
+            owner,
+        ));
+    }
+    for child in &owner.children {
+        append_breaks_debug(out, child, measurer);
+    }
+}
 
 impl LayoutPhaseOutput<'_, '_> {
     /// Internal evidence for document lines before atomic paint placement.

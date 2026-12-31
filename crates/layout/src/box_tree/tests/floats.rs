@@ -718,3 +718,25 @@ fn an7_float_exclusions_share_storage_and_replay_only_earlier_floats() {
         assert_eq!((before.len(), after.len()), (1, 2));
     }
 }
+
+#[test]
+fn am7_emergency_breaks_use_the_line_width_available_next_to_a_float() {
+    let dom = doc(vec![host(vec![
+        float(3, "left", "82px", "50px"),
+        element(
+            4,
+            "p",
+            vec![("overflow-wrap", "anywhere")],
+            vec![text(5, "abcdef")],
+        ),
+    ])]);
+    let styled = css::build_style_tree(&dom, None);
+    let output = layout_document(LayoutPhaseInput::new(&styled, 100.0, &TestMeasurer, None));
+    let block = find(output.root(), 4);
+    let lines = layout_inline_paint_fragments(&TestMeasurer, block);
+    assert_eq!(lines.len(), 3);
+    for line in &lines {
+        assert_eq!(line.float_available.unwrap().width, 18.0);
+        assert_eq!(line.rect.width, 10.0);
+    }
+}

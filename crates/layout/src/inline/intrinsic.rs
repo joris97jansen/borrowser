@@ -9,6 +9,7 @@ use crate::{
     ReplacedKind, TextMeasurer,
 };
 
+use super::breaks::{SoftBreak, prepare, visible_text};
 use super::geometry::InlineEdge;
 use super::items::{InlineFormattingContext, InlineItem, InlineItemKind, collect_text};
 use super::progress::{FittingAdvance, Progress};
@@ -139,7 +140,9 @@ fn inline_intrinsic_contributions(
 ) -> InlineContributions {
     let mut kinds = Vec::new();
     let mut advances = Vec::new();
-    for item in items {
+    let mut span_text = String::new();
+    for prepared in prepare(items, owner_mode) {
+        let item = prepared.item;
         let source = item.source;
         let style = source.style;
         let (kind, advance) = match item.kind {
@@ -147,15 +150,59 @@ fn inline_intrinsic_contributions(
                 text, preserved, ..
             } => {
                 let mode = PreservedSpace::from_white_space(style.white_space());
-                let width = non_negative_run_measure(measurer, TextRun { text: &text, style });
+                let measure = |text: &str| {
+                    let text = visible_text(text);
+                    if text.is_empty() {
+                        0.0
+                    } else {
+                        non_negative_run_measure(measurer, TextRun { text: &text, style })
+                    }
+                };
+                let width = measure(&text);
+                let max = if !prepared.ends_span || !span_text.is_empty() {
+                    span_text.push_str(&text);
+                    if prepared.ends_span {
+                        let width = measure(&span_text);
+                        span_text.clear();
+                        width
+                    } else {
+                        0.0
+                    }
+                } else {
+                    width
+                };
+                let mut start = 0;
+                let mut before = prepared.before;
+                for at in prepared
+                    .emergency
+                    .iter()
+                    .filter(|at| at.kind == SoftBreak::Anywhere)
+                {
+                    let end = at.byte;
+                    if end > start {
+                        kinds.push(RunItem::Word(before));
+                        advances.push(IntrinsicAdvance::Text {
+                            min: measure(&text[start..end]),
+                            max: 0.0,
+                            hangs: false,
+                        });
+                    }
+                    before = Some(at.kind);
+                    start = end;
+                }
                 (
                     if preserved {
-                        RunItem::Preserved(mode)
+                        RunItem::Preserved(mode, prepared.preserved_wraps_after)
                     } else {
-                        RunItem::Word
+                        RunItem::Word(before)
                     },
                     IntrinsicAdvance::Text {
-                        width,
+                        min: if start == 0 {
+                            width
+                        } else {
+                            measure(&text[start..])
+                        },
+                        max,
                         hangs: preserved && mode == PreservedSpace::PreWrap,
                     },
                 )
@@ -206,7 +253,7 @@ fn inline_intrinsic_contributions(
                 let in_content = run.content.contains(&(run.split + offset));
                 match *advance {
                     IntrinsicAdvance::Edge(edge) => extent.edge(edge),
-                    IntrinsicAdvance::Text { width, hangs } => extent.text(width, hangs),
+                    IntrinsicAdvance::Text { min, hangs, .. } => extent.text(min, hangs),
                     IntrinsicAdvance::Atomic { min, .. } => extent.text(min, false),
                     IntrinsicAdvance::Collapsible(width) if in_content => extent.text(width, false),
                     _ => extent,
@@ -222,8 +269,8 @@ fn inline_intrinsic_contributions(
                         IntrinsicAdvance::Edge(edge) => {
                             edge.widths().into_iter().fold(total, Progress::plus)
                         }
-                        IntrinsicAdvance::Text { width, .. }
-                        | IntrinsicAdvance::Collapsible(width) => total.plus(width),
+                        IntrinsicAdvance::Text { max, .. } => total.plus(max),
+                        IntrinsicAdvance::Collapsible(width) => total.plus(width),
                         IntrinsicAdvance::Atomic { max, .. } => total.plus(max),
                         IntrinsicAdvance::Break => total,
                     });
@@ -240,7 +287,7 @@ fn inline_intrinsic_contributions(
 
 enum IntrinsicAdvance {
     Edge(InlineEdge),
-    Text { width: f32, hangs: bool },
+    Text { min: f32, max: f32, hangs: bool },
     Collapsible(f32),
     Atomic { min: f32, max: f32 },
     Break,

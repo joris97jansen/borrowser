@@ -61,6 +61,7 @@ records escaped original and processed spans, source ranges, computed
 items. Trimmed source characters produce gaps in the item ranges.
 
 Deferred whitespace behavior includes position-dependent tab stops, authored
-`tab-size`, language-dependent segment break removal, Unicode line-break
-classes, and full interaction with bidi and text alignment. Native form
+`tab-size`, language-dependent segment break removal, and full interaction with bidi and
+text alignment. [AM7](am7-line-breaking.md) applies Unicode line-break classes
+to the normalized document text. Native form
 controls keep their separate value, wrapping and editing pipeline.

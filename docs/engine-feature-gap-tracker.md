@@ -358,7 +358,12 @@ Major missing families remain:
     unconditional Unicode uppercase and lowercase mapping before measurement.
     Position-dependent tab stops, `tab-size`, language-dependent segment
     breaks, contextual case mapping and `capitalize` remain deferred.
-  - Unicode wrapping controls and line alignment remain AM7–AM8 work
+  - [AM7 line breaking](rendering/am7-line-breaking.md) uses Unicode soft
+    opportunities and extended grapheme boundaries for document text. Layout
+    honors the supported `word-break` and `overflow-wrap` policies.
+    Hyphenation, language-tailored CJK punctuation, dictionary segmentation
+    and shaping across line breaks are deferred.
+  - Line alignment remains AM8 work
   - unsupported text CSS includes the expanded `white-space` grammar and its
     component longhands, `text-align: match-parent`, `text-align-last`, `text-justify`,
     language-sensitive and combined transforms, and phrase-based breaking
@@ -2592,10 +2597,12 @@ The line snapshot records the same ordered geometry for fresh and materialized
 Layout output. Textarea retains its explicit breaks and editing ranges.
 
 [AM6](rendering/am6-whitespace-and-text-transform.md) extends this pipeline
-with authored whitespace modes and text transformation. Language-dependent
-segment breaks, Unicode line breaking, hyphenation, bidi, vertical writing,
-ruby and advanced shaping remain deferred. Prelayout of inline blocks nested inside ordinary inline boxes still has the
-existing image-specific scope.
+with authored whitespace modes and text transformation.
+[AM7](rendering/am7-line-breaking.md) adds Unicode line breaking and wrapping
+controls. Language-dependent segment breaks, hyphenation, bidi, vertical
+writing, ruby and advanced shaping remain deferred. Prelayout of inline blocks
+nested inside ordinary inline boxes still has the existing image-specific
+scope.
 
 
 ## AL8 inline fragment placement (#1159)

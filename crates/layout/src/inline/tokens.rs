@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use crate::{LayoutBox, ReplacedKind};
 
+use super::breaks::{BreakAt, SoftBreak, prepare};
 use super::get_attr;
 use super::items::{InlineFormattingContext, InlineItemKind};
 use super::runs::PreservedSpace;
@@ -67,6 +68,13 @@ impl InlineContext {
 // Only text-control tokens carry byte ranges for editing and hit-testing.
 #[derive(Clone)]
 pub(super) enum InlineToken<'style_tree, 'dom> {
+    DocumentText {
+        text: String,
+        style: &'style_tree ComputedStyle,
+        ctx: InlineContext,
+        before: Option<SoftBreak>,
+        emergency: Vec<BreakAt>,
+    },
     Word {
         text: String,
         style: &'style_tree ComputedStyle,
@@ -84,6 +92,7 @@ pub(super) enum InlineToken<'style_tree, 'dom> {
         style: &'style_tree ComputedStyle,
         ctx: InlineContext,
         mode: PreservedSpace,
+        wraps_after: bool,
     },
     /// Force a new line (e.g. preserved '\n' in `<textarea>`).
     HardBreak {
@@ -125,7 +134,8 @@ pub(super) fn collect_inline_tokens_for_block_layout<'style_tree, 'dom>(
     ];
     let mut tokens = Vec::new();
 
-    for item in context.items {
+    for prepared in prepare(context.items, context.owner.style.white_space()) {
+        let item = prepared.item;
         let source = item.source;
         let style = source.style;
         let ctx = contexts.last().expect("root inline context");
@@ -154,13 +164,15 @@ pub(super) fn collect_inline_tokens_for_block_layout<'style_tree, 'dom>(
                         style,
                         ctx,
                         mode: PreservedSpace::from_white_space(style.white_space()),
+                        wraps_after: prepared.preserved_wraps_after,
                     }
                 } else {
-                    InlineToken::Word {
+                    InlineToken::DocumentText {
                         text,
                         style,
                         ctx,
-                        source_range: None,
+                        before: prepared.before,
+                        emergency: prepared.emergency,
                     }
                 });
             }

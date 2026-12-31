@@ -1,13 +1,16 @@
-use css::Length;
+use std::{collections::VecDeque, fmt::Write};
+
+use css::{ComputedStyle, Length};
 
 use crate::float::{AvailableBand, coordinate};
 use crate::{LayoutBox, Rectangle};
 
+use super::super::breaks::{BreakAt, visible_text};
 use super::super::geometry::InlineEdge;
 use super::super::metrics::{FragmentMetrics, compute_text_metrics};
 use super::super::progress::{FittingAdvance, Progress};
-use super::super::runs::{PreservedSpace, RunItem, document_runs};
-use super::super::tokens::InlineToken;
+use super::super::runs::{PreservedSpace, Run, RunItem, document_runs};
+use super::super::tokens::{InlineContext, InlineToken};
 use super::super::types::{AdvanceRect, InlineFragment, LineFragment, PaintRect};
 use super::super::whitespace::allows_wrap;
 use super::state::{DocumentFlow, InlineLayoutEngine, LineOutput};
@@ -33,8 +36,26 @@ fn paints_inline_slice(layout: &LayoutBox<'_, '_>) -> bool {
             .any(css::BorderSide::is_paint_visible)
 }
 
+struct EmergencyText<'layout> {
+    text: String,
+    style: &'layout ComputedStyle,
+    ctx: InlineContext,
+    breaks: Vec<BreakAt>,
+    token: usize,
+}
+
+#[derive(Clone, Copy)]
+struct BreakSite {
+    token: usize,
+    byte: usize,
+    kind: &'static str,
+}
+
 enum Piece<'layout, 'dom> {
     Fragment(LineFragment<'layout, 'dom>),
+    Word(LineFragment<'layout, 'dom>),
+    Text(Option<LineFragment<'layout, 'dom>>, EmergencyText<'layout>),
+    Invisible,
     Space(LineFragment<'layout, 'dom>),
     HangingSpace(LineFragment<'layout, 'dom>),
     Start(&'layout LayoutBox<'layout, 'dom>),
@@ -45,17 +66,74 @@ enum Piece<'layout, 'dom> {
 impl Piece<'_, '_> {
     fn fit_advance(extent: FittingAdvance, piece: &Self) -> FittingAdvance {
         match piece {
-            Self::Fragment(fragment) | Self::Space(fragment) | Self::HangingSpace(fragment) => {
-                extent.text(
-                    fragment.advance_rect.rect().width,
-                    matches!(piece, Self::HangingSpace(_)),
-                )
-            }
+            Self::Fragment(fragment)
+            | Self::Word(fragment)
+            | Self::Text(Some(fragment), _)
+            | Self::Space(fragment)
+            | Self::HangingSpace(fragment) => extent.text(
+                fragment.advance_rect.rect().width,
+                matches!(piece, Self::HangingSpace(_)),
+            ),
             Self::Start(layout) => extent.edge(InlineEdge::start(layout.box_metrics())),
             Self::End(layout) => extent.edge(InlineEdge::end(layout.box_metrics())),
-            Self::Break(_) => extent,
+            Self::Break(_) | Self::Invisible | Self::Text(None, _) => extent,
         }
     }
+}
+
+impl<'layout, 'dom> Piece<'layout, 'dom> {
+    fn text_fragment(&self) -> Option<&LineFragment<'layout, 'dom>> {
+        match self {
+            Self::Word(fragment) | Self::Text(Some(fragment), _) => Some(fragment),
+            _ => None,
+        }
+    }
+
+    fn text(&self) -> Option<(crate::BoxId, &str, &'layout ComputedStyle)> {
+        let InlineFragment::Text {
+            source: Some(source),
+            text,
+            style,
+            ..
+        } = &self.text_fragment()?.kind
+        else {
+            return None;
+        };
+        Some((*source, text, *style))
+    }
+
+    fn edge(&self) -> Option<InlineEdge> {
+        match self {
+            Self::Start(layout) => Some(InlineEdge::start(layout.box_metrics())),
+            Self::End(layout) => Some(InlineEdge::end(layout.box_metrics())),
+            _ => None,
+        }
+    }
+}
+
+fn last_fitting_run(start: usize, limit: usize, mut fits: impl FnMut(usize) -> bool) -> usize {
+    let mut low = start;
+    let mut step = 1usize;
+    while low < limit {
+        let mut high = start.saturating_add(step).min(limit);
+        if fits(high) {
+            low = high;
+            step = step.saturating_mul(2);
+            continue;
+        }
+        // Exponential probes avoid scanning the whole remaining text on
+        // narrow lines. Search only the last interval that straddles the fit.
+        while high - low > 1 {
+            let middle = low + (high - low) / 2;
+            if fits(middle) {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        break;
+    }
+    low
 }
 
 impl DocumentFlow {
@@ -87,85 +165,257 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
             .map(|token| match token {
                 Start(layout) => RunItem::Start(allows_wrap(layout.style.white_space())),
                 End(_) => RunItem::End,
-                Word { .. } => RunItem::Word,
+                Word { .. } => RunItem::Word(None),
+                DocumentText { before, .. } => RunItem::Word(*before),
                 Space { wraps, .. } => RunItem::Space { wraps: *wraps },
-                PreservedSpace { mode, .. } => RunItem::Preserved(*mode),
+                PreservedSpace {
+                    mode, wraps_after, ..
+                } => RunItem::Preserved(*mode, *wraps_after),
                 Box { .. } | Replaced { .. } => RunItem::Atomic,
                 HardBreak { .. } => RunItem::ForcedBreak,
             })
             .collect();
         let flow = self.document.as_ref().expect("document flow");
         let runs = document_runs(&kinds, flow.white_space);
-        let mut runs = runs.iter().peekable();
-        let mut tokens = tokens.into_iter();
-        let mut consumed = 0;
-        let mut gap = Vec::new();
-        let mut content = Vec::new();
-
-        while !self.stopped
-            && let Some(run) = runs.next()
-        {
-            gap.extend(
-                tokens
-                    .by_ref()
-                    .take(run.content.start - consumed)
-                    .map(|token| self.piece(token)),
-            );
-            content.extend(
-                tokens
-                    .by_ref()
-                    .take(run.content.len())
-                    .map(|token| self.piece(token)),
-            );
-            let split = run.split.saturating_sub(consumed);
-            consumed = run.content.end;
-            let reserved = runs.peek().map_or(0, |next| next.split - consumed);
-
-            let closing_edges = || {
-                tokens.as_slice()[..reserved]
-                    .iter()
-                    .filter_map(|token| match token {
-                        Start(layout) => Some(InlineEdge::start(layout.box_metrics())),
-                        End(layout) => Some(InlineEdge::end(layout.box_metrics())),
-                        Space { .. } => None,
-                        _ => unreachable!("gap contains only boundaries and space"),
-                    })
-            };
-            let flow = self.document.as_ref().expect("document flow");
-            let padding = 2.0 * self.options.padding;
-            let wraps = !self.is_first_in_line
-                && !run.content.is_empty()
-                && (self.float_band_changes(&gap, &content)
-                    || closing_edges()
-                        .fold(
-                            gap.iter().chain(&content).fold(
-                                FittingAdvance::new(flow.inline.plus(padding)),
-                                Piece::fit_advance,
-                            ),
-                            FittingAdvance::edge,
+        if let Some(trace) = &mut self.break_trace {
+            for run in &runs {
+                if let Some(kind) = run.opportunity {
+                    writeln!(
+                        trace,
+                        "  possible token={} byte=0 kind={}",
+                        run.content.start,
+                        kind.label()
+                    )
+                    .expect("write snapshot");
+                }
+                if run.forced {
+                    writeln!(
+                        trace,
+                        "  possible token={} byte=0 kind=forced",
+                        run.content.end - 1
+                    )
+                    .expect("write snapshot");
+                }
+            }
+            for (token, input) in tokens.iter().enumerate() {
+                if let DocumentText { emergency, .. } = input {
+                    for &at in emergency {
+                        writeln!(
+                            trace,
+                            "  possible token={token} byte={} kind={}",
+                            at.byte,
+                            at.kind.label()
                         )
-                        .fitting
-                        .exceeds(flow.inline_size.max(padding)));
-            let mut gap_pieces = gap.drain(..);
-            if wraps {
-                for piece in gap_pieces.by_ref().take(split) {
+                        .expect("write snapshot");
+                    }
+                }
+            }
+        }
+        let sites = runs
+            .iter()
+            .map(|run| {
+                run.opportunity.map(|kind| BreakSite {
+                    token: run.content.start,
+                    byte: 0,
+                    kind: kind.label(),
+                })
+            })
+            .collect::<Vec<_>>();
+        let pieces = tokens
+            .into_iter()
+            .enumerate()
+            .map(|(index, token)| self.piece(index, token))
+            .collect();
+        let tail = self.place_piece_runs(pieces, &runs, &sites, &[], true);
+        debug_assert!(tail.is_none(), "document runs place their final text");
+    }
+
+    fn record_break(&mut self, site: BreakSite) {
+        if let Some(trace) = &mut self.break_trace {
+            writeln!(
+                trace,
+                "  selected line={} token={} byte={} kind={}",
+                self.lines.len(),
+                site.token,
+                site.byte,
+                site.kind,
+            )
+            .expect("write snapshot");
+        }
+    }
+
+    fn place_piece_runs(
+        &mut self,
+        mut pieces: VecDeque<Piece<'layout, 'dom>>,
+        runs: &[Run],
+        sites: &[Option<BreakSite>],
+        outer_edges: &[InlineEdge],
+        allow_emergency: bool,
+    ) -> Option<Piece<'layout, 'dom>> {
+        // Consecutive opportunities in the same source text can stay in a
+        // single measured fragment when Layout does not select their breaks.
+        let mut joined_until = vec![0; runs.len()];
+        for (index, run) in runs.iter().enumerate().rev() {
+            joined_until[index] = index;
+            if let Some(next) = runs.get(index + 1)
+                && !run.forced
+                && run.content.end == next.content.start
+                && let (Some((left, _, _)), Some((right, _, _))) = (
+                    run.content
+                        .end
+                        .checked_sub(1)
+                        .and_then(|i| pieces.get(i))
+                        .and_then(Piece::text),
+                    pieces.get(next.content.start).and_then(Piece::text),
+                )
+                && left == right
+            {
+                joined_until[index] = joined_until[index + 1];
+            }
+        }
+
+        let mut index = 0;
+        let mut consumed = 0;
+        let mut selected_boundary = false;
+        let mut carry = None;
+        let mut content = Vec::new();
+        let mut edges = Vec::new();
+        let mut joined_text = String::new();
+        let padding = 2.0 * self.options.padding;
+        while !self.stopped
+            && let Some(run) = runs.get(index)
+        {
+            let reserved_end = |last: usize| {
+                runs.get(last + 1)
+                    .map_or(pieces.len() + consumed, |next| next.split)
+            };
+            let starts_line = self.is_first_in_line && carry.is_none();
+            let fits = |last, credit, joined_text: &mut String| {
+                let tail: &Run = &runs[last];
+                let end = tail.content.end - consumed;
+                let flow = self.document.as_ref().expect("document flow");
+                let leading = run.content.start - consumed;
+                let input = carry.iter().chain(
+                    pieces
+                        .range(..end)
+                        .enumerate()
+                        .filter(|(offset, piece)| {
+                            !starts_line || *offset >= leading || !matches!(piece, Piece::Space(_))
+                        })
+                        .map(|(_, piece)| piece),
+                );
+                let available = if self.line_floats.is_empty() {
+                    flow.inline_size
+                } else {
+                    let band = self.float_band(
+                        f64::from(flow.top.px()),
+                        self.prospective_height(input.clone()),
+                    );
+                    if !starts_line
+                        && (coordinate(band.inline[0]) != flow.inline_start
+                            || coordinate(band.width()) != flow.inline_size)
+                    {
+                        return false;
+                    }
+                    coordinate(band.width())
+                };
+                let closing = pieces
+                    .range(end..reserved_end(last) - consumed)
+                    .filter_map(Piece::edge)
+                    .chain(
+                        outer_edges
+                            .iter()
+                            .copied()
+                            .filter(|_| last + 2 == runs.len()),
+                    );
+                !self
+                    .joined_advance(flow.inline.plus(padding), input, closing, joined_text)
+                    .minus(credit)
+                    .exceeds(available.max(padding))
+            };
+
+            let no_credit = Progress::default();
+            let limit = joined_until[index];
+            let mut last = index;
+            if !selected_boundary {
+                last =
+                    last_fitting_run(index, limit, |last| fits(last, no_credit, &mut joined_text));
+                if last < limit {
+                    // A closing negative margin applies only when the group
+                    // ends. Bound the extra probes by the reduction it can make.
+                    let credit = pieces
+                        .range(runs[limit].content.end - consumed..reserved_end(limit) - consumed)
+                        .filter_map(Piece::edge)
+                        .chain(
+                            outer_edges
+                                .iter()
+                                .copied()
+                                .filter(|_| limit + 2 == runs.len()),
+                        )
+                        .fold(no_credit, |credit, edge| {
+                            credit.plus((-edge.margin).max(0.0))
+                        });
+                    if credit.px() > 0.0
+                        && last_fitting_run(last, limit, |last| {
+                            fits(last, credit, &mut joined_text)
+                        }) == limit
+                        && fits(limit, no_credit, &mut joined_text)
+                    {
+                        last = limit;
+                    }
+                }
+            }
+
+            if let Some(site) = sites[index]
+                && !starts_line
+                && (selected_boundary
+                    || (last == index && !fits(index, no_credit, &mut joined_text)))
+            {
+                if let Some(piece) = carry.take() {
+                    self.place_piece(piece);
+                }
+                for piece in pieces.drain(..run.split - consumed) {
                     if !matches!(piece, Piece::Space(_)) {
                         self.place_piece(piece);
                     }
                 }
+                consumed = run.split;
+                selected_boundary = false;
+                self.record_break(site);
                 if !self.wrap_to_next_line(None) {
                     break;
                 }
+                // Retry from the current run with the new line's available width.
+                continue;
             }
-            if self.is_first_in_line && !self.line_floats.is_empty() {
-                self.seek_float_band(gap_pieces.as_slice(), &content, closing_edges());
+
+            let expand = allow_emergency
+                && starts_line
+                && pieces
+                    .range(..runs[last].content.end - consumed)
+                    .any(|piece| matches!(piece, Piece::Text(..)))
+                && !fits(last, no_credit, &mut joined_text);
+            let end = runs[last].content.end - consumed;
+            let reserved = reserved_end(last) - consumed - end;
+            edges.extend(pieces.range(end..end + reserved).filter_map(Piece::edge));
+            if last + 2 == runs.len() {
+                edges.extend_from_slice(outer_edges);
             }
-            for piece in gap_pieces {
-                if !matches!(piece, Piece::Space(_)) || (!wraps && !self.is_first_in_line) {
-                    self.place_piece(piece);
-                }
-            }
-            let forced = if run.forced {
+            content.extend(carry.take());
+            content.extend(
+                pieces
+                    .drain(..end)
+                    .enumerate()
+                    .filter(|(offset, piece)| {
+                        !starts_line
+                            || *offset >= run.content.start - consumed
+                            || !matches!(piece, Piece::Space(_))
+                    })
+                    .map(|(_, piece)| piece),
+            );
+            consumed += end;
+
+            let forced = if runs[last].forced {
                 let Piece::Break(range) = content.pop().expect("forced break") else {
                     unreachable!("forced break run");
                 };
@@ -173,42 +423,229 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
             } else {
                 None
             };
-            for piece in content.drain(..) {
-                self.place_piece(piece);
+            if expand {
+                carry = self.place_emergency_runs(&mut content, &edges);
+            } else {
+                if starts_line && !self.line_floats.is_empty() {
+                    self.seek_float_band(&content, &edges, &mut joined_text);
+                }
+                if !allow_emergency && last + 2 == runs.len() && reserved == 0 {
+                    // Keep the last emergency slice available for the next
+                    // ordinary candidate on this line.
+                    return self.place_joined_pieces(&mut content, true);
+                }
+                self.place_joined_pieces(&mut content, false);
             }
+            edges.clear();
             if let Some(range) = forced {
-                for token in tokens.by_ref().take(reserved) {
-                    let piece = self.piece(token);
+                if let Some(piece) = carry.take() {
+                    self.place_piece(piece);
+                }
+                for piece in pieces.drain(..reserved) {
                     self.place_piece(piece);
                 }
                 consumed += reserved;
                 self.resume_inlines();
+                self.record_break(BreakSite {
+                    token: runs[last].content.end - 1,
+                    byte: 0,
+                    kind: "forced",
+                });
                 self.layout_hard_break(range);
             }
+            // The joined measurement rejected this candidate even if the
+            // two text slices measured independently would appear to fit.
+            selected_boundary = !expand && last < joined_until[index];
+            index = last + 1;
         }
+        None
     }
 
-    fn prospective_height(
+    fn joined_advance<'piece>(
         &self,
-        gap: &[Piece<'layout, 'dom>],
-        content: &[Piece<'layout, 'dom>],
-    ) -> f64 {
+        start: Progress,
+        input: impl Iterator<Item = &'piece Piece<'layout, 'dom>>,
+        closing: impl Iterator<Item = InlineEdge>,
+        text: &mut String,
+    ) -> Progress
+    where
+        'layout: 'piece,
+        'dom: 'piece,
+    {
+        let mut extent = FittingAdvance::new(start);
+        let mut pieces = input.peekable();
+        while let Some(piece) = pieces.next() {
+            if let Some((source, first, style)) = piece.text()
+                && let Some((_, next, _)) = pieces
+                    .peek()
+                    .and_then(|piece| piece.text())
+                    .filter(|(id, _, _)| *id == source)
+            {
+                text.clear();
+                text.push_str(first);
+                text.push_str(next);
+                pieces.next();
+                while let Some((_, next, _)) = pieces
+                    .peek()
+                    .and_then(|piece| piece.text())
+                    .filter(|(id, _, _)| *id == source)
+                {
+                    text.push_str(next);
+                    pieces.next();
+                }
+                extent = extent.text(self.document_text_width(text, style), false);
+            } else {
+                extent = Piece::fit_advance(extent, piece);
+            }
+        }
+        closing.fold(extent, FittingAdvance::edge).fitting
+    }
+
+    fn place_joined_pieces(
+        &mut self,
+        content: &mut Vec<Piece<'layout, 'dom>>,
+        defer_tail: bool,
+    ) -> Option<Piece<'layout, 'dom>> {
+        let mut pieces = content.drain(..).peekable();
+        while let Some(piece) = pieces.next() {
+            let piece = if let Some((source, _, _)) = piece.text()
+                && pieces
+                    .peek()
+                    .and_then(Piece::text)
+                    .is_some_and(|(id, _, _)| id == source)
+            {
+                let mut fragment = match piece {
+                    Piece::Word(fragment) | Piece::Text(Some(fragment), _) => fragment,
+                    _ => unreachable!("text piece"),
+                };
+                let InlineFragment::Text {
+                    ref mut text,
+                    style,
+                    ..
+                } = fragment.kind
+                else {
+                    unreachable!("text fragment");
+                };
+                while let Some((_, next, _)) = pieces
+                    .peek()
+                    .and_then(Piece::text)
+                    .filter(|(id, _, _)| *id == source)
+                {
+                    text.push_str(next);
+                    pieces.next();
+                }
+                let width = self.document_text_width(text, style);
+                fragment.advance_rect = AdvanceRect::new(Rectangle {
+                    width,
+                    ..fragment.advance_rect.rect()
+                });
+                fragment.paint_rect = PaintRect::new(Rectangle {
+                    width,
+                    ..fragment.paint_rect.rect()
+                });
+                Piece::Word(fragment)
+            } else {
+                piece
+            };
+            if defer_tail && piece.text().is_some() && pieces.peek().is_none() {
+                return Some(piece);
+            }
+            self.place_piece(piece);
+        }
+        None
+    }
+
+    fn place_emergency_runs(
+        &mut self,
+        content: &mut Vec<Piece<'layout, 'dom>>,
+        closing_edges: &[InlineEdge],
+    ) -> Option<Piece<'layout, 'dom>> {
+        let mut pieces = VecDeque::new();
+        let mut kinds = Vec::new();
+        let mut sites = Vec::new();
+        for piece in content.drain(..) {
+            if let Piece::Text(_, text) = piece {
+                let mut start = 0;
+                let mut site = None;
+                for next in text
+                    .breaks
+                    .into_iter()
+                    .map(Some)
+                    .chain(std::iter::once(None))
+                {
+                    let end = next.map_or(text.text.len(), |at| at.byte);
+                    if end > start {
+                        let fragment = self.document_text(
+                            visible_text(&text.text[start..end]).into_owned(),
+                            text.style,
+                            text.ctx.clone(),
+                        );
+                        pieces.push_back(fragment.map_or(Piece::Invisible, Piece::Word));
+                        kinds.push(RunItem::Word(site.map(|(kind, _)| kind)));
+                        sites.push(site.map(|(_, site)| site));
+                    }
+                    site = next.map(|at| {
+                        (
+                            at.kind,
+                            BreakSite {
+                                token: text.token,
+                                byte: at.byte,
+                                kind: at.kind.label(),
+                            },
+                        )
+                    });
+                    start = end;
+                }
+                continue;
+            }
+            kinds.push(match &piece {
+                Piece::Start(_) => RunItem::Start(false),
+                Piece::End(_) => RunItem::End,
+                Piece::Space(_) => RunItem::Space { wraps: false },
+                _ => RunItem::Word(None),
+            });
+            pieces.push_back(piece);
+            sites.push(None);
+        }
+
+        // A normal run has no ordinary soft opportunities. Subdivide only
+        // this oversized run, retaining the usual closing-edge placement.
+        let runs = document_runs(&kinds, css::values::WhiteSpace::Nowrap);
+        let run_sites = runs
+            .iter()
+            .map(|run| sites.get(run.content.start).copied().flatten())
+            .collect::<Vec<_>>();
+        self.place_piece_runs(pieces, &runs, &run_sites, closing_edges, false)
+    }
+
+    fn prospective_height<'piece>(
+        &self,
+        pieces: impl Iterator<Item = &'piece Piece<'layout, 'dom>>,
+    ) -> f64
+    where
+        'layout: 'piece,
+        'dom: 'piece,
+    {
         let mut ascent = self.line_ascent;
         let mut descent = self.line_descent;
         if let Some(inline) = self.open_inlines.last() {
             ascent = ascent.max(inline.active_metrics.ascent);
             descent = descent.max(inline.active_metrics.descent);
         }
-        for piece in gap.iter().chain(content) {
+        for piece in pieces {
             let metrics = match piece {
                 Piece::Fragment(fragment)
+                | Piece::Word(fragment)
+                | Piece::Text(Some(fragment), _)
                 | Piece::Space(fragment)
                 | Piece::HangingSpace(fragment) => FragmentMetrics {
                     ascent: fragment.ascent,
                     descent: fragment.descent,
                 },
                 Piece::Start(layout) => compute_text_metrics(self.measurer, layout.style),
-                Piece::End(_) | Piece::Break(_) => continue,
+                Piece::End(_) | Piece::Break(_) | Piece::Invisible | Piece::Text(None, _) => {
+                    continue;
+                }
             };
             ascent = ascent.max(metrics.ascent);
             descent = descent.max(metrics.descent);
@@ -222,42 +659,19 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
             .available_band([0.0, f64::from(flow.rect.width)], [top, top + height])
     }
 
-    fn float_band_changes(
-        &self,
-        gap: &[Piece<'layout, 'dom>],
-        content: &[Piece<'layout, 'dom>],
-    ) -> bool {
-        if self.line_floats.is_empty() {
-            return false;
-        }
-        let flow = self.document.as_ref().expect("document flow");
-        let band = self.float_band(
-            f64::from(flow.top.px()),
-            self.prospective_height(gap, content),
-        );
-        coordinate(band.inline[0]) != flow.inline_start
-            || coordinate(band.width()) != flow.inline_size
-    }
-
     fn seek_float_band(
         &mut self,
-        gap: &[Piece<'layout, 'dom>],
         content: &[Piece<'layout, 'dom>],
-        closing_edges: impl Iterator<Item = InlineEdge>,
+        closing_edges: &[InlineEdge],
+        text: &mut String,
     ) {
-        let height = self.prospective_height(gap, content);
-        let width = closing_edges
-            .fold(
-                gap.iter()
-                    .filter(|piece| !matches!(piece, Piece::Space(_)))
-                    .chain(content)
-                    .fold(
-                        FittingAdvance::new(Progress::default().plus(2.0 * self.options.padding)),
-                        Piece::fit_advance,
-                    ),
-                FittingAdvance::edge,
-            )
-            .fitting;
+        let height = self.prospective_height(content.iter());
+        let width = self.joined_advance(
+            Progress::default().plus(2.0 * self.options.padding),
+            content.iter(),
+            closing_edges.iter().copied(),
+            text,
+        );
         let original_top = self.document.as_ref().expect("document flow").top.px();
         let mut top = f64::from(original_top);
         let band = loop {
@@ -284,16 +698,43 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
         flow.inline_size = coordinate(band.width());
     }
 
-    fn piece(&self, token: InlineToken<'layout, 'dom>) -> Piece<'layout, 'dom> {
+    fn piece(&self, index: usize, token: InlineToken<'layout, 'dom>) -> Piece<'layout, 'dom> {
         match token {
             InlineToken::PreservedSpace {
                 mode: PreservedSpace::PreWrap,
                 ..
-            } => Piece::HangingSpace(self.document_text_fragment(token)),
-            InlineToken::Word { .. } | InlineToken::PreservedSpace { .. } => {
-                Piece::Fragment(self.document_text_fragment(token))
+            } => self
+                .document_text_fragment(token)
+                .map_or(Piece::Invisible, Piece::HangingSpace),
+            InlineToken::DocumentText {
+                text,
+                style,
+                ctx,
+                emergency,
+                ..
+            } if !emergency.is_empty() => {
+                let fragment =
+                    self.document_text(visible_text(&text).into_owned(), style, ctx.clone());
+                Piece::Text(
+                    fragment,
+                    EmergencyText {
+                        text,
+                        style,
+                        ctx,
+                        breaks: emergency,
+                        token: index,
+                    },
+                )
             }
-            InlineToken::Space { .. } => Piece::Space(self.document_text_fragment(token)),
+            InlineToken::DocumentText { .. } | InlineToken::Word { .. } => self
+                .document_text_fragment(token)
+                .map_or(Piece::Invisible, Piece::Word),
+            InlineToken::PreservedSpace { .. } => self
+                .document_text_fragment(token)
+                .map_or(Piece::Invisible, Piece::Fragment),
+            InlineToken::Space { .. } => self
+                .document_text_fragment(token)
+                .map_or(Piece::Invisible, Piece::Space),
             InlineToken::Start(layout) => Piece::Start(layout),
             InlineToken::End(layout) => Piece::End(layout),
             InlineToken::Box {
@@ -317,11 +758,16 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
 
     fn place_piece(&mut self, piece: Piece<'layout, 'dom>) {
         match piece {
-            Piece::Fragment(fragment) | Piece::Space(fragment) | Piece::HangingSpace(fragment) => {
+            Piece::Fragment(fragment)
+            | Piece::Word(fragment)
+            | Piece::Text(Some(fragment), _)
+            | Piece::Space(fragment)
+            | Piece::HangingSpace(fragment) => {
                 self.push_fragment(fragment);
             }
             Piece::Start(layout) => self.open_inline(layout),
             Piece::End(layout) => self.close_inline(InlineEdge::end(layout.box_metrics())),
+            Piece::Invisible | Piece::Text(None, _) => {}
             Piece::Break(_) => unreachable!("breaks finish runs"),
         }
     }

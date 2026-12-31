@@ -4,6 +4,7 @@ use std::ops::Range;
 
 use css::values::WhiteSpace;
 
+use super::breaks::SoftBreak;
 use super::whitespace::allows_wrap;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -28,8 +29,8 @@ pub(super) enum RunItem {
     Start(bool),
     End,
     Space { wraps: bool },
-    Preserved(PreservedSpace),
-    Word,
+    Preserved(PreservedSpace, bool),
+    Word(Option<SoftBreak>),
     Atomic,
     ForcedBreak,
 }
@@ -40,6 +41,7 @@ pub(super) struct Run {
     pub(super) split: usize,
     pub(super) content: Range<usize>,
     pub(super) forced: bool,
+    pub(super) opportunity: Option<SoftBreak>,
 }
 
 pub(super) fn document_runs(items: &[RunItem], owner_mode: WhiteSpace) -> Vec<Run> {
@@ -66,15 +68,24 @@ pub(super) fn document_runs(items: &[RunItem], owner_mode: WhiteSpace) -> Vec<Ru
         }
 
         let gap = &items[end..index];
-        let soft_break = gap.contains(&Space { wraps: true })
-            || matches!(previous, Some(Preserved(PreservedSpace::BreakSpaces)))
-            || (previous == Some(Preserved(PreservedSpace::PreWrap))
-                && !matches!(item, Preserved(_)))
-            || ((previous == Some(Atomic) || item == Atomic) && wraps[common]);
+        let soft_break = if gap.contains(&Space { wraps: true }) {
+            Some(SoftBreak::Space)
+        } else if matches!(previous, Some(Preserved(PreservedSpace::BreakSpaces, true)))
+            || (previous == Some(Preserved(PreservedSpace::PreWrap, true))
+                && !matches!(item, Preserved(..)))
+        {
+            Some(SoftBreak::PreservedSpace)
+        } else if (previous == Some(Atomic) || item == Atomic) && wraps[common] {
+            Some(SoftBreak::Atomic)
+        } else if let Word(before) = item {
+            before
+        } else {
+            None
+        };
         // A forced break terminates the current run. Reserve any immediately
         // following closing edges when testing that run against the line width.
-        let extends_run = matches!(previous, Some(Word | Atomic | Preserved(_)))
-            && (item == ForcedBreak || !soft_break);
+        let extends_run = matches!(previous, Some(Word(_) | Atomic | Preserved(..)))
+            && (item == ForcedBreak || soft_break.is_none());
         if extends_run {
             let run = runs.last_mut().expect("previous run");
             run.content.end = index + 1;
@@ -84,6 +95,9 @@ pub(super) fn document_runs(items: &[RunItem], owner_mode: WhiteSpace) -> Vec<Ru
                 split: end + split_gap(gap, previous),
                 content: index..index + 1,
                 forced: item == ForcedBreak,
+                opportunity: matches!(previous, Some(Word(_) | Atomic | Preserved(..)))
+                    .then_some(soft_break)
+                    .flatten(),
             });
         }
         common = wraps.len() - 1;
@@ -102,6 +116,7 @@ pub(super) fn document_runs(items: &[RunItem], owner_mode: WhiteSpace) -> Vec<Ru
         },
         content: items.len()..items.len(),
         forced: false,
+        opportunity: None,
     });
     runs
 }

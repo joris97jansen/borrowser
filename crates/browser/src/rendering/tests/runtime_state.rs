@@ -2899,3 +2899,29 @@ fn aq5_losing_viewport_inputs_keep_fixed_winners_reusable_across_screen_sizes() 
         );
     }
 }
+
+#[test]
+fn am7_parsed_wrapping_controls_reach_retained_paint() {
+    fn text_on_lines(node: &gfx::paint::PaintNode) -> Vec<(&str, f32)> {
+        node.primitives()
+            .iter()
+            .filter_map(|primitive| match primitive {
+                gfx::paint::PaintPrimitive::Text(text) => Some((text.text.as_str(), text.rect.y)),
+                _ => None,
+            })
+            .chain(node.children().iter().flat_map(text_on_lines))
+            .collect()
+    }
+
+    let mut page = page_with_identified_dom(
+        "<!doctype html><style>div {width: 18px; font-size: 10px; overflow-wrap: anywhere}</style><div>abc</div>",
+    );
+    seed_retained_paint_for_test(&mut page);
+    let artifact = page.retained_paint_artifact().expect("retained paint");
+    let text = text_on_lines(artifact.tree().root());
+    assert_eq!(
+        text.iter().map(|(text, _)| *text).collect::<Vec<_>>(),
+        ["ab", "c"]
+    );
+    assert_eq!(text[1].1 - text[0].1, 12.0);
+}

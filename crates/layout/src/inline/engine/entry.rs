@@ -86,6 +86,20 @@ pub(in crate::inline) fn layout_document_debug_lines<'style_tree, 'dom>(
     layout_document_lines(measurer, rect, block, None, LineOutput::All)
 }
 
+pub(in crate::inline) fn layout_document_break_trace(
+    measurer: &dyn TextMeasurer,
+    rect: Rectangle,
+    block: &LayoutBox<'_, '_>,
+) -> String {
+    let tokens = collect_inline_tokens_for_block_layout(block);
+    let mut engine = document_engine(measurer, rect, block, None, LineOutput::All);
+    engine.break_trace = Some(String::new());
+    engine
+        .layout(tokens)
+        .break_trace
+        .expect("enabled break trace")
+}
+
 fn layout_document_lines<'style_tree, 'dom>(
     measurer: &dyn TextMeasurer,
     rect: Rectangle,
@@ -98,13 +112,28 @@ fn layout_document_lines<'style_tree, 'dom>(
         return Vec::new();
     }
 
+    document_engine(measurer, rect, block, height, output)
+        .layout(tokens)
+        .lines
+}
+
+fn document_engine<'m, 'style_tree, 'dom>(
+    measurer: &'m dyn TextMeasurer,
+    rect: Rectangle,
+    block: &'style_tree LayoutBox<'style_tree, 'dom>,
+    height: Option<f32>,
+    output: LineOutput,
+) -> InlineLayoutEngine<'m, 'style_tree, 'dom>
+where
+    'style_tree: 'm,
+{
     let mut engine = InlineLayoutEngine::for_document(measurer, rect, block.style, height);
     engine.output = output;
     engine.line_floats = block
         .line_floats
         .as_deref()
         .map_or_else(Default::default, crate::float::InlineFloatAreas::exclusions);
-    engine.layout(tokens).lines
+    engine
 }
 
 #[cfg(test)]
