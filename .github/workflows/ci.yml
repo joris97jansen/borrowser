@@ -731,7 +731,8 @@ jobs:
     name: Release, networking abort and benches
     if: ${{ !startsWith(github.ref, 'refs/heads/qualification/ag4-native-proxy-timing-') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # A lockfile change can require rebuilding multiple optimized feature sets.
+    timeout-minutes: 35
     permissions:
       contents: read
     env:
@@ -814,7 +815,7 @@ jobs:
           cargo run -p browser --example aj5_document_probe --features conformance-observation --release --locked
           python3 -I -B tools/perf/aj5_diagnostics_probe.py --smoke-binary target/release/examples/aj5_document_probe --smoke-evidence "$evidence/loopback"
       - name: AJ8 optimized static stylesheet and release protocol evidence
-        timeout-minutes: 8
+        timeout-minutes: 15
         shell: bash
         run: |
           set -euo pipefail
