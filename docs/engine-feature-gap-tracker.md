@@ -319,8 +319,14 @@ Major missing families remain:
     keywords, relative and keyword font sizes, relative font weights,
     explicit oblique angles, font stretch and variant longhands, and
     font-relative line-height units
-  - font selection and face matching remain AM3 work. Whitespace processing and
-    transform behavior, wrapping and line alignment remain AM6–AM8 work
+  - [AM3 font selection](rendering/am3-font-selection-contract.md) matches
+    static faces by family, style and weight against a configured inventory.
+    Host font discovery, full Unicode caseless family lookup, localized
+    aliases, built-in cursive/fantasy and specialized generic mappings,
+    synthetic faces, variable axes and glyph/cluster fallback are deferred.
+    Font metrics and measurement integration remain AM4 work
+  - whitespace processing and transform behavior, wrapping and line alignment
+    remain AM6–AM8 work
   - unsupported text CSS includes the expanded `white-space` grammar and its
     component longhands, `text-align: match-parent`, `text-align-last`, `text-justify`,
     language-sensitive and combined transforms, and phrase-based breaking

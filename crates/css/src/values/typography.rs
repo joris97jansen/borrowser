@@ -5,7 +5,7 @@ use super::Length;
 // These types have identical specified and computed keyword sets.
 macro_rules! typography_keywords {
     ($name:ident { $($variant:ident => $css:literal),+ $(,)? }) => {
-        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
         pub enum $name {
             $($variant),+
         }
@@ -118,7 +118,8 @@ impl FontWeight {
     pub(crate) const NORMAL: Self = Self(400.0);
     pub(crate) const BOLD: Self = Self(700.0);
 
-    pub(crate) fn from_number(weight: f64) -> Option<Self> {
+    /// Validates a CSS weight, including for font providers declaring static faces.
+    pub fn from_number(weight: f64) -> Option<Self> {
         (1.0..=1000.0)
             .contains(&weight)
             .then_some(Self(weight as f32))
