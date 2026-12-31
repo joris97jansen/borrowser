@@ -2371,7 +2371,7 @@ fn flex_row_distribution_applies_min_width_through_sizing_constraints() {
 }
 
 #[test]
-fn unsupported_authored_flex_declarations_do_not_change_z6_production_subset_layout() {
+fn ao3_column_wrap_keeps_existing_row_sizing_and_uses_authored_order() {
     let dom = doc_with_body(vec![element(
         2,
         "section",
@@ -2447,11 +2447,11 @@ fn unsupported_authored_flex_declarations_do_not_change_z6_production_subset_lay
         crate::FlexFreeSpaceDistribution::PositiveNoGrow
     );
 
-    assert_eq!(first.rect.x, section.content_x_and_width().0);
+    assert_eq!(first.rect.x, section.content_x_and_width().0 + 30.0);
     assert_eq!(first.rect.y, section.content_y());
     assert_eq!(first.rect.width, 40.0);
     assert_eq!(first.rect.height, 10.0);
-    assert_eq!(second.rect.x, section.content_x_and_width().0 + 40.0);
+    assert_eq!(second.rect.x, section.content_x_and_width().0);
     assert_eq!(second.rect.y, section.content_y());
     assert_eq!(second.rect.width, 30.0);
     assert_eq!(second.rect.height, 20.0);
@@ -2463,7 +2463,7 @@ fn unsupported_authored_flex_declarations_do_not_change_z6_production_subset_lay
     assert_eq!(first_main.target_main_size().get(), 40.0);
     assert_eq!(first_main.flex_grow(), 0.0);
     assert_eq!(first_main.flex_shrink(), 1.0);
-    assert_eq!(first_main.main_offset().get(), 0.0);
+    assert_eq!(first_main.main_offset().get(), 30.0);
 
     assert_eq!(
         second
@@ -2471,7 +2471,7 @@ fn unsupported_authored_flex_declarations_do_not_change_z6_production_subset_lay
             .expect("second item main-axis metadata")
             .main_offset()
             .get(),
-        40.0
+        0.0
     );
     assert_eq!(
         first
@@ -2796,13 +2796,13 @@ fn flex_layout_debug_snapshot_pins_retained_main_and_cross_axis_metadata() {
     assert_eq!(
         output.to_flex_debug_snapshot(),
         concat!(
-            "version: 1\n",
+            "version: 2\n",
             "layout-flex\n",
             "viewport-width: 500.00\n",
             "flex-containers: 1\n",
-            "container[0]: box-id=b3 source=dom(2) node=element(\"section\") main=(axis=row available=150.00px outer-base=200.00px free-space=-50.00px distribution=negative-shrink) cross=(axis=block available=40.00px line=40.00px auto=24.00px used=40.00px) items=2\n",
-            "  item[0]: box-id=b4 source=dom(3) node=element(\"div\") main=(base=100.00px target=75.00px offset=0.00px margin-start=0.00px margin-end=0.00px grow=0.00 shrink=1.00) cross=(hypothetical=0.00px target=35.00px offset=2.00px margin-before=2.00px margin-after=3.00px alignment=stretch can-stretch=yes)\n",
-            "  item[1]: box-id=b5 source=dom(4) node=element(\"div\") main=(base=100.00px target=75.00px offset=75.00px margin-start=0.00px margin-end=0.00px grow=0.00 shrink=1.00) cross=(hypothetical=20.00px target=20.00px offset=4.00px margin-before=4.00px margin-after=0.00px alignment=stretch can-stretch=no)\n",
+            "container[0]: box-id=b3 source=dom(2) node=element(\"section\") outer=block direction=row wrap=nowrap item-gap=normal line-gap=normal used-item-gap=0.00px main=(axis=row available=150.00px outer-base=200.00px free-space=-50.00px distribution=negative-shrink) cross=(axis=block available=40.00px line=40.00px auto=24.00px used=40.00px) items=2\n",
+            "  item[0]: box-id=b4 source=dom(3) node=element(\"div\") source-index=0 order=0 grow=0 shrink=1 basis=auto min-width=auto max-width=none main=(base=100.00px target=75.00px offset=0.00px margin-start=0.00px margin-end=0.00px grow=0.00 shrink=1.00) cross=(hypothetical=0.00px target=35.00px offset=2.00px margin-before=2.00px margin-after=3.00px alignment=stretch can-stretch=yes)\n",
+            "  item[1]: box-id=b5 source=dom(4) node=element(\"div\") source-index=1 order=0 grow=0 shrink=1 basis=auto min-width=auto max-width=none main=(base=100.00px target=75.00px offset=75.00px margin-start=0.00px margin-end=0.00px grow=0.00 shrink=1.00) cross=(hypothetical=20.00px target=20.00px offset=4.00px margin-before=4.00px margin-after=0.00px alignment=stretch can-stretch=no)\n",
         )
     );
 }

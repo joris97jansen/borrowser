@@ -1648,6 +1648,52 @@ fn al2_positioned_mixed_runs_keep_separator_in_fresh_and_retained_paint() {
 }
 
 #[test]
+fn ao3_runtime_paints_ordered_inline_flex_items_across_retained_frames() {
+    let mut tab = aq5_settled_document(concat!(
+        "<!doctype html><p><em>before ",
+        "<span style='display:inline-flex;gap:12px'> ",
+        "<span style='width:20px'>L</span> ",
+        "<span style='width:20px;order:-1'>R</span> ",
+        "</span> after</em></p>",
+    ));
+    let ctx = Context::default();
+    let draw = |tab: &mut Tab| {
+        let mut glyphs: Vec<_> = aq5_frame(tab, &ctx, aq2_input(800., 600., 1.))
+            .shapes
+            .into_iter()
+            .filter_map(|shape| match shape.shape {
+                egui::Shape::Text(text) if matches!(text.galley.text(), "L" | "R") => {
+                    Some((text.galley.text().to_owned(), text.pos))
+                }
+                _ => None,
+            })
+            .collect();
+        glyphs.sort_by(|(left, _), (right, _)| left.cmp(right));
+        glyphs
+    };
+
+    let fresh = draw(&mut tab);
+    let [(left_label, left), (right_label, right)] = fresh.as_slice() else {
+        panic!("each item glyph should be painted once");
+    };
+    assert_eq!((left_label.as_str(), right_label.as_str()), ("L", "R"));
+    assert_eq!(left.x - right.x, 32.0);
+    assert_eq!(left.y, right.y);
+
+    let before = tab.page.retained_render_state_debug_snapshot();
+    assert_eq!(draw(&mut tab), fresh);
+    let after = tab.page.retained_render_state_debug_snapshot();
+    assert_eq!(
+        after.layout_artifacts.stats.reuse_count,
+        before.layout_artifacts.stats.reuse_count + 1
+    );
+    assert_eq!(
+        after.paint_artifacts.stats.reuse_count,
+        before.paint_artifacts.stats.reuse_count + 1
+    );
+}
+
+#[test]
 fn al3_text_mutations_rebuild_then_reuse_normalized_frames() {
     use super::support::{element_id, publish_addressing_patches};
     use html::{DomPatch, Node, PatchKey, internal::Id};
