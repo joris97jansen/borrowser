@@ -22,7 +22,7 @@ fn nested_inline_items_keep_tree_order_and_first_space_style() {
             element(
                 4,
                 "span",
-                vec![("font-size", "20px")],
+                vec![("font-size", "20px"), ("text-transform", "uppercase")],
                 vec![
                     text(5, " \r\nb \t"),
                     element(
@@ -43,22 +43,22 @@ fn nested_inline_items_keep_tree_order_and_first_space_style() {
     assert_eq!(
         snapshot,
         concat!(
-            "version: 1\n",
+            "version: 2\n",
             "layout-inline-items\n",
             "context=b1 source=dom(2) items=13\n",
-            "  box=b2 source=dom(3) text bytes=1\n",
-            "  box=b2 source=dom(3) space\n",
+            "  box=b2 source=dom(3) text bytes=1 source-bytes=2..3 size=10px transform=none shaping=ScalarMapping\n",
+            "  box=b2 source=dom(3) space source-bytes=3..4\n",
             "  box=b3 source=dom(4) box-start\n",
-            "  box=b4 source=dom(5) text bytes=1\n",
-            "  box=b4 source=dom(5) space\n",
+            "  box=b4 source=dom(5) text bytes=1 source-bytes=3..4 size=20px transform=Uppercase(deferred) shaping=ScalarMapping\n",
+            "  box=b4 source=dom(5) space source-bytes=4..5\n",
             "  box=b5 source=dom(6) box-start\n",
-            "  box=b6 source=dom(7) text bytes=3\n",
-            "  box=b6 source=dom(7) space\n",
+            "  box=b6 source=dom(7) text bytes=3 source-bytes=1..4 size=30px transform=Uppercase(deferred) shaping=ScalarMapping\n",
+            "  box=b6 source=dom(7) space source-bytes=4..5\n",
             "  box=b5 source=dom(6) box-end\n",
             "  box=b3 source=dom(4) box-end\n",
             "  box=b7 source=dom(8) box-start\n",
             "  box=b7 source=dom(8) box-end\n",
-            "  box=b8 source=dom(9) text bytes=1\n",
+            "  box=b8 source=dom(9) text bytes=1 source-bytes=1..2 size=10px transform=none shaping=ScalarMapping\n",
         ),
     );
     let key = RetainedLayoutKeySeed {
@@ -152,18 +152,18 @@ fn anonymous_and_atomic_boxes_keep_separate_inline_contexts() {
     assert_eq!(
         output.to_inline_items_debug_snapshot(),
         concat!(
-            "version: 1\n",
+            "version: 2\n",
             "layout-inline-items\n",
             "context=b2 source=anonymous-block(anchor=2) items=3\n",
-            "  box=b3 source=dom(3) text bytes=6\n",
-            "  box=b3 source=dom(3) space\n",
+            "  box=b3 source=dom(3) text bytes=6 source-bytes=0..6 size=16px transform=none shaping=ScalarMapping\n",
+            "  box=b3 source=dom(3) space source-bytes=6..7\n",
             "  box=b4 source=dom(4) replaced kind=img\n",
             "context=b5 source=dom(5) items=1\n",
             "  box=b6 source=dom(6) replaced kind=img\n",
             "context=b7 source=anonymous-block(anchor=2) items=1\n",
             "  box=b8 source=dom(7) atomic-inline\n",
             "context=b8 source=dom(7) items=1\n",
-            "  box=b9 source=dom(8) text bytes=6\n",
+            "  box=b9 source=dom(8) text bytes=6 source-bytes=0..6 size=16px transform=none shaping=ScalarMapping\n",
         ),
     );
 
@@ -220,18 +220,18 @@ fn unsupported_block_inside_inline_is_a_boundary_without_outer_items_from_its_ch
     assert_eq!(
         output.to_inline_items_debug_snapshot(),
         concat!(
-            "version: 1\n",
+            "version: 2\n",
             "layout-inline-items\n",
             "context=b1 source=dom(2) items=7\n",
             "  box=b2 source=dom(3) box-start\n",
-            "  box=b3 source=dom(4) text bytes=4\n",
+            "  box=b3 source=dom(4) text bytes=4 source-bytes=0..4 size=16px transform=none shaping=ScalarMapping\n",
             "  box=b4 source=dom(5) unsupported\n",
-            "  box=b6 source=dom(7) text bytes=5\n",
-            "  box=b6 source=dom(7) space\n",
-            "  box=b8 source=dom(11) text bytes=4\n",
+            "  box=b6 source=dom(7) text bytes=5 source-bytes=0..5 size=16px transform=none shaping=ScalarMapping\n",
+            "  box=b6 source=dom(7) space source-bytes=5..6\n",
+            "  box=b8 source=dom(11) text bytes=4 source-bytes=1..5 size=16px transform=none shaping=ScalarMapping\n",
             "  box=b2 source=dom(3) box-end\n",
             "context=b4 source=dom(5) items=1\n",
-            "  box=b5 source=dom(6) text bytes=5\n",
+            "  box=b5 source=dom(6) text bytes=5 source-bytes=0..5 size=16px transform=none shaping=ScalarMapping\n",
         ),
     );
 }
@@ -257,14 +257,57 @@ fn authored_white_space_uses_the_same_default_collapse_subset() {
         assert_eq!(
             output.to_inline_items_debug_snapshot(),
             concat!(
-                "version: 1\n",
+                "version: 2\n",
                 "layout-inline-items\n",
                 "context=b1 source=dom(2) items=3\n",
-                "  box=b2 source=dom(3) text bytes=5\n",
-                "  box=b2 source=dom(3) space\n",
-                "  box=b2 source=dom(3) text bytes=4\n",
+                "  box=b2 source=dom(3) text bytes=5 source-bytes=2..7 size=16px transform=none shaping=ScalarMapping\n",
+                "  box=b2 source=dom(3) space source-bytes=7..8\n",
+                "  box=b2 source=dom(3) text bytes=4 source-bytes=10..14 size=16px transform=none shaping=ScalarMapping\n",
             ),
             "white-space: {mode}",
         );
     }
+}
+
+#[test]
+fn mixed_unicode_shaping_is_deferred_without_reordering_or_splitting_the_span() {
+    let dom = doc(vec![element(
+        2,
+        "div",
+        vec![],
+        vec![text(3, "A لاB e\u{0301} 👩‍💻 Z")],
+    )]);
+    let styled = css::build_style_tree(&dom, None);
+    let output = layout(&styled);
+    assert_eq!(
+        output.to_inline_items_debug_snapshot(),
+        concat!(
+            "version: 2\nlayout-inline-items\n",
+            "context=b1 source=dom(2) items=9\n",
+            "  box=b2 source=dom(3) text bytes=1 source-bytes=0..1 size=16px transform=none shaping=ScalarMapping\n",
+            "  box=b2 source=dom(3) space source-bytes=1..2\n",
+            "  box=b2 source=dom(3) text bytes=5 source-bytes=2..7 size=16px transform=none shaping=DeferredUnicode\n",
+            "  box=b2 source=dom(3) space source-bytes=7..8\n",
+            "  box=b2 source=dom(3) text bytes=3 source-bytes=8..11 size=16px transform=none shaping=DeferredUnicode\n",
+            "  box=b2 source=dom(3) space source-bytes=11..12\n",
+            "  box=b2 source=dom(3) text bytes=11 source-bytes=12..23 size=16px transform=none shaping=DeferredUnicode\n",
+            "  box=b2 source=dom(3) space source-bytes=23..24\n",
+            "  box=b2 source=dom(3) text bytes=1 source-bytes=24..25 size=16px transform=none shaping=ScalarMapping\n",
+        )
+    );
+
+    let owner = &output.root().children[0];
+    let lines = layout_inline_for_paint(&TestMeasurer, owner.rect, owner);
+    let [line] = lines.as_slice() else {
+        panic!("expected one line")
+    };
+    let text: String = line
+        .fragments
+        .iter()
+        .map(|fragment| match &fragment.kind {
+            InlineFragment::Text { text, .. } => text.as_str(),
+            _ => panic!("expected text fragment"),
+        })
+        .collect();
+    assert_eq!(text, "A لاB e\u{0301} 👩‍💻 Z");
 }

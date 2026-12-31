@@ -11,8 +11,8 @@ use css::{
 
 pub use debug::font_selection_debug_snapshot;
 pub use measurement::{
-    FontDataError, FontFaceData, FontMetrics, MeasuredRun, font_metrics, measure_text,
-    text_measurement_debug_snapshot,
+    FontDataError, FontFaceData, FontMetrics, GlyphCoverage, MeasuredRun, font_metrics,
+    measure_shaping_run, measure_text, text_measurement_debug_snapshot,
 };
 pub use provider::{DuplicateFontFaceId, FontCatalog, FontProvider};
 

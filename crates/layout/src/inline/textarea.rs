@@ -3,7 +3,6 @@ use css::ComputedStyle;
 use crate::{Rectangle, TextMeasurer};
 
 use super::engine::layout_tokens_with_options;
-use super::items::InlineTextItem;
 use super::options::InlineLayoutOptions;
 use super::tokens::{InlineContext, InlineToken};
 use super::types::LineBox;
@@ -45,40 +44,36 @@ fn tokenize_textarea_value<'style_tree>(
     style: &'style_tree ComputedStyle,
 ) -> Vec<InlineToken<'style_tree, 'static>> {
     let mut tokens = Vec::new();
-    let token = |item, start, end| {
-        InlineToken::from_text_item(item, style, InlineContext::default(), Some((start, end)))
+    let word = |start, end| InlineToken::Word {
+        text: value[start..end].to_owned(),
+        style,
+        ctx: InlineContext::default(),
+        source_range: Some((start, end)),
     };
 
     let mut start = 0;
     let mut separators = value.match_indices(['\n', '\r', ' ', '\t']).peekable();
     while let Some((index, separator)) = separators.next() {
         if start < index {
-            tokens.push(token(
-                InlineTextItem::Run(&value[start..index]),
-                start,
-                index,
-            ));
+            tokens.push(word(start, index));
         }
         let mut end = index + 1;
-        let item = match separator {
-            "\r" => {
-                if separators.next_if_eq(&(end, "\n")).is_some() {
-                    end += 1;
-                }
-                InlineTextItem::ForcedBreak
-            }
-            "\n" => InlineTextItem::ForcedBreak,
-            _ => InlineTextItem::Space,
-        };
-        tokens.push(token(item, index, end));
+        if separator == "\r" && separators.next_if_eq(&(end, "\n")).is_some() {
+            end += 1;
+        }
+        let source_range = Some((index, end));
+        tokens.push(match separator {
+            "\r" | "\n" => InlineToken::HardBreak { source_range },
+            _ => InlineToken::Space {
+                style,
+                ctx: InlineContext::default(),
+                source_range,
+            },
+        });
         start = end;
     }
     if start < value.len() {
-        tokens.push(token(
-            InlineTextItem::Run(&value[start..]),
-            start,
-            value.len(),
-        ));
+        tokens.push(word(start, value.len()));
     }
     tokens
 }

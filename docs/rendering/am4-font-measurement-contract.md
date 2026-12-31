@@ -64,7 +64,9 @@ and uses constant auxiliary space.
 metric sources, scaled metrics, input byte count, total advance and counts
 for mapped advances, missing mappings, glyph-zero advances, synthetic
 advances and layout controls. Coverage is unknown when face data is
-unavailable. The snapshot is an internal regression contract.
+unavailable. [AM5](am5-text-run-and-shaping-contract.md) adds a typed shaping
+input and reports its support independently of glyph coverage. The snapshot
+is an internal regression contract.
 
 ## Layout and scope
 

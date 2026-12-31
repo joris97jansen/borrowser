@@ -53,6 +53,7 @@ fn am4_selected_face_advances_and_metrics_drive_inline_lines() {
         ("34px", "AA AA", &["AA AA"][..], 26.0),
         ("33px", "AA AA", &["AA", "AA"][..], 12.0),
         ("22px", "AA Z", &["AA Z"][..], 14.0),
+        ("30px", "AلاB", &["AلاB"][..], 22.0),
     ] {
         let dom = doc(vec![block(width, vec![text(3, content)])]);
         let styled = css::build_style_tree(&dom, None);

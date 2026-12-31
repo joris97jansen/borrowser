@@ -1,3 +1,4 @@
+use ::text::runs::TextRun;
 use css::{ComputedStyle, Length, TextDecorationLine};
 
 use crate::Rectangle;
@@ -8,7 +9,7 @@ use super::super::tokens::{InlineContext, InlineToken};
 use super::super::types::{
     AdvanceRect, InlineAction, InlineFragment, InlineTextDecoration, LineFragment, PaintRect,
 };
-use super::state::{InlineLayoutEngine, measure_inline_advance};
+use super::state::{InlineLayoutEngine, measure_inline_advance, normalize_inline_advance};
 
 struct TextFragmentSpec<'style_tree> {
     container: Option<crate::BoxId>,
@@ -37,8 +38,10 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
         };
         let line_metrics = compute_text_metrics(self.measurer, style);
         let paint_metrics = compute_text_paint_metrics(self.measurer, style, line_metrics);
+        let run = TextRun { text: &text, style }.shaping_run();
+        let width = normalize_inline_advance(self.measurer, style, self.measurer.measure_run(run));
         self.text_fragment(TextFragmentSpec {
-            width: measure_inline_advance(self.measurer, &text, style),
+            width,
             container: ctx.container,
             source: ctx.text_source,
             text,

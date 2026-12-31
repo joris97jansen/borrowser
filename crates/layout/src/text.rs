@@ -1,11 +1,20 @@
 pub use ::text::fonts::FontMetrics;
-use ::text::fonts::{FontProvider, font_metrics, measure_text};
+use ::text::fonts::{FontProvider, font_metrics, measure_shaping_run};
+use ::text::runs::{ShapingRun, TextRun};
 use css::{ComputedStyle, Length, values::LineHeight};
 
 /// Layout / inline layout can depend on this without knowing about egui, wgpu, etc.
 pub trait TextMeasurer {
     /// Return the width of `text` in CSS px when rendered with `style`.
     fn measure(&self, text: &str, style: &ComputedStyle) -> f32;
+
+    /// Measure a document shaping run using the active backend. The default
+    /// uses the string measurer. Text controls use `measure` for their own
+    /// sizing, caret offsets, and wrapping.
+    fn measure_run(&self, run: ShapingRun<'_, '_>) -> f32 {
+        let TextRun { text, style } = run.input();
+        self.measure(text, style)
+    }
 
     /// Return the backend’s normal line height in CSS px for this style.
     fn line_height(&self, style: &ComputedStyle) -> f32;
@@ -35,7 +44,11 @@ impl<'provider> FontTextMeasurer<'provider> {
 
 impl TextMeasurer for FontTextMeasurer<'_> {
     fn measure(&self, text: &str, style: &ComputedStyle) -> f32 {
-        measure_text(self.provider, style, text).advance_width
+        self.measure_run(TextRun { text, style }.shaping_run())
+    }
+
+    fn measure_run(&self, run: ShapingRun<'_, '_>) -> f32 {
+        measure_shaping_run(self.provider, run).advance_width
     }
 
     fn line_height(&self, style: &ComputedStyle) -> f32 {

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use crate::{LayoutBox, ReplacedKind};
 
 use super::get_attr;
-use super::items::{InlineFormattingContext, InlineItemKind, InlineTextItem};
+use super::items::{InlineFormattingContext, InlineItemKind};
 use super::types::{InlineAction, InlineActionKind};
 
 #[derive(Clone, Default)]
@@ -102,30 +102,6 @@ pub(super) enum InlineToken<'style_tree, 'dom> {
     },
 }
 
-impl<'style_tree, 'dom> InlineToken<'style_tree, 'dom> {
-    pub(super) fn from_text_item(
-        item: InlineTextItem<'_>,
-        style: &'style_tree ComputedStyle,
-        ctx: InlineContext,
-        source_range: Option<(usize, usize)>,
-    ) -> Self {
-        match item {
-            InlineTextItem::Run(text) => Self::Word {
-                text: text.to_owned(),
-                style,
-                ctx,
-                source_range,
-            },
-            InlineTextItem::Space => Self::Space {
-                style,
-                ctx,
-                source_range,
-            },
-            InlineTextItem::ForcedBreak => Self::HardBreak { source_range },
-        }
-    }
-}
-
 pub(super) fn collect_inline_tokens_for_block_layout<'style_tree, 'dom>(
     block: &'style_tree LayoutBox<'style_tree, 'dom>,
 ) -> Vec<InlineToken<'style_tree, 'dom>> {
@@ -156,10 +132,25 @@ pub(super) fn collect_inline_tokens_for_block_layout<'style_tree, 'dom>(
                 contexts.pop();
                 tokens.push(InlineToken::End(source));
             }
-            InlineItemKind::Text(text) => {
-                let mut ctx = ctx.clone();
-                ctx.text_source = Some(source.box_id());
-                tokens.push(InlineToken::from_text_item(text, style, ctx, None));
+            InlineItemKind::Text { run, .. } => tokens.push(InlineToken::Word {
+                text: run.text.to_owned(),
+                style: run.style,
+                ctx: InlineContext {
+                    text_source: Some(source.box_id()),
+                    ..ctx.clone()
+                },
+                source_range: None,
+            }),
+            InlineItemKind::Space { .. } => tokens.push(InlineToken::Space {
+                style,
+                ctx: InlineContext {
+                    text_source: Some(source.box_id()),
+                    ..ctx.clone()
+                },
+                source_range: None,
+            }),
+            InlineItemKind::ForcedBreak => {
+                tokens.push(InlineToken::HardBreak { source_range: None })
             }
             InlineItemKind::AtomicInline => tokens.push(InlineToken::Box {
                 width: source.rect.width.max(0.0),

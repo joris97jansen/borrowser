@@ -342,6 +342,10 @@ Major missing families remain:
     Desktop measurement and drawing still use egui pending the shared
     paint handoff. Kerning, ligatures, shaping, per-glyph face fallback and
     outline bounds are outside this measurement subset.
+  - [AM5 text runs and shaping](rendering/am5-text-run-and-shaping-contract.md)
+    records source spans and separates shaping support from missing glyphs.
+    Script and direction itemization, cluster shaping, emoji presentation,
+    mark positioning and a face-matched glyph paint backend are deferred.
   - whitespace processing and transform behavior, wrapping and line alignment
     remain AM6–AM8 work
   - unsupported text CSS includes the expanded `white-space` grammar and its
