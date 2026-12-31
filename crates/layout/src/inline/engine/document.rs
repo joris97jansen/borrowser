@@ -1,5 +1,6 @@
 use css::Length;
 
+use crate::float::{AvailableBand, coordinate};
 use crate::{LayoutBox, Rectangle};
 
 use super::super::geometry::InlineEdge;
@@ -54,7 +55,12 @@ impl Piece<'_, '_> {
 
 impl DocumentFlow {
     fn x(&self, inline: Progress, padding: f32, offset: f32) -> f32 {
-        inline.plus(padding).plus(self.rect.x).plus(offset).px()
+        inline
+            .plus(padding)
+            .plus(self.inline_start)
+            .plus(self.rect.x)
+            .plus(offset)
+            .px()
     }
 
     pub(super) fn place_inline(&self, fragment: &mut LineFragment<'_, '_>, padding: f32) {
@@ -70,7 +76,7 @@ impl DocumentFlow {
         let extent = widths.fold(self.inline.plus(2.0 * padding), |extent, width| {
             extent.plus(width)
         });
-        !extent.exceeds(self.rect.width.max(2.0 * padding))
+        !extent.exceeds(self.inline_size.max(2.0 * padding))
     }
 }
 
@@ -115,7 +121,7 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
             consumed = run.content.end;
             let reserved = runs.peek().map_or(0, |next| next.split - consumed);
 
-            let closing_widths =
+            let closing_widths = || {
                 tokens.as_slice()[..reserved]
                     .iter()
                     .flat_map(|token| match token {
@@ -123,16 +129,18 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
                         End(layout) => InlineEdge::end(layout.box_metrics()).widths(),
                         Space { .. } => [0.0; 3],
                         _ => unreachable!("gap contains only boundaries and space"),
-                    });
+                    })
+            };
             let wraps = !self.is_first_in_line
                 && !run.content.is_empty()
-                && !self.document.as_ref().expect("document flow").fits(
-                    self.options.padding,
-                    gap.iter()
-                        .chain(&content)
-                        .flat_map(Piece::widths)
-                        .chain(closing_widths),
-                );
+                && (self.float_band_changes(&gap, &content)
+                    || !self.document.as_ref().expect("document flow").fits(
+                        self.options.padding,
+                        gap.iter()
+                            .chain(&content)
+                            .flat_map(Piece::widths)
+                            .chain(closing_widths()),
+                    ));
             let mut gap_pieces = gap.drain(..);
             if wraps {
                 for piece in gap_pieces.by_ref().take(split) {
@@ -143,6 +151,9 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
                 if !self.wrap_to_next_line(None) {
                     break;
                 }
+            }
+            if self.is_first_in_line && !self.line_floats.is_empty() {
+                self.seek_float_band(gap_pieces.as_slice(), &content, closing_widths());
             }
             for piece in gap_pieces {
                 if !matches!(piece, Piece::Space(_)) || (!wraps && !self.is_first_in_line) {
@@ -170,6 +181,98 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
                 self.layout_hard_break(range);
             }
         }
+    }
+
+    fn prospective_height(
+        &self,
+        gap: &[Piece<'layout, 'dom>],
+        content: &[Piece<'layout, 'dom>],
+    ) -> f64 {
+        let mut ascent = self.line_ascent;
+        let mut descent = self.line_descent;
+        if let Some(inline) = self.open_inlines.last() {
+            ascent = ascent.max(inline.active_metrics.ascent);
+            descent = descent.max(inline.active_metrics.descent);
+        }
+        for piece in gap.iter().chain(content) {
+            let metrics = match piece {
+                Piece::Fragment(fragment) | Piece::Space(fragment) => FragmentMetrics {
+                    ascent: fragment.ascent,
+                    descent: fragment.descent,
+                },
+                Piece::Start(layout) => compute_text_metrics(self.measurer, layout.style),
+                Piece::End(_) | Piece::Break(_) => continue,
+            };
+            ascent = ascent.max(metrics.ascent);
+            descent = descent.max(metrics.descent);
+        }
+        f64::from(ascent) + f64::from(descent)
+    }
+
+    fn float_band(&self, top: f64, height: f64) -> AvailableBand {
+        let flow = self.document.as_ref().expect("document flow");
+        self.line_floats
+            .available_band([0.0, f64::from(flow.rect.width)], [top, top + height])
+    }
+
+    fn float_band_changes(
+        &self,
+        gap: &[Piece<'layout, 'dom>],
+        content: &[Piece<'layout, 'dom>],
+    ) -> bool {
+        if self.line_floats.is_empty() {
+            return false;
+        }
+        let flow = self.document.as_ref().expect("document flow");
+        let band = self.float_band(
+            f64::from(flow.top.px()),
+            self.prospective_height(gap, content),
+        );
+        coordinate(band.inline[0]) != flow.inline_start
+            || coordinate(band.width()) != flow.inline_size
+    }
+
+    fn seek_float_band(
+        &mut self,
+        gap: &[Piece<'layout, 'dom>],
+        content: &[Piece<'layout, 'dom>],
+        closing_widths: impl Iterator<Item = f32>,
+    ) {
+        let height = self.prospective_height(gap, content);
+        let width = gap
+            .iter()
+            .filter(|piece| !matches!(piece, Piece::Space(_)))
+            .chain(content)
+            .flat_map(Piece::widths)
+            .chain(closing_widths)
+            .fold(
+                Progress::default().plus(2.0 * self.options.padding),
+                Progress::plus,
+            );
+        let original_top = self.document.as_ref().expect("document flow").top.px();
+        let mut top = f64::from(original_top);
+        let band = loop {
+            let band = self.float_band(top, height);
+            if let Some(bottom) = band.next_bottom
+                && (band.width() == 0.0 || width.exceeds(coordinate(band.width())))
+            {
+                top = bottom;
+                continue;
+            }
+            break band;
+        };
+        let flow = self.document.as_mut().expect("document flow");
+        if top > f64::from(original_top) {
+            let rounded = coordinate(top);
+            let rounded = if f64::from(rounded) < top && rounded < f32::MAX {
+                rounded.next_up()
+            } else {
+                rounded
+            };
+            flow.top = Progress::default().plus(rounded);
+        }
+        flow.inline_start = coordinate(band.inline[0]);
+        flow.inline_size = coordinate(band.width());
     }
 
     fn piece(&self, token: InlineToken<'layout, 'dom>) -> Piece<'layout, 'dom> {

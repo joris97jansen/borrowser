@@ -193,7 +193,7 @@ fn place_absolute_box(
         inline.border_start(layout.rect.width),
         block.border_start(layout.rect.height),
     ];
-    shift_subtree(layout, [x, y]);
+    layout.shift_flow_subtree([x, y]);
 
     layout.absolute_position = Some(AbsolutePosition::Placed(Box::new(AbsolutePlacement {
         origin: [inline.origin, block.origin],
@@ -260,28 +260,9 @@ impl Axis {
 fn activate_subtree(layout: &mut LayoutBox<'_, '_>) {
     layout.positioning_deferred = false;
     for child in &mut layout.children {
-        if child.flow_participation().contributes_to_parent_flow() {
+        if child.flow_participation().out_of_flow_kind().is_none() {
             activate_subtree(child);
         }
     }
     layout.block_margin_collapse = BlockMarginCollapse::for_box(layout);
-}
-
-fn shift_subtree(layout: &mut LayoutBox<'_, '_>, [x, y]: [f32; 2]) {
-    let add = |value, delta| SignedCssPx::saturating(value + delta).get();
-    if let Some(AbsolutePosition::StaticAnchor(point)) = &mut layout.absolute_position {
-        *point = [add(point[0], x), add(point[1], y)];
-    }
-    if layout.positioning_deferred {
-        return;
-    }
-
-    layout.rect.x = add(layout.rect.x, x);
-    layout.rect.y = add(layout.rect.y, y);
-    layout.block_flow_placement = layout
-        .block_flow_placement
-        .map(|placement| placement.with_origin(SignedCssPx::saturating(y)));
-    for child in &mut layout.children {
-        shift_subtree(child, [x, y]);
-    }
 }

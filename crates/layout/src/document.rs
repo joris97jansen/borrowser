@@ -51,7 +51,7 @@ fn layout_box_from_generated_tree<'style_tree, 'dom>(
     let source = box_node.source();
     let styled = source.anchor_styled_node();
     let positioning_deferred =
-        ancestor_deferred || !box_node.flow_participation().contributes_to_parent_flow();
+        ancestor_deferred || box_node.flow_participation().out_of_flow_kind().is_some();
     let children_boxes: Vec<_> = box_node
         .children()
         .iter()
@@ -113,6 +113,8 @@ fn layout_box_from_generated_tree<'style_tree, 'dom>(
         replaced_intrinsic: box_node.replaced_intrinsic(),
         used_content_size: None,
         child_block_percentage_basis: AvailableSize::Indefinite,
+        line_floats: None,
+        float_band: None,
         block_flow_placement: None,
         block_margin_collapse: BlockMarginCollapse::default(),
         overflow_policy: overflow_policy_for_source(source, &styled.style),

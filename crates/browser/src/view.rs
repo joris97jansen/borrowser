@@ -365,6 +365,64 @@ mod tests {
     }
 
     #[test]
+    fn an7_authored_float_updates_and_reuses_retained_frame_geometry() {
+        let mut page = page_for_frame(concat!(
+            "<!doctype html><style>",
+            "body {margin:0} main {width:100px}",
+            "#sample {float:right;width:40px;height:24px;background-color:red}",
+            "@media (max-width:500px) {#sample {float:left}}",
+            "</style><main><span id=sample></span>one two</main>",
+        ));
+        let ctx = Context::default();
+        let mut pending = PendingRenderWork::default();
+        let mut input = DocumentInputState::new();
+
+        for (width, side, expected_x, reuse) in [
+            (640.0, css::Float::Right, 60.0, false),
+            (400.0, css::Float::Left, 0.0, false),
+            (400.0, css::Float::Left, 0.0, true),
+        ] {
+            let facts = RenderingEnvironment {
+                viewport: CssViewportSize::new(width, 480.0).unwrap(),
+                dpr: DevicePixelRatio::new(1.0).unwrap(),
+                target: RenderingTarget::Screen,
+                color_bits: None,
+            };
+            if let Some(request) = page.update_environment(facts).unwrap() {
+                pending.push(request);
+            }
+            let mut owner = None;
+            let outcome =
+                execute_supplied_frame(&ctx, &mut page, &pending, &mut input, |style, _| {
+                    let sample = block(style.root()).unwrap();
+                    owner = Some(sample.node_id);
+                    assert_eq!(sample.style.float(), side);
+                });
+            let paint = outcome.retained_paint_result.as_ref().unwrap();
+            let rect = background(paint.artifact.tree().root(), owner.unwrap())
+                .unwrap()
+                .rect;
+            assert_eq!(
+                (rect.x, rect.y, rect.width, rect.height),
+                (expected_x, 0.0, 40.0, 24.0)
+            );
+            let layout = outcome.retained_layout_result.as_ref().unwrap();
+            assert_eq!(
+                layout.action == layout::RetainedLayoutFrameAction::Reused,
+                reuse
+            );
+            assert_eq!(
+                paint.action == crate::rendering::RetainedPaintFrameAction::Reused,
+                reuse
+            );
+            assert_eq!(
+                record_frame(&mut page, &mut pending, outcome).status,
+                PageFrameStatus::Rendered
+            );
+        }
+    }
+
+    #[test]
     fn aq6_supplied_print_facts_change_retained_geometry_and_paint() {
         use crate::rendering::{RelayoutExecution, RepaintExecution, RetainedStyleArtifactAction};
 

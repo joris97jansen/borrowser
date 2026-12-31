@@ -73,6 +73,7 @@ mod containing_block;
 mod debug;
 mod document;
 mod flex;
+mod float;
 mod flow;
 mod geometry;
 mod layout_box;
@@ -105,8 +106,8 @@ pub use flex::{
     FlexMainAxisLayout, resolve_flex_cross_axis_layout, resolve_flex_main_axis_layout,
 };
 pub use flow::{
-    BlockFlowBlockPlacement, BlockFlowMarginCollapseCursor, CollapsedMargin, FlowMarginError,
-    FlowMarginSide, FlowMargins, FlowParticipation, MarginAdjustedChildInline,
+    BlockFlowBlockPlacement, BlockFlowMarginCollapseCursor, CollapsedMargin, FloatSide,
+    FlowMarginError, FlowMarginSide, FlowMargins, FlowParticipation, MarginAdjustedChildInline,
     MarginCollapseBoundary, MarginCollapseCase, MarginCollapseDecision, OutOfFlowKind,
     OutOfFlowLayoutParticipant, OverflowClip, OverflowKeyword, OverflowPolicy,
     PositionedContainingBlockStrategy, PositioningScheme, advanced_flow_contract_debug_snapshot,
