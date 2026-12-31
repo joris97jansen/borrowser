@@ -57,9 +57,9 @@ pub(super) struct InlineLayoutEngine<'m, 'style_tree, 'dom> {
     pub(super) stopped: bool,
 }
 
-// Suppressed viewport fonts have a real zero advance. Consuming a token
-// or a nonempty UTF-8 prefix makes progress even when the cursor stays put.
-pub(super) fn measure_nonzero(
+// Consuming a token or a nonempty UTF-8 prefix makes progress even when a
+// valid zero advance leaves the cursor in place.
+pub(super) fn measure_inline_advance(
     measurer: &dyn TextMeasurer,
     text: &str,
     style: &ComputedStyle,
@@ -67,7 +67,7 @@ pub(super) fn measure_nonzero(
     let width = measurer.measure(text, style);
     if width.is_finite() && width > 0.0 {
         width
-    } else if width == 0.0 && style.depends_on_viewport(css::PropertyId::FontSize) {
+    } else if width == 0.0 && measurer.accepts_zero_advance(style) {
         0.0
     } else {
         1.0

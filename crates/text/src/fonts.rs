@@ -1,6 +1,7 @@
 //! Static font face selection from computed CSS.
 
 mod debug;
+mod measurement;
 mod provider;
 
 use css::{
@@ -9,6 +10,10 @@ use css::{
 };
 
 pub use debug::font_selection_debug_snapshot;
+pub use measurement::{
+    FontDataError, FontFaceData, FontMetrics, MeasuredRun, font_metrics, measure_text,
+    text_measurement_debug_snapshot,
+};
 pub use provider::{DuplicateFontFaceId, FontCatalog, FontProvider};
 
 /// Stable face identity within one provider inventory.

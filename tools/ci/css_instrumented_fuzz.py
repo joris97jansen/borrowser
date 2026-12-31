@@ -36,7 +36,7 @@ COMPONENT_XZ = {
     "rust-std": "c30ad980a6e3926b8915e9956368e7043a2aa3ef32304e22ea6cf87f0324c064",
 }
 LOCK_SHA256 = {
-    "Cargo.lock": "491926cf5d8b38ff258d0fc1815eb6b695299640b90a7951a231d68d42184c90",
+    "Cargo.lock": "dc8018c15c95cded3400d27d1d87f01acffaa90c407ce7d4708a1eb198fd3038",
     "fuzz/Cargo.lock": "1603651bfefbbda1c42297b288c90d0debb58eb6502b1c9799cc48d093343216",
 }
 # Accepted AJ8 initial manifest. An intentional later corpus or lock update

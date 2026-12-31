@@ -142,7 +142,7 @@ pub use sizing::{
     resolve_normal_flow_block_size, resolve_normal_flow_inline_size,
     resolve_shrink_to_fit_inline_size,
 };
-pub use text::{TextMeasurer, used_line_height};
+pub use text::{FontMetrics, FontTextMeasurer, TextMeasurer, used_line_height};
 
 pub(crate) use debug::{
     box_kind_debug_label, intrinsic_size_debug_label, list_marker_debug_label, node_debug_label,
