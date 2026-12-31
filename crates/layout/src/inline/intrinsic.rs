@@ -1,3 +1,4 @@
+use crate::flex::input::FlexFormattingContext;
 use crate::replaced::length::Range as ImageRange;
 use crate::replaced::size::intrinsic_image;
 use crate::text::is_html_ascii_whitespace;
@@ -6,8 +7,10 @@ use css::{ComputedStyle, Length};
 use html::Node;
 
 use crate::{
-    AspectRatio, BlockFormattingParticipation, BoxKind, CssPx, IntrinsicSizes, LayoutBox,
-    ReplacedKind, TextMeasurer,
+    AspectRatio, AvailableSize, AxisStyleSizeInput, BlockFormattingParticipation, BoxKind,
+    ConstraintSpace, CssPx, DisplayBoxBehavior, IntrinsicSizes, LayoutBox, NormalFlowSizingMode,
+    ReplacedKind, SizeResolutionInput, StylePreferredSize, StyleSizeInputs, TextMeasurer,
+    resolve_normal_flow_inline_size,
 };
 
 use super::geometry::InlineEdge;
@@ -101,6 +104,12 @@ fn intrinsic_contributions_for_layout_box(
                 return replaced_intrinsic_contributions(measurer, node);
             }
 
+            if node.kind == BoxKind::InlineBlock
+                && node.display_behavior() == DisplayBoxBehavior::FlexContainer
+            {
+                return inline_flex_row_contributions(measurer, node);
+            }
+
             let inline = InlineFormattingContext::collect(node)
                 .map_or(InlineContributions::ZERO, |context| {
                     inline_formatting_context_intrinsic_contributions(measurer, context)
@@ -120,6 +129,61 @@ fn intrinsic_contributions_for_layout_box(
             inline.max_with(block_children)
         }
     }
+}
+
+/// Intrinsic widths of the current single-row geometry for an atomic
+/// inline flex container. Both widths measure the same generated item row.
+fn inline_flex_row_contributions(
+    measurer: &dyn TextMeasurer,
+    node: &LayoutBox<'_, '_>,
+) -> InlineContributions {
+    let context = FlexFormattingContext::collect(node);
+    let gutters = f64::from(context.resolve_row_item_gap(None).get())
+        * context.items.len().saturating_sub(1) as f64;
+    let mut min = gutters;
+    let mut max = gutters;
+    for input in &context.items {
+        let item = &node.children[input.source_index];
+        let [min_border, max_border] = flex_item_intrinsic_border_widths(measurer, item);
+        let margins = item.flow_margins();
+        let outer_edges =
+            f64::from(margins.inline_start().get()) + f64::from(margins.inline_end().get());
+        min += f64::from(min_border.get()) + outer_edges;
+        max += f64::from(max_border.get()) + outer_edges;
+    }
+    InlineContributions::new(CssPx::saturating(min as f32), CssPx::saturating(max as f32))
+}
+
+fn flex_item_intrinsic_border_widths(
+    measurer: &dyn TextMeasurer,
+    item: &LayoutBox<'_, '_>,
+) -> [CssPx; 2] {
+    if item.is_image() {
+        return [intrinsic_image(item).inline.border(); 2];
+    }
+
+    let mut style = if item.is_anonymous() {
+        StyleSizeInputs::auto_zero()
+    } else {
+        StyleSizeInputs::from_computed_style(item.style)
+            .expect("computed style must materialize deterministic sizing inputs")
+    };
+    let axis = style.inline();
+    if matches!(axis.preferred(), StylePreferredSize::Percentage(_)) {
+        // The child's percent width depends on the very contribution being measured.
+        let inline = AxisStyleSizeInput::new(StylePreferredSize::Auto, axis.min(), axis.max());
+        style = StyleSizeInputs::new(inline, style.block(), style.box_metrics());
+    }
+
+    let constraints =
+        ConstraintSpace::new(None, AvailableSize::Indefinite, AvailableSize::Indefinite);
+    let contributions = intrinsic_contributions_for_layout_box(measurer, item);
+    [contributions.min_content, contributions.max_content].map(|width| {
+        let intrinsic = IntrinsicSizes::new(width, width, Some(width), None, None)
+            .expect("min and max are equal in a single intrinsic measurement");
+        let input = SizeResolutionInput::new(constraints, style, intrinsic);
+        resolve_normal_flow_inline_size(input, NormalFlowSizingMode::FlexItemMainAxis).border()
+    })
 }
 
 fn inline_formatting_context_intrinsic_contributions(

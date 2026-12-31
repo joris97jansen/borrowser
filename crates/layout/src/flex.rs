@@ -4,6 +4,8 @@
 //! values; layout consumes typed factors, sizes, alignment defaults, and
 //! generated flex item participation metadata.
 
+pub(crate) mod input;
+
 use std::fmt::Write;
 
 use crate::{CssPx, SignedCssPx};
@@ -80,6 +82,7 @@ impl FlexFreeSpaceDistribution {
 pub struct FlexContainerMainAxisLayout {
     axis: FlexMainAxis,
     available_main_size: CssPx,
+    item_gap: CssPx,
     total_outer_base_size: SignedCssPx,
     free_space: SignedCssPx,
     distribution: FlexFreeSpaceDistribution,
@@ -147,6 +150,7 @@ impl FlexContainerMainAxisLayout {
     fn new(
         axis: FlexMainAxis,
         available_main_size: CssPx,
+        item_gap: CssPx,
         total_outer_base_size: SignedCssPx,
         free_space: SignedCssPx,
         distribution: FlexFreeSpaceDistribution,
@@ -154,6 +158,7 @@ impl FlexContainerMainAxisLayout {
         Self {
             axis,
             available_main_size,
+            item_gap,
             total_outer_base_size,
             free_space,
             distribution,
@@ -166,6 +171,10 @@ impl FlexContainerMainAxisLayout {
 
     pub fn available_main_size(self) -> CssPx {
         self.available_main_size
+    }
+
+    pub(crate) fn item_gap(self) -> CssPx {
+        self.item_gap
     }
 
     pub fn total_outer_base_size(self) -> SignedCssPx {
@@ -546,17 +555,34 @@ pub fn resolve_flex_main_axis_layout(
     available_main_size: CssPx,
     items: &[FlexItemMainAxisInput],
 ) -> FlexMainAxisLayout {
+    resolve_flex_main_axis_layout_with_gap(available_main_size, items, CssPx::ZERO)
+}
+
+pub(crate) fn resolve_flex_main_axis_layout_with_gap(
+    available_main_size: CssPx,
+    items: &[FlexItemMainAxisInput],
+    item_gap: CssPx,
+) -> FlexMainAxisLayout {
     let total_outer_base = items.iter().map(|item| item.outer_base_size()).sum::<f32>();
-    let free_space_value = available_main_size.get() - total_outer_base;
+    // Count only gutters between items. Keep their aggregate finite even
+    // when an authored gap is larger than the container.
+    let gap_space = f64::from(item_gap.get()) * items.len().saturating_sub(1) as f64;
+    let free_space = SignedCssPx::saturating(
+        (f64::from(available_main_size.get() - total_outer_base) - gap_space) as f32,
+    );
+    let free_space_value = free_space.get();
 
     let distribution = distribution_for(items, free_space_value);
     let target_sizes = target_sizes_for_distribution(items, free_space_value, distribution);
 
     let mut cursor = 0.0;
     let mut layout_items = Vec::with_capacity(items.len());
-    for (item, target_size) in items.iter().copied().zip(target_sizes) {
+    for (index, (item, target_size)) in items.iter().copied().zip(target_sizes).enumerate() {
+        if index != 0 {
+            cursor += item_gap.get();
+        }
         cursor += item.margin_start().get();
-        let offset = signed_px_from_finite(cursor, "flex item main offset");
+        let offset = SignedCssPx::saturating(cursor);
         layout_items.push(FlexItemMainAxisLayout::new(item, target_size, offset));
         cursor += target_size.get() + item.margin_end().get();
     }
@@ -564,8 +590,9 @@ pub fn resolve_flex_main_axis_layout(
     let container = FlexContainerMainAxisLayout::new(
         FlexMainAxis::Row,
         available_main_size,
+        item_gap,
         signed_px_from_finite(total_outer_base, "flex total outer base size"),
-        signed_px_from_finite(free_space_value, "flex free space"),
+        free_space,
         distribution,
     );
 

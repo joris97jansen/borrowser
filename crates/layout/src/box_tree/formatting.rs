@@ -1,6 +1,6 @@
 //! Formatting-context and flow participation classification.
 
-use crate::{FlowParticipation, OverflowPolicy};
+use crate::{BoxKind, FlowParticipation, OverflowPolicy};
 use css::StyledNode;
 
 use super::display::{DisplayBoxBehavior, PrincipalBox};
@@ -10,7 +10,7 @@ use super::display::{DisplayBoxBehavior, PrincipalBox};
 pub enum FormattingContextKind {
     /// An independent normal-flow block formatting scope.
     Block,
-    /// Borrowser's Z2 flex formatting scope.
+    /// An independent flex formatting scope.
     Flex,
 }
 
@@ -115,6 +115,9 @@ fn overflow_establishes_formatting_context(styled: &StyledNode<'_>) -> bool {
 pub(super) fn principal_block_formatting_participation(
     principal: PrincipalBox,
 ) -> BlockFormattingParticipation {
+    if principal.kind() == BoxKind::InlineBlock {
+        return BlockFormattingParticipation::AtomicInline;
+    }
     match principal.behavior() {
         DisplayBoxBehavior::DocumentRoot => BlockFormattingParticipation::Root,
         DisplayBoxBehavior::DocumentElement
@@ -135,6 +138,9 @@ pub(super) fn principal_block_formatting_participation(
 pub(super) fn principal_inline_formatting_participation(
     principal: PrincipalBox,
 ) -> InlineFormattingParticipation {
+    if principal.kind() == BoxKind::InlineBlock {
+        return InlineFormattingParticipation::AtomicInline;
+    }
     match principal.behavior() {
         DisplayBoxBehavior::Inline => InlineFormattingParticipation::InlineContainer,
         DisplayBoxBehavior::TextRun => InlineFormattingParticipation::TextRun,

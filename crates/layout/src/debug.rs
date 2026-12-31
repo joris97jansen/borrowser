@@ -1,6 +1,7 @@
 use std::fmt::Write;
 
-use css::{PropertyId, StyledNode};
+use css::values::ComputedAdvancedLayoutValue;
+use css::{ComputedValue, PropertyId, StyledNode};
 use html::Node;
 
 use crate::{
@@ -9,6 +10,7 @@ use crate::{
     FormattingContextId, FormattingContextKind, InlineFormattingContextId,
     InlineFormattingParticipation, LayoutBox, LayoutPhaseInput, LayoutPhaseOutput, ListMarker,
     PositionedContainingBlockId, PositioningScheme, Rectangle, ReplacedKind,
+    flex::input::FlexFormattingContext,
     replaced::intrinsic::IntrinsicSize,
     sizing::{available_size_debug_label, used_content_size_debug_label},
 };
@@ -268,14 +270,13 @@ impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
         out
     }
 
-    /// Stable flex-focused debug snapshot for retained flex layout decisions.
+    /// Stable snapshot of collected flex inputs and used row layout decisions.
     ///
-    /// This surface serializes the flex metadata stored on `LayoutBox` by the
-    /// layout algorithm. It deliberately avoids reconstructing flex decisions
-    /// from final rectangles.
+    /// Collection uses the same generated children and computed values as the
+    /// geometry pass, including after retained layout is materialized.
     pub fn to_flex_debug_snapshot(&self) -> String {
         let mut out = String::new();
-        writeln!(&mut out, "version: 1").expect("write snapshot");
+        writeln!(&mut out, "version: 2").expect("write snapshot");
         writeln!(&mut out, "layout-flex").expect("write snapshot");
         writeln!(&mut out, "viewport-width: {:.2}", self.viewport_width()).expect("write snapshot");
         writeln!(
@@ -554,27 +555,48 @@ fn append_layout_flex_snapshot(
     if matches!(layout.display_behavior(), DisplayBoxBehavior::FlexContainer) {
         let container_index = *next_container_index;
         *next_container_index += 1;
-        let flex_items = direct_flex_items(layout);
+        let context = FlexFormattingContext::collect(layout);
+        let outer = if layout.kind == BoxKind::InlineBlock {
+            "inline"
+        } else {
+            "block"
+        };
+        let row_gap = layout
+            .flex_container_main_axis
+            .map(|main| format!("{:.2}px", main.item_gap().get()))
+            .unwrap_or_else(|| "none".into());
 
         writeln!(
             out,
-            "container[{container_index}]: box-id={} source={} node={} main=({}) cross=({}) items={}",
+            "container[{container_index}]: box-id={} source={} node={} outer={outer} direction={} wrap={} item-gap={} line-gap={} used-item-gap={row_gap} main=({}) cross=({}) items={}",
             box_id_debug_label(layout.box_id()),
             layout_box_source_debug_label(layout.source),
             node_debug_label(layout.node.node),
+            flex_value_label(ComputedAdvancedLayoutValue::FlexDirection(context.direction)),
+            flex_value_label(ComputedAdvancedLayoutValue::FlexWrap(context.wrap)),
+            flex_value_label(ComputedAdvancedLayoutValue::Gap(context.item_gap)),
+            flex_value_label(ComputedAdvancedLayoutValue::Gap(context.line_gap)),
             retained_flex_container_main_axis_debug_label(layout.flex_container_main_axis),
             retained_flex_container_cross_axis_debug_label(layout.flex_container_cross_axis),
-            flex_items.len(),
+            context.items.len(),
         )
         .expect("write snapshot");
 
-        for (item_index, item) in flex_items.iter().enumerate() {
+        for (item_index, input) in context.items.into_iter().enumerate() {
+            let item = &layout.children[input.source_index];
             writeln!(
                 out,
-                "  item[{item_index}]: box-id={} source={} node={} main=({}) cross=({})",
+                "  item[{item_index}]: box-id={} source={} node={} source-index={} order={} grow={} shrink={} basis={} min-width={} max-width={} main=({}) cross=({})",
                 box_id_debug_label(item.box_id()),
                 layout_box_source_debug_label(item.source),
                 node_debug_label(item.node.node),
+                input.source_index,
+                input.order,
+                input.grow,
+                input.shrink,
+                flex_value_label(ComputedAdvancedLayoutValue::FlexBasis(input.basis)),
+                ComputedValue::LengthPercentageOrAuto(input.min_inline).to_debug_label(),
+                ComputedValue::LengthPercentageOrNone(input.max_inline).to_debug_label(),
                 retained_flex_item_main_axis_debug_label(item.flex_item_main_axis),
                 retained_flex_item_cross_axis_debug_label(item.flex_item_cross_axis),
             )
@@ -587,16 +609,8 @@ fn append_layout_flex_snapshot(
     }
 }
 
-fn direct_flex_items<'layout, 'style_tree, 'dom>(
-    layout: &'layout LayoutBox<'style_tree, 'dom>,
-) -> Vec<&'layout LayoutBox<'style_tree, 'dom>> {
-    layout
-        .children
-        .iter()
-        .filter(|child| {
-            child.flex_formatting_participation() == FlexFormattingParticipation::FlexItem
-        })
-        .collect()
+fn flex_value_label(value: ComputedAdvancedLayoutValue) -> String {
+    ComputedValue::AdvancedLayout(value).to_debug_label()
 }
 
 fn append_layout_sizing_snapshot(
