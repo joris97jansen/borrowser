@@ -1,0 +1,38 @@
+version: 3
+layout-inline-lines
+context=b3 source=dom(9) width=160.00 lines=1
+  strut text-align=center line-height=32px used=32.00 font-ascent=16.00 font-descent=4.00 leading=12.00
+  line=0 x=52.19 y=4.00 w=55.62 h=35.00 baseline=29.00 ascent=25.00 descent=10.00 end=end-of-content align-offset=48.19
+    text box=b4 container=b3 bytes=1 decoration=underline origin=b3 style=solid rgba=32,64,96,255 offset=2.00 thickness=2.00 decoration=overline origin=b3 style=solid rgba=32,64,96,255 offset=-16.00 thickness=2.00 advance=(x=52.19 y=7.00 w=12.59 h=32.00) paint=(x=52.19 y=11.00 w=12.59 h=24.00) baseline=29.00 vertical-align=baseline ascent=22.00 descent=10.00 line-height=32px used=32.00 font-ascent=16.00 font-descent=4.00 leading=12.00
+    inline box=b5 first=true last=true advance=(x=64.78 y=4.00 w=19.09 h=32.00) paint=(x=64.78 y=5.00 w=19.09 h=30.00) baseline=29.00 vertical-align=baseline ascent=25.00 descent=7.00 line-height=32px used=32.00 font-ascent=24.00 font-descent=6.00 leading=2.00
+    text box=b6 container=b5 bytes=1 decoration=line-through origin=b5 style=double rgba=160,0,0,255 offset=-9.75 thickness=1.50 decoration=line-through origin=b5 style=double rgba=160,0,0,255 offset=-6.75 thickness=1.50 decoration=underline origin=b3 style=solid rgba=32,64,96,255 offset=2.00 thickness=2.00 decoration=overline origin=b3 style=solid rgba=32,64,96,255 offset=-16.00 thickness=2.00 advance=(x=64.78 y=4.00 w=19.09 h=32.00) paint=(x=64.78 y=2.00 w=19.09 h=36.00) baseline=29.00 vertical-align=baseline ascent=25.00 descent=7.00 line-height=32px used=32.00 font-ascent=24.00 font-descent=6.00 leading=2.00
+    replaced box=b7 kind=img advance=(x=83.88 y=9.00 w=12.00 h=20.00) paint=(x=83.88 y=9.00 w=12.00 h=20.00) baseline=29.00 vertical-align=baseline ascent=20.00 descent=0.00
+    inline box=b8 first=true last=true advance=(x=95.88 y=7.00 w=11.94 h=32.00) paint=(x=95.88 y=13.00 w=11.94 h=20.00) baseline=29.00 vertical-align=baseline ascent=22.00 descent=10.00 line-height=32px used=32.00 font-ascent=16.00 font-descent=4.00 leading=12.00
+    text box=b9 container=b8 bytes=1 decoration=underline origin=b3 style=solid rgba=32,64,96,255 offset=2.00 thickness=2.00 decoration=overline origin=b3 style=solid rgba=32,64,96,255 offset=-16.00 thickness=2.00 advance=(x=95.88 y=7.00 w=11.94 h=32.00) paint=(x=95.88 y=11.00 w=11.94 h=24.00) baseline=29.00 vertical-align=baseline ascent=22.00 descent=10.00 line-height=32px used=32.00 font-ascent=16.00 font-descent=4.00 leading=12.00
+context=b10 source=dom(17) width=160.00 lines=1
+  strut text-align=end line-height=2 used=40.00 font-ascent=16.00 font-descent=4.00 leading=20.00
+  line=0 x=118.22 y=47.00 w=37.78 h=40.00 baseline=73.00 ascent=26.00 descent=14.00 end=end-of-content align-offset=114.22
+    text box=b11 container=b10 bytes=1 advance=(x=118.22 y=47.00 w=13.78 h=40.00) paint=(x=118.22 y=55.00 w=13.78 h=24.00) baseline=73.00 vertical-align=baseline ascent=26.00 descent=14.00 line-height=2 used=40.00 font-ascent=16.00 font-descent=4.00 leading=20.00
+    replaced box=b12 kind=img advance=(x=132.00 y=47.00 w=12.00 h=28.00) paint=(x=132.00 y=47.00 w=12.00 h=28.00) baseline=75.00 vertical-align=top ascent=28.00 descent=0.00
+    replaced box=b13 kind=img advance=(x=144.00 y=55.00 w=12.00 h=32.00) paint=(x=144.00 y=55.00 w=12.00 h=32.00) baseline=87.00 vertical-align=bottom ascent=32.00 descent=0.00
+
+version: 1
+paint-operation-snapshot
+layout-root-id: 1
+viewport-width: 640.00
+document-rect: x=0.00 y=0.00 w=640.00 h=91.00
+op[0]: phase=inline-formatting-content kind=fill-rect detail=text-decoration source=(box=3 node=9 anonymous=false) rect=x=52.19 y=31.00 w=12.59 h=2.00 line=underline origin=box#3 style=solid color=rgba(32,64,96,255) thickness=2.00
+op[1]: phase=inline-formatting-content kind=fill-rect detail=text-decoration source=(box=3 node=9 anonymous=false) rect=x=52.19 y=13.00 w=12.59 h=2.00 line=overline origin=box#3 style=solid color=rgba(32,64,96,255) thickness=2.00
+op[2]: phase=inline-formatting-content kind=draw-text source=(box=3 node=9 anonymous=false) rect=x=52.19 y=11.00 w=12.59 h=24.00 color=rgba(32,64,96,255) font-size=20.00 text="A"
+op[3]: phase=inline-formatting-content kind=fill-rect detail=text-decoration source=(box=3 node=9 anonymous=false) rect=x=64.78 y=31.00 w=19.09 h=2.00 line=underline origin=box#3 style=solid color=rgba(32,64,96,255) thickness=2.00
+op[4]: phase=inline-formatting-content kind=fill-rect detail=text-decoration source=(box=3 node=9 anonymous=false) rect=x=64.78 y=13.00 w=19.09 h=2.00 line=overline origin=box#3 style=solid color=rgba(32,64,96,255) thickness=2.00
+op[5]: phase=inline-formatting-content kind=draw-text source=(box=3 node=9 anonymous=false) rect=x=64.78 y=2.00 w=19.09 h=36.00 color=rgba(160,0,0,255) font-size=30.00 text="B"
+op[6]: phase=inline-formatting-content kind=fill-rect detail=text-decoration source=(box=3 node=9 anonymous=false) rect=x=64.78 y=22.25 w=19.09 h=1.50 line=line-through origin=box#5 style=double color=rgba(160,0,0,255) thickness=1.50
+op[7]: phase=inline-formatting-content kind=fill-rect detail=text-decoration source=(box=3 node=9 anonymous=false) rect=x=64.78 y=19.25 w=19.09 h=1.50 line=line-through origin=box#5 style=double color=rgba(160,0,0,255) thickness=1.50
+op[8]: phase=inline-formatting-content kind=replaced source=(box=7 node=13 anonymous=false) rect=x=83.88 y=9.00 w=12.00 h=20.00 replaced-kind=img
+op[9]: phase=inline-formatting-content kind=fill-rect detail=text-decoration source=(box=3 node=9 anonymous=false) rect=x=95.88 y=31.00 w=11.94 h=2.00 line=underline origin=box#3 style=solid color=rgba(32,64,96,255) thickness=2.00
+op[10]: phase=inline-formatting-content kind=fill-rect detail=text-decoration source=(box=3 node=9 anonymous=false) rect=x=95.88 y=13.00 w=11.94 h=2.00 line=overline origin=box#3 style=solid color=rgba(32,64,96,255) thickness=2.00
+op[11]: phase=inline-formatting-content kind=draw-text source=(box=3 node=9 anonymous=false) rect=x=95.88 y=11.00 w=11.94 h=24.00 color=rgba(32,64,96,255) font-size=20.00 text="C"
+op[12]: phase=inline-formatting-content kind=draw-text source=(box=10 node=17 anonymous=false) rect=x=118.22 y=55.00 w=13.78 h=24.00 color=rgba(0,0,0,255) font-size=20.00 text="D"
+op[13]: phase=inline-formatting-content kind=replaced source=(box=12 node=19 anonymous=false) rect=x=132.00 y=47.00 w=12.00 h=28.00 replaced-kind=img
+op[14]: phase=inline-formatting-content kind=replaced source=(box=13 node=20 anonymous=false) rect=x=144.00 y=55.00 w=12.00 h=32.00 replaced-kind=img

@@ -1,0 +1,11 @@
+{
+  "id": "typography/whitespace",
+  "input": "whitespace.html",
+  "requires_javascript": false,
+  "classification": { "kind": "runnable" },
+  "observations": {
+    "layout": { "kind": "compare", "targets": ["normal", "pre", "pre-wrap", "pre-line"] }
+  },
+  "expectation": { "kind": "match" },
+  "expected": { "kind": "projection", "path": "whitespace.expected.json" }
+}

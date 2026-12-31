@@ -1,0 +1,30 @@
+{
+  "dom": { "state": "not_requested" },
+  "styles": [],
+  "layout": {
+    "state": "observed",
+    "value": [
+      {
+        "target": "ordinary",
+        "value": { "state": "present", "value": [{ "left": 0.0, "top": 0.0, "right": 39.0, "bottom": 48.0 }] }
+      },
+      {
+        "target": "overflow",
+        "value": { "state": "present", "value": [{ "left": 0.0, "top": 48.0, "right": 32.0, "bottom": 76.0 }] }
+      },
+      {
+        "target": "anywhere",
+        "value": { "state": "present", "value": [{ "left": 0.0, "top": 76.0, "right": 32.0, "bottom": 124.0 }] }
+      },
+      {
+        "target": "break-word",
+        "value": { "state": "present", "value": [{ "left": 0.0, "top": 124.0, "right": 32.0, "bottom": 172.0 }] }
+      },
+      {
+        "target": "break-all",
+        "value": { "state": "present", "value": [{ "left": 0.0, "top": 172.0, "right": 32.0, "bottom": 220.0 }] }
+      }
+    ]
+  },
+  "canvas": { "state": "not_requested" }
+}

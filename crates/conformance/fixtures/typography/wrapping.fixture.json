@@ -1,0 +1,11 @@
+{
+  "id": "typography/wrapping",
+  "input": "wrapping.html",
+  "requires_javascript": false,
+  "classification": { "kind": "runnable" },
+  "observations": {
+    "layout": { "kind": "compare", "targets": ["ordinary", "overflow", "anywhere", "break-word", "break-all"] }
+  },
+  "expectation": { "kind": "match" },
+  "expected": { "kind": "projection", "path": "wrapping.expected.json" }
+}

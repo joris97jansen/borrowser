@@ -1,0 +1,37 @@
+#named "AB"
+requested families: "Test Metrics" monospace
+requested style=normal weight=400
+family[0] "Test Metrics" candidates=1
+  id=1 family="Test Metrics" style=normal weight=400
+selected id=1 family="Test Metrics" style=normal weight=400
+fallback family=first-requested style=false weight=false
+face=1 family="Test Metrics" source=RequestedFamily(0) data=opentype
+metrics vertical=os/2 x-height=os/2 cap-height=os/2 underline=post
+css-px em=20.000 ascent=15.000 descent=4.000 line-gap=7.000 x-height=10.400 cap-height=14.400 underline-position=-2.200 underline-thickness=1.200
+run bytes=2 advance=26.000 mapped=2 missing=0 notdef=0 synthetic=0 controls=0 shaping=ScalarMapping coverage=known
+#generic "AB"
+requested families: "Missing" monospace
+requested style=italic weight=650
+family[0] "Missing" candidates=0
+family[1] "Fixture Mono" candidates=2
+  id=2 family="Fixture Mono" style=oblique weight=500
+  id=3 family="Fixture Mono" style=normal weight=700
+selected id=2 family="Fixture Mono" style=oblique weight=500
+fallback family=earlier-families-unavailable style=true weight=true
+face=2 family="Fixture Mono" source=RequestedFamily(1) data=unavailable
+metrics vertical=fallback x-height=fallback cap-height=fallback underline=fallback
+css-px em=10.000 ascent=8.000 descent=2.000 line-gap=2.000 x-height=5.000 cap-height=7.000 underline-position=-1.000 underline-thickness=0.500
+run bytes=2 advance=12.000 mapped=0 missing=0 notdef=0 synthetic=2 controls=0 shaping=ScalarMapping coverage=unknown
+#default "AZ?"
+requested families: "Missing" fantasy
+requested style=normal weight=400
+family[0] "Missing" candidates=0
+family[1] (unmapped) candidates=0
+default family "Test Metrics" candidates=1
+  id=1 family="Test Metrics" style=normal weight=400
+selected id=1 family="Test Metrics" style=normal weight=400
+fallback family=default-family style=false weight=false
+face=1 family="Test Metrics" source=DefaultFamily data=opentype
+metrics vertical=os/2 x-height=os/2 cap-height=os/2 underline=post
+css-px em=10.000 ascent=7.500 descent=2.000 line-gap=3.500 x-height=5.200 cap-height=7.200 underline-position=-1.100 underline-thickness=0.600
+run bytes=3 advance=10.500 mapped=2 missing=1 notdef=1 synthetic=0 controls=0 shaping=ScalarMapping coverage=known

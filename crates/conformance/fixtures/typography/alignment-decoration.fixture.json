@@ -1,0 +1,16 @@
+{
+  "id": "typography/alignment-decoration",
+  "input": "alignment-decoration.html",
+  "requires_javascript": false,
+  "classification": { "kind": "runnable" },
+  "observations": {
+    "styles": [
+      { "target": "centered", "property": "font-size", "selection": { "kind": "compare" } },
+      { "target": "large", "property": "font-size", "selection": { "kind": "compare" } },
+      { "target": "right", "property": "font-size", "selection": { "kind": "compare" } }
+    ],
+    "layout": { "kind": "compare", "targets": ["centered", "right"] }
+  },
+  "expectation": { "kind": "match" },
+  "expected": { "kind": "projection", "path": "alignment-decoration.expected.json" }
+}

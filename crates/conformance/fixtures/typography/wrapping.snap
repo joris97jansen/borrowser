@@ -1,0 +1,21 @@
+version: 1
+layout-inline-breaks
+context=b3
+  possible token=1 byte=0 kind=unicode
+  selected line=0 token=1 byte=0 kind=unicode
+context=b5
+context=b7
+  possible token=0 byte=1 kind=anywhere
+  possible token=0 byte=2 kind=anywhere
+  possible token=0 byte=3 kind=anywhere
+  selected line=0 token=0 byte=2 kind=anywhere
+context=b9
+  possible token=0 byte=1 kind=break-word
+  possible token=0 byte=2 kind=break-word
+  possible token=0 byte=3 kind=break-word
+  selected line=0 token=0 byte=2 kind=break-word
+context=b11
+  possible token=1 byte=0 kind=word-break
+  possible token=2 byte=0 kind=word-break
+  possible token=3 byte=0 kind=word-break
+  selected line=0 token=2 byte=0 kind=word-break

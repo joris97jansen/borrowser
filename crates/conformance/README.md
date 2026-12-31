@@ -1,5 +1,18 @@
 # Focused static conformance harness (AG1–AG9)
 
+
+## AM10 typography fixtures
+
+Select `typography/font-selection`, `typography/whitespace`,
+`typography/wrapping` or `typography/alignment-decoration` by exact ID. All
+four also run in the default catalogue. The shared AG projection checks
+computed font sizes and selected used block sizes.
+Companion snapshots cover face selection, advances, whitespace and wrap
+decisions, baselines, decoration propagation and paint operations. Run
+`cargo test -p borrowser-conformance -p text --locked am10_` for the
+snapshots. See the [AM typography closeout](../../docs/rendering/am10-typography-closeout.md)
+for each fixture's observation scope.
+
 ## AI9 local networking fixtures
 
 [AI9's contract and authoring guide](../../docs/platform/ai9-fetch-network-conformance-fixtures-and-snapshots.md)
