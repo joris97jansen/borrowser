@@ -6,12 +6,14 @@
 //! inheritance, initial/default fallback, layout-dependent resolution, or
 //! computed-value normalization.
 
+mod advanced_layout;
 mod border;
 mod color;
 mod core;
 mod css_wide;
 mod display;
 mod error;
+mod grid;
 mod length;
 mod outline;
 mod overflow;
@@ -24,6 +26,7 @@ mod typography;
 mod value;
 mod z_index;
 
+pub use advanced_layout::SpecifiedAdvancedLayoutValue;
 pub use error::{SpecifiedValueParseError, SpecifiedValueParseErrorKind};
 pub use parse::{
     SpecifiedValueLimits, parse_specified_declaration_value,

@@ -1,6 +1,6 @@
 version: 1
 property-coverage
-properties: 53
+properties: 86
 property[0]: background-color
   supported: yes
   inherited-by-default: not-inherited
@@ -119,7 +119,7 @@ property[14]: display
   initial: inline
   specified-value: display-keyword
   computed-value: display-keyword
-  invalidation-impact: box-tree+layout+paint
+  invalidation-impact: box-tree+layout+intrinsic-size+paint
   shorthand-membership: none
 property[15]: font-size
   supported: yes
@@ -425,3 +425,267 @@ property[52]: word-break
   computed-value: word-break
   invalidation-impact: inherited-style+layout+paint
   shorthand-membership: none
+property[53]: flex-direction
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: row
+  specified-value: flex-direction
+  computed-value: flex-direction
+  invalidation-impact: layout+intrinsic-size+paint
+  shorthand-membership: flex-flow[0]
+property[54]: flex-wrap
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: nowrap
+  specified-value: flex-wrap
+  computed-value: flex-wrap
+  invalidation-impact: layout+intrinsic-size+paint
+  shorthand-membership: flex-flow[1]
+property[55]: flex-grow
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: 0
+  specified-value: flex-factor
+  computed-value: flex-factor
+  invalidation-impact: layout+intrinsic-size+paint
+  shorthand-membership: flex[0]
+property[56]: flex-shrink
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: 1
+  specified-value: flex-factor
+  computed-value: flex-factor
+  invalidation-impact: layout+intrinsic-size+paint
+  shorthand-membership: flex[1]
+property[57]: flex-basis
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: auto
+  specified-value: flex-basis
+  computed-value: flex-basis
+  invalidation-impact: layout+intrinsic-size+paint
+  shorthand-membership: flex[2]
+property[58]: order
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: 0
+  specified-value: order-integer
+  computed-value: order-integer
+  invalidation-impact: layout+intrinsic-size+paint+paint-order
+  shorthand-membership: none
+property[59]: justify-content
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: normal
+  specified-value: content-alignment
+  computed-value: content-alignment
+  invalidation-impact: layout+paint
+  shorthand-membership: none
+property[60]: align-content
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: normal
+  specified-value: content-alignment
+  computed-value: content-alignment
+  invalidation-impact: layout+paint
+  shorthand-membership: none
+property[61]: align-items
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: normal
+  specified-value: item-alignment
+  computed-value: item-alignment
+  invalidation-impact: layout+paint
+  shorthand-membership: none
+property[62]: align-self
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: auto
+  specified-value: item-alignment
+  computed-value: item-alignment
+  invalidation-impact: layout+paint
+  shorthand-membership: none
+property[63]: row-gap
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: normal
+  specified-value: gap-size
+  computed-value: gap-size
+  invalidation-impact: layout+intrinsic-size+paint
+  shorthand-membership: gap[0], grid-gap[0], grid-row-gap[0]
+property[64]: column-gap
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: normal
+  specified-value: gap-size
+  computed-value: gap-size
+  invalidation-impact: layout+intrinsic-size+paint+fragmentation
+  shorthand-membership: gap[1], grid-gap[1], grid-column-gap[0]
+property[65]: grid-template-columns
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: none
+  specified-value: grid-tracks
+  computed-value: grid-tracks
+  invalidation-impact: layout+intrinsic-size+paint
+  shorthand-membership: none
+property[66]: grid-template-rows
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: none
+  specified-value: grid-tracks
+  computed-value: grid-tracks
+  invalidation-impact: layout+intrinsic-size+paint
+  shorthand-membership: none
+property[67]: grid-template-areas
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: none
+  specified-value: grid-areas
+  computed-value: grid-areas
+  invalidation-impact: layout+intrinsic-size+paint
+  shorthand-membership: none
+property[68]: grid-auto-columns
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: auto
+  specified-value: grid-tracks
+  computed-value: grid-tracks
+  invalidation-impact: layout+intrinsic-size+paint
+  shorthand-membership: none
+property[69]: grid-auto-rows
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: auto
+  specified-value: grid-tracks
+  computed-value: grid-tracks
+  invalidation-impact: layout+intrinsic-size+paint
+  shorthand-membership: none
+property[70]: grid-auto-flow
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: row
+  specified-value: grid-auto-flow
+  computed-value: grid-auto-flow
+  invalidation-impact: layout+intrinsic-size+paint
+  shorthand-membership: none
+property[71]: grid-column-start
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: auto
+  specified-value: grid-line
+  computed-value: grid-line
+  invalidation-impact: layout+intrinsic-size+paint
+  shorthand-membership: grid-column[0], grid-area[1]
+property[72]: grid-column-end
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: auto
+  specified-value: grid-line
+  computed-value: grid-line
+  invalidation-impact: layout+intrinsic-size+paint
+  shorthand-membership: grid-column[1], grid-area[3]
+property[73]: grid-row-start
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: auto
+  specified-value: grid-line
+  computed-value: grid-line
+  invalidation-impact: layout+intrinsic-size+paint
+  shorthand-membership: grid-row[0], grid-area[0]
+property[74]: grid-row-end
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: auto
+  specified-value: grid-line
+  computed-value: grid-line
+  invalidation-impact: layout+intrinsic-size+paint
+  shorthand-membership: grid-row[1], grid-area[2]
+property[75]: table-layout
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: auto
+  specified-value: table-layout
+  computed-value: table-layout
+  invalidation-impact: layout+intrinsic-size+paint
+  shorthand-membership: none
+property[76]: border-collapse
+  supported: yes
+  inherited-by-default: inherited
+  initial: separate
+  specified-value: border-collapse
+  computed-value: border-collapse
+  invalidation-impact: inherited-style+layout+intrinsic-size+paint
+  shorthand-membership: none
+property[77]: border-spacing
+  supported: yes
+  inherited-by-default: inherited
+  initial: 0px
+  specified-value: border-spacing
+  computed-value: border-spacing
+  invalidation-impact: inherited-style+layout+intrinsic-size+paint
+  shorthand-membership: none
+property[78]: caption-side
+  supported: yes
+  inherited-by-default: inherited
+  initial: top
+  specified-value: caption-side
+  computed-value: caption-side
+  invalidation-impact: inherited-style+layout+paint
+  shorthand-membership: none
+property[79]: empty-cells
+  supported: yes
+  inherited-by-default: inherited
+  initial: show
+  specified-value: empty-cells
+  computed-value: empty-cells
+  invalidation-impact: inherited-style+layout+intrinsic-size+paint
+  shorthand-membership: none
+property[80]: column-count
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: auto
+  specified-value: column-count
+  computed-value: column-count
+  invalidation-impact: layout+intrinsic-size+paint+fragmentation
+  shorthand-membership: columns[1]
+property[81]: column-width
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: auto
+  specified-value: column-width
+  computed-value: column-width
+  invalidation-impact: layout+intrinsic-size+paint+fragmentation
+  shorthand-membership: columns[0]
+property[82]: column-fill
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: balance
+  specified-value: column-fill
+  computed-value: column-fill
+  invalidation-impact: layout+paint+fragmentation
+  shorthand-membership: none
+property[83]: column-rule-width
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: medium
+  specified-value: column-rule-width
+  computed-value: column-rule-width
+  invalidation-impact: paint
+  shorthand-membership: column-rule[0]
+property[84]: column-rule-style
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: none
+  specified-value: column-rule-style
+  computed-value: column-rule-style
+  invalidation-impact: paint
+  shorthand-membership: column-rule[1]
+property[85]: column-rule-color
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: currentcolor
+  specified-value: column-rule-color
+  computed-value: column-rule-color
+  invalidation-impact: paint
+  shorthand-membership: column-rule[2]

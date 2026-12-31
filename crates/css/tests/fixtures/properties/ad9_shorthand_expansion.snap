@@ -1,6 +1,6 @@
 version: 1
 shorthand-expansion-cases
-cases: 13
+cases: 24
 case[0]: outline
   shorthand: outline
   result: expanded
@@ -156,3 +156,167 @@ case[12]: page-break-inside
   shorthand: page-break-inside
   result: rejected
   error: unsupported-component
+case[13]: flex-flow
+  shorthand: flex-flow
+  result: expanded
+  longhands: 2
+  longhand[0]: flex-direction
+    expansion-order: 0
+    longhand-parse: accepted
+    specified-kind: flex-direction
+    specified: column
+  longhand[1]: flex-wrap
+    expansion-order: 1
+    longhand-parse: accepted
+    specified-kind: flex-wrap
+    specified: wrap-reverse
+case[14]: flex
+  shorthand: flex
+  result: expanded
+  longhands: 3
+  longhand[0]: flex-grow
+    expansion-order: 0
+    longhand-parse: accepted
+    specified-kind: flex-factor
+    specified: 2
+  longhand[1]: flex-shrink
+    expansion-order: 1
+    longhand-parse: accepted
+    specified-kind: flex-factor
+    specified: 0
+  longhand[2]: flex-basis
+    expansion-order: 2
+    longhand-parse: accepted
+    specified-kind: flex-basis
+    specified: 15%
+case[15]: gap
+  shorthand: gap
+  result: expanded
+  longhands: 2
+  longhand[0]: row-gap
+    expansion-order: 0
+    longhand-parse: accepted
+    specified-kind: gap-size
+    specified: 5px
+  longhand[1]: column-gap
+    expansion-order: 1
+    longhand-parse: accepted
+    specified-kind: gap-size
+    specified: 10%
+case[16]: grid-gap
+  shorthand: grid-gap
+  result: expanded
+  longhands: 2
+  longhand[0]: row-gap
+    expansion-order: 0
+    longhand-parse: accepted
+    specified-kind: gap-size
+    specified: 2px
+  longhand[1]: column-gap
+    expansion-order: 1
+    longhand-parse: accepted
+    specified-kind: gap-size
+    specified: 2px
+case[17]: grid-row-gap
+  shorthand: grid-row-gap
+  result: expanded
+  longhands: 1
+  longhand[0]: row-gap
+    expansion-order: 0
+    longhand-parse: accepted
+    specified-kind: gap-size
+    specified: normal
+case[18]: grid-column-gap
+  shorthand: grid-column-gap
+  result: expanded
+  longhands: 1
+  longhand[0]: column-gap
+    expansion-order: 0
+    longhand-parse: accepted
+    specified-kind: gap-size
+    specified: 0
+case[19]: grid-row
+  shorthand: grid-row
+  result: expanded
+  longhands: 2
+  longhand[0]: grid-row-start
+    expansion-order: 0
+    longhand-parse: accepted
+    specified-kind: grid-line
+    specified: header
+  longhand[1]: grid-row-end
+    expansion-order: 1
+    longhand-parse: accepted
+    specified-kind: grid-line
+    specified: header
+case[20]: grid-column
+  shorthand: grid-column
+  result: expanded
+  longhands: 2
+  longhand[0]: grid-column-start
+    expansion-order: 0
+    longhand-parse: accepted
+    specified-kind: grid-line
+    specified: 2
+  longhand[1]: grid-column-end
+    expansion-order: 1
+    longhand-parse: accepted
+    specified-kind: grid-line
+    specified: span 3
+case[21]: grid-area
+  shorthand: grid-area
+  result: expanded
+  longhands: 4
+  longhand[0]: grid-row-start
+    expansion-order: 0
+    longhand-parse: accepted
+    specified-kind: grid-line
+    specified: header
+  longhand[1]: grid-column-start
+    expansion-order: 1
+    longhand-parse: accepted
+    specified-kind: grid-line
+    specified: content
+  longhand[2]: grid-row-end
+    expansion-order: 2
+    longhand-parse: accepted
+    specified-kind: grid-line
+    specified: header
+  longhand[3]: grid-column-end
+    expansion-order: 3
+    longhand-parse: accepted
+    specified-kind: grid-line
+    specified: content
+case[22]: columns
+  shorthand: columns
+  result: expanded
+  longhands: 2
+  longhand[0]: column-width
+    expansion-order: 0
+    longhand-parse: accepted
+    specified-kind: column-width
+    specified: 200px
+  longhand[1]: column-count
+    expansion-order: 1
+    longhand-parse: accepted
+    specified-kind: column-count
+    specified: 3
+case[23]: column-rule
+  shorthand: column-rule
+  result: expanded
+  longhands: 3
+  longhand[0]: column-rule-width
+    expansion-order: 0
+    longhand-parse: accepted
+    specified-kind: column-rule-width
+    specified: 1px
+  longhand[1]: column-rule-style
+    expansion-order: 1
+    longhand-parse: accepted
+    specified-kind: column-rule-style
+    specified: solid
+  longhand[2]: column-rule-color
+    expansion-order: 2
+    longhand-parse: accepted
+    specified-kind: column-rule-color
+    specified: currentcolor

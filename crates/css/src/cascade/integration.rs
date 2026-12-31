@@ -405,6 +405,7 @@ fn resolve_document_styles_with_index(
             context.element_local_name(element).to_string(),
             style,
             inline_uses_viewport(&rule_inputs),
+            context.document_element() == Some(element),
         ));
     }
 
@@ -516,6 +517,8 @@ fn resolve_document_styles_incremental_suffix_with_index(
                 || previous_entry.selector_element_id() != element
                 || previous_entry.element_namespace() != context.element_namespace(element)
                 || previous_entry.element_name() != context.element_local_name(element)
+                || previous_entry.style().is_document_element
+                    != (context.document_element() == Some(element))
             {
                 return Ok(None);
             }
@@ -540,6 +543,7 @@ fn resolve_document_styles_incremental_suffix_with_index(
             context.element_local_name(element).to_string(),
             style,
             inline_uses_viewport(&rule_inputs),
+            context.document_element() == Some(element),
         ));
     }
 

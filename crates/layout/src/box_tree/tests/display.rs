@@ -483,7 +483,7 @@ fn layout_resolves_typed_replaced_presentation_before_gfx() {
 
 #[test]
 fn unsupported_display_keywords_do_not_reach_box_generation_as_deferred_modes() {
-    for (node_id, display) in [(4, "grid"), (5, "inline-flex")] {
+    for (node_id, display) in [(4, "masonry"), (5, "ruby")] {
         let dom = doc(vec![element(
             2,
             "html",
@@ -710,7 +710,7 @@ fn al2_generates_nested_principal_boxes_from_computed_display() {
 
 #[test]
 fn al2_deferred_display_uses_cascade_winner_or_effective_default() {
-    for value in ["contents", "flow-root", "grid", "table", "inline flow"] {
+    for value in ["contents", "flow-root", "masonry", "ruby", "inline flow"] {
         let dom = doc_with_body(vec![
             element(10, "article", Vec::new(), Vec::new()),
             element(11, "span", Vec::new(), Vec::new()),
@@ -745,5 +745,58 @@ fn al2_deferred_display_uses_cascade_winner_or_effective_default() {
         let ids = source_ids(&tree);
         assert!(!ids.contains(&Some(Id(12))), "{value}");
         assert!(!ids.contains(&Some(Id(13))), "{value}");
+    }
+}
+
+#[test]
+fn ao2_computed_advanced_display_preserves_outer_box_roles() {
+    let dom = doc_with_body(vec![
+        element(4, "div", vec![("display", "grid")], vec![]),
+        element(5, "span", vec![("display", "inline-grid")], vec![]),
+        element(6, "span", vec![("display", "inline-flex")], vec![]),
+        element(7, "span", vec![("display", "inline-table")], vec![]),
+        element(8, "div", vec![("display", "table-cell")], vec![]),
+        element(
+            9,
+            "span",
+            vec![("display", "inline-grid"), ("position", "absolute")],
+            vec![],
+        ),
+    ]);
+    let styled = css::build_style_tree(&dom, None);
+    let tree = BoxTree::generate(&styled, None);
+    for (id, display, kind, behavior) in [
+        (4, Display::Grid, BoxKind::Block, DisplayBoxBehavior::Block),
+        (
+            5,
+            Display::InlineGrid,
+            BoxKind::InlineBlock,
+            DisplayBoxBehavior::InlineBlock,
+        ),
+        (
+            6,
+            Display::InlineFlex,
+            BoxKind::InlineBlock,
+            DisplayBoxBehavior::InlineBlock,
+        ),
+        (
+            7,
+            Display::InlineTable,
+            BoxKind::InlineBlock,
+            DisplayBoxBehavior::InlineBlock,
+        ),
+        (
+            8,
+            Display::TableCell,
+            BoxKind::Block,
+            DisplayBoxBehavior::Block,
+        ),
+        (9, Display::Grid, BoxKind::Block, DisplayBoxBehavior::Block),
+    ] {
+        let node = box_by_node_id(&tree, Id(id));
+        assert_eq!(
+            (node.display(), node.kind(), node.display_behavior()),
+            (display, kind, behavior)
+        );
     }
 }

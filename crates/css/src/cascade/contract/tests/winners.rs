@@ -716,8 +716,8 @@ fn malformed_non_candidate_ordering_reports_a_property_independent_source_error(
             1,
             CascadeImportance::Normal,
             CascadePropertyId::Display,
-            parse_error(CascadePropertyId::Display, "display: grid"),
-            preserved_value("display: grid"),
+            parse_error(CascadePropertyId::Display, "display: masonry"),
+            preserved_value("display: masonry"),
         ),
         CascadeDeclarationInput::custom_property(
             inline_declaration_source(inline, 0),

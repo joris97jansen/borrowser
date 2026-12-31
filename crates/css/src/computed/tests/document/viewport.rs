@@ -733,3 +733,40 @@ fn am2_line_height_keeps_direct_and_font_size_viewport_dependencies() {
         LineHeight::Length(Length::Px(20.))
     );
 }
+
+#[test]
+fn ao2_composite_viewport_dependencies_survive_inheritance_and_resize() {
+    let dom = document_element("div", vec![], vec![element("span", vec![], vec![])]);
+    let css = "div {
+        grid-template-columns: 7px; grid-template-columns: repeat(2, minmax(10vw, 1fr) 5vh);
+        border-spacing: 3px 10vh;
+    } span { grid-template-columns: inherit; }";
+    let first = compute(&dom, css, screen(500., 600.));
+    let resized = compute(&dom, css, screen(800., 400.));
+    for doc in [&first, &resized] {
+        for entry in doc.entries() {
+            assert!(
+                entry
+                    .style()
+                    .depends_on_viewport(PropertyId::GridTemplateColumns)
+            );
+            assert!(entry.style().depends_on_viewport(PropertyId::BorderSpacing));
+        }
+        let debug = doc.viewport_debug_snapshot().unwrap();
+        assert!(debug.contains("property=grid-template-columns value=10.0vw"));
+        assert!(debug.contains("property=grid-template-columns inherited-from="));
+    }
+    assert_eq!(
+        resized.invalidation_impact_against(&first),
+        ComputedDocumentStyleInvalidationImpact::LayoutAffecting
+    );
+    let unavailable = compute(&dom, css, None);
+    assert_eq!(
+        unavailable.entries()[1]
+            .style()
+            .get(PropertyId::GridTemplateColumns)
+            .value()
+            .to_debug_label(),
+        "7px"
+    );
+}

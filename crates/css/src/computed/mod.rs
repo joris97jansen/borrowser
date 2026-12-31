@@ -17,6 +17,7 @@
 //! rendering path. Supported values crossing that bridge still pass through the
 //! property-aware specified and computed-value layers.
 
+mod advanced_layout;
 mod builder;
 mod document;
 mod format;

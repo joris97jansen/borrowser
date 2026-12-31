@@ -680,3 +680,47 @@ fn an10_placement_changes_rebuild_retained_geometry_and_paint_then_allow_reuse()
     );
     assert_clean_after_recorded_frame(&page);
 }
+
+#[test]
+fn ao2_advanced_layout_inputs_invalidate_retained_rendering_by_css_impact() {
+    let old_style = "display: grid; column-rule: 1px solid red;";
+    let html = format!("<!doctype html><div style='{old_style}'>Hello</div>");
+
+    for (new_style, relayout) in [
+        (
+            "display: grid; grid-template-columns: minmax(20px, 1fr); column-rule: 1px solid red;",
+            true,
+        ),
+        ("display: grid; column-rule: 1px solid blue;", false),
+    ] {
+        let (mut page, mut harness, baseline) = baseline_page(&html);
+        let dirty_id = set_first_element_attr(
+            page.dom.as_deref_mut().expect("page DOM should exist"),
+            "div",
+            "style",
+            Some(new_style.to_string()),
+        );
+        page.mark_dom_changed_for_tests(DomMutationFacts::attribute_transition_for_tests(
+            dirty_id,
+            html::ElementNamespace::Html,
+            vec![html::internal::unqualified_attribute("style", old_style)],
+            vec![html::internal::unqualified_attribute("style", new_style)],
+        ));
+
+        harness.execute_and_record(&mut page, empty_pending_work(), DEFAULT_VIEWPORT_WIDTH);
+        assert_clean_after_recorded_frame(&page);
+        let after = GuardCounters::from_page(&page);
+        assert!(after.style_recompute > baseline.style_recompute);
+        assert_eq!(
+            after.layout_recompute > baseline.layout_recompute,
+            relayout,
+            "{new_style}"
+        );
+        assert_eq!(
+            after.layout_reuse > baseline.layout_reuse,
+            !relayout,
+            "{new_style}"
+        );
+        assert!(after.paint_recompute > baseline.paint_recompute);
+    }
+}

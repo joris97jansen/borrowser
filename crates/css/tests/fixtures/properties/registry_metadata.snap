@@ -1,6 +1,6 @@
 version: 1
 property-registry-metadata
-properties: 53
+properties: 86
 property[0]: background-color
   inheritance: not-inherited
   initial: transparent
@@ -120,7 +120,7 @@ property[14]: display
   computed-value: display-keyword
   invalid-value-policy: reject-declaration
   length-sign: not-length
-  invalidation-impact: box-tree+layout+paint
+  invalidation-impact: box-tree+layout+intrinsic-size+paint
 property[15]: font-size
   inheritance: inherited
   initial: 16px
@@ -425,3 +425,267 @@ property[52]: word-break
   invalid-value-policy: reject-declaration
   length-sign: not-length
   invalidation-impact: inherited-style+layout+paint
+property[53]: flex-direction
+  inheritance: not-inherited
+  initial: row
+  specified-value: flex-direction
+  computed-value: flex-direction
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: layout+intrinsic-size+paint
+property[54]: flex-wrap
+  inheritance: not-inherited
+  initial: nowrap
+  specified-value: flex-wrap
+  computed-value: flex-wrap
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: layout+intrinsic-size+paint
+property[55]: flex-grow
+  inheritance: not-inherited
+  initial: 0
+  specified-value: flex-factor
+  computed-value: flex-factor
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: layout+intrinsic-size+paint
+property[56]: flex-shrink
+  inheritance: not-inherited
+  initial: 1
+  specified-value: flex-factor
+  computed-value: flex-factor
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: layout+intrinsic-size+paint
+property[57]: flex-basis
+  inheritance: not-inherited
+  initial: auto
+  specified-value: flex-basis
+  computed-value: flex-basis
+  invalid-value-policy: reject-declaration
+  length-sign: non-negative
+  invalidation-impact: layout+intrinsic-size+paint
+property[58]: order
+  inheritance: not-inherited
+  initial: 0
+  specified-value: order-integer
+  computed-value: order-integer
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: layout+intrinsic-size+paint+paint-order
+property[59]: justify-content
+  inheritance: not-inherited
+  initial: normal
+  specified-value: content-alignment
+  computed-value: content-alignment
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: layout+paint
+property[60]: align-content
+  inheritance: not-inherited
+  initial: normal
+  specified-value: content-alignment
+  computed-value: content-alignment
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: layout+paint
+property[61]: align-items
+  inheritance: not-inherited
+  initial: normal
+  specified-value: item-alignment
+  computed-value: item-alignment
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: layout+paint
+property[62]: align-self
+  inheritance: not-inherited
+  initial: auto
+  specified-value: item-alignment
+  computed-value: item-alignment
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: layout+paint
+property[63]: row-gap
+  inheritance: not-inherited
+  initial: normal
+  specified-value: gap-size
+  computed-value: gap-size
+  invalid-value-policy: reject-declaration
+  length-sign: non-negative
+  invalidation-impact: layout+intrinsic-size+paint
+property[64]: column-gap
+  inheritance: not-inherited
+  initial: normal
+  specified-value: gap-size
+  computed-value: gap-size
+  invalid-value-policy: reject-declaration
+  length-sign: non-negative
+  invalidation-impact: layout+intrinsic-size+paint+fragmentation
+property[65]: grid-template-columns
+  inheritance: not-inherited
+  initial: none
+  specified-value: grid-tracks
+  computed-value: grid-tracks
+  invalid-value-policy: reject-declaration
+  length-sign: non-negative
+  invalidation-impact: layout+intrinsic-size+paint
+property[66]: grid-template-rows
+  inheritance: not-inherited
+  initial: none
+  specified-value: grid-tracks
+  computed-value: grid-tracks
+  invalid-value-policy: reject-declaration
+  length-sign: non-negative
+  invalidation-impact: layout+intrinsic-size+paint
+property[67]: grid-template-areas
+  inheritance: not-inherited
+  initial: none
+  specified-value: grid-areas
+  computed-value: grid-areas
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: layout+intrinsic-size+paint
+property[68]: grid-auto-columns
+  inheritance: not-inherited
+  initial: auto
+  specified-value: grid-tracks
+  computed-value: grid-tracks
+  invalid-value-policy: reject-declaration
+  length-sign: non-negative
+  invalidation-impact: layout+intrinsic-size+paint
+property[69]: grid-auto-rows
+  inheritance: not-inherited
+  initial: auto
+  specified-value: grid-tracks
+  computed-value: grid-tracks
+  invalid-value-policy: reject-declaration
+  length-sign: non-negative
+  invalidation-impact: layout+intrinsic-size+paint
+property[70]: grid-auto-flow
+  inheritance: not-inherited
+  initial: row
+  specified-value: grid-auto-flow
+  computed-value: grid-auto-flow
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: layout+intrinsic-size+paint
+property[71]: grid-column-start
+  inheritance: not-inherited
+  initial: auto
+  specified-value: grid-line
+  computed-value: grid-line
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: layout+intrinsic-size+paint
+property[72]: grid-column-end
+  inheritance: not-inherited
+  initial: auto
+  specified-value: grid-line
+  computed-value: grid-line
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: layout+intrinsic-size+paint
+property[73]: grid-row-start
+  inheritance: not-inherited
+  initial: auto
+  specified-value: grid-line
+  computed-value: grid-line
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: layout+intrinsic-size+paint
+property[74]: grid-row-end
+  inheritance: not-inherited
+  initial: auto
+  specified-value: grid-line
+  computed-value: grid-line
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: layout+intrinsic-size+paint
+property[75]: table-layout
+  inheritance: not-inherited
+  initial: auto
+  specified-value: table-layout
+  computed-value: table-layout
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: layout+intrinsic-size+paint
+property[76]: border-collapse
+  inheritance: inherited
+  initial: separate
+  specified-value: border-collapse
+  computed-value: border-collapse
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: inherited-style+layout+intrinsic-size+paint
+property[77]: border-spacing
+  inheritance: inherited
+  initial: 0px
+  specified-value: border-spacing
+  computed-value: border-spacing
+  invalid-value-policy: reject-declaration
+  length-sign: non-negative
+  invalidation-impact: inherited-style+layout+intrinsic-size+paint
+property[78]: caption-side
+  inheritance: inherited
+  initial: top
+  specified-value: caption-side
+  computed-value: caption-side
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: inherited-style+layout+paint
+property[79]: empty-cells
+  inheritance: inherited
+  initial: show
+  specified-value: empty-cells
+  computed-value: empty-cells
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: inherited-style+layout+intrinsic-size+paint
+property[80]: column-count
+  inheritance: not-inherited
+  initial: auto
+  specified-value: column-count
+  computed-value: column-count
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: layout+intrinsic-size+paint+fragmentation
+property[81]: column-width
+  inheritance: not-inherited
+  initial: auto
+  specified-value: column-width
+  computed-value: column-width
+  invalid-value-policy: reject-declaration
+  length-sign: non-negative
+  invalidation-impact: layout+intrinsic-size+paint+fragmentation
+property[82]: column-fill
+  inheritance: not-inherited
+  initial: balance
+  specified-value: column-fill
+  computed-value: column-fill
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: layout+paint+fragmentation
+property[83]: column-rule-width
+  inheritance: not-inherited
+  initial: medium
+  specified-value: column-rule-width
+  computed-value: column-rule-width
+  invalid-value-policy: reject-declaration
+  length-sign: non-negative
+  invalidation-impact: paint
+property[84]: column-rule-style
+  inheritance: not-inherited
+  initial: none
+  specified-value: column-rule-style
+  computed-value: column-rule-style
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: paint
+property[85]: column-rule-color
+  inheritance: not-inherited
+  initial: currentcolor
+  specified-value: column-rule-color
+  computed-value: column-rule-color
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: paint

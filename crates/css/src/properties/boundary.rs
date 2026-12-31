@@ -29,6 +29,7 @@ pub struct PropertyValueBoundary {
 /// only metadata for docs, tests, and deterministic boundary inspection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SpecifiedToComputedConversionRule {
+    AdvancedLayoutValues,
     ColorToRgba,
     KeywordToComputedEnum,
     LengthToCssPx,
@@ -43,6 +44,7 @@ pub enum SpecifiedToComputedConversionRule {
 impl SpecifiedToComputedConversionRule {
     pub fn as_debug_label(self) -> &'static str {
         match self {
+            Self::AdvancedLayoutValues => "normalize-advanced-layout-components",
             Self::ColorToRgba => "color-to-rgba",
             Self::KeywordToComputedEnum => "keyword-to-computed-enum",
             Self::LengthToCssPx => "length-to-css-px",
@@ -141,6 +143,10 @@ fn specified_to_computed_conversion_rule(
     computed: PropertyComputedValueKind,
 ) -> SpecifiedToComputedConversionRule {
     match (specified, computed) {
+        (
+            PropertySpecifiedValueKind::AdvancedLayout(specified),
+            PropertyComputedValueKind::AdvancedLayout(computed),
+        ) if specified == computed => SpecifiedToComputedConversionRule::AdvancedLayoutValues,
         (PropertySpecifiedValueKind::Color, PropertyComputedValueKind::AbsoluteColor) => {
             SpecifiedToComputedConversionRule::ColorToRgba
         }

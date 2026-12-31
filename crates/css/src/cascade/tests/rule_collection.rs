@@ -512,7 +512,7 @@ fn media_children_need_facts_and_other_at_rules_stay_opaque() {
 
 #[test]
 fn af5_diagnostic_uses_exact_match_outcome_and_is_bounded_before_winners() {
-    let sheet = stylesheet("#missing, div { color: red; } div { display: grid; }");
+    let sheet = stylesheet("#missing, div { color: red; } div { display: masonry; }");
     let dom = document_element(
         "div",
         Vec::new(),
@@ -636,7 +636,7 @@ fn af5_declaration_diagnostic_exposes_classification_values_expansion_and_invali
     let sheet = stylesheet(concat!(
         "div {",
         "color: red;",
-        "display: grid;",
+        "display: masonry;",
         "future-property-long: preserved-value-long;",
         "--custom-property-long: custom-value-long;",
         "outline: red wavy 2px;",
@@ -664,7 +664,7 @@ fn af5_declaration_diagnostic_exposes_classification_values_expansion_and_invali
         )
     );
     assert!(snapshot.contains(
-        "property=invalid-value(display) value=\"grid\" applicability=invalid-value invalid=unsupported-display-keyword"
+        "property=invalid-value(display) value=\"masonry\" applicability=invalid-value invalid=unsupported-display-keyword"
     ));
     assert!(snapshot.contains(
         "property=unsupported(\"future-property-long\") value=\"preserved-value-long\" applicability=unsupported-property invalid=none"

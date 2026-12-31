@@ -31,6 +31,15 @@ pub fn compute_style(
     specified: &[(String, String)],
     parent: Option<&ComputedStyle>,
 ) -> ComputedStyle {
+    compute_legacy_style(tag_name, specified, parent, false)
+}
+
+fn compute_legacy_style(
+    tag_name: Option<&str>,
+    specified: &[(String, String)],
+    parent: Option<&ComputedStyle>,
+    is_document_element: bool,
+) -> ComputedStyle {
     let mut result = legacy_base_computed_style(parent);
     let mut has_valid_color_decl = false;
 
@@ -57,12 +66,12 @@ pub fn compute_style(
         }
         result = replace_computed_property(result, property, value);
         if uses_font_size && result.depends_on_viewport(PropertyId::FontSize) {
-            result.viewport_mask |= 1u64 << property.as_index();
+            result.viewport_mask |= 1u128 << property.as_index();
         }
     }
 
     let mut result = apply_legacy_ua_defaults(tag_name, result, has_valid_color_decl);
-    result.compute_float();
+    result.compute_box_placement(parent, is_document_element);
     result
 }
 
@@ -240,17 +249,32 @@ pub fn build_style_tree<'a>(
     root: &'a html::Node,
     parent_style: Option<&ComputedStyle>,
 ) -> StyledNode<'a> {
+    build_style_tree_node(root, parent_style, false)
+}
+
+fn build_style_tree_node<'a>(
+    root: &'a Node,
+    parent_style: Option<&ComputedStyle>,
+    is_document_element: bool,
+) -> StyledNode<'a> {
     match root {
         Node::Document { children, .. } => {
             let base = parent_style.cloned().unwrap_or_else(ComputedStyle::initial);
 
             let mut styled_children = Vec::new();
-            for child in children {
+            let document_element = children
+                .iter()
+                .position(|node| matches!(node, Node::Element { .. }));
+            for (index, child) in children.iter().enumerate() {
                 if matches!(child, Node::DocumentType { .. }) {
                     continue;
                 }
                 // Include *all* node types so we see Text nodes here too
-                styled_children.push(build_style_tree(child, Some(&base)));
+                styled_children.push(build_style_tree_node(
+                    child,
+                    Some(&base),
+                    document_element == Some(index),
+                ));
             }
 
             StyledNode {
@@ -277,7 +301,8 @@ pub fn build_style_tree<'a>(
             });
 
             // 2) Compute the base style (inherits, applies declarations, etc.)
-            let mut computed = compute_style(html_tag_name, style, parent_style);
+            let mut computed =
+                compute_legacy_style(html_tag_name, style, parent_style, is_document_element);
 
             // 3) If no explicit `display:` was specified, apply the temporary
             //    HTML/UA default-display bridge for this element type.
@@ -295,7 +320,7 @@ pub fn build_style_tree<'a>(
                 if matches!(child, Node::DocumentType { .. }) {
                     continue;
                 }
-                styled_children.push(build_style_tree(child, Some(&computed)));
+                styled_children.push(build_style_tree_node(child, Some(&computed), false));
             }
 
             StyledNode {

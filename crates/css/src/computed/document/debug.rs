@@ -55,7 +55,7 @@ struct Observation {
     element: SelectorDomElementId,
     property: PropertyId,
     origin: Origin,
-    pixels: f32,
+    pixels: Option<f32>,
 }
 
 // Only a truncated document needs a counter. Keep it after the visible
@@ -150,7 +150,11 @@ impl ViewportObservations {
                     ComputedValue::Length(Px(px))
                     | ComputedValue::LineHeight(crate::values::LineHeight::Length(Px(px)))
                     | ComputedValue::LengthPercentageOrAuto(Some(Length(Px(px))))
-                    | ComputedValue::LengthPercentageOrNone(Some(Length(Px(px)))) => px,
+                    | ComputedValue::LengthPercentageOrNone(Some(Length(Px(px)))) => Some(px),
+                    // Composite values can contain several lengths and percentages.
+                    // The origin reports the first viewport length, and the style
+                    // snapshot carries the complete computed value.
+                    ComputedValue::AdvancedLayout(_) => None,
                     _ => return Err(std::fmt::Error),
                 };
                 Ok(Observation {
@@ -263,10 +267,12 @@ impl ComputedDocumentStyle {
                 Origin::ElementFontSize => write!(out, "source=element-font-size ")?,
                 Origin::Inherited(parent) => write!(out, "inherited-from={} ", parent.get())?,
             }
+            if let Some(pixels) = row.pixels {
+                write!(out, "result={pixels}px ")?;
+            }
             writeln!(
                 out,
-                "result={}px dependent=true impact={}",
-                row.pixels,
+                "dependent=true impact={}",
                 super::super::impact::property_invalidation_impact(row.property).as_debug_label()
             )?;
         }

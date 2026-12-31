@@ -325,7 +325,14 @@ fn supported_property_metadata_matches_current_subset_contract() {
         ),
     ];
 
-    assert_eq!(CascadePropertyId::ALL.len(), expected.len());
+    assert!(
+        CascadePropertyId::ALL[expected.len()..]
+            .iter()
+            .all(|property| matches!(
+                property.initial_value(),
+                InitialStyleValue::AdvancedLayout(_)
+            ))
+    );
     for (index, (property, inheritance, initial, length_sign)) in expected.into_iter().enumerate() {
         assert_eq!(CascadePropertyId::ALL[index], property);
         assert_eq!(

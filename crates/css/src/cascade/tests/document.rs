@@ -468,7 +468,7 @@ fn resolve_document_styles_integrates_inline_style_as_structured_author_output()
 #[test]
 fn resolve_document_styles_rejects_invalid_supported_values_before_winner_resolution() {
     let stylesheets = vec![stylesheet(
-        "div { color: red; color: nonsense; display: block; display: grid; }",
+        "div { color: red; color: nonsense; display: block; display: masonry; }",
     )];
     let dom = document_element("div", Vec::new(), Vec::new());
 

@@ -192,14 +192,7 @@ fn role_debug_label(role: BoxGenerationRole) -> &'static str {
 }
 
 fn display_debug_label(display: Display) -> &'static str {
-    match display {
-        Display::Block => "block",
-        Display::Inline => "inline",
-        Display::InlineBlock => "inline-block",
-        Display::ListItem => "list-item",
-        Display::Flex => "flex",
-        Display::None => "none",
-    }
+    display.as_css_keyword()
 }
 
 fn display_behavior_debug_label(behavior: DisplayBoxBehavior) -> &'static str {

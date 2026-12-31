@@ -53,7 +53,7 @@ model-parse
     name(kind=standard, text="display") @112..119
     value @120..125
       - whitespace @120..121
-      - ident("grid") @121..125
+      - ident("ruby") @121..125
     important @<none>
   declaration[8] @127..150
     name(kind=standard, text="outline") @127..134
@@ -99,7 +99,7 @@ cascade
       declaration[4]: source=inline-style[diagnostic]/declaration[4] declaration-order=4 importance=normal property=supported(color) applicability=supported(color) value="red"
       declaration[5]: source=inline-style[diagnostic]/declaration[5] declaration-order=5 importance=normal property=invalid-value(color) applicability=invalid-value(color) value="nonsense" invalid-reason=unsupported-color-keyword
       declaration[6]: source=inline-style[diagnostic]/declaration[6] declaration-order=6 importance=normal property=supported(color) applicability=supported(color) value="blue"
-      declaration[7]: source=inline-style[diagnostic]/declaration[7] declaration-order=7 importance=normal property=invalid-value(display) applicability=invalid-value(display) value="grid" invalid-reason=unsupported-display-keyword
+      declaration[7]: source=inline-style[diagnostic]/declaration[7] declaration-order=7 importance=normal property=invalid-value(display) applicability=invalid-value(display) value="ruby" invalid-reason=unsupported-display-keyword
       declaration[8]: source=inline-style[diagnostic]/declaration[8] declaration-order=8 importance=normal property=supported(outline-color) applicability=supported(outline-color) value="red"
       declaration[9]: source=inline-style[diagnostic]/declaration[8] declaration-order=8 expansion-order=1 importance=normal property=supported(outline-style) applicability=supported(outline-style) value="solid"
       declaration[10]: source=inline-style[diagnostic]/declaration[8] declaration-order=8 expansion-order=2 importance=normal property=supported(outline-width) applicability=supported(outline-width) value="2px"

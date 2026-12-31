@@ -11,9 +11,16 @@ fn computed_style_initial_is_total_and_registry_derived() {
         .expect("compiled property metadata must construct a total initial computed style");
 
     for property in property_registry().ids() {
+        let expected = if property == PropertyId::ColumnRuleWidth {
+            ComputedValue::AdvancedLayout(crate::values::AdvancedLayoutValue::ColumnRuleWidth(
+                Length::Px(0.0),
+            ))
+        } else {
+            ComputedValue::from_initial(property)
+        };
         assert_eq!(
             canonical.get(property).value(),
-            ComputedValue::from_initial(property),
+            expected,
             "initial computed value for '{}' must come from property metadata",
             property.name()
         );
@@ -91,6 +98,39 @@ fn computed_style_initial_snapshot_is_total_and_canonical() {
             "  text-transform: none\n",
             "  white-space: normal\n",
             "  word-break: normal\n",
+            "  flex-direction: row\n",
+            "  flex-wrap: nowrap\n",
+            "  flex-grow: 0\n",
+            "  flex-shrink: 1\n",
+            "  flex-basis: auto\n",
+            "  order: 0\n",
+            "  justify-content: normal\n",
+            "  align-content: normal\n",
+            "  align-items: normal\n",
+            "  align-self: auto\n",
+            "  row-gap: normal\n",
+            "  column-gap: normal\n",
+            "  grid-template-columns: none\n",
+            "  grid-template-rows: none\n",
+            "  grid-template-areas: none\n",
+            "  grid-auto-columns: auto\n",
+            "  grid-auto-rows: auto\n",
+            "  grid-auto-flow: row\n",
+            "  grid-column-start: auto\n",
+            "  grid-column-end: auto\n",
+            "  grid-row-start: auto\n",
+            "  grid-row-end: auto\n",
+            "  table-layout: auto\n",
+            "  border-collapse: separate\n",
+            "  border-spacing: 0px 0px\n",
+            "  caption-side: top\n",
+            "  empty-cells: show\n",
+            "  column-count: auto\n",
+            "  column-width: auto\n",
+            "  column-fill: balance\n",
+            "  column-rule-width: 0px\n",
+            "  column-rule-style: none\n",
+            "  column-rule-color: currentcolor\n",
         )
     );
 }
@@ -617,7 +657,160 @@ fn computed_style_get_round_trips_all_builder_supported_properties_losslessly() 
         ),
     ];
 
-    let mut builder = builder_with_initials_except(PropertyId::ALL.as_slice());
+    let mut expected = expected.to_vec();
+    expected.extend([
+        (
+            PropertyId::FlexDirection,
+            normalized_value(PropertyId::FlexDirection, "flex-direction: column-reverse"),
+        ),
+        (
+            PropertyId::FlexWrap,
+            normalized_value(PropertyId::FlexWrap, "flex-wrap: wrap-reverse"),
+        ),
+        (
+            PropertyId::FlexGrow,
+            normalized_value(PropertyId::FlexGrow, "flex-grow: 2.5"),
+        ),
+        (
+            PropertyId::FlexShrink,
+            normalized_value(PropertyId::FlexShrink, "flex-shrink: 0"),
+        ),
+        (
+            PropertyId::FlexBasis,
+            normalized_value(PropertyId::FlexBasis, "flex-basis: 30%"),
+        ),
+        (
+            PropertyId::Order,
+            normalized_value(PropertyId::Order, "order: -2"),
+        ),
+        (
+            PropertyId::JustifyContent,
+            normalized_value(PropertyId::JustifyContent, "justify-content: space-evenly"),
+        ),
+        (
+            PropertyId::AlignContent,
+            normalized_value(PropertyId::AlignContent, "align-content: last baseline"),
+        ),
+        (
+            PropertyId::AlignItems,
+            normalized_value(PropertyId::AlignItems, "align-items: safe center"),
+        ),
+        (
+            PropertyId::AlignSelf,
+            normalized_value(PropertyId::AlignSelf, "align-self: stretch"),
+        ),
+        (
+            PropertyId::RowGap,
+            normalized_value(PropertyId::RowGap, "row-gap: normal"),
+        ),
+        (
+            PropertyId::ColumnGap,
+            normalized_value(PropertyId::ColumnGap, "column-gap: 12%"),
+        ),
+        (
+            PropertyId::GridTemplateColumns,
+            normalized_value(
+                PropertyId::GridTemplateColumns,
+                "grid-template-columns: repeat(2, minmax(30px, 1fr) 12%)",
+            ),
+        ),
+        (
+            PropertyId::GridTemplateRows,
+            normalized_value(
+                PropertyId::GridTemplateRows,
+                "grid-template-rows: auto max-content",
+            ),
+        ),
+        (
+            PropertyId::GridTemplateAreas,
+            normalized_value(
+                PropertyId::GridTemplateAreas,
+                "grid-template-areas: \"head head\" \"nav body\"",
+            ),
+        ),
+        (
+            PropertyId::GridAutoColumns,
+            normalized_value(
+                PropertyId::GridAutoColumns,
+                "grid-auto-columns: min-content 1fr",
+            ),
+        ),
+        (
+            PropertyId::GridAutoRows,
+            normalized_value(
+                PropertyId::GridAutoRows,
+                "grid-auto-rows: fit-content(100px)",
+            ),
+        ),
+        (
+            PropertyId::GridAutoFlow,
+            normalized_value(PropertyId::GridAutoFlow, "grid-auto-flow: dense column"),
+        ),
+        (
+            PropertyId::GridColumnStart,
+            normalized_value(PropertyId::GridColumnStart, "grid-column-start: Main"),
+        ),
+        (
+            PropertyId::GridColumnEnd,
+            normalized_value(PropertyId::GridColumnEnd, "grid-column-end: span 2"),
+        ),
+        (
+            PropertyId::GridRowStart,
+            normalized_value(PropertyId::GridRowStart, "grid-row-start: -1"),
+        ),
+        (
+            PropertyId::GridRowEnd,
+            normalized_value(PropertyId::GridRowEnd, "grid-row-end: 2 Side"),
+        ),
+        (
+            PropertyId::TableLayout,
+            normalized_value(PropertyId::TableLayout, "table-layout: fixed"),
+        ),
+        (
+            PropertyId::BorderCollapse,
+            normalized_value(PropertyId::BorderCollapse, "border-collapse: collapse"),
+        ),
+        (
+            PropertyId::BorderSpacing,
+            normalized_value(PropertyId::BorderSpacing, "border-spacing: 8px 4px"),
+        ),
+        (
+            PropertyId::CaptionSide,
+            normalized_value(PropertyId::CaptionSide, "caption-side: bottom"),
+        ),
+        (
+            PropertyId::EmptyCells,
+            normalized_value(PropertyId::EmptyCells, "empty-cells: hide"),
+        ),
+        (
+            PropertyId::ColumnCount,
+            normalized_value(PropertyId::ColumnCount, "column-count: 3"),
+        ),
+        (
+            PropertyId::ColumnWidth,
+            normalized_value(PropertyId::ColumnWidth, "column-width: 240px"),
+        ),
+        (
+            PropertyId::ColumnFill,
+            normalized_value(PropertyId::ColumnFill, "column-fill: auto"),
+        ),
+        (
+            PropertyId::ColumnRuleWidth,
+            normalized_value(PropertyId::ColumnRuleWidth, "column-rule-width: thick"),
+        ),
+        (
+            PropertyId::ColumnRuleStyle,
+            normalized_value(PropertyId::ColumnRuleStyle, "column-rule-style: dashed"),
+        ),
+        (
+            PropertyId::ColumnRuleColor,
+            normalized_value(
+                PropertyId::ColumnRuleColor,
+                "column-rule-color: currentcolor",
+            ),
+        ),
+    ]);
+    let mut builder = ComputedStyleBuilder::new();
     for (property, value) in expected.iter().cloned() {
         builder.record(property, value).unwrap_or_else(|error| {
             panic!(

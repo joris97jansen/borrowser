@@ -81,6 +81,47 @@ fn synthesized_value_for_property(
     valid_bias: bool,
 ) -> String {
     match property.metadata().specified_value {
+        PropertySpecifiedValueKind::AdvancedLayout(kind) => {
+            use crate::values::AdvancedLayoutValueKind as K;
+            if !valid_bias {
+                return cursor
+                    .choose_str(&[
+                        "@",
+                        "-1px",
+                        "revert-layer",
+                        "repeat(0, auto)",
+                        "initial initial",
+                    ])
+                    .into();
+            }
+            match kind {
+                K::FlexDirection => "column-reverse",
+                K::FlexWrap => "wrap-reverse",
+                K::FlexFactor => ".25",
+                K::FlexBasis => "12.5%",
+                K::ItemAlignment => "safe center",
+                K::ContentAlignment => "space-between",
+                K::Gap => "12%",
+                K::Order => "-2",
+                K::GridTracks => "1fr minmax(auto, 2fr) fit-content(30px)",
+                K::GridAreas => r#""head head" "nav body""#,
+                K::GridAutoFlow => "dense column",
+                K::GridLine => "span 2 Main",
+                K::TableLayout => "fixed",
+                K::BorderCollapse => "collapse",
+                K::BorderSpacing => "2px 6px",
+                K::CaptionSide => "bottom",
+                K::EmptyCells => "hide",
+                K::ColumnCount => "3",
+                K::ColumnWidth => "180px",
+                K::ColumnFill => "auto",
+                K::ColumnRuleWidth => "thick",
+                K::ColumnRuleStyle => "dashed",
+                K::ColumnRuleColor => "currentcolor",
+            }
+            .into()
+        }
+
         PropertySpecifiedValueKind::BorderStyleKeyword => {
             if valid_bias {
                 cursor.choose_str(&["none", "solid"]).to_string()

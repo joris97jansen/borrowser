@@ -1,6 +1,6 @@
 version: 1
 property-invalidation-classification
-properties: 53
+properties: 86
 property[0]: background-color
   css-impact: paint
   computed-style-projection: paint-only
@@ -212,7 +212,7 @@ property[13]: color
   runtime-requires-layout: false
   runtime-requires-paint: true
 property[14]: display
-  css-impact: box-tree+layout+paint
+  css-impact: box-tree+layout+intrinsic-size+paint
   computed-style-projection: layout-affecting
   affects-inherited-style: false
   affects-box-tree: true
@@ -795,4 +795,499 @@ property[52]: word-break
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: true
+  runtime-requires-paint: true
+property[53]: flex-direction
+  css-impact: layout+intrinsic-size+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[54]: flex-wrap
+  css-impact: layout+intrinsic-size+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[55]: flex-grow
+  css-impact: layout+intrinsic-size+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[56]: flex-shrink
+  css-impact: layout+intrinsic-size+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[57]: flex-basis
+  css-impact: layout+intrinsic-size+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[58]: order
+  css-impact: layout+intrinsic-size+paint+paint-order
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: true
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[59]: justify-content
+  css-impact: layout+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[60]: align-content
+  css-impact: layout+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[61]: align-items
+  css-impact: layout+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[62]: align-self
+  css-impact: layout+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[63]: row-gap
+  css-impact: layout+intrinsic-size+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[64]: column-gap
+  css-impact: layout+intrinsic-size+paint+fragmentation
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: true
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[65]: grid-template-columns
+  css-impact: layout+intrinsic-size+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[66]: grid-template-rows
+  css-impact: layout+intrinsic-size+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[67]: grid-template-areas
+  css-impact: layout+intrinsic-size+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[68]: grid-auto-columns
+  css-impact: layout+intrinsic-size+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[69]: grid-auto-rows
+  css-impact: layout+intrinsic-size+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[70]: grid-auto-flow
+  css-impact: layout+intrinsic-size+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[71]: grid-column-start
+  css-impact: layout+intrinsic-size+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[72]: grid-column-end
+  css-impact: layout+intrinsic-size+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[73]: grid-row-start
+  css-impact: layout+intrinsic-size+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[74]: grid-row-end
+  css-impact: layout+intrinsic-size+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[75]: table-layout
+  css-impact: layout+intrinsic-size+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[76]: border-collapse
+  css-impact: inherited-style+layout+intrinsic-size+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: true
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[77]: border-spacing
+  css-impact: inherited-style+layout+intrinsic-size+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: true
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[78]: caption-side
+  css-impact: inherited-style+layout+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: true
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[79]: empty-cells
+  css-impact: inherited-style+layout+intrinsic-size+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: true
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[80]: column-count
+  css-impact: layout+intrinsic-size+paint+fragmentation
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: true
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[81]: column-width
+  css-impact: layout+intrinsic-size+paint+fragmentation
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: true
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[82]: column-fill
+  css-impact: layout+paint+fragmentation
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: true
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[83]: column-rule-width
+  css-impact: paint
+  computed-style-projection: paint-only
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: false
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: false
+  runtime-requires-paint: true
+property[84]: column-rule-style
+  css-impact: paint
+  computed-style-projection: paint-only
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: false
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: false
+  runtime-requires-paint: true
+property[85]: column-rule-color
+  css-impact: paint
+  computed-style-projection: paint-only
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: false
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: false
   runtime-requires-paint: true

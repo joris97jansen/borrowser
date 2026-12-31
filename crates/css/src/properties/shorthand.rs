@@ -14,15 +14,37 @@ pub enum ShorthandId {
     PageBreakAfter,
     PageBreakBefore,
     PageBreakInside,
+    FlexFlow,
+    Flex,
+    Gap,
+    GridGap,
+    GridRowGap,
+    GridColumnGap,
+    GridRow,
+    GridColumn,
+    GridArea,
+    Columns,
+    ColumnRule,
 }
 
 impl ShorthandId {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 16] = [
         Self::Outline,
         Self::Inset,
         Self::PageBreakAfter,
         Self::PageBreakBefore,
         Self::PageBreakInside,
+        Self::FlexFlow,
+        Self::Flex,
+        Self::Gap,
+        Self::GridGap,
+        Self::GridRowGap,
+        Self::GridColumnGap,
+        Self::GridRow,
+        Self::GridColumn,
+        Self::GridArea,
+        Self::Columns,
+        Self::ColumnRule,
     ];
 
     pub const fn as_index(self) -> usize {
@@ -32,6 +54,17 @@ impl ShorthandId {
             Self::PageBreakAfter => 2,
             Self::PageBreakBefore => 3,
             Self::PageBreakInside => 4,
+            Self::FlexFlow => 5,
+            Self::Flex => 6,
+            Self::Gap => 7,
+            Self::GridGap => 8,
+            Self::GridRowGap => 9,
+            Self::GridColumnGap => 10,
+            Self::GridRow => 11,
+            Self::GridColumn => 12,
+            Self::GridArea => 13,
+            Self::Columns => 14,
+            Self::ColumnRule => 15,
         }
     }
 
@@ -205,9 +238,88 @@ const SHORTHAND_REGISTRATION_DATA: [ShorthandRegistration; ShorthandId::ALL.len(
         "page-break-inside",
         &[PropertyId::BreakInside],
     ),
+    ShorthandRegistration::new(
+        ShorthandId::FlexFlow,
+        "flex-flow",
+        &[PropertyId::FlexDirection, PropertyId::FlexWrap],
+    ),
+    ShorthandRegistration::new(
+        ShorthandId::Flex,
+        "flex",
+        &[
+            PropertyId::FlexGrow,
+            PropertyId::FlexShrink,
+            PropertyId::FlexBasis,
+        ],
+    ),
+    ShorthandRegistration::new(
+        ShorthandId::Gap,
+        "gap",
+        &[PropertyId::RowGap, PropertyId::ColumnGap],
+    ),
+    ShorthandRegistration::new(
+        ShorthandId::GridGap,
+        "grid-gap",
+        &[PropertyId::RowGap, PropertyId::ColumnGap],
+    ),
+    ShorthandRegistration::new(
+        ShorthandId::GridRowGap,
+        "grid-row-gap",
+        &[PropertyId::RowGap],
+    ),
+    ShorthandRegistration::new(
+        ShorthandId::GridColumnGap,
+        "grid-column-gap",
+        &[PropertyId::ColumnGap],
+    ),
+    ShorthandRegistration::new(
+        ShorthandId::GridRow,
+        "grid-row",
+        &[PropertyId::GridRowStart, PropertyId::GridRowEnd],
+    ),
+    ShorthandRegistration::new(
+        ShorthandId::GridColumn,
+        "grid-column",
+        &[PropertyId::GridColumnStart, PropertyId::GridColumnEnd],
+    ),
+    ShorthandRegistration::new(
+        ShorthandId::GridArea,
+        "grid-area",
+        &[
+            PropertyId::GridRowStart,
+            PropertyId::GridColumnStart,
+            PropertyId::GridRowEnd,
+            PropertyId::GridColumnEnd,
+        ],
+    ),
+    ShorthandRegistration::new(
+        ShorthandId::Columns,
+        "columns",
+        &[PropertyId::ColumnWidth, PropertyId::ColumnCount],
+    ),
+    ShorthandRegistration::new(
+        ShorthandId::ColumnRule,
+        "column-rule",
+        &[
+            PropertyId::ColumnRuleWidth,
+            PropertyId::ColumnRuleStyle,
+            PropertyId::ColumnRuleColor,
+        ],
+    ),
 ];
 
 const SHORTHAND_LOOKUP_BY_NAME: [ShorthandNameLookupEntry; ShorthandId::ALL.len()] = [
+    ShorthandNameLookupEntry::new("column-rule", ShorthandId::ColumnRule),
+    ShorthandNameLookupEntry::new("columns", ShorthandId::Columns),
+    ShorthandNameLookupEntry::new("flex", ShorthandId::Flex),
+    ShorthandNameLookupEntry::new("flex-flow", ShorthandId::FlexFlow),
+    ShorthandNameLookupEntry::new("gap", ShorthandId::Gap),
+    ShorthandNameLookupEntry::new("grid-area", ShorthandId::GridArea),
+    ShorthandNameLookupEntry::new("grid-column", ShorthandId::GridColumn),
+    ShorthandNameLookupEntry::new("grid-column-gap", ShorthandId::GridColumnGap),
+    ShorthandNameLookupEntry::new("grid-gap", ShorthandId::GridGap),
+    ShorthandNameLookupEntry::new("grid-row", ShorthandId::GridRow),
+    ShorthandNameLookupEntry::new("grid-row-gap", ShorthandId::GridRowGap),
     ShorthandNameLookupEntry::new("inset", ShorthandId::Inset),
     ShorthandNameLookupEntry::new("outline", ShorthandId::Outline),
     ShorthandNameLookupEntry::new("page-break-after", ShorthandId::PageBreakAfter),

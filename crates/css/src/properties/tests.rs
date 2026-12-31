@@ -164,7 +164,7 @@ fn property_registry_entries_are_total_canonical_and_metadata_backed() {
             PropertySpecifiedValueKind::DisplayKeyword,
             PropertyComputedValueKind::DisplayKeyword,
             PropertyLengthSignPolicy::NotLength,
-            PropertyInvalidationImpact::box_tree_layout_paint(),
+            PropertyInvalidationImpact::box_tree_layout_paint().with_intrinsic_size(),
         ),
         (
             PropertyId::FontSize,
@@ -511,8 +511,14 @@ fn property_registry_entries_are_total_canonical_and_metadata_backed() {
     ];
 
     let registry = property_registry();
-    assert_eq!(registry.entries().len(), expected.len());
-    assert_eq!(PropertyId::ALL.len(), expected.len());
+    assert!(
+        registry.entries()[expected.len()..]
+            .iter()
+            .all(|entry| matches!(
+                entry.metadata().specified_value,
+                PropertySpecifiedValueKind::AdvancedLayout(_)
+            ))
+    );
 
     for (
         index,
@@ -741,7 +747,14 @@ fn property_registry_invalidation_impact_is_explicit_for_every_supported_longhan
             + inherited_metrics.len()
             + inherited_layout.len()
             + 5,
-        property_registry().entries().len()
+        property_registry()
+            .entries()
+            .iter()
+            .filter(|entry| !matches!(
+                entry.metadata().specified_value,
+                PropertySpecifiedValueKind::AdvancedLayout(_)
+            ))
+            .count()
     );
 
     for property in paint_only {
@@ -760,7 +773,7 @@ fn property_registry_invalidation_impact_is_explicit_for_every_supported_longhan
     );
     assert_eq!(
         PropertyId::Display.metadata().invalidation_impact,
-        PropertyInvalidationImpact::box_tree_layout_paint()
+        PropertyInvalidationImpact::box_tree_layout_paint().with_intrinsic_size()
     );
     for (properties, expected) in [
         (
@@ -954,39 +967,6 @@ fn property_registry_classifies_representative_ad7_impact_flags() {
         assert!(impact.affects_layout(), "{}", property.name());
         assert!(impact.affects_paint(), "{}", property.name());
         assert!(!impact.affects_box_tree(), "{}", property.name());
-    }
-}
-
-#[test]
-fn unsupported_flex_properties_are_not_registered_for_cascade_or_computed_style() {
-    let registry = property_registry();
-    let unsupported_flex_properties = [
-        "align-content",
-        "align-items",
-        "align-self",
-        "column-gap",
-        "flex",
-        "flex-basis",
-        "flex-direction",
-        "flex-flow",
-        "flex-grow",
-        "flex-shrink",
-        "flex-wrap",
-        "gap",
-        "justify-content",
-        "order",
-        "row-gap",
-    ];
-
-    for name in unsupported_flex_properties {
-        assert_eq!(PropertyId::from_name(name), None, "{name}");
-        assert_eq!(registry.lookup(name), None, "{name}");
-        assert!(
-            PropertyId::ALL
-                .iter()
-                .all(|property| property.name() != name),
-            "{name}"
-        );
     }
 }
 
