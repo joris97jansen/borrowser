@@ -1,0 +1,11 @@
+{
+  "id": "layout/positioning-paint",
+  "input": "layout-positioning-paint.html",
+  "requires_javascript": false,
+  "classification": { "kind": "runnable" },
+  "observations": {
+    "layout": { "kind": "compare", "targets": ["host", "intermediate", "absolute", "overlap", "initial", "after"] }
+  },
+  "expectation": { "kind": "match" },
+  "expected": { "kind": "projection", "path": "layout-positioning-paint.expected.json" }
+}

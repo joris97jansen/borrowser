@@ -36,6 +36,15 @@ pub(super) fn page_with_dom(input: &str) -> PageState {
     page
 }
 
+pub(super) fn page_with_identified_dom(input: &str) -> PageState {
+    let output = parse_document(input, HtmlParseOptions::default()).expect("parse should work");
+    let mut document = output.document;
+    html::internal::assign_missing_full_model_ids_for_test(&mut document);
+    let mut page = page_with_node(document);
+    page.document_mode = Some(output.document_mode);
+    page
+}
+
 pub(super) fn page_with_node(dom: Node) -> PageState {
     let mut page = PageState::new();
     page.start_nav("https://example.com/index.html");

@@ -111,10 +111,10 @@ impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
                 "box-fragment box={} space={} border=({})",
                 box_id_debug_label(fragment.source),
                 space_label(fragment.coordinate_space),
-                rectangle_debug_label(fragment.border_rect),
+                rectangle_debug_label(fragment.geometry.border_rect),
             )
             .expect("write snapshot");
-            if let Some(clip) = fragment.overflow_clip {
+            if let Some(clip) = fragment.geometry.overflow_clip {
                 write!(out, " {}", clip.as_debug_label()).expect("write snapshot");
             }
             if let Some(controls) = fragment.break_controls {

@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+body { margin: 0 }
+#host {
+  position: relative; left: 8px; top: 5px;
+  width: 160px; height: 80px; margin-left: 24px;
+  padding-top: 6px; padding-right: 6px; padding-bottom: 6px; padding-left: 6px;
+  border-top-width: 2px; border-right-width: 2px; border-bottom-width: 2px; border-left-width: 2px;
+  border-top-style: solid; border-right-style: solid; border-bottom-style: solid; border-left-style: solid;
+  background-color: #eeeeee;
+}
+#intermediate { height: 18px }
+#absolute {
+  position: absolute; right: 10px; top: 12px;
+  width: 40px; height: 24px; z-index: 2; background-color: blue;
+}
+#overlap {
+  position: relative; left: 120px;
+  width: 35px; height: 25px; z-index: 1; background-color: red;
+}
+#initial { position: absolute; left: 3px; top: 4px; width: 12px; height: 8px }
+#after { height: 16px }
+</style>
+<main id="host"><section id="intermediate"><div id="absolute"></div></section><div id="overlap"></div></main>
+<div id="initial"></div><div id="after"></div>

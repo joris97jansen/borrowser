@@ -171,6 +171,8 @@ placement role, generated order, fragment order and `z-index`.
   It must never choose placements or patch the geometry of a retained artifact.
 
 These are review invariants for the normal and retained rendering paths.
+[AN10 closeout](an10-positioning-floats-fragmentation-closeout.md) records the
+implemented behavior and its evidence.
 [AC6 retained Layout](ac6-retained-layout-artifact-foundation.md) ·
 [AC7 retained Paint](ac7-retained-paint-artifact-reuse-repaint-planning.md) ·
 [AD7 CSS invalidation impact](../css/ad7-css-owned-invalidation-impact-classification.md)
