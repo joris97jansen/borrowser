@@ -5,7 +5,7 @@ use crate::{
     values::{
         CssLengthPercentageValue, CssNumberValue, CssWideKeyword, FontFamily, FontFamilyList,
         FontStyle, FontWeight, GenericFontFamily, OverflowWrap, TextAlign, TextTransform,
-        WhiteSpace, WordBreak,
+        VerticalAlign, WhiteSpace, WordBreak,
     },
 };
 
@@ -212,6 +212,8 @@ pub(super) fn parse_typography_keyword(
             .map(|keyword| SpecifiedValue::OverflowWrap { keyword, span }),
         PropertyId::TextAlign => TextAlign::from_css_keyword(value)
             .map(|keyword| SpecifiedValue::TextAlign { keyword, span }),
+        PropertyId::VerticalAlign => VerticalAlign::from_css_keyword(value)
+            .map(|keyword| SpecifiedValue::VerticalAlign { keyword, span }),
         PropertyId::TextTransform => TextTransform::from_css_keyword(value)
             .map(|keyword| SpecifiedValue::TextTransform { keyword, span }),
         PropertyId::WhiteSpace => WhiteSpace::from_css_keyword(value)

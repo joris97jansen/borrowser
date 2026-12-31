@@ -517,6 +517,57 @@ mod tests {
     }
 
     #[test]
+    fn am8_aligned_inline_positions_reach_paint_and_hit_testing() {
+        let dom = Node::Document {
+            id: Id(1),
+            doctype: None,
+            children: vec![styled_element(
+                2,
+                "div",
+                "display:block;width:100px;font-size:10px;text-align:right",
+                vec![
+                    Node::Text {
+                        id: Id(3),
+                        text: "a".into(),
+                    },
+                    styled_element(4, "img", "width:8px;height:7px;vertical-align:top", vec![]),
+                ],
+            )],
+        };
+        let computed = crate::text_measurer::compute_screen_styles(&dom);
+        let styled = css::build_style_tree_from_computed_styles(&dom, &computed).unwrap();
+        let layout =
+            layout::layout_document(LayoutPhaseInput::new(&styled, 100., &TestMeasurer, None));
+        let block = find_layout_by_direct_node_id(layout.root(), Id(2)).unwrap();
+        let artifact =
+            PaintArtifact::from_phase_input(PaintPhaseInput::new(&layout), &TestMeasurer);
+        let primitives = artifact
+            .tree()
+            .node_for_source(PaintSource::from_layout(block))
+            .unwrap()
+            .primitives();
+        let text_rect = primitives
+            .iter()
+            .find_map(|primitive| match primitive {
+                PaintPrimitive::Text(text) => Some(text.rect),
+                _ => None,
+            })
+            .unwrap();
+        let image_rect = primitives
+            .iter()
+            .find_map(|primitive| match primitive {
+                PaintPrimitive::Replaced(image) => Some(image.rect),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!((text_rect.x, text_rect.y), (80.0, 4.0));
+        assert_eq!((image_rect.x, image_rect.y), (88.0, 4.0));
+        let hit = layout::hit_test(layout.root(), (90.0, 5.0), &TestMeasurer).unwrap();
+        assert_eq!(hit.node_id, Id(4));
+        assert_eq!(hit.fragment_rect, image_rect);
+    }
+
+    #[test]
     fn am2_authored_lines_overflow_a_definite_block_height() {
         let measurer = TestMeasurer;
         for (overflow, clipped) in [("visible", false), ("hidden", true)] {

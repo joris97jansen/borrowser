@@ -1,6 +1,6 @@
 version: 1
 property-coverage
-properties: 86
+properties: 87
 property[0]: background-color
   supported: yes
   inherited-by-default: not-inherited
@@ -689,3 +689,11 @@ property[85]: column-rule-color
   computed-value: column-rule-color
   invalidation-impact: paint
   shorthand-membership: column-rule[2]
+property[86]: vertical-align
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: baseline
+  specified-value: vertical-align
+  computed-value: vertical-align
+  invalidation-impact: layout+paint
+  shorthand-membership: none

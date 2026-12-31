@@ -34,6 +34,9 @@ fn am2_typography_parses_and_computes_supported_values() {
         (PropertyId::LineHeight, "150%", "24px"),
         (PropertyId::WhiteSpace, "break-spaces", "break-spaces"),
         (PropertyId::TextAlign, "end", "end"),
+        (PropertyId::VerticalAlign, "baseline", "baseline"),
+        (PropertyId::VerticalAlign, "TOP", "top"),
+        (PropertyId::VerticalAlign, "bottom", "bottom"),
         (PropertyId::TextTransform, "capitalize", "capitalize"),
         (PropertyId::OverflowWrap, "anywhere", "anywhere"),
         (PropertyId::WordBreak, "keep-all", "keep-all"),
@@ -65,6 +68,9 @@ fn am2_typography_rejects_malformed_and_unsupported_values() {
         (PropertyId::LineHeight, "10px 20px"),
         (PropertyId::WhiteSpace, "pre nowrap"),
         (PropertyId::TextAlign, "top"),
+        (PropertyId::VerticalAlign, "middle"),
+        (PropertyId::VerticalAlign, "top bottom"),
+        (PropertyId::VerticalAlign, "2px"),
         (PropertyId::TextTransform, "capitalize lowercase"),
         (PropertyId::OverflowWrap, "keep-all"),
         (PropertyId::WordBreak, "anywhere"),
@@ -193,6 +199,7 @@ fn am2_typography_projects_invalidation_per_property() {
         "line-height: 1.5",
         "white-space: pre",
         "text-align: right",
+        "vertical-align: bottom",
         "text-transform: uppercase",
         "overflow-wrap: break-word",
         "word-break: break-all",
@@ -236,4 +243,24 @@ fn am2_legacy_style_resolves_line_height_after_font_size() {
         None,
     );
     assert_eq!(style.line_height(), LineHeight::Length(Length::Px(30.)));
+}
+
+#[test]
+fn am8_vertical_align_defaults_to_baseline_and_allows_explicit_inheritance() {
+    use crate::values::VerticalAlign;
+
+    let document = compute("main { vertical-align: top } em { vertical-align: inherit }");
+    let values = document
+        .entries()
+        .iter()
+        .map(|entry| entry.style().vertical_align())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        values,
+        [
+            VerticalAlign::Top,
+            VerticalAlign::Baseline,
+            VerticalAlign::Top
+        ]
+    );
 }

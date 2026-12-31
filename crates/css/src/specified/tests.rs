@@ -589,6 +589,7 @@ fn supported_property_metadata_matches_emitted_specified_value_kinds() {
             PropertyId::ColumnRuleColor,
             "column-rule-color: currentcolor",
         ),
+        (PropertyId::VerticalAlign, "vertical-align: top"),
     ];
 
     for property in property_registry().ids() {

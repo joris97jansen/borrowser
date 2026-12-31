@@ -886,6 +886,16 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; PropertyId::
             PropertyInvalidationImpact::paint_only(),
         ),
     ),
+    PropertyRegistration::new(
+        PropertyId::VerticalAlign,
+        "vertical-align",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::VerticalAlignBaseline,
+            PropertySpecifiedValueKind::VerticalAlign,
+            PropertyComputedValueKind::VerticalAlign,
+            PropertyInvalidationImpact::layout_and_paint(),
+        ),
+    ),
 ];
 
 pub(super) const PROPERTY_LOOKUP_BY_NAME: [PropertyNameLookupEntry; PropertyId::ALL.len()] = [
@@ -971,6 +981,7 @@ pub(super) const PROPERTY_LOOKUP_BY_NAME: [PropertyNameLookupEntry; PropertyId::
     PropertyNameLookupEntry::new("text-decoration-line", PropertyId::TextDecorationLine),
     PropertyNameLookupEntry::new("text-transform", PropertyId::TextTransform),
     PropertyNameLookupEntry::new("top", PropertyId::Top),
+    PropertyNameLookupEntry::new("vertical-align", PropertyId::VerticalAlign),
     PropertyNameLookupEntry::new("white-space", PropertyId::WhiteSpace),
     PropertyNameLookupEntry::new("width", PropertyId::Width),
     PropertyNameLookupEntry::new("word-break", PropertyId::WordBreak),

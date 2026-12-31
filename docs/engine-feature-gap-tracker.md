@@ -351,7 +351,13 @@ Major missing families remain:
     honors the supported `word-break` and `overflow-wrap` policies.
     Hyphenation, language-tailored CJK punctuation, dictionary segmentation
     and shaping across line breaks are deferred.
-  - Line alignment remains AM8 work
+  - [AM8 inline alignment](rendering/am8-inline-alignment.md) resolves
+    font-based line extents, signed leading and shared baselines. Horizontal
+    LTR lines support left/start, right/end and center. Atomic inlines support
+    baseline, top and bottom alignment.
+  - Justification, direction-aware alignment, non-baseline alignment of
+    ordinary inline subtrees, other `vertical-align` values and last-line
+    inline-block baselines remain deferred.
   - unsupported text CSS includes the expanded `white-space` grammar and its
     component longhands, `text-align: match-parent`, `text-align-last`, `text-justify`,
     language-sensitive and combined transforms, and phrase-based breaking
@@ -460,8 +466,8 @@ Missing or incomplete:
 - CSS Grid, table layout, multi-column layout and broader Flexbox behavior
   tracked under [Advanced Layout Systems](#advanced-layout-systems)
 - language-dependent whitespace and advanced Unicode line breaking,
-  hyphenation, bidi, shaping, font fallback, and authored `line-height` and
-  `vertical-align`
+  hyphenation, bidi, shaping, font fallback and alignment beyond the
+  [AM8 horizontal subset](rendering/am8-inline-alignment.md)
 - full block-in-inline fix-up, `display: contents` and standalone `flow-root`
 - full inline decoration propagation, inline outlines, slice hit testing and
   inline overflow
@@ -2604,8 +2610,9 @@ outside the font box when needed. Replaced elements use the bottom margin
 edge for baseline alignment. Layout snapshots replay these positions for
 fresh and materialized boxes.
 
-Authored `line-height` and `vertical-align`, font-provided baselines,
-last-line inline-block baselines, and full inline overflow remain deferred.
+[AM8](rendering/am8-inline-alignment.md) extends these positions with
+font-based baselines, authored line-height and atomic top/bottom alignment.
+Last-line inline-block baselines and full inline overflow remain deferred.
 
 ## AL9 Layout, Paint and retained frames (#1160)
 

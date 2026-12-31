@@ -1,18 +1,67 @@
+use css::values::{TextAlign, VerticalAlign};
+
 use crate::Rectangle;
 
+use super::super::metrics::LineMetrics;
 use super::super::progress::Progress;
 use super::super::types::{AdvanceRect, InlineFragment, LineBox, LineEnd, PaintRect};
 use super::state::{DocumentFlow, InlineLayoutEngine, LineOutput};
 
+#[derive(Clone, Copy)]
+pub(super) enum InlineOffset {
+    None,
+    Full(Progress),
+    Half(Progress),
+}
+
+impl InlineOffset {
+    pub(super) fn project(self, position: Progress) -> f32 {
+        match self {
+            Self::None => position.px(),
+            Self::Full(space) => position.sum(space).px(),
+            // Project (2 × position + space) / 2 once, including at midpoints
+            // and after cancellation against a large negative position.
+            Self::Half(space) => position.sum(position).sum(space).half_px(),
+        }
+    }
+}
+
 impl DocumentFlow {
-    fn line_bottom(&self, ascent: f32, descent: f32) -> Progress {
-        self.top.plus(ascent).plus(descent)
+    pub(super) fn may_shift(&self) -> bool {
+        matches!(
+            self.text_align,
+            TextAlign::Center | TextAlign::Right | TextAlign::End
+        )
+    }
+
+    fn alignment_offset(&self, padding: f32, end: LineEnd) -> InlineOffset {
+        if !self.may_shift() {
+            return InlineOffset::None;
+        }
+        // CSS Text 3 §4.1.2: trailing pre-wrap spaces hang on a soft
+        // wrap. At an explicit break or end of content, exclude only
+        // the part that would overflow, leaving no positive offset.
+        let aligned_width = match end {
+            LineEnd::SoftWrap => self.inline.fitting,
+            LineEnd::ForcedBreak | LineEnd::EndOfContent => self.inline.full,
+        };
+        let space = Progress::default()
+            .plus(self.inline_size)
+            .plus(-2.0 * padding)
+            .minus(aligned_width);
+        if !space.exceeds(0.0) {
+            InlineOffset::None
+        } else if self.text_align == TextAlign::Center {
+            InlineOffset::Half(space)
+        } else {
+            InlineOffset::Full(space)
+        }
     }
 }
 
 impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
     fn current_line_height(&self) -> f32 {
-        (self.line_ascent + self.line_descent).min(f32::MAX)
+        self.line_metrics.resolved().height.px()
     }
 
     fn current_line_source_range(&self) -> Option<(usize, usize)> {
@@ -37,17 +86,38 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
         if self.placed_slices != 0 {
             self.finish_line_inlines();
         }
-        let (y, baseline, width) = if let Some(flow) = &self.document {
+        let metrics = self.line_metrics.resolved();
+        let (x, y, baseline, width, alignment_offset) = if let Some(flow) = &self.document {
             let padding = self.options.padding;
             let top = flow.top.plus(flow.rect.y);
-            let baseline = top.plus(self.line_ascent);
-            let extent = flow
-                .line_bottom(self.line_ascent, self.line_descent)
-                .plus(padding);
+            let baseline = top.sum(metrics.ascent);
+            let bottom = top.sum(metrics.height);
+            let extent = flow.top.sum(metrics.height).plus(padding);
             self.measured_height = extent.px();
+            if self.output == LineOutput::Height {
+                return;
+            }
+            let offset = flow.alignment_offset(padding, end);
+            for (index, fragment) in self.line_fragments.iter_mut().enumerate() {
+                if let Some(&position) = self.pending_inline_positions.get(index) {
+                    flow.project_inline(fragment, position, padding, offset);
+                }
+                let mut advance = fragment.advance_rect.rect();
+                let mut paint = fragment.paint_rect.rect();
+                let fragment_top = match fragment.vertical_alignment() {
+                    VerticalAlign::Baseline => baseline.plus(-fragment.ascent),
+                    VerticalAlign::Top => top,
+                    VerticalAlign::Bottom => bottom.plus(-advance.height),
+                };
+                advance.y = fragment_top.px();
+                paint.y = fragment_top.plus(paint.y).px();
+                fragment.advance_rect = AdvanceRect::new(advance);
+                fragment.paint_rect = PaintRect::new(paint);
+                fragment.baseline = fragment_top.plus(fragment.ascent).px();
+            }
             if self.bottom_limit.is_some_and(|h| extent.exceeds(h)) {
-                // Preserve the definite-height admission rule for atomic
-                // fragments. Text and inline decorations keep their overflow.
+                // A definite height limits atomic placement. Text and inline
+                // decorations keep their overflow.
                 self.line_fragments.retain(|fragment| {
                     matches!(
                         fragment.kind,
@@ -58,23 +128,15 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
                     return;
                 }
             }
-            if self.output == LineOutput::Height {
-                return;
-            }
-            let baseline_px = baseline.px();
-            for fragment in &mut self.line_fragments {
-                let mut advance = fragment.advance_rect.rect();
-                let mut paint = fragment.paint_rect.rect();
-                let top = baseline.plus(-fragment.ascent);
-                advance.y = top.px();
-                paint.y = top.plus(paint.y).px();
-                fragment.advance_rect = AdvanceRect::new(advance);
-                fragment.paint_rect = PaintRect::new(paint);
-                fragment.baseline = baseline_px;
-            }
-            (top.px(), baseline_px, flow.inline.px().max(0.0))
+            (
+                flow.x(Progress::default(), padding, 0.0, offset),
+                top.px(),
+                baseline.px(),
+                flow.inline.full.px().max(0.0),
+                offset.project(Progress::default()),
+            )
         } else {
-            let baseline = self.cursor_y + self.line_ascent;
+            let baseline = self.cursor_y + metrics.ascent.px();
             for frag in &mut self.line_fragments {
                 let new_y = baseline - frag.ascent;
                 frag.baseline = baseline;
@@ -87,10 +149,10 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
                 frag.paint_rect = PaintRect::new(paint);
             }
             let width = (self.cursor_x - self.line_start_x).max(0.0);
-            (self.cursor_y, baseline, width)
+            (self.line_start_x, self.cursor_y, baseline, width, 0.0)
         };
 
-        let height = self.current_line_height().max(0.0);
+        let height = metrics.height.px();
         let float_available = self
             .document
             .as_ref()
@@ -106,7 +168,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             });
         self.lines.push(LineBox {
             rect: Rectangle {
-                x: float_available.map_or(self.line_start_x, |band| band.x + self.options.padding),
+                x,
                 y,
                 width,
                 height,
@@ -114,8 +176,9 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             fragments: std::mem::take(&mut self.line_fragments),
             baseline,
             float_available,
-            ascent: self.line_ascent,
-            descent: self.line_descent,
+            ascent: metrics.ascent.px(),
+            descent: metrics.height.minus(metrics.ascent).px(),
+            alignment_offset,
             end,
             source_range,
         });
@@ -123,14 +186,14 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
 
     fn reset_line_state(&mut self) {
         self.reset_inline_cursor();
-        self.line_ascent = self.base_ascent;
-        self.line_descent = self.base_descent;
+        self.pending_inline_positions.clear();
+        self.line_metrics = LineMetrics::new(self.base_strut);
         self.is_first_in_line = true;
     }
 
     fn move_to_next_line(&mut self, next_line_start_idx: Option<usize>) -> bool {
         if let Some(flow) = &mut self.document {
-            flow.top = flow.line_bottom(self.line_ascent, self.line_descent);
+            flow.top = flow.top.sum(self.line_metrics.resolved().height);
         } else {
             self.cursor_y += self.current_line_height();
             if self

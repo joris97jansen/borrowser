@@ -5,7 +5,7 @@ mod typography;
 
 pub use typography::{
     FontFamily, FontFamilyList, FontStyle, FontWeight, GenericFontFamily, LineHeight, OverflowWrap,
-    TextAlign, TextTransform, WhiteSpace, WordBreak,
+    TextAlign, TextTransform, VerticalAlign, WhiteSpace, WordBreak,
 };
 
 use crate::syntax::{CssNumericKind, CssSpan};

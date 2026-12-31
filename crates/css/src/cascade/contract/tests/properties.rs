@@ -323,18 +323,26 @@ fn supported_property_metadata_matches_current_subset_contract() {
             InitialStyleValue::WordBreakNormal,
             CascadePropertyLengthSignPolicy::NotLength,
         ),
+        (
+            CascadePropertyId::VerticalAlign,
+            CascadeInheritance::NotInherited,
+            InitialStyleValue::VerticalAlignBaseline,
+            CascadePropertyLengthSignPolicy::NotLength,
+        ),
     ];
 
-    assert!(
-        CascadePropertyId::ALL[expected.len()..]
-            .iter()
-            .all(|property| matches!(
+    let simple = CascadePropertyId::ALL
+        .into_iter()
+        .filter(|property| {
+            !matches!(
                 property.initial_value(),
                 InitialStyleValue::AdvancedLayout(_)
-            ))
-    );
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(simple.len(), expected.len());
     for (index, (property, inheritance, initial, length_sign)) in expected.into_iter().enumerate() {
-        assert_eq!(CascadePropertyId::ALL[index], property);
+        assert_eq!(simple[index], property);
         assert_eq!(
             CascadePropertyId::from_name(property.name()),
             Some(property)

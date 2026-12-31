@@ -136,8 +136,9 @@ reuse. Those assertions cover geometry beyond AG's shared projection.
 - **AM** can extend the inline item and measurement handoff with font
   selection and fallback, shaping, bidi runs, Unicode line breaking and
   font-derived metrics. Layout still owns line fitting, alignment and
-  fragment placement. Authored whitespace modes, `line-height` and
-  `vertical-align` remain open. [AM text and typography contract](am1-text-fonts-line-breaking-and-typography-contract.md)
+  fragment placement. [AM6](am6-whitespace-and-text-transform.md) adds
+  authored whitespace modes and [AM8](am8-inline-alignment.md) resolves
+  supported line-height and alignment values.
 - **AN** can extend containing-block references, block placement, margin
   separation and fragment output for absolute/fixed/sticky positioning,
   floats and clearance, and fragmentation and pagination. General writing

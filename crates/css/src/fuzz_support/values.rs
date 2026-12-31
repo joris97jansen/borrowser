@@ -191,6 +191,14 @@ fn synthesized_value_for_property(
             };
             cursor.choose_str(cases).to_string()
         }
+        PropertySpecifiedValueKind::VerticalAlign => {
+            let cases: &[&str] = if valid_bias {
+                &["baseline", "top", "bottom"]
+            } else {
+                &["middle", "12px", "top bottom"]
+            };
+            cursor.choose_str(cases).to_string()
+        }
         PropertySpecifiedValueKind::TextAlign => {
             let cases: &[&str] = if valid_bias {
                 &["start", "end", "right", "center", "justify"]

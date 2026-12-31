@@ -229,6 +229,7 @@ fn write_specified_value(
         SpecifiedValue::FontStyle { keyword, .. } => writer.write_str(keyword.as_css_keyword()),
         SpecifiedValue::OverflowWrap { keyword, .. } => writer.write_str(keyword.as_css_keyword()),
         SpecifiedValue::TextAlign { keyword, .. } => writer.write_str(keyword.as_css_keyword()),
+        SpecifiedValue::VerticalAlign { keyword, .. } => writer.write_str(keyword.as_css_keyword()),
         SpecifiedValue::TextTransform { keyword, .. } => writer.write_str(keyword.as_css_keyword()),
         SpecifiedValue::WhiteSpace { keyword, .. } => writer.write_str(keyword.as_css_keyword()),
         SpecifiedValue::WordBreak { keyword, .. } => writer.write_str(keyword.as_css_keyword()),

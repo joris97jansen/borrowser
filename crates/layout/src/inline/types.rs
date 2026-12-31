@@ -1,5 +1,5 @@
 use crate::{LayoutBox, Rectangle, ReplacedKind};
-use css::{ComputedStyle, TextDecorationLine};
+use css::{ComputedStyle, TextDecorationLine, values::VerticalAlign};
 use html::internal::Id;
 use std::sync::Arc;
 
@@ -108,15 +108,24 @@ pub struct LineFragment<'style_tree, 'dom> {
     /// This is `None` for DOM-driven inline layout, but can be populated by
     /// host controls like `<textarea>` that lay out their own internal text.
     pub source_range: Option<(usize, usize)>,
-    /// Distance from the advance rectangle's top edge to the baseline (CSS px).
+    /// Signed distance from the advance rectangle's top edge to the baseline (CSS px).
     pub ascent: f32,
-    /// Distance from the baseline to the advance rectangle's bottom edge (CSS px).
+    /// Signed distance from the baseline to the advance rectangle's bottom edge (CSS px).
     pub descent: f32,
     /// Absolute baseline in layout coordinates (CSS px).
     pub baseline: f32,
 }
 
 impl LineFragment<'_, '_> {
+    pub(super) fn vertical_alignment(&self) -> VerticalAlign {
+        match &self.kind {
+            InlineFragment::Box { style, .. } | InlineFragment::Replaced { style, .. } => {
+                style.vertical_align()
+            }
+            _ => VerticalAlign::Baseline,
+        }
+    }
+
     /// Baseline anchored to the projected fragment. At large origins its
     /// rounding can differ from the shared line baseline. Paint can use this
     /// anchor for adornments that have to follow the projected fragment.
@@ -144,6 +153,7 @@ pub struct LineBox<'style_tree, 'dom> {
     pub(crate) descent: f32,
     pub(crate) end: LineEnd,
     pub(crate) float_available: Option<Rectangle>,
+    pub(crate) alignment_offset: f32,
     /// Optional mapping back to the source text byte range (start, end) covered by this line.
     pub source_range: Option<(usize, usize)>,
 }

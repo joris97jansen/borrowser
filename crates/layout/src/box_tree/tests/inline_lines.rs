@@ -70,6 +70,20 @@ fn am4_selected_face_advances_and_metrics_drive_inline_lines() {
         }
         assert_eq!(owner.rect.height, 8.0 + expected.len() as f32 * 13.0);
     }
+
+    let dom = doc(vec![block(
+        "40px",
+        vec![element(3, "span", vec![], vec![text(4, "A")])],
+    )]);
+    let styled = css::build_style_tree(&dom, None);
+    let output = layout_document(LayoutPhaseInput::new(&styled, 320.0, &measurer, None));
+    let owner = &output.root().children[0];
+    let lines = layout_inline_for_paint(&measurer, owner.rect, owner);
+    let slice = &lines[0].fragments[0];
+    assert!(matches!(slice.kind, InlineFragment::Container { .. }));
+    let paint = slice.paint_rect.rect();
+    assert_eq!(paint.y, lines[0].baseline - 7.5);
+    assert_eq!(paint.height, 9.5);
 }
 
 #[test]
@@ -130,22 +144,23 @@ fn al7_wraps_at_spaces_and_preserves_nested_inline_ownership() {
         .materialize(&styled)
         .unwrap();
     let expected = concat!(
-        "version: 2\n",
+        "version: 3\n",
         "layout-inline-lines\n",
         "context=b1 source=dom(2) width=38.00 lines=4\n",
-        "  line=0 x=4.00 y=4.00 w=15.00 h=12.00 baseline=13.00 ascent=9.00 descent=3.00 end=soft-wrap\n",
-        "    inline box=b2 first=true last=false advance=(x=4.00 y=4.00 w=15.00 h=12.00) paint=(x=4.00 y=5.00 w=15.00 h=10.00) baseline=13.00\n",
-        "    inline box=b3 first=true last=false advance=(x=4.00 y=4.00 w=15.00 h=12.00) paint=(x=4.00 y=5.00 w=15.00 h=10.00) baseline=13.00\n",
-        "    text box=b4 container=b3 bytes=3 advance=(x=4.00 y=4.00 w=15.00 h=12.00) paint=(x=4.00 y=4.00 w=15.00 h=12.00) baseline=13.00\n",
-        "  line=1 x=4.00 y=16.00 w=15.00 h=12.00 baseline=25.00 ascent=9.00 descent=3.00 end=soft-wrap\n",
-        "    inline box=b2 first=false last=false advance=(x=4.00 y=16.00 w=15.00 h=12.00) paint=(x=4.00 y=17.00 w=15.00 h=10.00) baseline=25.00\n",
-        "    inline box=b3 first=false last=true advance=(x=4.00 y=16.00 w=15.00 h=12.00) paint=(x=4.00 y=17.00 w=15.00 h=10.00) baseline=25.00\n",
-        "    text box=b4 container=b3 bytes=3 advance=(x=4.00 y=16.00 w=15.00 h=12.00) paint=(x=4.00 y=16.00 w=15.00 h=12.00) baseline=25.00\n",
-        "  line=2 x=4.00 y=28.00 w=40.00 h=12.00 baseline=37.00 ascent=9.00 descent=3.00 end=soft-wrap\n",
-        "    inline box=b2 first=false last=true advance=(x=4.00 y=28.00 w=40.00 h=12.00) paint=(x=4.00 y=29.00 w=40.00 h=10.00) baseline=37.00\n",
-        "    text box=b5 container=b2 bytes=8 advance=(x=4.00 y=28.00 w=40.00 h=12.00) paint=(x=4.00 y=28.00 w=40.00 h=12.00) baseline=37.00\n",
-        "  line=3 x=4.00 y=40.00 w=5.00 h=12.00 baseline=49.00 ascent=9.00 descent=3.00 end=end-of-content\n",
-        "    text box=b6 container=b1 bytes=1 advance=(x=4.00 y=40.00 w=5.00 h=12.00) paint=(x=4.00 y=40.00 w=5.00 h=12.00) baseline=49.00\n",
+        "  strut text-align=start line-height=normal used=12.00 font-ascent=8.00 font-descent=2.00 leading=2.00\n",
+        "  line=0 x=4.00 y=4.00 w=15.00 h=12.00 baseline=13.00 ascent=9.00 descent=3.00 end=soft-wrap align-offset=0.00\n",
+        "    inline box=b2 first=true last=false advance=(x=4.00 y=4.00 w=15.00 h=12.00) paint=(x=4.00 y=5.00 w=15.00 h=10.00) baseline=13.00 vertical-align=baseline ascent=9.00 descent=3.00 line-height=normal used=12.00 font-ascent=8.00 font-descent=2.00 leading=2.00\n",
+        "    inline box=b3 first=true last=false advance=(x=4.00 y=4.00 w=15.00 h=12.00) paint=(x=4.00 y=5.00 w=15.00 h=10.00) baseline=13.00 vertical-align=baseline ascent=9.00 descent=3.00 line-height=normal used=12.00 font-ascent=8.00 font-descent=2.00 leading=2.00\n",
+        "    text box=b4 container=b3 bytes=3 advance=(x=4.00 y=4.00 w=15.00 h=12.00) paint=(x=4.00 y=4.00 w=15.00 h=12.00) baseline=13.00 vertical-align=baseline ascent=9.00 descent=3.00 line-height=normal used=12.00 font-ascent=8.00 font-descent=2.00 leading=2.00\n",
+        "  line=1 x=4.00 y=16.00 w=15.00 h=12.00 baseline=25.00 ascent=9.00 descent=3.00 end=soft-wrap align-offset=0.00\n",
+        "    inline box=b2 first=false last=false advance=(x=4.00 y=16.00 w=15.00 h=12.00) paint=(x=4.00 y=17.00 w=15.00 h=10.00) baseline=25.00 vertical-align=baseline ascent=9.00 descent=3.00 line-height=normal used=12.00 font-ascent=8.00 font-descent=2.00 leading=2.00\n",
+        "    inline box=b3 first=false last=true advance=(x=4.00 y=16.00 w=15.00 h=12.00) paint=(x=4.00 y=17.00 w=15.00 h=10.00) baseline=25.00 vertical-align=baseline ascent=9.00 descent=3.00 line-height=normal used=12.00 font-ascent=8.00 font-descent=2.00 leading=2.00\n",
+        "    text box=b4 container=b3 bytes=3 advance=(x=4.00 y=16.00 w=15.00 h=12.00) paint=(x=4.00 y=16.00 w=15.00 h=12.00) baseline=25.00 vertical-align=baseline ascent=9.00 descent=3.00 line-height=normal used=12.00 font-ascent=8.00 font-descent=2.00 leading=2.00\n",
+        "  line=2 x=4.00 y=28.00 w=40.00 h=12.00 baseline=37.00 ascent=9.00 descent=3.00 end=soft-wrap align-offset=0.00\n",
+        "    inline box=b2 first=false last=true advance=(x=4.00 y=28.00 w=40.00 h=12.00) paint=(x=4.00 y=29.00 w=40.00 h=10.00) baseline=37.00 vertical-align=baseline ascent=9.00 descent=3.00 line-height=normal used=12.00 font-ascent=8.00 font-descent=2.00 leading=2.00\n",
+        "    text box=b5 container=b2 bytes=8 advance=(x=4.00 y=28.00 w=40.00 h=12.00) paint=(x=4.00 y=28.00 w=40.00 h=12.00) baseline=37.00 vertical-align=baseline ascent=9.00 descent=3.00 line-height=normal used=12.00 font-ascent=8.00 font-descent=2.00 leading=2.00\n",
+        "  line=3 x=4.00 y=40.00 w=5.00 h=12.00 baseline=49.00 ascent=9.00 descent=3.00 end=end-of-content align-offset=0.00\n",
+        "    text box=b6 container=b1 bytes=1 advance=(x=4.00 y=40.00 w=5.00 h=12.00) paint=(x=4.00 y=40.00 w=5.00 h=12.00) baseline=49.00 vertical-align=baseline ascent=9.00 descent=3.00 line-height=normal used=12.00 font-ascent=8.00 font-descent=2.00 leading=2.00\n",
     );
     for output in [&output, &retained] {
         assert_eq!(
@@ -340,10 +355,9 @@ fn al7_definite_height_limits_atomic_placement_after_constructing_lines() {
     assert!(line.rect.y > owner.rect.y + owner.rect.height);
     let snapshot = output.to_inline_lines_debug_snapshot(&TestMeasurer);
     assert!(snapshot.contains("width=38.00 lines=2\n"));
-    assert!(
-        snapshot
-            .contains("w=25.00 h=33.00 baseline=34.00 ascent=30.00 descent=3.00 end=soft-wrap\n")
-    );
+    assert!(snapshot.contains(
+        "w=25.00 h=33.00 baseline=34.00 ascent=30.00 descent=3.00 end=soft-wrap align-offset=0.00\n"
+    ));
 }
 
 #[test]
@@ -368,7 +382,7 @@ fn al7_no_content_needs_no_line_even_with_nested_empty_boundaries() {
     assert_eq!(
         output.to_inline_lines_debug_snapshot(&TestMeasurer),
         concat!(
-            "version: 2\nlayout-inline-lines\n",
+            "version: 3\nlayout-inline-lines\n",
             "context=b1 source=dom(2) width=0.00 lines=0\n",
         )
     );
@@ -1148,4 +1162,333 @@ fn am7_negative_inline_end_margin_can_keep_the_whole_run_on_a_line() {
             &[content],
         );
     }
+}
+
+#[test]
+fn am8_line_height_keeps_signed_leading_and_a_strut_on_forced_blank_lines() {
+    for (line_height, height, ascent) in [
+        ("normal", 12.0, 9.0),
+        ("2", 20.0, 13.0),
+        ("18px", 18.0, 12.0),
+        ("150%", 15.0, 10.5),
+        ("4px", 4.0, 5.0),
+        ("0", 0.0, 3.0),
+    ] {
+        let dom = doc(vec![element(
+            2,
+            "div",
+            vec![
+                ("width", "80px"),
+                ("font-size", "10px"),
+                ("line-height", line_height),
+                ("white-space", "pre"),
+            ],
+            vec![text(3, "a\n\nb\n")],
+        )]);
+        let styled = css::build_style_tree(&dom, None);
+        let output = layout_document(LayoutPhaseInput::new(&styled, 320.0, &TestMeasurer, None));
+        let owner = &output.root().children[0];
+        let lines = layout_inline_for_paint(&TestMeasurer, owner.rect, owner);
+        assert_eq!(
+            lines.iter().map(line_text).collect::<Vec<_>>(),
+            ["a", "", "b"]
+        );
+        assert_eq!(owner.rect.height, 8.0 + 3.0 * height, "{line_height}");
+        for (index, line) in lines.iter().enumerate() {
+            assert_eq!(line.rect.y, 4.0 + index as f32 * height, "{line_height}");
+            assert_eq!(line.rect.height, height, "{line_height}");
+            assert_eq!(line.baseline - line.rect.y, ascent, "{line_height}");
+            assert_eq!(line.descent, height - ascent, "{line_height}");
+            if let Some(fragment) = line.fragments.first() {
+                let paint = fragment.paint_rect.rect();
+                assert_eq!((paint.y, paint.height), (line.baseline - 9.0, 12.0));
+            }
+        }
+        assert!(lines[1].fragments.is_empty());
+    }
+}
+
+#[test]
+fn am8_mixed_font_sizes_share_baseline_with_used_lengths_and_inherited_multipliers() {
+    for (line_height, box_height, ascent, large_height) in
+        [("1.5", 30.0, 21.0, 30.0), ("150%", 18.0, 13.5, 15.0)]
+    {
+        let dom = doc(vec![element(
+            2,
+            "div",
+            vec![
+                ("width", "80px"),
+                ("font-size", "10px"),
+                ("line-height", line_height),
+            ],
+            vec![
+                text(3, "a"),
+                element(4, "span", vec![("font-size", "20px")], vec![text(5, "b")]),
+            ],
+        )]);
+        let styled = css::build_style_tree(&dom, None);
+        let output = layout_document(LayoutPhaseInput::new(&styled, 320.0, &TestMeasurer, None));
+        let owner = &output.root().children[0];
+        let lines = layout_inline_for_paint(&TestMeasurer, owner.rect, owner);
+        let [line] = lines.as_slice() else {
+            panic!("expected one line")
+        };
+        assert_eq!(line.rect.height, box_height);
+        assert_eq!(line.baseline, 4.0 + ascent);
+        assert_eq!(owner.rect.height, box_height + 8.0);
+        let [small, slice, large] = line.fragments.as_slice() else {
+            panic!("expected two text fragments and one inline slice");
+        };
+        assert_eq!(small.advance_rect.rect().height, 15.0);
+        assert_eq!(large.advance_rect.rect().height, large_height);
+        assert_eq!(slice.advance_rect.rect().y, large.advance_rect.rect().y);
+        assert_eq!(slice.paint_rect.rect().y, line.baseline - 16.0);
+        assert!(
+            line.fragments
+                .iter()
+                .all(|fragment| fragment.baseline == line.baseline)
+        );
+    }
+}
+
+#[test]
+fn am8_aligns_each_line_after_fitting_with_start_fallback_for_justify_and_overflow() {
+    for (alignment, x) in [
+        ("start", [4.0, 4.0]),
+        ("left", [4.0, 4.0]),
+        ("justify", [4.0, 4.0]),
+        ("center", [6.5, 9.0]),
+        ("end", [9.0, 14.0]),
+        ("right", [9.0, 14.0]),
+    ] {
+        let dom = doc(vec![element(
+            2,
+            "div",
+            vec![
+                ("width", "38px"),
+                ("font-size", "10px"),
+                ("text-align", alignment),
+            ],
+            vec![text(3, "ab cd efgh\u{200b}oversized")],
+        )]);
+        let styled = css::build_style_tree(&dom, None);
+        let output = layout_document(LayoutPhaseInput::new(&styled, 320.0, &TestMeasurer, None));
+        let owner = &output.root().children[0];
+        let lines = layout_inline_for_paint(&TestMeasurer, owner.rect, owner);
+        assert_eq!(
+            lines.iter().map(line_text).collect::<Vec<_>>(),
+            ["ab cd", "efgh", "oversized"]
+        );
+        for (line, (expected_x, width)) in
+            lines.iter().zip([(x[0], 25.0), (x[1], 20.0), (4.0, 45.0)])
+        {
+            assert_eq!(
+                (line.rect.x, line.rect.width),
+                (expected_x, width),
+                "{alignment}"
+            );
+            assert_eq!(line.fragments[0].advance_rect.rect().x, expected_x);
+            assert_eq!(line.fragments[0].paint_rect.rect().x, expected_x);
+        }
+        if alignment == "center" {
+            let snapshot = output.to_inline_lines_debug_snapshot(&TestMeasurer);
+            assert!(snapshot.contains("strut text-align=center line-height=normal used=12.00"));
+            assert!(snapshot.contains("end=soft-wrap align-offset=2.50"));
+        }
+    }
+}
+
+#[test]
+fn am8_prewrap_alignment_distinguishes_soft_wraps_from_forced_and_final_lines() {
+    for (white_space, content, first_line, end, expected_x, width) in [
+        (
+            "pre-wrap",
+            "ab   cde",
+            "ab   ",
+            LineEnd::SoftWrap,
+            24.0,
+            25.0,
+        ),
+        (
+            "pre-wrap",
+            "ab   \ncd",
+            "ab   ",
+            LineEnd::ForcedBreak,
+            9.0,
+            25.0,
+        ),
+        (
+            "pre-wrap",
+            "ab     \ncd",
+            "ab     ",
+            LineEnd::ForcedBreak,
+            4.0,
+            35.0,
+        ),
+        (
+            "pre-wrap",
+            "ab   ",
+            "ab   ",
+            LineEnd::EndOfContent,
+            9.0,
+            25.0,
+        ),
+        (
+            "pre-wrap",
+            "a   b",
+            "a   b",
+            LineEnd::EndOfContent,
+            9.0,
+            25.0,
+        ),
+        (
+            "break-spaces",
+            "ab   ",
+            "ab   ",
+            LineEnd::EndOfContent,
+            9.0,
+            25.0,
+        ),
+    ] {
+        let dom = doc(vec![element(
+            2,
+            "div",
+            vec![
+                ("width", "38px"),
+                ("font-size", "10px"),
+                ("white-space", white_space),
+                ("text-align", "right"),
+            ],
+            vec![text(3, content)],
+        )]);
+        let styled = css::build_style_tree(&dom, None);
+        let output = layout_document(LayoutPhaseInput::new(&styled, 320.0, &TestMeasurer, None));
+        let owner = &output.root().children[0];
+        let lines = layout_inline_for_paint(&TestMeasurer, owner.rect, owner);
+        let line = &lines[0];
+        assert_eq!(line_text(line), first_line, "{content:?}");
+        assert_eq!(line.end, end, "{content:?}");
+        assert_eq!(
+            (line.rect.x, line.rect.width),
+            (expected_x, width),
+            "{content:?}"
+        );
+    }
+}
+
+#[test]
+fn am8_alignment_projects_line_and_fragments_once_at_large_origins() {
+    for (alignment, x, width, expected) in [
+        ("center", 67_108_864.0, 26.0, 67_108_872.0),
+        ("right", -536_870_912.0, 536_870_912.0, -14.0),
+        ("center", -268_435_456.0, 536_870_912.0, -5.0),
+    ] {
+        let dom = doc(vec![element(
+            2,
+            "div",
+            vec![
+                ("width", "26px"),
+                ("font-size", "10px"),
+                ("text-align", alignment),
+            ],
+            vec![element(3, "span", vec![], vec![text(4, "ab")])],
+        )]);
+        let styled = css::build_style_tree(&dom, None);
+        let output = layout_document(LayoutPhaseInput::new(&styled, 320.0, &TestMeasurer, None));
+        let owner = &output.root().children[0];
+        let rect = Rectangle {
+            x,
+            width,
+            ..owner.rect
+        };
+        let lines = layout_inline_for_paint(&TestMeasurer, rect, owner);
+        let [line] = lines.as_slice() else {
+            panic!("expected one line")
+        };
+        assert_eq!(line.rect.x, expected, "{alignment}");
+        assert_eq!(line.fragments.len(), 2);
+        for fragment in &line.fragments {
+            assert_eq!(fragment.advance_rect.rect().x, expected, "{alignment}");
+            assert_eq!(fragment.paint_rect.rect().x, expected, "{alignment}");
+        }
+    }
+}
+
+#[test]
+fn am8_tight_positive_line_height_accumulates_at_large_font_sizes() {
+    let dom = doc(vec![element(
+        2,
+        "div",
+        vec![
+            ("width", "80px"),
+            ("font-size", "10000000px"),
+            ("line-height", "0.1px"),
+            ("white-space", "pre"),
+        ],
+        vec![text(3, "a\na\na")],
+    )]);
+    let styled = css::build_style_tree(&dom, None);
+    let output = layout_document(LayoutPhaseInput::new(&styled, 320.0, &TestMeasurer, None));
+    let owner = &output.root().children[0];
+    assert_eq!(owner.rect.height, 8.3);
+    let lines = layout_inline_for_paint(&TestMeasurer, owner.rect, owner);
+    assert_eq!(lines.len(), 3);
+    for (line, top) in lines.iter().zip([4.0, 4.1, 4.2]) {
+        assert_eq!(line.rect.y, top);
+        assert_eq!(line.rect.height, 0.1);
+        assert_eq!(line.fragments[0].advance_rect.rect().height, 0.1);
+    }
+}
+
+#[test]
+fn am8_atomic_vertical_align_uses_margin_edges_and_minimizes_line_height() {
+    let image = |id, height, top_margin, alignment| {
+        element(
+            id,
+            "img",
+            vec![
+                ("width", "8px"),
+                ("height", height),
+                ("margin-top", top_margin),
+                ("margin-bottom", "2px"),
+                ("vertical-align", alignment),
+            ],
+            vec![],
+        )
+    };
+    let dom = doc(vec![block(
+        "100px",
+        vec![
+            text(3, "a"),
+            image(4, "8px", "1px", "baseline"),
+            image(5, "21px", "3px", "top"),
+            image(6, "16px", "1px", "bottom"),
+        ],
+    )]);
+    let styled = css::build_style_tree(&dom, None);
+    let output = layout_document(LayoutPhaseInput::new(&styled, 320.0, &TestMeasurer, None));
+    let owner = &output.root().children[0];
+    let lines = layout_inline_for_paint(&TestMeasurer, owner.rect, owner);
+    let [line] = lines.as_slice() else {
+        panic!("expected one line")
+    };
+    assert_eq!(
+        (line.rect.y, line.rect.height, line.baseline),
+        (4.0, 26.0, 20.0)
+    );
+    assert_eq!(owner.rect.height, 34.0);
+    for (fragment, (top, height, paint_top, baseline)) in line.fragments[1..].iter().zip([
+        (9.0, 11.0, 10.0, 20.0),
+        (4.0, 26.0, 7.0, 30.0),
+        (11.0, 19.0, 12.0, 30.0),
+    ]) {
+        assert!(matches!(fragment.kind, InlineFragment::Replaced { .. }));
+        let advance = fragment.advance_rect.rect();
+        assert_eq!((advance.y, advance.height), (top, height));
+        assert_eq!(fragment.paint_rect.rect().y, paint_top);
+        assert_eq!(fragment.baseline, baseline);
+    }
+    let snapshot = output.to_inline_lines_debug_snapshot(&TestMeasurer);
+    assert!(snapshot.contains("baseline=30.00 vertical-align=top"));
+    assert!(snapshot.contains("baseline=30.00 vertical-align=bottom"));
 }

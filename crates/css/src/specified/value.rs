@@ -1,7 +1,8 @@
 use super::advanced_layout::SpecifiedAdvancedLayoutValue;
 use super::typography::{SpecifiedFontWeight, SpecifiedLineHeight};
 use crate::values::{
-    FontFamilyList, FontStyle, OverflowWrap, TextAlign, TextTransform, WhiteSpace, WordBreak,
+    FontFamilyList, FontStyle, OverflowWrap, TextAlign, TextTransform, VerticalAlign, WhiteSpace,
+    WordBreak,
 };
 
 use crate::{
@@ -144,6 +145,10 @@ pub enum SpecifiedValue {
         keyword: TextAlign,
         span: CssSpan,
     },
+    VerticalAlign {
+        keyword: VerticalAlign,
+        span: CssSpan,
+    },
     TextTransform {
         keyword: TextTransform,
         span: CssSpan,
@@ -232,6 +237,7 @@ impl SpecifiedValue {
             Self::FontStyle { .. } => PropertySpecifiedValueKind::FontStyle,
             Self::OverflowWrap { .. } => PropertySpecifiedValueKind::OverflowWrap,
             Self::TextAlign { .. } => PropertySpecifiedValueKind::TextAlign,
+            Self::VerticalAlign { .. } => PropertySpecifiedValueKind::VerticalAlign,
             Self::TextTransform { .. } => PropertySpecifiedValueKind::TextTransform,
             Self::WhiteSpace { .. } => PropertySpecifiedValueKind::WhiteSpace,
             Self::WordBreak { .. } => PropertySpecifiedValueKind::WordBreak,
@@ -266,6 +272,7 @@ impl SpecifiedValue {
             | Self::FontStyle { span, .. }
             | Self::OverflowWrap { span, .. }
             | Self::TextAlign { span, .. }
+            | Self::VerticalAlign { span, .. }
             | Self::TextTransform { span, .. }
             | Self::WhiteSpace { span, .. }
             | Self::WordBreak { span, .. }
@@ -300,6 +307,7 @@ impl SpecifiedValue {
             Self::FontStyle { keyword, .. } => keyword.as_css_keyword().to_owned(),
             Self::OverflowWrap { keyword, .. } => keyword.as_css_keyword().to_owned(),
             Self::TextAlign { keyword, .. } => keyword.as_css_keyword().to_owned(),
+            Self::VerticalAlign { keyword, .. } => keyword.as_css_keyword().to_owned(),
             Self::TextTransform { keyword, .. } => keyword.as_css_keyword().to_owned(),
             Self::WhiteSpace { keyword, .. } => keyword.as_css_keyword().to_owned(),
             Self::WordBreak { keyword, .. } => keyword.as_css_keyword().to_owned(),

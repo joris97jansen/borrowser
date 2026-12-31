@@ -740,3 +740,29 @@ fn am7_emergency_breaks_use_the_line_width_available_next_to_a_float() {
         assert_eq!(line.rect.width, 10.0);
     }
 }
+
+#[test]
+fn am8_center_alignment_uses_the_float_band_on_each_line() {
+    let dom = doc(vec![host(vec![
+        float(3, "left", "55px", "18px"),
+        element(
+            4,
+            "p",
+            vec![("text-align", "center"), ("white-space", "pre")],
+            vec![text(5, "one\ntwo\nthree")],
+        ),
+    ])]);
+    let styled = css::build_style_tree(&dom, None);
+    let output = layout_document(LayoutPhaseInput::new(&styled, 100.0, &TestMeasurer, None));
+    let lines = layout_inline_paint_fragments(&TestMeasurer, find(output.root(), 4));
+    let [first, second, third] = lines.as_slice() else {
+        panic!("expected three lines")
+    };
+    assert_eq!(first.float_available, Some(rect(55.0, 4.0, 45.0, 12.0)));
+    assert_eq!(second.float_available, Some(rect(55.0, 16.0, 45.0, 12.0)));
+    assert_eq!(third.float_available, Some(rect(0.0, 28.0, 100.0, 12.0)));
+    assert_eq!(
+        [first.rect.x, second.rect.x, third.rect.x],
+        [70.0, 70.0, 37.5]
+    );
+}

@@ -149,9 +149,10 @@ CSS determines what inherits. For example, under CSS 2.2 §10.8.1 a 20px
 parent with unitless `line-height: 1.5` passes the multiplier to a 10px
 child, giving 15px. With `150%` the child inherits the computed 30px length.
 These forms are implemented by [AM2](../css/am2-typography-property-foundation.md).
-Layout combines used line height,
-font metrics, the block's minimum line contribution and participating boxes
-to determine the line box and baseline (CSS 2.2 §§9.4.2 and 10.8).
+[AM8](am8-inline-alignment.md) combines used line height, font metrics,
+the block's minimum line contribution and participating boxes to determine
+the line box and baseline (CSS 2.2 §§9.4.2 and 10.8). It positions the
+fragments for supported vertical and text alignment after line fitting.
 Layout passes positioned fragments and resolved decoration metadata to
 Paint. Paint must draw with the face and advances used for placement.
 

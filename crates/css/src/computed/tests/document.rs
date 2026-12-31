@@ -929,6 +929,7 @@ fn computed_document_style_snapshot_is_deterministic() {
             "  column-rule-width: 0px\n",
             "  column-rule-style: none\n",
             "  column-rule-color: currentcolor\n",
+            "  vertical-align: baseline\n",
             "element[1]: selector-id=2 namespace=html name=\"span\"\n",
             "  background-color: rgba(0, 0, 0, 0)\n",
             "  border-bottom-color: rgba(0, 0, 0, 0)\n",
@@ -1016,6 +1017,7 @@ fn computed_document_style_snapshot_is_deterministic() {
             "  column-rule-width: 0px\n",
             "  column-rule-style: none\n",
             "  column-rule-color: currentcolor\n",
+            "  vertical-align: baseline\n",
         )
     );
 }

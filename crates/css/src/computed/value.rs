@@ -5,7 +5,8 @@ use crate::{
     values::{
         BorderStyle, BreakBetween, BreakInside, Clear, Display, Float, FontFamilyList, FontStyle,
         FontWeight, Length, LengthPercentage, LineHeight, OutlineStyle, Overflow, OverflowWrap,
-        Position, TextAlign, TextDecorationLine, TextTransform, WhiteSpace, WordBreak, ZIndex,
+        Position, TextAlign, TextDecorationLine, TextTransform, VerticalAlign, WhiteSpace,
+        WordBreak, ZIndex,
     },
 };
 
@@ -32,6 +33,7 @@ pub enum ComputedValue {
     LineHeight(LineHeight),
     OverflowWrap(OverflowWrap),
     TextAlign(TextAlign),
+    VerticalAlign(VerticalAlign),
     TextTransform(TextTransform),
     WhiteSpace(WhiteSpace),
     WordBreak(WordBreak),
@@ -63,6 +65,7 @@ impl ComputedValue {
             Self::LineHeight(_) => ComputedValueDiscriminant::LineHeight,
             Self::OverflowWrap(_) => ComputedValueDiscriminant::OverflowWrap,
             Self::TextAlign(_) => ComputedValueDiscriminant::TextAlign,
+            Self::VerticalAlign(_) => ComputedValueDiscriminant::VerticalAlign,
             Self::TextTransform(_) => ComputedValueDiscriminant::TextTransform,
             Self::WhiteSpace(_) => ComputedValueDiscriminant::WhiteSpace,
             Self::WordBreak(_) => ComputedValueDiscriminant::WordBreak,
@@ -100,6 +103,9 @@ impl ComputedValue {
             InitialStyleValue::LineHeightNormal => Self::LineHeight(LineHeight::Normal),
             InitialStyleValue::OverflowWrapNormal => Self::OverflowWrap(OverflowWrap::Normal),
             InitialStyleValue::TextAlignStart => Self::TextAlign(TextAlign::Start),
+            InitialStyleValue::VerticalAlignBaseline => {
+                Self::VerticalAlign(VerticalAlign::Baseline)
+            }
             InitialStyleValue::TextTransformNone => Self::TextTransform(TextTransform::None),
             InitialStyleValue::WhiteSpaceNormal => Self::WhiteSpace(WhiteSpace::Normal),
             InitialStyleValue::WordBreakNormal => Self::WordBreak(WordBreak::Normal),
@@ -185,6 +191,7 @@ impl ComputedValue {
             SpecifiedValue::FontStyle { keyword, .. } => Self::FontStyle(*keyword),
             SpecifiedValue::OverflowWrap { keyword, .. } => Self::OverflowWrap(*keyword),
             SpecifiedValue::TextAlign { keyword, .. } => Self::TextAlign(*keyword),
+            SpecifiedValue::VerticalAlign { keyword, .. } => Self::VerticalAlign(*keyword),
             SpecifiedValue::TextTransform { keyword, .. } => Self::TextTransform(*keyword),
             SpecifiedValue::WhiteSpace { keyword, .. } => Self::WhiteSpace(*keyword),
             SpecifiedValue::WordBreak { keyword, .. } => Self::WordBreak(*keyword),
@@ -256,6 +263,7 @@ impl ComputedValue {
             Self::FontStyle(keyword) => keyword.as_css_keyword().to_owned(),
             Self::OverflowWrap(keyword) => keyword.as_css_keyword().to_owned(),
             Self::TextAlign(keyword) => keyword.as_css_keyword().to_owned(),
+            Self::VerticalAlign(keyword) => keyword.as_css_keyword().to_owned(),
             Self::TextTransform(keyword) => keyword.as_css_keyword().to_owned(),
             Self::WhiteSpace(keyword) => keyword.as_css_keyword().to_owned(),
             Self::WordBreak(keyword) => keyword.as_css_keyword().to_owned(),
@@ -347,6 +355,7 @@ pub enum ComputedValueDiscriminant {
     LineHeight,
     OverflowWrap,
     TextAlign,
+    VerticalAlign,
     TextTransform,
     WhiteSpace,
     WordBreak,
@@ -377,6 +386,7 @@ impl ComputedValueDiscriminant {
             Self::LineHeight => "line-height",
             Self::OverflowWrap => "overflow-wrap",
             Self::TextAlign => "text-align",
+            Self::VerticalAlign => "vertical-align",
             Self::TextTransform => "text-transform",
             Self::WhiteSpace => "white-space",
             Self::WordBreak => "word-break",
@@ -421,6 +431,7 @@ pub(super) fn computed_value_discriminant(
         PropertyComputedValueKind::LineHeight => ComputedValueDiscriminant::LineHeight,
         PropertyComputedValueKind::OverflowWrap => ComputedValueDiscriminant::OverflowWrap,
         PropertyComputedValueKind::TextAlign => ComputedValueDiscriminant::TextAlign,
+        PropertyComputedValueKind::VerticalAlign => ComputedValueDiscriminant::VerticalAlign,
         PropertyComputedValueKind::TextTransform => ComputedValueDiscriminant::TextTransform,
         PropertyComputedValueKind::WhiteSpace => ComputedValueDiscriminant::WhiteSpace,
         PropertyComputedValueKind::WordBreak => ComputedValueDiscriminant::WordBreak,

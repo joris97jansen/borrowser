@@ -209,8 +209,8 @@ origins.
   metrics. The line strut and all participating text and ordinary inline boxes
   contribute their respective ascent and descent. Their baselines coincide.
 - An ordinary inline uses its own font metrics for its vertical contribution.
-  Its paint rectangle uses a font-size-high em box with an approximate 80/20
-  baseline, extended by block-axis padding and borders. Block-axis margins and
+  Its paint rectangle spans the active font's ascent and descent around
+  the baseline and extends by block-axis padding and borders. Block-axis margins and
   the authored `width` and `height` of ordinary inlines do not affect placement.
   Vertical padding and borders can extend beyond the line without increasing
   the line height. Inline-axis margins are signed.
@@ -225,9 +225,9 @@ origins.
   Inline-block baseline placement retains the bottom-margin-edge approximation.
 - Layout resolves [AM2 computed line height](../css/am2-typography-property-foundation.md)
   for line struts and text fragments. The measurer supplies the normal height.
-  Supported inline participants use baseline alignment. Authored
-  `vertical-align`, font-provided baselines and last-line inline-block baselines
-  are deferred.
+  [AM8](am8-inline-alignment.md) defines signed leading, the horizontal
+  alignment offset, and baseline, top and bottom alignment for atomic inlines.
+  Last-line inline-block baselines are deferred.
 
 The geometry follows the supported horizontal subset of
 [CSS 2.2 §9.4.2](https://www.w3.org/TR/CSS22/visuren.html#inline-formatting) and

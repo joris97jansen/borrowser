@@ -131,6 +131,7 @@ fn computed_style_initial_snapshot_is_total_and_canonical() {
             "  column-rule-width: 0px\n",
             "  column-rule-style: none\n",
             "  column-rule-color: currentcolor\n",
+            "  vertical-align: baseline\n",
         )
     );
 }
@@ -808,6 +809,10 @@ fn computed_style_get_round_trips_all_builder_supported_properties_losslessly() 
                 PropertyId::ColumnRuleColor,
                 "column-rule-color: currentcolor",
             ),
+        ),
+        (
+            PropertyId::VerticalAlign,
+            normalized_value(PropertyId::VerticalAlign, "vertical-align: bottom"),
         ),
     ]);
     let mut builder = ComputedStyleBuilder::new();
