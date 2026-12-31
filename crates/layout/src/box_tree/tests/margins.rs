@@ -445,7 +445,7 @@ fn al5_specified_height_stops_end_collapse_and_positioned_children_do_not_interv
         let children = &output.root().children[0].children;
         let parent = &children[0];
         assert_eq!((parent.rect.y, parent.rect.height), (18.0, parent_height));
-        assert_eq!(parent.children[0].border_box(), None);
+        assert_eq!(parent.children[0].border_box().unwrap().y, 108.0);
         assert_eq!(parent.children[1].rect.y, 18.0);
         assert_eq!(children[1].rect.y, sibling_y);
     }

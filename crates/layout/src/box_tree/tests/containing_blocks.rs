@@ -151,16 +151,17 @@ fn an3_flow_uses_content_edges_and_absolute_uses_nearest_positioned_padding_edge
         positioned.style.top(),
         css::Percentage::from_percent(25.0).map(css::LengthPercentage::Percentage)
     );
-    assert!(by_node(&output, 5).border_box().is_none());
+    assert_eq!([positioned.rect.x, positioned.rect.y], [100.0, 25.5]);
+    assert!(positioned.has_absolute_placement());
 
-    let deferred = reference(&output, 6);
+    let nested = reference(&output, 6);
     assert_eq!(
-        deferred.id,
-        ContainingBlockReference::PaddingBox(by_node(&output, 5).box_id())
+        nested.id,
+        ContainingBlockReference::PaddingBox(positioned.box_id())
     );
-    assert_eq!(deferred.origin, None);
-    assert_eq!(deferred.inline_size, AvailableSize::Indefinite);
-    assert_eq!(deferred.block_size, AvailableSize::Indefinite);
+    assert_eq!(nested.origin, Some([100.0, 25.5]));
+    assert_eq!(nested.inline_size, definite(0.0));
+    assert_eq!(nested.block_size, definite(0.0));
 
     assert_eq!(
         reference(&output, 7).id,
@@ -402,7 +403,7 @@ fn an3_line_placement_is_required_for_atomic_inline_subtree_origins() {
 }
 
 #[test]
-fn an3_out_of_flow_inline_ancestors_preserve_deferred_box_references() {
+fn an3_out_of_flow_inline_ancestors_preserve_box_references() {
     for position in ["absolute", "fixed"] {
         let dom = element(
             1,
@@ -425,18 +426,26 @@ fn an3_out_of_flow_inline_ancestors_preserve_deferred_box_references() {
             (3, ContainingBlockReference::PaddingBox(source)),
             (4, ContainingBlockReference::ContentBox(source)),
         ] {
-            assert_eq!(
-                reference(&output, child),
-                ContainingBlock {
-                    id,
-                    origin: None,
-                    inline_size: AvailableSize::Indefinite,
-                    block_size: AvailableSize::Indefinite,
-                    percentage_block_basis: AvailableSize::Indefinite,
-                    unsupported_inline_ancestor: None,
-                },
-                "{position} ancestor for child {child}",
-            );
+            let block = reference(&output, child);
+            assert_eq!(block.id, id, "{position} ancestor for child {child}");
+            if position == "absolute" {
+                assert_eq!(block.origin, Some([0.0, 0.0]));
+                assert_eq!(block.inline_size, definite(0.0));
+                assert_eq!(block.block_size, definite(0.0));
+                assert_eq!(
+                    block.percentage_block_basis,
+                    if child == 3 {
+                        definite(0.0)
+                    } else {
+                        AvailableSize::Indefinite
+                    }
+                );
+            } else {
+                assert_eq!(block.origin, None);
+                assert_eq!(block.inline_size, AvailableSize::Indefinite);
+                assert_eq!(block.block_size, AvailableSize::Indefinite);
+                assert_eq!(block.percentage_block_basis, AvailableSize::Indefinite);
+            }
         }
     }
 }

@@ -24,8 +24,8 @@ pub(crate) use dom_attrs::get_attr;
 pub use engine::{
     layout_inline_content_for_paint, layout_inline_for_paint, layout_inline_paint_fragments,
 };
-pub(crate) use refine::refine_layout_with_containing_block;
 pub use refine::refine_layout_with_inline;
+pub(crate) use refine::{layout_absolute_subtree, refine_layout_with_containing_block};
 pub use textarea::layout_textarea_value_for_paint;
 pub(crate) use types::LineEnd;
 pub use types::{

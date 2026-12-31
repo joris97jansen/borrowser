@@ -8,9 +8,10 @@ use super::{PaintClip, PaintPrimitive};
 // W7 may pre-size inline children without ever building their lines. Only
 // completed block or flex placement authorizes a box anchor in its own right.
 pub(super) fn box_placed(layout: &LayoutBox<'_, '_>) -> bool {
-    layout.flow_participation().contributes_to_parent_flow()
-        && (layout.block_flow_placement.is_some()
-            || (layout.flex_item_main_axis.is_some() && layout.flex_item_cross_axis.is_some()))
+    layout.has_absolute_placement()
+        || (layout.flow_participation().contributes_to_parent_flow()
+            && (layout.block_flow_placement.is_some()
+                || (layout.flex_item_main_axis.is_some() && layout.flex_item_cross_axis.is_some())))
 }
 
 pub(super) fn fragment_owned(layout: &LayoutBox<'_, '_>) -> bool {

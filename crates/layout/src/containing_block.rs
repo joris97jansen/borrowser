@@ -1,6 +1,8 @@
+use css::{Length, LengthPercentage};
+
 use crate::{
     AvailableSize, BoxId, CssPx, DisplayBoxBehavior, InlineFormattingParticipation, LayoutBox,
-    LayoutPhaseOutput, PositioningScheme,
+    LayoutPhaseOutput, PositioningScheme, SignedCssPx,
 };
 
 /// Canvas-origin reference for continuous layout. Width-only callers have
@@ -93,23 +95,7 @@ impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
                             && ancestor.display_behavior() != DisplayBoxBehavior::DocumentRoot
                             && ancestor.positioning_scheme() != PositioningScheme::Static
                     });
-                match ancestor {
-                    Some((ancestor, _))
-                        if matches!(
-                            ancestor.display_behavior(),
-                            DisplayBoxBehavior::Inline | DisplayBoxBehavior::ReplacedInline
-                        ) && !ancestor.establishes_containing_block() =>
-                    {
-                        ContainingBlock {
-                            unsupported_inline_ancestor: Some(ancestor.box_id()),
-                            ..initial.flow_reference()
-                        }
-                    }
-                    Some((ancestor, has_origin)) => {
-                        reference_for_box(ancestor, BoxEdge::Padding, has_origin)
-                    }
-                    None => initial.flow_reference(),
-                }
+                absolute_reference(initial, ancestor)
             }
             PositioningScheme::Static | PositioningScheme::Relative | PositioningScheme::Sticky => {
                 let Some(mut reference) = layout
@@ -146,6 +132,27 @@ impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
             }
         }
         (layout.box_id() == id).then_some((layout, has_origin))
+    }
+}
+
+pub(crate) fn absolute_reference(
+    initial: InitialContainingBlock,
+    ancestor: Option<(&LayoutBox<'_, '_>, bool)>,
+) -> ContainingBlock {
+    match ancestor {
+        Some((ancestor, _))
+            if matches!(
+                ancestor.display_behavior(),
+                DisplayBoxBehavior::Inline | DisplayBoxBehavior::ReplacedInline
+            ) && !ancestor.establishes_containing_block() =>
+        {
+            ContainingBlock {
+                unsupported_inline_ancestor: Some(ancestor.box_id()),
+                ..initial.flow_reference()
+            }
+        }
+        Some((ancestor, has_origin)) => reference_for_box(ancestor, BoxEdge::Padding, has_origin),
+        None => initial.flow_reference(),
     }
 }
 
@@ -199,5 +206,15 @@ fn reference_for_box(
             BoxEdge::Padding => block_size,
         },
         unsupported_inline_ancestor: None,
+    }
+}
+
+pub(crate) fn resolve_inset(value: Option<LengthPercentage>, basis: AvailableSize) -> Option<f32> {
+    match value? {
+        LengthPercentage::Length(Length::Px(px)) => Some(px),
+        LengthPercentage::Percentage(percent) => {
+            let length = basis.definite_value()?.get() * percent.fraction();
+            Some(SignedCssPx::saturating(length).get())
+        }
     }
 }

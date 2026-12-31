@@ -1,10 +1,10 @@
-use css::{Length, LengthPercentage};
+use css::LengthPercentage;
 
-use crate::containing_block::flow_reference_for_children;
+use crate::containing_block::resolve_inset;
+
 use crate::{
     AvailableSize, ContainingBlock, ContainingBlockReference, FlexFormattingParticipation,
-    InitialContainingBlock, InlineFormattingParticipation, LayoutBox, PositioningScheme, Rectangle,
-    SignedCssPx,
+    InlineFormattingParticipation, LayoutBox, PositioningScheme, Rectangle, SignedCssPx,
 };
 
 /// Relative movement within the coordinate space where the box was laid out.
@@ -29,19 +29,14 @@ impl RelativePlacement {
     }
 }
 
-pub(crate) fn place_relative_boxes(root: &mut LayoutBox<'_, '_>, initial: InitialContainingBlock) {
-    place_box(root, initial.flow_reference(), [0.0; 2]);
-}
-
-/// Carry the selected AN3 flow reference down the generated tree. Its sizes
-/// are available now, so the placement walk never needs an ancestor search.
-fn place_box(layout: &mut LayoutBox<'_, '_>, reference: ContainingBlock, inherited: [f64; 2]) {
-    if layout.positioning_deferred {
-        return;
-    }
-
+pub(crate) fn place_relative_box(
+    layout: &mut LayoutBox<'_, '_>,
+    reference: ContainingBlock,
+    mut translation: [f64; 2],
+) -> [f64; 2] {
     debug_assert!(
-        reference.id == ContainingBlockReference::Initial
+        layout.positioning_scheme() == PositioningScheme::Absolute
+            || reference.id == ContainingBlockReference::Initial
             || layout.containing_block().is_some_and(|id| {
                 reference.id == ContainingBlockReference::ContentBox(id.box_id())
             })
@@ -63,13 +58,6 @@ fn place_box(layout: &mut LayoutBox<'_, '_>, reference: ContainingBlock, inherit
             ]
         });
 
-    // The host line supplies the enclosing visual translation of an atomic
-    // inline fragment. Its prelaid subtree starts a new translation there.
-    let mut translation = if layout.is_line_placed_atomic() {
-        [0.0; 2]
-    } else {
-        inherited
-    };
     if let Some([x, y]) = offset {
         translation[0] += f64::from(x);
         translation[1] += f64::from(y);
@@ -79,13 +67,7 @@ fn place_box(layout: &mut LayoutBox<'_, '_>, reference: ContainingBlock, inherit
         translation,
     };
 
-    if layout.children.is_empty() {
-        return;
-    }
-    let child_reference = flow_reference_for_children(layout, false).unwrap_or(reference);
-    for child in &mut layout.children {
-        place_box(child, child_reference, translation);
-    }
+    translation
 }
 
 // Horizontal LTR flow uses left and top as the start sides. An unresolved
@@ -98,14 +80,4 @@ fn axis_offset(
     resolve_inset(start, basis)
         .or_else(|| resolve_inset(end, basis).map(|value| -value))
         .unwrap_or(0.0)
-}
-
-fn resolve_inset(value: Option<LengthPercentage>, basis: AvailableSize) -> Option<f32> {
-    match value? {
-        LengthPercentage::Length(Length::Px(px)) => Some(px),
-        LengthPercentage::Percentage(percent) => {
-            let length = basis.definite_value()?.get() * percent.fraction();
-            Some(SignedCssPx::saturating(length).get())
-        }
-    }
 }

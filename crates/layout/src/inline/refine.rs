@@ -40,10 +40,31 @@ struct ForcedAxisSizes {
     image_range: ImageRange,
 }
 
-impl ForcedAxisSizes {
-    fn none() -> Self {
-        Self::default()
+#[derive(Clone, Copy)]
+enum BoxSizing {
+    Flow(ForcedAxisSizes),
+    Absolute(crate::absolute::AbsoluteSizing),
+}
+
+impl BoxSizing {
+    fn normal() -> Self {
+        Self::Flow(ForcedAxisSizes::default())
     }
+}
+
+pub(crate) fn layout_absolute_subtree(
+    measurer: &dyn TextMeasurer,
+    node: &mut LayoutBox<'_, '_>,
+    sizing: crate::absolute::AbsoluteSizing,
+) {
+    layout_box(
+        measurer,
+        node,
+        0.0,
+        0.0,
+        sizing.space,
+        BoxSizing::Absolute(sizing),
+    );
 }
 
 pub fn refine_layout_with_inline<'style_tree, 'dom>(
@@ -79,9 +100,9 @@ pub(crate) fn refine_layout_with_containing_block(
         rect.x,
         rect.y,
         constraints,
-        ForcedAxisSizes::none(),
+        BoxSizing::normal(),
     );
-    crate::relative::place_relative_boxes(layout_root, initial);
+    crate::absolute::place_positioned_boxes(measurer, layout_root, initial);
 }
 
 fn layout_box<'style_tree, 'dom>(
@@ -90,7 +111,7 @@ fn layout_box<'style_tree, 'dom>(
     x: f32,
     y: f32,
     constraints: ConstraintSpace,
-    forced_sizes: ForcedAxisSizes,
+    sizing: BoxSizing,
 ) -> f32 {
     // Position & width are authoritative here
     node.rect.x = x;
@@ -109,6 +130,11 @@ fn layout_box<'style_tree, 'dom>(
         return 0.0;
     }
 
+    let forced_sizes = match sizing {
+        BoxSizing::Flow(forced) => forced,
+        BoxSizing::Absolute(_) => ForcedAxisSizes::default(),
+    };
+
     if node.is_image() {
         let containing_width = constraints
             .containing_size()
@@ -118,7 +144,12 @@ fn layout_box<'style_tree, 'dom>(
         let mut image = crate::replaced::size::resolve_image(
             node.style,
             node.replaced_intrinsic.unwrap_or_default(),
-            crate::replaced::size::image_space(containing_width, containing_width),
+            match sizing {
+                BoxSizing::Flow(_) => {
+                    crate::replaced::size::image_space(containing_width, containing_width)
+                }
+                BoxSizing::Absolute(_) => constraints,
+            },
             node.kind == BoxKind::ReplacedInline,
             [forced_sizes.inline, forced_sizes.block],
         );
@@ -129,9 +160,24 @@ fn layout_box<'style_tree, 'dom>(
 
     let mode = normal_flow_sizing_mode(node);
     let (sizing_input, _) = size_resolution_input_for_layout_box(measurer, node, constraints);
+    let inline_mode = match sizing {
+        BoxSizing::Absolute(sizing)
+            if sizing.shrink_to_fit_inline
+                && sizing_input.style().inline().preferred() == StylePreferredSize::Auto =>
+        {
+            NormalFlowSizingMode::AtomicInline
+        }
+        _ => mode,
+    };
     let inline_size = forced_sizes
         .inline
-        .unwrap_or_else(|| resolve_normal_flow_inline_size(sizing_input, mode));
+        .unwrap_or_else(|| resolve_normal_flow_inline_size(sizing_input, inline_mode));
+    let forced_block = match sizing {
+        BoxSizing::Absolute(sizing) if sizing.fill_block => Some(
+            crate::sizing::resolve_absolute_fill_block_size(sizing_input),
+        ),
+        _ => forced_sizes.block,
+    };
     node.rect.width = inline_size.border().get();
     let content_box = flow_content_box(node, inline_size.content());
 
@@ -140,6 +186,7 @@ fn layout_box<'style_tree, 'dom>(
         if !node.is_anonymous()
             && element.expanded_name().is_html("html")
             && node.style.display() == Display::Inline
+            && matches!(sizing, BoxSizing::Flow(_))
         {
             size_replaced_inline_children(
                 measurer,
@@ -149,7 +196,7 @@ fn layout_box<'style_tree, 'dom>(
                 content_box.inline_size.get(),
             );
 
-            let block_size = forced_sizes.block.unwrap_or_else(zero_block_axis_size);
+            let block_size = forced_block.unwrap_or_else(zero_block_axis_size);
             return finish_resolved_size(node, inline_size, block_size);
         }
 
@@ -160,7 +207,7 @@ fn layout_box<'style_tree, 'dom>(
                 sizing_input,
                 inline_size,
                 content_box,
-                forced_sizes.block,
+                forced_block,
             );
         }
 
@@ -170,10 +217,12 @@ fn layout_box<'style_tree, 'dom>(
     };
 
     // Flex's distributed heights keep their existing percentage behavior.
-    let (definite_size, containing_block_size) = if let Some(size) = forced_sizes.block {
+    let (definite_size, containing_block_size) = if matches!(sizing, BoxSizing::Flow(_))
+        && let Some(size) = forced_block
+    {
         (Some(size), AvailableSize::Indefinite)
     } else {
-        let size = definite_normal_flow_block_size(sizing_input, mode);
+        let size = forced_block.or_else(|| definite_normal_flow_block_size(sizing_input, mode));
         let basis = size.map_or(AvailableSize::Indefinite, |resolved| {
             AvailableSize::Definite(resolved.content().value())
         });
@@ -236,7 +285,22 @@ fn layout_block_children(
     let parent_id = parent.box_id();
     let establishes_containing_block = parent.establishes_containing_block();
 
+    let inline_context = parent.establishes_inline_formatting_context();
     for child in &mut parent.children {
+        if child.positioning_scheme() == crate::PositioningScheme::Absolute {
+            let y = if inline_context {
+                content_box.block_start
+            } else {
+                cursor
+                    .next_in_flow_block(crate::FlowMargins::zero())
+                    .with_origin(block_start)
+                    .border_block_start()
+            };
+            child.absolute_position = Some(crate::absolute::AbsolutePosition::StaticAnchor([
+                content_box.inline_start.get(),
+                y.get(),
+            ]));
+        }
         if !is_in_flow_block(child) {
             continue;
         }
@@ -260,7 +324,7 @@ fn layout_block_children(
             inline.border_x,
             positioned.border_block_start().get(),
             inline.constraints,
-            ForcedAxisSizes::none(),
+            BoxSizing::normal(),
         );
 
         cursor.finish_block(
@@ -338,7 +402,7 @@ fn prelayout_inline_blocks(
                     inline.border_x,
                     y.get(),
                     inline.constraints,
-                    ForcedAxisSizes::none(),
+                    BoxSizing::normal(),
                 );
             }
             _ => {}
@@ -354,6 +418,14 @@ fn layout_flex_container<'style_tree, 'dom>(
     content_box: FlowContentBox,
     forced_block_size: Option<ResolvedAxisSize>,
 ) -> f32 {
+    for child in &mut node.children {
+        if child.positioning_scheme() == crate::PositioningScheme::Absolute {
+            child.absolute_position = Some(crate::absolute::AbsolutePosition::StaticAnchor([
+                content_box.inline_start.get(),
+                content_box.block_start.get(),
+            ]));
+        }
+    }
     let flex_entries = flex_item_main_axis_entries(measurer, node, content_box);
     let flex_inputs = flex_entries
         .iter()
@@ -421,7 +493,7 @@ fn layout_flex_container<'style_tree, 'dom>(
                     AvailableSize::Definite(distributed_inline.border()),
                     AvailableSize::Indefinite,
                 )),
-            forced,
+            BoxSizing::Flow(forced),
         );
 
         let margins = child.flow_margins();
@@ -489,7 +561,7 @@ fn layout_flex_container<'style_tree, 'dom>(
                     AvailableSize::Definite(entry.main_layout.target_main_size()),
                     AvailableSize::Indefinite,
                 )),
-            forced,
+            BoxSizing::Flow(forced),
         );
     }
 

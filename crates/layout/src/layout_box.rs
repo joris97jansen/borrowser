@@ -134,10 +134,11 @@ pub struct LayoutBox<'style_tree, 'dom> {
     pub style: &'style_tree ComputedStyle,
     pub source: BoxSource<'style_tree, 'dom>,
     pub node: &'style_tree StyledNode<'dom>,
-    /// Border rectangle from normal-flow layout, before relative movement.
+    /// Used border rectangle before relative movement.
     pub rect: Rectangle,
     pub(crate) relative_placement: crate::relative::RelativePlacement,
     pub(crate) positioning_deferred: bool,
+    pub(crate) absolute_position: Option<crate::absolute::AbsolutePosition>,
     pub children: Vec<LayoutBox<'style_tree, 'dom>>,
     pub containing_block: Option<ContainingBlockId>,
     pub establishes_containing_block: bool,
@@ -282,7 +283,15 @@ impl<'style_tree, 'dom> LayoutBox<'style_tree, 'dom> {
         self.block_flow_placement
     }
 
-    /// Flow border geometry, absent throughout a deferred positioned subtree.
+    /// Whether Layout supplied a box-owned absolute placement for Paint.
+    pub fn has_absolute_placement(&self) -> bool {
+        matches!(
+            self.absolute_position,
+            Some(crate::absolute::AbsolutePosition::Placed(_))
+        )
+    }
+
+    /// Used geometry before relative movement, absent in deferred subtrees.
     /// Inline participants may still need placement by their line.
     pub fn flow_border_box(&self) -> Option<Rectangle> {
         (!self.positioning_deferred).then_some(self.rect)
@@ -311,7 +320,7 @@ impl<'style_tree, 'dom> LayoutBox<'style_tree, 'dom> {
             && self.flex_formatting_participation != FlexFormattingParticipation::FlexItem
     }
 
-    /// Used normal-flow block edges. The margin rectangle uses this box's
+    /// Used block edges before relative movement. The margin rectangle uses this box's
     /// own signed margins, while adjoining margins affect its placement.
     pub fn block_box_geometry(&self) -> Option<BlockBoxGeometry> {
         if !matches!(

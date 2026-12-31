@@ -328,14 +328,16 @@ fn al4_positioned_fallback_and_ignored_float_leave_block_flow_intact() {
     assert_eq!(parent.rect.height, 20.0);
 
     assert_eq!(fixed.kind, crate::BoxKind::InlineBlock);
-    assert_eq!(image.kind, crate::BoxKind::ReplacedInline);
+    assert_eq!(image.kind, crate::BoxKind::Block);
+    assert_eq!(image.border_box(), Some(rect(0.0, 20.0, 20.0, 15.0)));
+    assert_eq!(absolute.border_box(), Some(rect(0.0, 0.0, 0.0, 30.0)));
+    assert!(absolute.overflow_clip().is_some());
+    assert!(fixed.used_content_size.is_none());
+    assert!(fixed.block_box_geometry().is_none());
+    assert!(fixed.overflow_clip().is_none());
     for node in [absolute, fixed, image] {
-        assert_eq!(node.rect.height, 0.0);
-        assert!(node.used_content_size.is_none());
         assert!(node.formatting_context().is_none());
         assert!(node.block_flow_placement().is_none());
-        assert!(node.block_box_geometry().is_none());
-        assert!(node.overflow_clip().is_none());
     }
     let participants = output.out_of_flow_participants();
     assert_eq!(participants.len(), 3);
@@ -427,7 +429,7 @@ fn al4_detached_positioned_root_has_no_used_geometry_or_hit() {
 }
 
 #[test]
-fn al4_deferred_subtree_has_no_live_or_retained_geometry() {
+fn al4_deferred_fixed_subtree_has_no_live_or_retained_geometry() {
     let dom = doc(vec![element(
         2,
         "main",
@@ -437,7 +439,7 @@ fn al4_deferred_subtree_has_no_live_or_retained_geometry() {
                 3,
                 "aside",
                 vec![
-                    ("position", "absolute"),
+                    ("position", "fixed"),
                     ("outline-width", "4px"),
                     ("outline-style", "solid"),
                 ],

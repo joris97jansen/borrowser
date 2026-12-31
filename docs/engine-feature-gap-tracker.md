@@ -371,7 +371,13 @@ references fall back to the initial containing block.
 insets for in-flow blocks and flex items with used geometry. Paint uses
 visual positions while flow retains the original rectangles. Line-placed
 inline offsets, logical and writing-mode remapping, and offset-driven
-scrollable overflow remain deferred. Absolute, fixed and sticky placement,
+scrollable overflow remain deferred.
+[AN5](rendering/an5-absolute-positioning.md) places out-of-flow absolute
+boxes and image replacements against used containing blocks. The subset
+includes physical insets, auto anchors, opposing-inset fill and existing
+intrinsic shrink-to-fit contributions. Full shrink-to-fit compatibility,
+line-accurate static positions, cross-scope inline placement, overflow clip
+escape and distributed auto margins remain open. Fixed and sticky placement,
 float avoidance, clearance and fragment-aware output remain follow-on AN work.
 
 Missing or incomplete:

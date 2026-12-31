@@ -86,7 +86,7 @@ fn hit_test_inline_fragments<'style_tree, 'dom>(
 ) -> Option<HitResult> {
     match layout.node.node {
         Node::Element { .. } => {
-            if matches!(layout.style.display(), Display::Inline) {
+            if layout.style.display() == Display::Inline && !layout.has_absolute_placement() {
                 return None;
             }
         }

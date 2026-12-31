@@ -51,7 +51,7 @@ pub(crate) fn intrinsic_sizes_for_layout_box(
     measurer: &dyn TextMeasurer,
     node: &LayoutBox<'_, '_>,
 ) -> (IntrinsicSizes, ImageRange) {
-    if node.is_image() && node.flow_participation().contributes_to_parent_flow() {
+    if node.is_image() {
         let size = intrinsic_image(node);
         let width = size.inline.content().value();
         let ratio = size
@@ -85,10 +85,6 @@ fn intrinsic_contributions_for_layout_box(
     measurer: &dyn TextMeasurer,
     node: &LayoutBox<'_, '_>,
 ) -> InlineContributions {
-    if !node.flow_participation().contributes_to_parent_flow() {
-        return InlineContributions::ZERO;
-    }
-
     match node.node.node {
         Node::Text { text, .. } => text_intrinsic_contributions(measurer, text, node.style),
         Node::Comment { .. } | Node::ProcessingInstruction { .. } | Node::DocumentType { .. } => {
