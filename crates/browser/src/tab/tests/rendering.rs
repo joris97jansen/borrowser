@@ -2023,3 +2023,51 @@ fn al9_normal_flow_repaints_current_geometry_and_reuses_no_op_frames() {
         after_wrap.paint_artifacts.stats.reuse_count + 1
     );
 }
+
+#[test]
+fn ao4_runtime_paints_wrapped_reverse_flex_geometry_in_retained_frames() {
+    let mut tab = aq5_settled_document(concat!(
+        "<!doctype html><div style='display:flex;flex-flow:row-reverse wrap;",
+        "width:110px;gap:12px 10px'>",
+        "<div style='flex:0 0 50px;height:20px'>L</div>",
+        "<div style='flex:0 0 50px;height:20px'>R</div>",
+        "<div style='flex:0 0 50px;height:20px'>B</div>",
+        "</div>",
+    ));
+    let ctx = Context::default();
+    let draw = |tab: &mut Tab| {
+        let mut glyphs: Vec<_> = aq5_frame(tab, &ctx, aq2_input(800., 600., 1.))
+            .shapes
+            .into_iter()
+            .filter_map(|shape| match shape.shape {
+                egui::Shape::Text(text) if matches!(text.galley.text(), "L" | "R" | "B") => {
+                    Some((text.galley.text().to_owned(), text.pos))
+                }
+                _ => None,
+            })
+            .collect();
+        glyphs.sort_by(|(left, _), (right, _)| left.cmp(right));
+        glyphs
+    };
+
+    let fresh = draw(&mut tab);
+    let [(_, bottom), (_, left), (_, right)] = fresh.as_slice() else {
+        panic!("each item glyph should be painted once");
+    };
+    assert_eq!(left.x - right.x, 60.0);
+    assert_eq!(left.y, right.y);
+    assert_eq!(bottom.x, left.x);
+    assert_eq!(bottom.y - left.y, 32.0);
+
+    let before = tab.page.retained_render_state_debug_snapshot();
+    assert_eq!(draw(&mut tab), fresh);
+    let after = tab.page.retained_render_state_debug_snapshot();
+    assert_eq!(
+        after.layout_artifacts.stats.reuse_count,
+        before.layout_artifacts.stats.reuse_count + 1
+    );
+    assert_eq!(
+        after.paint_artifacts.stats.reuse_count,
+        before.paint_artifacts.stats.reuse_count + 1
+    );
+}

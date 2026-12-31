@@ -993,7 +993,7 @@ pub fn resolve_normal_flow_inline_size(
         (_, StylePreferredSize::Auto) => auto_stretch_preferred(available_content),
     };
 
-    let constraints = inline_constraints(axis, basis);
+    let constraints = axis_constraints(axis, basis);
     let allow_available_space_clamp = !matches!(
         (mode, axis.preferred()),
         (NormalFlowSizingMode::AtomicInline, StylePreferredSize::Auto)
@@ -1021,7 +1021,7 @@ pub fn resolve_flex_distributed_inline_size(
     let basis = input
         .constraint_space()
         .containing_size_for_axis(SizeAxis::Inline);
-    let constraints = inline_constraints(style.inline(), basis);
+    let constraints = axis_constraints(style.inline(), basis);
     let (value, applied_constraint) =
         constraints.clamp_with_applied_constraint(preferred_content_size);
     let used = used_axis_size(
@@ -1044,7 +1044,7 @@ pub fn resolve_flex_distributed_block_size(
     let basis = input
         .constraint_space()
         .containing_size_for_axis(SizeAxis::Block);
-    let constraints = block_constraints(style.block(), basis);
+    let constraints = axis_constraints(style.block(), basis);
     let (value, applied_constraint) =
         constraints.clamp_with_applied_constraint(preferred_content_size);
     let used = used_axis_size(
@@ -1122,7 +1122,7 @@ fn finish_block_size(
         .constraint_space()
         .containing_size_for_axis(SizeAxis::Block);
     let axis = style.block();
-    let constraints = block_constraints(axis, basis);
+    let constraints = axis_constraints(axis, basis);
     let (value, applied_constraint) = constraints.clamp_with_applied_constraint(preferred_value);
     let used = used_axis_size(preferred_value, preferred_reason, value, applied_constraint);
     let border = css_px_sum(value, block_edges);
@@ -1130,23 +1130,10 @@ fn finish_block_size(
     ResolvedAxisSize::new(used, border)
 }
 
-fn inline_constraints(axis: AxisStyleSizeInput, basis: AvailableSize) -> AxisSizeConstraints {
-    let min = match axis.min() {
-        StyleMinimumSize::Auto => None,
-        StyleMinimumSize::Length(value) => Some(value),
-        StyleMinimumSize::Percentage(percentage) => percentage.resolve_against(basis),
-    };
-
-    let style_max = match axis.max() {
-        StyleMaximumSize::None => None,
-        StyleMaximumSize::Length(value) => Some(value),
-        StyleMaximumSize::Percentage(percentage) => percentage.resolve_against(basis),
-    };
-
-    AxisSizeConstraints::new(min, style_max)
-}
-
-fn block_constraints(axis: AxisStyleSizeInput, basis: AvailableSize) -> AxisSizeConstraints {
+pub(crate) fn axis_constraints(
+    axis: AxisStyleSizeInput,
+    basis: AvailableSize,
+) -> AxisSizeConstraints {
     let min = match axis.min() {
         StyleMinimumSize::Auto => None,
         StyleMinimumSize::Length(value) => Some(value),

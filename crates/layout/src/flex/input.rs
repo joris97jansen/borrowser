@@ -1,8 +1,12 @@
 //! Flex formatting inputs collected from the generated layout tree.
 
-use css::values::{ComputedAdvancedLayoutValue, FlexBasis, FlexDirection, FlexWrap};
+use css::values::{
+    ComputedAdvancedLayoutValue, ContentAlignment, FlexBasis, FlexDirection, FlexWrap,
+    ItemAlignment,
+};
 use css::{ComputedStyle, ComputedValue, Length, LengthPercentage, PropertyId};
 
+use super::FlexMainAxis;
 use crate::{CssPx, FlexFormattingParticipation, LayoutBox, SizeResolutionReason, UsedAxisSize};
 
 pub(crate) struct FlexFormattingContext {
@@ -10,6 +14,8 @@ pub(crate) struct FlexFormattingContext {
     pub wrap: FlexWrap,
     pub item_gap: Option<LengthPercentage>,
     pub line_gap: Option<LengthPercentage>,
+    pub justify: ContentAlignment,
+    pub align_content: ContentAlignment,
     pub items: Vec<FlexItem>,
 }
 
@@ -33,6 +39,19 @@ impl FlexFormattingContext {
             FlexDirection::Row | FlexDirection::RowReverse => (column_gap, row_gap),
             FlexDirection::Column | FlexDirection::ColumnReverse => (row_gap, column_gap),
         };
+        let PropertyValue::ContentAlignment(justify) = computed(style, PropertyId::JustifyContent)
+        else {
+            unreachable!("justify-content has a typed computed value");
+        };
+        let PropertyValue::ContentAlignment(align_content) =
+            computed(style, PropertyId::AlignContent)
+        else {
+            unreachable!("align-content has a typed computed value");
+        };
+        let PropertyValue::ItemAlignment(align_items) = computed(style, PropertyId::AlignItems)
+        else {
+            unreachable!("align-items has a typed computed value");
+        };
         let mut items: Vec<_> = container
             .children
             .iter()
@@ -40,7 +59,7 @@ impl FlexFormattingContext {
             .filter(|(_, child)| {
                 child.flex_formatting_participation() == FlexFormattingParticipation::FlexItem
             })
-            .map(|(source_index, child)| FlexItem::collect(source_index, child))
+            .map(|(source_index, child)| FlexItem::collect(source_index, child, align_items))
             .collect();
         // Keep children in generated order. Reversals change axis orientation,
         // never the order-modified sequence used to form lines.
@@ -50,37 +69,79 @@ impl FlexFormattingContext {
             wrap,
             item_gap,
             line_gap,
+            justify,
+            align_content,
             items,
         }
     }
 
-    /// The current geometry pass has a single inline-axis row. A column's
-    /// item gutter uses a block-size basis, which belongs to column layout.
-    /// Intrinsic measurement has no used inline size.
-    pub(crate) fn resolve_row_item_gap(&self, inline_size: Option<UsedAxisSize>) -> CssPx {
-        if matches!(
-            self.direction,
-            FlexDirection::Column | FlexDirection::ColumnReverse
-        ) {
-            return CssPx::ZERO;
+    pub fn main_axis(&self) -> FlexMainAxis {
+        match self.direction {
+            FlexDirection::Row => FlexMainAxis::Row,
+            FlexDirection::RowReverse => FlexMainAxis::RowReverse,
+            FlexDirection::Column => FlexMainAxis::Column,
+            FlexDirection::ColumnReverse => FlexMainAxis::ColumnReverse,
         }
-        let gap = match self.item_gap {
-            Some(LengthPercentage::Length(Length::Px(px))) => px,
-            Some(LengthPercentage::Percentage(percent)) => inline_size
-                // A percentage gap in an intrinsically sized flex axis is cyclic.
-                .filter(|size| {
-                    matches!(
-                        size.preferred_reason(),
-                        SizeResolutionReason::DefiniteLength
-                            | SizeResolutionReason::PercentageOfDefiniteContainingBlock
-                            | SizeResolutionReason::AutoStretchToContainingBlock
-                            | SizeResolutionReason::FlexDistributed
-                    )
-                })
-                .map_or(0.0, |size| size.value().get() * percent.fraction()),
-            None => 0.0,
-        };
-        CssPx::saturating(gap)
+    }
+
+    pub fn is_row(&self) -> bool {
+        matches!(
+            self.direction,
+            FlexDirection::Row | FlexDirection::RowReverse
+        )
+    }
+
+    pub fn main_reversed(&self) -> bool {
+        matches!(
+            self.direction,
+            FlexDirection::RowReverse | FlexDirection::ColumnReverse
+        )
+    }
+
+    pub fn cross_reversed(&self) -> bool {
+        self.wrap == FlexWrap::WrapReverse
+    }
+
+    pub fn wraps(&self) -> bool {
+        self.wrap != FlexWrap::NoWrap
+    }
+}
+
+pub(crate) fn resolve_gap(value: Option<LengthPercentage>, size: Option<CssPx>) -> CssPx {
+    let gap = match value {
+        Some(LengthPercentage::Length(Length::Px(px))) => px,
+        Some(LengthPercentage::Percentage(percent)) => {
+            size.map_or(0.0, |size| size.get() * percent.fraction())
+        }
+        None => 0.0,
+    };
+    CssPx::saturating(gap)
+}
+
+pub(crate) fn definite_inline_basis(size: UsedAxisSize) -> Option<CssPx> {
+    matches!(
+        size.preferred_reason(),
+        SizeResolutionReason::DefiniteLength
+            | SizeResolutionReason::PercentageOfDefiniteContainingBlock
+            | SizeResolutionReason::AutoStretchToContainingBlock
+            | SizeResolutionReason::FlexDistributed
+    )
+    .then_some(size.value())
+}
+
+/// An unresolved percentage flex basis falls back to content.
+pub(crate) fn length_basis(
+    basis: &FlexBasis<LengthPercentage>,
+    available: Option<CssPx>,
+) -> Option<CssPx> {
+    match basis {
+        FlexBasis::LengthPercentage(LengthPercentage::Length(Length::Px(px))) => {
+            Some(CssPx::saturating(*px))
+        }
+        FlexBasis::LengthPercentage(LengthPercentage::Percentage(percent)) => {
+            available.map(|available| CssPx::saturating(available.get() * percent.fraction()))
+        }
+        _ => None,
     }
 }
 
@@ -92,12 +153,13 @@ pub(crate) struct FlexItem {
     pub grow: f32,
     pub shrink: f32,
     pub basis: FlexBasis<LengthPercentage>,
+    pub alignment: ItemAlignment,
     pub min_inline: Option<LengthPercentage>,
     pub max_inline: Option<LengthPercentage>,
 }
 
 impl FlexItem {
-    fn collect(source_index: usize, child: &LayoutBox<'_, '_>) -> Self {
+    fn collect(source_index: usize, child: &LayoutBox<'_, '_>, align_items: ItemAlignment) -> Self {
         // An anonymous wrapper borrows the container's inherited text style.
         // Look up non-inherited flex item values from the CSS initials.
         let style = (!child.is_anonymous()).then_some(child.style);
@@ -113,7 +175,17 @@ impl FlexItem {
         let PropertyValue::FlexBasis(basis) = computed(style, PropertyId::FlexBasis) else {
             unreachable!("flex-basis has a typed computed value");
         };
+        let PropertyValue::ItemAlignment(align_self) = computed(style, PropertyId::AlignSelf)
+        else {
+            unreachable!("align-self has a typed computed value");
+        };
+        let alignment = if align_self == ItemAlignment::Auto {
+            align_items
+        } else {
+            align_self
+        };
         Self {
+            alignment,
             source_index,
             order,
             grow,

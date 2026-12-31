@@ -157,6 +157,7 @@ pub struct LayoutBox<'style_tree, 'dom> {
     pub flex_item_main_axis: Option<FlexItemMainAxisLayout>,
     pub flex_container_cross_axis: Option<FlexContainerCrossAxisLayout>,
     pub flex_item_cross_axis: Option<FlexItemCrossAxisLayout>,
+    pub(crate) flex_lines: Box<[crate::flex::lines::FlexLine]>,
     pub list_marker: Option<ListMarker>,
     pub replaced: Option<ReplacedKind>,
     pub replaced_presentation: Option<ReplacedElementPresentation>,

@@ -1,15 +1,21 @@
-use crate::flex::input::FlexFormattingContext;
+use crate::flex::{
+    input::{FlexFormattingContext, FlexItem, length_basis, resolve_gap},
+    lines::gutters,
+};
 use crate::replaced::length::Range as ImageRange;
-use crate::replaced::size::intrinsic_image;
+use crate::replaced::size::{flex_image_basis, flex_image_inputs, image_space, intrinsic_image};
+use crate::sizing::axis_constraints;
 use ::text::runs::TextRun;
-use css::{ComputedStyle, Length, values::WhiteSpace};
+use css::{
+    ComputedStyle, Length,
+    values::{FlexBasis, IntrinsicSizeKeyword, WhiteSpace},
+};
 use html::Node;
 
 use crate::{
-    AspectRatio, AvailableSize, AxisStyleSizeInput, BlockFormattingParticipation, BoxKind,
-    ConstraintSpace, CssPx, DisplayBoxBehavior, IntrinsicSizes, LayoutBox, NormalFlowSizingMode,
-    ReplacedKind, SizeResolutionInput, StylePreferredSize, StyleSizeInputs, TextMeasurer,
-    resolve_normal_flow_inline_size,
+    AspectRatio, AvailableSize, BlockFormattingParticipation, BoxKind, CssPx, DisplayBoxBehavior,
+    IntrinsicSizes, LayoutBox, ReplacedKind, SizeAxis, StylePreferredSize, StyleSizeInputs,
+    TextMeasurer,
 };
 
 use super::breaks::{SoftBreak, prepare, visible_text};
@@ -109,10 +115,8 @@ fn intrinsic_contributions_for_layout_box(
                 return replaced_intrinsic_contributions(measurer, node);
             }
 
-            if node.kind == BoxKind::InlineBlock
-                && node.display_behavior() == DisplayBoxBehavior::FlexContainer
-            {
-                return inline_flex_row_contributions(measurer, node);
+            if node.display_behavior() == DisplayBoxBehavior::FlexContainer {
+                return flex_inline_contributions(measurer, node);
             }
 
             let inline = InlineFormattingContext::collect(node).map_or(
@@ -142,58 +146,108 @@ fn intrinsic_contributions_for_layout_box(
     }
 }
 
-/// Intrinsic widths of the current single-row geometry for an atomic
-/// inline flex container. Both widths measure the same generated item row.
-fn inline_flex_row_contributions(
+/// Inline intrinsic contributions in the supported flex subset. A wrapping
+/// row can put its widest item on a line of its own for min-content sizing.
+fn flex_inline_contributions(
     measurer: &dyn TextMeasurer,
     node: &LayoutBox<'_, '_>,
 ) -> InlineContributions {
     let context = FlexFormattingContext::collect(node);
-    let gutters = f64::from(context.resolve_row_item_gap(None).get())
-        * context.items.len().saturating_sub(1) as f64;
-    let mut min = gutters;
-    let mut max = gutters;
+    let row = context.is_row();
+    let gutters = if row {
+        gutters(resolve_gap(context.item_gap, None), context.items.len())
+    } else {
+        0.0
+    };
+    let mut min: f64 = if context.wraps() { 0.0 } else { gutters };
+    let mut max: f64 = gutters;
     for input in &context.items {
         let item = &node.children[input.source_index];
-        let [min_border, max_border] = flex_item_intrinsic_border_widths(measurer, item);
+        let [min_border, max_border] =
+            flex_item_intrinsic_border_widths(measurer, item, row.then_some(input));
         let margins = item.flow_margins();
         let outer_edges =
             f64::from(margins.inline_start().get()) + f64::from(margins.inline_end().get());
-        min += f64::from(min_border.get()) + outer_edges;
-        max += f64::from(max_border.get()) + outer_edges;
+        let min_outer = f64::from(min_border.get()) + outer_edges;
+        let max_outer = f64::from(max_border.get()) + outer_edges;
+        min = if row && !context.wraps() {
+            min + min_outer
+        } else {
+            min.max(min_outer)
+        };
+        max = if row {
+            max + max_outer
+        } else {
+            max.max(max_outer)
+        };
     }
-    InlineContributions::new(CssPx::saturating(min as f32), CssPx::saturating(max as f32))
+    InlineContributions::new(
+        CssPx::saturating(min as f32),
+        CssPx::saturating(max.max(min) as f32),
+    )
 }
 
 fn flex_item_intrinsic_border_widths(
     measurer: &dyn TextMeasurer,
     item: &LayoutBox<'_, '_>,
+    row_item: Option<&FlexItem>,
 ) -> [CssPx; 2] {
-    if item.is_image() {
-        return [intrinsic_image(item).inline.border(); 2];
-    }
-
-    let mut style = if item.is_anonymous() {
+    let style = if item.is_anonymous() {
         StyleSizeInputs::auto_zero()
+    } else if item.is_image() {
+        flex_image_inputs(item.style, AvailableSize::Indefinite)
     } else {
         StyleSizeInputs::from_computed_style(item.style)
             .expect("computed style must materialize deterministic sizing inputs")
     };
     let axis = style.inline();
-    if matches!(axis.preferred(), StylePreferredSize::Percentage(_)) {
-        // The child's percent width depends on the very contribution being measured.
-        let inline = AxisStyleSizeInput::new(StylePreferredSize::Auto, axis.min(), axis.max());
-        style = StyleSizeInputs::new(inline, style.block(), style.box_metrics());
-    }
-
-    let constraints =
-        ConstraintSpace::new(None, AvailableSize::Indefinite, AvailableSize::Indefinite);
-    let contributions = intrinsic_contributions_for_layout_box(measurer, item);
-    [contributions.min_content, contributions.max_content].map(|width| {
-        let intrinsic = IntrinsicSizes::new(width, width, Some(width), None, None)
-            .expect("min and max are equal in a single intrinsic measurement");
-        let input = SizeResolutionInput::new(constraints, style, intrinsic);
-        resolve_normal_flow_inline_size(input, NormalFlowSizingMode::FlexItemMainAxis).border()
+    let preferred = match axis.preferred() {
+        StylePreferredSize::Length(length) => Some(length),
+        _ => None,
+    };
+    let bounds = axis_constraints(axis, AvailableSize::Indefinite);
+    let (contributions, edges) = if item.is_image() {
+        let image = flex_image_basis(
+            item,
+            image_space(None, None),
+            SizeAxis::Inline,
+            row_item.is_none(),
+            None,
+        );
+        let width = image.inline.content().preferred_value();
+        (
+            InlineContributions::from_unbreakable(width),
+            style.box_metrics().image_inline_edges(),
+        )
+    } else {
+        (
+            intrinsic_contributions_for_layout_box(measurer, item),
+            f64::from(style.box_metrics().inline_edges().get()),
+        )
+    };
+    [contributions.min_content, contributions.max_content].map(|content| {
+        let mut size = preferred.map_or(content.get(), |preferred| {
+            if row_item.is_some() {
+                preferred.get().max(content.get())
+            } else {
+                preferred.get()
+            }
+        });
+        if let Some(item) = row_item {
+            let base = length_basis(&item.basis, None).unwrap_or_else(|| match item.basis {
+                FlexBasis::Auto => preferred.unwrap_or(contributions.max_content),
+                FlexBasis::Intrinsic(IntrinsicSizeKeyword::MinContent) => contributions.min_content,
+                _ => contributions.max_content,
+            });
+            if item.grow == 0.0 {
+                size = size.min(base.get());
+            }
+            if item.shrink == 0.0 {
+                size = size.max(base.get());
+            }
+        }
+        let size = bounds.clamp(CssPx::saturating(size));
+        CssPx::saturating((f64::from(size.get()) + edges) as f32)
     })
 }
 

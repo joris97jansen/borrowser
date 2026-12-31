@@ -97,13 +97,16 @@ fn ao3_row_uses_order_and_gutters_for_sizing_and_placement() {
     );
     let main = container.flex_container_main_axis.unwrap();
     assert_eq!(main.item_gap().get(), 10.0);
-    assert_eq!(main.free_space().get(), -20.0);
-    for (id, x, width) in [(5, 0.0, 24.0), (6, 34.0, 24.0), (3, 68.0, 32.0)] {
+    assert_eq!(main.free_space().get(), -15.0);
+    for (id, x, width) in [
+        (5, 0.0, 25.0 - 1500.0 / 170.0),
+        (6, 35.0 - 1500.0 / 170.0, 30.0 - 450.0 / 170.0),
+        (3, 75.0 - 1950.0 / 170.0, 40.0 - 600.0 / 170.0),
+    ] {
         let item = find_layout_by_direct_node_id(container, Id(id)).unwrap();
-        assert_eq!(item.rect.x - container.rect.x, x);
-        assert_eq!(
-            item.flex_item_main_axis.unwrap().target_main_size(),
-            CssPx::new(width).unwrap()
+        assert!((item.rect.x - container.rect.x - x).abs() < 0.00001);
+        assert!(
+            (item.flex_item_main_axis.unwrap().target_main_size().get() - width).abs() < 0.00001
         );
     }
     for id in [4, 7] {
@@ -119,6 +122,7 @@ fn ao3_row_uses_order_and_gutters_for_sizing_and_placement() {
     let inputs_only: Vec<_> = snapshot
         .lines()
         .skip(4)
+        .take(4)
         .map(|line| line.split_once(" main=").unwrap().0)
         .collect();
     assert_eq!(
@@ -158,11 +162,11 @@ fn ao3_direction_and_wrap_do_not_change_item_sequence() {
         ),
         (
             "column wrap",
-            "direction=column wrap=wrap item-gap=3px line-gap=9px used-item-gap=0.00px",
+            "direction=column wrap=wrap item-gap=3px line-gap=9px used-item-gap=3.00px",
         ),
         (
             "wrap-reverse column-reverse",
-            "direction=column-reverse wrap=wrap-reverse item-gap=3px line-gap=9px used-item-gap=0.00px",
+            "direction=column-reverse wrap=wrap-reverse item-gap=3px line-gap=9px used-item-gap=3.00px",
         ),
     ] {
         let dom = doc_with_body(vec![element(
@@ -192,6 +196,7 @@ fn ao3_direction_and_wrap_do_not_change_item_sequence() {
                 "{snapshot}"
             );
         }
+        assert!(items.next().unwrap().starts_with("  line[0]: items=0..3"));
         assert!(items.next().is_none());
     }
 }
@@ -500,4 +505,451 @@ fn ao3_preformatted_flex_text_preserves_spaces_with_content() {
     assert_eq!(anonymous.rect.width, 40.0);
     assert_eq!(anonymous.rect.x - element.rect.x, 16.0);
     assert_eq!(container.rect.width, 56.0);
+}
+
+fn ao4_layout(
+    flex: Vec<(&str, &str)>,
+    items: Vec<Node>,
+    check: impl FnOnce(&crate::LayoutPhaseOutput<'_, '_>, &crate::LayoutBox<'_, '_>),
+) {
+    let mut style = vec![("display", "flex"), ("font-size", "20px")];
+    style.extend(flex);
+    let dom = doc_with_body(vec![element(2, "section", style, items)]);
+    let styled = computed_styles(&dom);
+    let output = layout_document(LayoutPhaseInput::new(&styled, 500.0, &TestMeasurer, None));
+    let container = find_layout_by_direct_node_id(output.root(), Id(2)).unwrap();
+    check(&output, container);
+}
+
+fn item_geometry(container: &crate::LayoutBox<'_, '_>) -> Vec<[f32; 4]> {
+    container
+        .children
+        .iter()
+        .map(|item| {
+            [
+                item.rect.x - container.rect.x,
+                item.rect.y - container.rect.y,
+                item.rect.width,
+                item.rect.height,
+            ]
+        })
+        .collect()
+}
+
+#[test]
+fn ao4_grow_redistributes_max_violation_and_uses_length_percentage_and_auto_bases() {
+    ao4_layout(
+        vec![("width", "200px"), ("column-gap", "10px")],
+        vec![
+            element(
+                3,
+                "div",
+                vec![
+                    ("flex", "1 1 30px"),
+                    ("width", "99px"),
+                    ("max-width", "50px"),
+                ],
+                vec![],
+            ),
+            element(4, "div", vec![("flex", "2 1 20%")], vec![]),
+            element(5, "div", vec![("width", "20px")], vec![]),
+        ],
+        |output, container| {
+            assert_eq!(
+                item_geometry(container),
+                [[0., 0., 50., 0.], [60., 0., 110., 0.], [180., 0., 20., 0.]]
+            );
+            let main = container
+                .children
+                .iter()
+                .map(|child| child.flex_item_main_axis.unwrap().base_main_size().get())
+                .collect::<Vec<_>>();
+            assert_eq!(main, [30., 40., 20.]);
+            assert!(
+                output
+                    .to_flex_debug_snapshot()
+                    .contains("initial-free=90.00px remaining=0.00px distribution=positive-grow")
+            );
+        },
+    );
+}
+
+#[test]
+fn ao4_shrink_redistributes_min_violation_and_preserves_inflexible_siblings() {
+    ao4_layout(
+        vec![("width", "120px")],
+        vec![
+            element(
+                3,
+                "div",
+                vec![("flex", "0 1 80px"), ("min-width", "50%")],
+                vec![],
+            ),
+            element(4, "div", vec![("flex", "0 1 80px")], vec![]),
+            element(5, "div", vec![("flex", "0 0 40px")], vec![]),
+        ],
+        |_, container| {
+            assert_eq!(
+                item_geometry(container),
+                [[0., 0., 60., 0.], [60., 0., 20., 0.], [80., 0., 40., 0.]]
+            );
+        },
+    );
+}
+
+#[test]
+fn ao4_fractional_factors_and_hypothetical_sizes_determine_lines_before_flexing() {
+    ao4_layout(
+        vec![
+            ("width", "100px"),
+            ("flex-wrap", "wrap"),
+            ("row-gap", "4px"),
+        ],
+        vec![
+            element(
+                3,
+                "div",
+                vec![
+                    ("flex", "0.5 1 10px"),
+                    ("min-width", "60px"),
+                    ("height", "10px"),
+                ],
+                vec![],
+            ),
+            element(
+                4,
+                "div",
+                vec![("flex", "0 0.5 50px"), ("height", "20px")],
+                vec![],
+            ),
+            element(
+                5,
+                "div",
+                vec![("flex", "0 0.5 120px"), ("height", "30px")],
+                vec![],
+            ),
+        ],
+        |output, container| {
+            assert_eq!(
+                item_geometry(container),
+                [
+                    [0., 0., 60., 10.],
+                    [0., 14., 50., 20.],
+                    [0., 38., 110., 30.]
+                ]
+            );
+            let snapshot = output.to_flex_debug_snapshot();
+            for index in 0..3 {
+                assert!(
+                    snapshot.contains(&format!("line[{index}]: items={index}..{}", index + 1)),
+                    "{snapshot}"
+                );
+            }
+            assert!(
+                snapshot.contains(
+                    "initial-free=-20.00px remaining=-10.00px distribution=negative-shrink"
+                )
+            );
+        },
+    );
+    ao4_layout(
+        vec![("width", "100px")],
+        vec![element(3, "div", vec![("flex", "0.25 1 20px")], vec![])],
+        |_, container| assert_eq!(container.children[0].rect.width, 40.),
+    );
+}
+
+#[test]
+fn ao4_justifies_remaining_space_after_flex_and_gap() {
+    for (justify, direction, expected) in [
+        ("start", "row", [0., 30.]),
+        ("center", "row", [24., 54.]),
+        ("end", "row", [48., 78.]),
+        ("space-between", "row", [0., 78.]),
+        ("space-around", "row", [12., 66.]),
+        ("space-evenly", "row", [16., 62.]),
+        ("start", "row-reverse", [30., 0.]),
+        ("flex-start", "row-reverse", [78., 48.]),
+        ("end", "row-reverse", [78., 48.]),
+        ("flex-end", "row-reverse", [30., 0.]),
+    ] {
+        ao4_layout(
+            vec![
+                ("width", "98px"),
+                ("column-gap", "10px"),
+                ("justify-content", justify),
+                ("flex-direction", direction),
+            ],
+            (3..5)
+                .map(|id| element(id, "div", vec![("width", "20px")], vec![]))
+                .collect(),
+            |_, container| {
+                assert_eq!(
+                    item_geometry(container)
+                        .into_iter()
+                        .map(|geometry| geometry[0])
+                        .collect::<Vec<_>>(),
+                    expected,
+                    "{justify} {direction}"
+                )
+            },
+        );
+    }
+
+    for (justify, expected) in [
+        ("safe center", 0.),
+        ("unsafe center", -10.),
+        ("space-around", 0.),
+    ] {
+        ao4_layout(
+            vec![("width", "20px"), ("justify-content", justify)],
+            vec![element(
+                3,
+                "div",
+                vec![("flex", "none"), ("width", "40px")],
+                vec![],
+            )],
+            |_, container| assert_eq!(item_geometry(container)[0][0], expected, "{justify}"),
+        );
+    }
+}
+
+#[test]
+fn ao4_aligns_items_with_margins_and_self_override() {
+    for (align, height, y, used) in [
+        ("flex-start", "20px", 5., 20.),
+        ("center", "20px", 37.5, 20.),
+        ("flex-end", "20px", 70., 20.),
+        ("stretch", "auto", 5., 85.),
+        ("stretch", "20px", 5., 20.),
+    ] {
+        ao4_layout(
+            vec![
+                ("width", "100px"),
+                ("height", "100px"),
+                ("align-items", align),
+            ],
+            vec![
+                element(
+                    3,
+                    "div",
+                    vec![
+                        ("width", "20px"),
+                        ("height", height),
+                        ("margin-top", "5px"),
+                        ("margin-bottom", "10px"),
+                    ],
+                    vec![],
+                ),
+                element(
+                    4,
+                    "div",
+                    vec![("width", "20px"), ("height", "20px"), ("align-self", "end")],
+                    vec![],
+                ),
+            ],
+            |_, container| {
+                assert_eq!(
+                    item_geometry(container),
+                    [[0., y, 20., used], [20., 80., 20., 20.]],
+                    "{align}"
+                )
+            },
+        );
+    }
+}
+
+#[test]
+fn ao4_wrap_reverse_keeps_line_order_and_packs_with_axis_specific_gaps() {
+    ao4_layout(
+        vec![
+            ("width", "100px"),
+            ("height", "100px"),
+            ("flex-flow", "row-reverse wrap-reverse"),
+            ("gap", "8px 10px"),
+            ("align-content", "space-between"),
+        ],
+        vec![
+            element(
+                3,
+                "div",
+                vec![("flex", "none"), ("width", "45px"), ("height", "20px")],
+                vec![],
+            ),
+            element(4, "div", vec![("flex", "none"), ("width", "45px")], vec![]),
+            element(
+                5,
+                "div",
+                vec![("flex", "none"), ("width", "50px"), ("height", "30px")],
+                vec![],
+            ),
+        ],
+        |output, container| {
+            assert_eq!(
+                item_geometry(container),
+                [
+                    [55., 80., 45., 20.],
+                    [0., 80., 45., 20.],
+                    [50., 0., 50., 30.]
+                ]
+            );
+            let snapshot = output.to_flex_debug_snapshot();
+            assert!(snapshot.contains("line[0]: items=0..2"));
+            assert!(snapshot.contains("line[1]: items=2..3"));
+            let retained = RetainedLayoutArtifact::from_layout_output(
+                RetainedLayoutKeySeed {
+                    identity_domain: 1,
+                    layout_input_generation: 1,
+                    layout_style_generation: 1,
+                    text_measurement_generation: 0,
+                    replaced_metadata_generation: 0,
+                }
+                .for_viewport_width(500.0),
+                output,
+            );
+            let equivalent_style = output.root().node;
+            let reused = retained.materialize(equivalent_style).unwrap();
+            assert_eq!(reused.to_flex_debug_snapshot(), snapshot);
+        },
+    );
+}
+
+#[test]
+fn ao4_stretches_wrapping_lines_and_respects_single_line_align_content_rules() {
+    for (wrap, align, height, expected) in [
+        (
+            "nowrap",
+            "center",
+            30.,
+            [[0., 0., 50., 30.], [50., 0., 50., 10.]],
+        ),
+        (
+            "wrap",
+            "center",
+            30.,
+            [[0., 10., 50., 10.], [50., 10., 50., 10.]],
+        ),
+        (
+            "wrap",
+            "stretch",
+            60.,
+            [[0., 0., 60., 25.], [0., 25., 60., 10.]],
+        ),
+    ] {
+        let width = if height == 60. { "60px" } else { "50px" };
+        let height = if height == 60. { "60px" } else { "30px" };
+        ao4_layout(
+            vec![
+                ("width", "100px"),
+                ("height", height),
+                ("flex-wrap", wrap),
+                ("align-content", align),
+            ],
+            vec![
+                element(3, "div", vec![("width", width)], vec![]),
+                element(4, "div", vec![("width", width), ("height", "10px")], vec![]),
+            ],
+            |_, container| assert_eq!(item_geometry(container), expected, "{wrap} {align}"),
+        );
+    }
+}
+
+#[test]
+fn ao4_column_uses_block_basis_and_measures_content_when_percent_is_indefinite() {
+    ao4_layout(
+        vec![
+            ("width", "24px"),
+            ("flex-direction", "column-reverse"),
+            ("row-gap", "5px"),
+        ],
+        vec![
+            element(
+                3,
+                "div",
+                vec![("flex", "0 1 50%"), ("height", "90px")],
+                vec![text(6, "aa bb")],
+            ),
+            element(
+                4,
+                "div",
+                vec![("flex", "0 1 content"), ("height", "90px")],
+                vec![text(7, "cc")],
+            ),
+        ],
+        |output, container| {
+            assert_eq!(
+                container.rect.height,
+                93.,
+                "{}",
+                output.to_flex_debug_snapshot()
+            );
+            assert_eq!(
+                item_geometry(container),
+                [[0., 37., 24., 56.], [0., 0., 24., 32.]]
+            );
+        },
+    );
+
+    ao4_layout(
+        vec![
+            ("width", "50px"),
+            ("height", "100px"),
+            ("flex-direction", "column"),
+            ("gap", "10%"),
+        ],
+        vec![
+            element(3, "div", vec![("flex", "1 1 25%")], vec![]),
+            element(
+                4,
+                "div",
+                vec![("flex", "0 1 auto"), ("height", "25%"), ("width", "20px")],
+                vec![],
+            ),
+        ],
+        |_, container| {
+            assert_eq!(
+                item_geometry(container),
+                [[0., 0., 50., 65.], [0., 75., 20., 25.]]
+            )
+        },
+    );
+}
+
+#[test]
+fn ao4_intrinsic_text_basis_and_inline_flex_column_cross_contribution() {
+    ao4_layout(
+        vec![("width", "150px"), ("column-gap", "4px")],
+        vec![
+            element(
+                3,
+                "div",
+                vec![("width", "90px"), ("flex-basis", "content")],
+                vec![text(6, "abc")],
+            ),
+            element(
+                4,
+                "div",
+                vec![("flex-basis", "min-content")],
+                vec![text(7, "ab c")],
+            ),
+            element(
+                5,
+                "div",
+                vec![
+                    ("display", "inline-flex"),
+                    ("flex-direction", "column"),
+                    ("align-items", "start"),
+                ],
+                vec![
+                    element(8, "div", vec![], vec![text(10, "abcdef")]),
+                    element(9, "div", vec![], vec![text(11, "ab")]),
+                ],
+            ),
+        ],
+        |_, container| {
+            let items = item_geometry(container);
+            assert_eq!([items[0][2], items[1][2], items[2][2]], [30., 20., 60.]);
+            assert_eq!([items[0][0], items[1][0], items[2][0]], [0., 34., 58.]);
+        },
+    );
 }

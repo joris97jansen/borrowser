@@ -2,7 +2,7 @@ use super::intrinsic::{ImageFallback, IntrinsicSize};
 use super::length::{LIMIT, Range, image_available_width, image_metrics};
 use crate::{
     AvailableSize, AvailableSpace, AxisSizeConstraints, ConstraintSpace, ContainingSize, CssPx,
-    LayoutBox, ResolvedAxisSize, SizeResolutionReason as Reason, StyleMaximumSize,
+    LayoutBox, ResolvedAxisSize, SizeAxis, SizeResolutionReason as Reason, StyleMaximumSize,
     StyleMinimumSize, StylePreferredSize, StyleSizeInputs, UsedAxisSize, UsedContentSize,
 };
 use css::ComputedStyle;
@@ -145,7 +145,64 @@ pub(crate) fn resolve_image(
     atomic: bool,
     forced: [Option<ResolvedAxisSize>; 2],
 ) -> ImageSizing {
-    let inputs = StyleSizeInputs::for_image(style);
+    resolve_image_with_inputs(
+        style,
+        intrinsic,
+        space,
+        atomic,
+        forced,
+        StyleSizeInputs::for_image(style),
+    )
+}
+
+/// Flex's content basis ignores the preferred main size while retaining
+/// the image's opposite-axis size, natural dimensions and ratio.
+pub(crate) fn flex_image_basis(
+    node: &LayoutBox<'_, '_>,
+    space: ConstraintSpace,
+    main_axis: SizeAxis,
+    use_preferred: bool,
+    cross_size: Option<ResolvedAxisSize>,
+) -> ImageSizing {
+    let style = StyleSizeInputs::for_image(node.style);
+    let automatic = |axis: crate::AxisStyleSizeInput| {
+        crate::AxisStyleSizeInput::new(StylePreferredSize::Auto, axis.min(), axis.max())
+    };
+    let style = match (main_axis, use_preferred) {
+        (_, true) => style,
+        (SizeAxis::Inline, false) => StyleSizeInputs::new(
+            automatic(style.inline()),
+            style.block(),
+            style.box_metrics(),
+        ),
+        (SizeAxis::Block, false) => StyleSizeInputs::new(
+            style.inline(),
+            automatic(style.block()),
+            style.box_metrics(),
+        ),
+    };
+    let forced = match main_axis {
+        SizeAxis::Inline => [None, cross_size],
+        SizeAxis::Block => [cross_size, None],
+    };
+    resolve_image_with_inputs(
+        node.style,
+        node.replaced_intrinsic.unwrap_or_default(),
+        space,
+        false,
+        forced,
+        style,
+    )
+}
+
+fn resolve_image_with_inputs(
+    style: &ComputedStyle,
+    intrinsic: IntrinsicSize,
+    space: ConstraintSpace,
+    atomic: bool,
+    forced: [Option<ResolvedAxisSize>; 2],
+    inputs: StyleSizeInputs,
+) -> ImageSizing {
     let edges = image_metrics(style.box_metrics());
     let mut range = Range {
         bounded: edges != style.box_metrics(),

@@ -38,33 +38,17 @@ The item inputs carry typed grow, shrink, basis, and the available
 `min-width` and `max-width` constraints.
 
 For row directions, the item gap is `column-gap` and the line gap is
-`row-gap`. Column directions swap those roles. The current row geometry
-uses the item gap in its free-space budget and between adjacent items,
-with no leading or trailing gutter. `normal` has a used value of zero.
-Row percentages use a definite content-box inline size, with a zero
-gap for cyclic percentages. The snapshot reports both authored gaps
-and the used item gap of the row pass. An auto-width inline flex box
-measures the current single row from the same collected items, their
-size constraints and the definite gutters. The resulting atomic box has
-a used width and height in its parent line.
+`row-gap`. Column directions swap those roles. Layout resolves both
+gaps during [AO4 sizing and alignment](ao4-flex-sizing-and-alignment.md).
+The flex snapshot reports inputs in order-modified sequence alongside the
+used line and item geometry, including after retained materialization.
 
 ## Remaining scope
 
-[AO4](https://github.com/joris97jansen/borrowser/issues/1185) owns column and
-reverse placement, line formation, between-line gaps, authored flex
-basis and factors, alignment, baselines, and flex-specific intrinsic
-sizing across directions and wrap modes. Until then, directions and
-wrap modes use the existing single-row geometry. Column directions
-suppress the main-axis gutter in that fallback. Replaced elements use
-existing box and intrinsic sizing behavior. This issue does not add
-box generation for `display: contents`, generated pseudo-elements, or
-unsupported element namespaces. Flex-specific static positioning and
-order-modified painting are tracked in the AO integration issues.
-
-Layout's version 2 flex snapshot records generated sources, order-modified
-membership, computed inputs and the used row geometry side by side.
-Fresh and compatible retained Layout use the same collection from
-generated relationships and computed style.
+Item generation for `display: contents`, generated pseudo-elements and
+unsupported element namespaces remains open. Flex-specific static
+positioning and order-modified painting are tracked in the AO
+integration issues.
 
 ## Specifications
 
