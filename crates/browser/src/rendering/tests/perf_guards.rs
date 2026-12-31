@@ -469,3 +469,214 @@ fn representative_page_fixture() -> String {
         cards = cards
     )
 }
+
+#[test]
+fn an10_placement_changes_rebuild_retained_geometry_and_paint_then_allow_reuse() {
+    use gfx::paint::{PaintNode, PaintPrimitive, StackingOrderSlot};
+    use layout::Rectangle;
+
+    fn find_node(node: &PaintNode, id: html::internal::Id) -> Option<&PaintNode> {
+        if node.source().node_id == id && !node.source().anonymous {
+            return Some(node);
+        }
+        node.children()
+            .iter()
+            .find_map(|child| find_node(child, id))
+    }
+
+    let float_style = "float: left; width: 40px; height: 60px; background-color: red;";
+    let article_style = "position: static; left: 45px; top: 10px; z-index: 0; width: 100px; height: 20px; background-color: blue;";
+    let clear_style = "clear: none; width: 80px; height: 10px; background-color: green;";
+    let mut page = page_with_identified_dom(&format!(
+        "<!doctype html><body style='margin: 0'><main style='position: relative; width: 200px'>
+        <aside style='{float_style}'></aside><article style='{article_style}'>words</article><footer style='{clear_style}'></footer>
+        <nav style='position: absolute; left: 45px; top: 10px; z-index: 1; width: 20px; height: 20px; background-color: yellow'></nav></main>"
+    ));
+
+    let (mut harness, baseline) = execute_initial_frame(&mut page);
+    let text_at = |paint: &gfx::paint::PaintArtifact, x| {
+        let snapshot = paint.to_debug_snapshot();
+        assert!(
+            snapshot.lines().any(
+                |line| line.contains(&format!("primitive text rect=x={x:.2} "))
+                    && line.ends_with("text=\"words\"")
+            ),
+            "{snapshot}"
+        );
+    };
+    text_at(page.retained_paint_artifact().unwrap(), 44.0);
+
+    let floated_right = float_style.replace("left", "right");
+    let cleared = clear_style.replace("none", "both");
+    let absolute = article_style.replace("static", "absolute");
+    let shifted = absolute.replace("45px", "52px");
+    let raised = shifted.replace("z-index: 0", "z-index: 2");
+    let with_breaks = format!("{cleared} break-before: page; break-inside: avoid-page;");
+    let cases = [
+        (
+            "aside",
+            float_style,
+            floated_right.as_str(),
+            [160.0, 0.0, 40.0, 60.0],
+        ),
+        (
+            "footer",
+            clear_style,
+            cleared.as_str(),
+            [0.0, 60.0, 80.0, 10.0],
+        ),
+        (
+            "article",
+            article_style,
+            absolute.as_str(),
+            [45.0, 10.0, 100.0, 20.0],
+        ),
+        (
+            "article",
+            absolute.as_str(),
+            shifted.as_str(),
+            [52.0, 10.0, 100.0, 20.0],
+        ),
+        (
+            "article",
+            shifted.as_str(),
+            raised.as_str(),
+            [52.0, 10.0, 100.0, 20.0],
+        ),
+        (
+            "footer",
+            cleared.as_str(),
+            with_breaks.as_str(),
+            [0.0, 60.0, 80.0, 10.0],
+        ),
+    ];
+
+    let mut previous = baseline;
+    let mut before_stacking_change = None;
+    for (element, from, to, [x, y, width, height]) in cases {
+        let expected = Rectangle {
+            x,
+            y,
+            width,
+            height,
+        };
+        let id = set_first_element_attr(
+            page.dom.as_deref_mut().unwrap(),
+            element,
+            "style",
+            Some(to.to_owned()),
+        );
+        page.mark_dom_changed_for_tests(DomMutationFacts::attribute_transition_for_tests(
+            id,
+            html::ElementNamespace::Html,
+            vec![html::internal::unqualified_attribute("style", from)],
+            vec![html::internal::unqualified_attribute("style", to)],
+        ));
+
+        let plan = prepare_page_frame(&mut page, empty_pending_work())
+            .unwrap()
+            .unwrap()
+            .work_plan;
+        let work = plan.to_debug_snapshot();
+        assert!(
+            work.lines()
+                .any(|line| line == "relayout-execution: strategy=full-document"),
+            "{to}\n{work}"
+        );
+        assert!(
+            work.lines()
+                .any(|line| line == "repaint-execution: strategy=full-document"),
+            "{to}\n{work}"
+        );
+        harness.execute_and_record(&mut page, empty_pending_work(), DEFAULT_VIEWPORT_WIDTH);
+        assert_clean_after_recorded_frame(&page);
+        let after = GuardCounters::from_page(&page);
+        assert_eq!(
+            after.layout_recompute,
+            previous.layout_recompute + 1,
+            "{to}"
+        );
+        assert_eq!(after.paint_recompute, previous.paint_recompute + 1, "{to}");
+        previous = after;
+
+        let painted = page.retained_paint_artifact().unwrap();
+        let node = find_node(painted.tree().root(), id).unwrap();
+        assert!(
+            node.primitives().iter().any(|primitive| {
+                matches!(primitive, PaintPrimitive::Background(bg) if bg.rect == expected)
+            }),
+            "{to}\n{}",
+            painted.to_debug_snapshot()
+        );
+
+        if to == floated_right {
+            text_at(painted, 4.0);
+        }
+
+        if to == shifted || to == raised {
+            let contexts = painted.stacking_contexts();
+            let ordered: Vec<_> = contexts
+                .ordered_slots(contexts.root_id())
+                .into_iter()
+                .filter_map(|slot| {
+                    let StackingOrderSlot::ChildContext(child) = slot else {
+                        return None;
+                    };
+                    Some(
+                        contexts
+                            .context(child)
+                            .unwrap()
+                            .source()
+                            .paint_source()
+                            .node_id,
+                    )
+                })
+                .collect();
+            assert_eq!(ordered.len(), 2);
+            if to == shifted {
+                assert_eq!(ordered[0], id);
+                before_stacking_change = Some(ordered);
+            } else {
+                assert_eq!(ordered[1], id);
+                assert_eq!(Some(vec![ordered[1], ordered[0]]), before_stacking_change);
+            }
+        }
+
+        let retained = page.retained_layout_artifact().unwrap().clone();
+        let styles = style_output_for_test(&mut page);
+        let layout = retained.materialize(styles.root()).unwrap();
+        let node = find_layout_box_by_id(layout.root(), id).unwrap();
+        let fragments = layout.fragments(&TestMeasurer);
+        let fragment = fragments
+            .box_fragments
+            .iter()
+            .find(|f| f.source == node.box_id())
+            .unwrap();
+        assert_eq!(fragment.geometry.border_rect, expected, "{to}");
+        if to == with_breaks {
+            let controls = fragment.break_controls.unwrap();
+            assert_eq!(controls.before, css::BreakBetween::Page);
+            assert_eq!(controls.inside, css::BreakInside::AvoidPage);
+        }
+    }
+
+    let trace = harness.execute_and_record(&mut page, empty_pending_work(), DEFAULT_VIEWPORT_WIDTH);
+    assert_eq!(
+        trace.layout.kind,
+        RenderPhaseExecutionKind::MaterializedFromRetainedArtifacts
+    );
+    assert_eq!(
+        trace.paint.kind,
+        RenderPhaseExecutionKind::MaterializedFromRetainedArtifacts
+    );
+    let state = page.retained_render_state_debug_snapshot();
+    assert_eq!(
+        state.layout_artifacts.last_action,
+        RetainedLayoutArtifactAction::Reused
+    );
+    assert_eq!(
+        state.paint_artifacts.last_action,
+        RetainedPaintArtifactAction::Reused
+    );
+    assert_clean_after_recorded_frame(&page);
+}

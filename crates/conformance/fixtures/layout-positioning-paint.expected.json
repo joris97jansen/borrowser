@@ -1,0 +1,34 @@
+{
+  "dom": { "state": "not_requested" },
+  "styles": [],
+  "layout": {
+    "state": "observed",
+    "value": [
+      {
+        "target": "host",
+        "value": { "state": "present", "value": [{"left": 32.0, "top": 5.0, "right": 208.0, "bottom": 101.0}] }
+      },
+      {
+        "target": "intermediate",
+        "value": { "state": "present", "value": [{"left": 40.0, "top": 13.0, "right": 200.0, "bottom": 31.0}] }
+      },
+      {
+        "target": "absolute",
+        "value": { "state": "present", "value": [{"left": 156.0, "top": 19.0, "right": 196.0, "bottom": 43.0}] }
+      },
+      {
+        "target": "overlap",
+        "value": { "state": "present", "value": [{"left": 160.0, "top": 31.0, "right": 195.0, "bottom": 56.0}] }
+      },
+      {
+        "target": "initial",
+        "value": { "state": "present", "value": [{"left": 3.0, "top": 4.0, "right": 15.0, "bottom": 12.0}] }
+      },
+      {
+        "target": "after",
+        "value": { "state": "present", "value": [{"left": 0.0, "top": 96.0, "right": 640.0, "bottom": 112.0}] }
+      }
+    ]
+  },
+  "canvas": { "state": "not_requested" }
+}

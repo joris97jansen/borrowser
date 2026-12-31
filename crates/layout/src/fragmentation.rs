@@ -42,10 +42,36 @@ pub struct BoxFragment {
     /// The atomic's line fragment supplies the placement anchor. Otherwise
     /// the rectangle is in document layout coordinates.
     pub coordinate_space: Option<BoxId>,
-    pub border_rect: Rectangle,
-    /// This fragment's own contents clip, with ancestor clips separate.
-    pub overflow_clip: Option<OverflowClip>,
+    pub geometry: BoxFragmentGeometry,
     pub break_controls: Option<BreakControls>,
+}
+
+/// Border placement and its own contents clip in the same coordinate space.
+/// Consumers compose ancestor clips separately.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BoxFragmentGeometry {
+    pub border_rect: Rectangle,
+    pub overflow_clip: Option<OverflowClip>,
+}
+
+impl BoxFragmentGeometry {
+    fn at(layout: &LayoutBox<'_, '_>, border_rect: Rectangle) -> Self {
+        Self {
+            border_rect,
+            overflow_clip: layout.overflow_clip_at(border_rect),
+        }
+    }
+}
+
+impl LayoutBox<'_, '_> {
+    /// Continuous box geometry before mapping through any enclosing line
+    /// anchors. A line-placed atomic uses its prelayout origin here and
+    /// obtains its physical placement from the formatting host's line.
+    /// Deferred subtrees have no geometry.
+    pub fn local_fragment_geometry(&self) -> Option<BoxFragmentGeometry> {
+        self.border_box()
+            .map(|border_rect| BoxFragmentGeometry::at(self, border_rect))
+    }
 }
 
 /// The original inline engine output grouped by formatting host, in line order.
@@ -89,7 +115,7 @@ impl<'layout, 'dom> FragmentationOutput<'layout, 'dom> {
         in_break_flow: bool,
         placed_atomics: &mut HashSet<BoxId>,
     ) {
-        let Some(border_rect) = layout.border_box() else {
+        let Some(geometry) = layout.local_fragment_geometry() else {
             return;
         };
         let source = layout.box_id();
@@ -101,8 +127,7 @@ impl<'layout, 'dom> FragmentationOutput<'layout, 'dom> {
             self.box_fragments.push(BoxFragment {
                 source,
                 coordinate_space,
-                border_rect,
-                overflow_clip: layout.overflow_clip_at(border_rect),
+                geometry,
                 break_controls: break_controls(layout),
             });
         }
@@ -131,12 +156,10 @@ impl<'layout, 'dom> FragmentationOutput<'layout, 'dom> {
                 }
                 _ => continue,
             };
-            let border_rect = fragment.paint_rect.rect();
             self.box_fragments.push(BoxFragment {
                 source: layout.box_id(),
                 coordinate_space,
-                border_rect,
-                overflow_clip: layout.overflow_clip_at(border_rect),
+                geometry: BoxFragmentGeometry::at(layout, fragment.paint_rect.rect()),
                 break_controls: None,
             });
         }

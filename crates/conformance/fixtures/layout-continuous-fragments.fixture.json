@@ -1,0 +1,11 @@
+{
+  "id": "layout/continuous-fragments",
+  "input": "layout-continuous-fragments.html",
+  "requires_javascript": false,
+  "classification": { "kind": "runnable" },
+  "observations": {
+    "layout": { "kind": "compare", "targets": ["host", "first", "absolute", "second", "tail"] }
+  },
+  "expectation": { "kind": "match" },
+  "expected": { "kind": "projection", "path": "layout-continuous-fragments.expected.json" }
+}

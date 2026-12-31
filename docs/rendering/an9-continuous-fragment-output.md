@@ -4,8 +4,10 @@ Layout owns fragmentation contexts, fragment geometry and candidate break
 boundaries. CSS owns the computed break values. AN9 adds an on-demand
 projection from `LayoutPhaseOutput::fragments`, using the layout pass's
 text measurer and the same line engine used for the Layout-to-Paint handoff.
-It works on fresh and materialized retained Layout output. Ordinary layout
-and paint need no new traversal or retained copy of the fragment data.
+It works on fresh and materialized retained Layout output. Paint shares the
+per-box geometry and contents clip projection and consumes the filtered line
+placements from the same Layout engine. The full fragment and break diagnostic
+projection is on demand.
 
 ## Continuous placement
 
@@ -57,8 +59,8 @@ break propagation and selection, continuation state, and physical placement
 of each resulting box fragment. It can reuse generated box identities and
 the line fragment contract. Fragmentation-specific handling of floats,
 positioned content, decorations, replaced content and clipping remains
-future work. The Paint and runtime handoff and AG integration belong to
-[#1181](https://github.com/joris97jansen/borrowser/issues/1181).
+future work. [AN10](an10-positioning-floats-fragmentation-closeout.md) records
+the Paint and runtime handoff and AG coverage.
 
 [CSS Fragmentation Level 3 §§2–4](https://www.w3.org/TR/2018/CR-css-break-3-20181204/#fragmentation-model),
 4 December 2018 Candidate Recommendation.

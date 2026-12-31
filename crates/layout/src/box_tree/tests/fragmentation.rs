@@ -71,9 +71,15 @@ fn an9_continuous_break_controls_preserve_geometry_past_the_viewport() {
     let second = find(output.root(), 4);
     let first_fragment = single_fragment(&fragments, first.box_id());
     let second_fragment = single_fragment(&fragments, second.box_id());
-    assert_eq!(first_fragment.border_rect, find(baseline.root(), 3).rect);
-    assert_eq!(second_fragment.border_rect, find(baseline.root(), 4).rect);
-    assert_eq!(second_fragment.border_rect.y, 30.0);
+    assert_eq!(
+        first_fragment.geometry.border_rect,
+        find(baseline.root(), 3).rect
+    );
+    assert_eq!(
+        second_fragment.geometry.border_rect,
+        find(baseline.root(), 4).rect
+    );
+    assert_eq!(second_fragment.geometry.border_rect.y, 30.0);
     assert_eq!(
         first_fragment.break_controls,
         Some(BreakControls {
@@ -194,7 +200,10 @@ fn an9_wrapping_preserves_inline_slices_and_text_fragment_sources() {
         .filter(|f| f.source == inline.box_id())
         .collect();
     assert_eq!(
-        slices.iter().map(|f| f.border_rect).collect::<Vec<_>>(),
+        slices
+            .iter()
+            .map(|f| f.geometry.border_rect)
+            .collect::<Vec<_>>(),
         expected_slices
     );
     assert!(slices.iter().all(|f| f.break_controls.is_none()));
@@ -311,12 +320,13 @@ fn an9_fragments_distinguish_placed_boxes_and_line_owned_replacements() {
     for id in 2..=6 {
         let layout = find(output.root(), id);
         let fragment = single_fragment(&fragments, layout.box_id());
-        assert_eq!(Some(fragment.border_rect), layout.border_box());
-        assert_eq!(fragment.overflow_clip, layout.overflow_clip());
+        assert_eq!(Some(fragment.geometry.border_rect), layout.border_box());
+        assert_eq!(fragment.geometry.overflow_clip, layout.overflow_clip());
         assert_eq!(fragment.coordinate_space, None);
     }
     assert!(
         single_fragment(&fragments, find(output.root(), 2).box_id())
+            .geometry
             .overflow_clip
             .is_some()
     );
@@ -347,14 +357,17 @@ fn an9_fragments_distinguish_placed_boxes_and_line_owned_replacements() {
             .find(|f| matches!(f.kind, InlineFragment::Box { layout: Some(b), .. } | InlineFragment::Replaced { layout: Some(b), .. } if b.box_id() == source))
             .expect("line placement");
         let projected = single_fragment(&fragments, source);
-        assert_eq!(projected.border_rect, line_fragment.paint_rect.rect());
+        assert_eq!(
+            projected.geometry.border_rect,
+            line_fragment.paint_rect.rect()
+        );
         assert_eq!(projected.coordinate_space, None);
         assert!(projected.break_controls.is_none());
     }
     let atomic_fragment = single_fragment(&fragments, atomic.box_id());
     assert_eq!(
-        atomic_fragment.overflow_clip.unwrap().rect(),
-        atomic_fragment.border_rect
+        atomic_fragment.geometry.overflow_clip.unwrap().rect(),
+        atomic_fragment.geometry.border_rect
     );
     assert_eq!(
         single_fragment(&fragments, find(output.root(), 12).box_id()).coordinate_space,
@@ -413,7 +426,7 @@ fn an9_standalone_root_fragments_require_used_source_geometry() {
             assert!(fragments.box_fragments.is_empty());
         } else {
             let fragment = single_fragment(&fragments, output.root().box_id());
-            assert_eq!(fragment.border_rect, output.root().rect);
+            assert_eq!(fragment.geometry.border_rect, output.root().rect);
             assert_eq!(fragment.coordinate_space, None);
         }
     }

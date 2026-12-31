@@ -1,0 +1,11 @@
+{
+  "id": "layout/float-clear-paint",
+  "input": "layout-float-clear-paint.html",
+  "requires_javascript": false,
+  "classification": { "kind": "runnable" },
+  "observations": {
+    "layout": { "kind": "compare", "targets": ["left", "right", "copy", "clear", "after"] }
+  },
+  "expectation": { "kind": "match" },
+  "expected": { "kind": "projection", "path": "layout-float-clear-paint.expected.json" }
+}

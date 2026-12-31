@@ -344,8 +344,10 @@ Major missing families remain:
     stylesheet link underline behavior
 - backgrounds: images, repeat, position, size, attachment, multiple backgrounds
 - box effects: shadows, opacity, transforms, filters
-- layout: floats, clear, grid, table layout, multi-column layout
-- positioning: complete absolute/fixed/sticky geometry and full CSS
+- layout: complete float and clearance compatibility, grid, table layout,
+  multi-column layout and fragmentation execution
+- positioning: complete positioned sizing and inset resolution, dynamic sticky
+  and fixed scrolling behavior, and full CSS
   stacking/compositing beyond the AB3/AB4 supported positioned integer
   `z-index` and stacking-order execution subset
 - sizing: full intrinsic sizing keywords and browser-compatible min/max nuance
@@ -413,14 +415,22 @@ avoidance for the supported subset. [AN8](rendering/an7-float-placement.md#an8-c
 adds physical clearance against earlier floats in the same context.
 [AN9](rendering/an9-continuous-fragment-output.md) exposes continuous box
 fragments, existing line fragments, and typed break controls and candidates
-from Layout. Page and column fragmentainers and break execution remain deferred.
+from Layout.
+[AN10](rendering/an10-positioning-floats-fragmentation-closeout.md) shares
+continuous fragment geometry and clips with Paint, exercises positioned and
+floated geometry and stacking, and verifies retained invalidation for placement
+and break changes. AG layout expectations and internal snapshots cover the
+supported static cases.
 
-Missing or incomplete after AL:
+Missing or incomplete:
 
 - full float placement and avoidance, logical `clear`, and dynamic
   recomputation of adjoining parent margins around potential clearance
-- complete absolute and fixed placement and scroll-dependent sticky adjustment
-- break selection and continuation across page and column fragmentainers
+- complete positioned layout, including general shrink-to-fit, auto margins,
+  line-accurate static anchors and inline-fragment containing blocks
+- dynamic fixed attachment and scroll-dependent sticky adjustment
+- fragmentation execution, including break selection and continuation across
+  page and column fragmentainers, paged media and regions
 - writing modes and logical-axis remapping
 - CSS Grid, table layout, multi-column layout, CSS regions and broader
   flexbox behavior beyond the [Z subset](rendering/z1-flex-layout-architecture-contract.md)
@@ -504,7 +514,8 @@ Missing or incomplete:
   - perspective and 3D transform stacking behavior
   - mix-blend-mode, isolation, and blending/compositing semantics
   - contain/containment and will-change-related stacking/compositing behavior
-  - full positioned layout geometry for absolute/fixed/sticky elements
+  - clipping and paint-order interactions beyond the AN positioned subset,
+    including positioned descendants escaping intervening clips
   - complete CSS-compatible `z-index` behavior across all stacking-context
     triggers, formatting contexts, and positioned-layout cases
   - inline, float, table, flex, grid, and pseudo-element painting-order

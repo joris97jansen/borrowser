@@ -3,7 +3,10 @@ use std::fmt::Write;
 use css::{Display, Length, TextDecorationLine};
 use html::internal::Id;
 use layout::inline::{InlineFragment, layout_inline_paint_fragments};
-use layout::{LayoutBox, LayoutPhaseOutput, ListMarker, Rectangle, ReplacedKind, TextMeasurer};
+use layout::{
+    BoxFragmentGeometry, LayoutBox, LayoutPhaseOutput, ListMarker, Rectangle, ReplacedKind,
+    TextMeasurer,
+};
 
 use super::PaintPhaseInput;
 use super::contracts::PaintOrderPhase;
@@ -399,9 +402,11 @@ impl PaintNode {
         let source = PaintSource::from_layout(layout);
         let mut primitives = Vec::new();
         let mut post_primitives = Vec::new();
-        if let Some(border_rect) = layout.border_box() {
-            append_box_primitives(layout, border_rect, measurer, &mut primitives);
-            if let Some(outline) = outline_primitive_from_layout(layout, source, border_rect) {
+        if let Some(geometry) = layout.local_fragment_geometry() {
+            append_box_primitives(layout, geometry, measurer, &mut primitives);
+            if let Some(outline) =
+                outline_primitive_from_layout(layout, source, geometry.border_rect)
+            {
                 post_primitives.push(PaintPrimitive::Outline(outline));
             }
         }
@@ -796,16 +801,26 @@ impl PaintColor {
 
 fn append_box_primitives(
     layout: &LayoutBox<'_, '_>,
-    border_rect: Rectangle,
+    geometry: BoxFragmentGeometry,
     measurer: &dyn TextMeasurer,
     primitives: &mut Vec<PaintPrimitive>,
 ) {
+    let BoxFragmentGeometry {
+        border_rect,
+        overflow_clip,
+    } = geometry;
     let source = PaintSource::from_layout(layout);
     if paints_box_decoration(layout) {
         append_box_decoration(layout, border_rect, [true; 2], primitives);
     }
     append_list_marker_primitive(layout, source, border_rect, primitives);
-    append_clip_primitive(layout, source, primitives);
+    if let Some(clip) = overflow_clip {
+        primitives.push(PaintPrimitive::Clip(PaintClip {
+            source,
+            rect: clip.rect(),
+            scope: PaintClipScope::ContentsAndDescendants,
+        }));
+    }
     if matches!(
         layout.replaced_presentation(),
         Some(layout::ReplacedElementPresentation::Image(_))
@@ -1064,20 +1079,6 @@ fn append_list_marker_primitive(
         font_size_px: font_size_px(layout.style.font_size()),
         viewport_font: layout.style.depends_on_viewport(css::PropertyId::FontSize),
     }));
-}
-
-fn append_clip_primitive(
-    layout: &LayoutBox<'_, '_>,
-    source: PaintSource,
-    primitives: &mut Vec<PaintPrimitive>,
-) {
-    if let Some(clip) = layout.overflow_clip() {
-        primitives.push(PaintPrimitive::Clip(PaintClip {
-            source,
-            rect: clip.rect(),
-            scope: PaintClipScope::ContentsAndDescendants,
-        }));
-    }
 }
 
 fn append_inline_primitives(

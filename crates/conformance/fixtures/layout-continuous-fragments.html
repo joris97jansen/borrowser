@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+body { margin: 0 }
+#host { position: relative; width: 100px }
+#first { height: 30px; break-after: column; background-color: red }
+#absolute { position: absolute; left: 60px; top: 8px; width: 10px; height: 10px }
+#second {
+  height: 80px; break-before: page; break-inside: avoid-page;
+  overflow: hidden; background-color: blue; font-size: 10px; line-height: 12px;
+}
+#run { background-color: #ffa500 }
+#tail { height: 10px; background-color: green }
+</style>
+<main id="host"><div id="first"></div><div id="absolute"></div><div id="second"><span id="run">one two three four five six</span></div><div id="tail"></div></main>

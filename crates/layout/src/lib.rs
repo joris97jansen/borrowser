@@ -114,8 +114,8 @@ pub use flow::{
     PositionedContainingBlockStrategy, PositioningScheme, advanced_flow_contract_debug_snapshot,
 };
 pub use fragmentation::{
-    BoxFragment, BreakControls, BreakOpportunity, FragmentationContext, FragmentationOutput,
-    InlineFragments,
+    BoxFragment, BoxFragmentGeometry, BreakControls, BreakOpportunity, FragmentationContext,
+    FragmentationOutput, InlineFragments,
 };
 pub use geometry::{BlockBoxGeometry, Rectangle, content_height, content_x_and_width, content_y};
 pub use hit_test::{HitKind, hit_test};
