@@ -910,3 +910,242 @@ fn am6_pre_wrap_hangs_before_an_inline_margin_and_counts_border_and_padding() {
         assert_eq!(lines.iter().map(line_text).collect::<Vec<_>>(), expected);
     }
 }
+
+fn am7_lines(
+    width: &str,
+    properties: &[(&str, &str)],
+    children: Vec<html::Node>,
+    expected: &[&str],
+) -> String {
+    let mut style = vec![("width", width), ("font-size", "10px")];
+    style.extend_from_slice(properties);
+    let dom = doc(vec![element(2, "div", style, children)]);
+    let styled = css::build_style_tree(&dom, None);
+    let output = layout_document(LayoutPhaseInput::new(&styled, 320.0, &TestMeasurer, None));
+    let owner = &output.root().children[0];
+    let lines = layout_inline_for_paint(&TestMeasurer, owner.rect, owner);
+    assert_eq!(lines.iter().map(line_text).collect::<Vec<_>>(), expected);
+    assert_eq!(owner.rect.height, expected.len() as f32 * 12.0 + 8.0);
+    output.to_inline_breaks_debug_snapshot(&TestMeasurer)
+}
+
+#[test]
+fn am7_unicode_wraps_at_spaces_and_supported_punctuation_across_styles() {
+    let snapshot = am7_lines(
+        "28px",
+        &[],
+        vec![
+            text(3, "one two-"),
+            element(4, "span", vec![], vec![text(5, "ok")]),
+        ],
+        &["one", "two-", "ok"],
+    );
+    assert_eq!(
+        snapshot,
+        concat!(
+            "version: 1\nlayout-inline-breaks\ncontext=b1\n",
+            "  possible token=2 byte=0 kind=collapsed-space\n",
+            "  possible token=4 byte=0 kind=unicode\n",
+            "  selected line=0 token=2 byte=0 kind=collapsed-space\n",
+            "  selected line=1 token=4 byte=0 kind=unicode\n",
+        )
+    );
+    for value in [
+        "( ab)",
+        "a\u{00a0}b",
+        "a\u{2060}b",
+        "ab\u{00ad}cd",
+        "ภาษาไทย",
+    ] {
+        let expected = value.replace(['\u{2060}', '\u{00ad}'], "");
+        am7_lines("18px", &[], vec![text(3, value)], &[&expected]);
+    }
+    am7_lines("18px", &[], vec![text(3, "ab\u{200b}cd")], &["ab", "cd"]);
+}
+
+#[test]
+fn am7_wrapping_controls_and_grapheme_boundaries() {
+    for (properties, expected) in [
+        (&[][..], &["abcde"][..]),
+        (
+            &[("overflow-wrap", "break-word")][..],
+            &["ab", "cd", "e"][..],
+        ),
+        (&[("overflow-wrap", "anywhere")][..], &["ab", "cd", "e"][..]),
+        (&[("word-break", "break-all")][..], &["ab", "cd", "e"][..]),
+        (&[("word-break", "break-word")][..], &["ab", "cd", "e"][..]),
+        (
+            &[("white-space", "nowrap"), ("overflow-wrap", "anywhere")][..],
+            &["abcde"][..],
+        ),
+    ] {
+        am7_lines("18px", properties, vec![text(3, "abcde")], expected);
+    }
+    am7_lines("18px", &[], vec![text(3, "日本語")], &["日本", "語"]);
+    am7_lines(
+        "18px",
+        &[("word-break", "keep-all")],
+        vec![text(3, "日本語")],
+        &["日本語"],
+    );
+    am7_lines(
+        "28px",
+        &[("overflow-wrap", "anywhere")],
+        vec![text(3, "a bbbbb")],
+        &["a", "bbbb", "b"],
+    );
+    am7_lines(
+        "28px",
+        &[("word-break", "break-all")],
+        vec![text(3, "a bbbbb")],
+        &["a bb", "bbb"],
+    );
+    let snapshot = am7_lines(
+        "0px",
+        &[("overflow-wrap", "anywhere")],
+        vec![
+            text(3, "a"),
+            element(4, "span", vec![], vec![text(5, "\u{0301}bc")]),
+        ],
+        &["a\u{0301}", "b", "c"],
+    );
+    assert_eq!(snapshot.matches("kind=anywhere\n").count(), 4);
+}
+
+#[test]
+fn am7_forced_breaks_ignore_no_wrap_and_keep_empty_lines() {
+    let snapshot = am7_lines(
+        "18px",
+        &[("white-space", "pre"), ("overflow-wrap", "anywhere")],
+        vec![
+            text(3, "ab  \n"),
+            element(4, "br", vec![], vec![]),
+            text(5, "cd\u{2028}ef"),
+        ],
+        &["ab  ", "", "cd", "ef"],
+    );
+    assert_eq!(snapshot.matches("kind=forced\n").count(), 6);
+    assert!(!snapshot.contains("kind=anywhere"));
+}
+
+#[test]
+fn am7_preserved_spaces_do_not_split_graphemes() {
+    for mode in ["pre-wrap", "break-spaces"] {
+        am7_lines(
+            "18px",
+            &[("white-space", mode)],
+            vec![
+                text(3, "a "),
+                element(4, "span", vec![], vec![text(5, "\u{0301}b")]),
+            ],
+            &["a \u{0301}b"],
+        );
+    }
+}
+
+#[test]
+fn am7_invisible_controls_do_not_create_empty_lines_or_phantom_advance() {
+    am7_lines("18px", &[], vec![text(3, "\u{200b}abc")], &["abc"]);
+    am7_lines(
+        "8px",
+        &[("overflow-wrap", "anywhere")],
+        vec![text(3, "\u{00ad}b")],
+        &["b"],
+    );
+}
+
+#[test]
+fn am7_unselected_opportunities_keep_joined_text_geometry() {
+    struct KerningMeasurer;
+
+    impl crate::TextMeasurer for KerningMeasurer {
+        fn measure(&self, text: &str, _: &css::ComputedStyle) -> f32 {
+            let width = text.chars().count() as f32 * 5.0;
+            width - text.matches("T/T").count() as f32 * 2.0
+                + text.matches("AV").count() as f32 * 2.0
+        }
+
+        fn line_height(&self, _: &css::ComputedStyle) -> f32 {
+            12.0
+        }
+    }
+
+    for (width, property, value, content, expected) in [
+        ("21px", "word-break", "normal", "T/T", &[("T/T", 13.0)][..]),
+        (
+            "21px",
+            "word-break",
+            "normal",
+            "T/T/T",
+            &[("T/", 10.0), ("T/T", 13.0)][..],
+        ),
+        (
+            "18px",
+            "word-break",
+            "break-all",
+            "AV",
+            &[("A", 5.0), ("V", 5.0)][..],
+        ),
+        (
+            "20px",
+            "word-break",
+            "break-all",
+            "AVV",
+            &[("AV", 12.0), ("V", 5.0)][..],
+        ),
+        (
+            "18px",
+            "overflow-wrap",
+            "anywhere",
+            "AVV",
+            &[("A", 5.0), ("VV", 10.0)][..],
+        ),
+        (
+            "21px",
+            "overflow-wrap",
+            "anywhere",
+            "AVT/T",
+            &[("AV", 12.0), ("T/T", 13.0)][..],
+        ),
+    ] {
+        let dom = doc(vec![element(
+            2,
+            "div",
+            vec![("width", width), ("font-size", "10px"), (property, value)],
+            vec![text(3, content)],
+        )]);
+        let styled = css::build_style_tree(&dom, None);
+        let output = layout_document(LayoutPhaseInput::new(
+            &styled,
+            320.0,
+            &KerningMeasurer,
+            None,
+        ));
+        let owner = &output.root().children[0];
+        let lines = layout_inline_for_paint(&KerningMeasurer, owner.rect, owner);
+        assert_eq!(lines.len(), expected.len(), "{content} at {width}");
+        for (line, &(text, width)) in lines.iter().zip(expected) {
+            assert_eq!(line_text(line), text);
+            assert_eq!(line.rect.width, width);
+            assert_eq!(line.fragments.len(), 1);
+            assert_eq!(line.fragments[0].paint_rect.rect().width, width);
+        }
+    }
+}
+
+#[test]
+fn am7_negative_inline_end_margin_can_keep_the_whole_run_on_a_line() {
+    for (mode, content) in [("normal", "a/b/c"), ("break-all", "abcde")] {
+        am7_lines(
+            "18px",
+            &[("word-break", mode)],
+            vec![element(
+                3,
+                "span",
+                vec![("margin-right", "-18px")],
+                vec![text(4, content)],
+            )],
+            &[content],
+        );
+    }
+}

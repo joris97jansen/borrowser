@@ -110,6 +110,8 @@ flow before measurement. Intrinsic sizing and line placement use the same
 normalized inline items. Layout drops collapsible space at line edges, keeps
 unbreakable text together across style boundaries and honors inline HTML
 `br` breaks. [AM6 whitespace and case processing](am6-whitespace-and-text-transform.md)
+and [AM7 document line breaking](am7-line-breaking.md) describe the supported
+behavior.
 
 The separate [textarea path](../../crates/layout/src/inline/textarea.rs)
 preserves hard breaks, records byte ranges and enables long-word splitting.

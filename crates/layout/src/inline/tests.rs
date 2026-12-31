@@ -481,7 +481,7 @@ fn drop_leading_space_before_first_content() {
     let tokens = super::tokens::collect_inline_tokens_for_block_layout(div);
     assert!(matches!(
         tokens.as_slice(),
-        [InlineToken::Start(_), InlineToken::End(_), InlineToken::Word { text, .. }] if text == "word"
+        [InlineToken::Start(_), InlineToken::End(_), InlineToken::DocumentText { text, .. }] if text == "word"
     ));
 }
 
@@ -525,8 +525,8 @@ fn collapse_space_after_empty_inline_run() {
     let tokens = super::tokens::collect_inline_tokens_for_block_layout(div);
     assert!(matches!(
         tokens.as_slice(),
-        [InlineToken::Word { text: first, .. }, InlineToken::Start(_), InlineToken::Space { .. },
-            InlineToken::End(_), InlineToken::Word { text: last, .. }]
+        [InlineToken::DocumentText { text: first, .. }, InlineToken::Start(_), InlineToken::Space { .. },
+            InlineToken::End(_), InlineToken::DocumentText { text: last, .. }]
             if first == "a" && last == "word"
     ));
     let lines = crate::layout_inline_for_paint(
@@ -595,14 +595,14 @@ fn pending_space_does_not_cross_block_boundary() {
     let before_tokens = super::tokens::collect_inline_tokens_for_block_layout(&div.children[0]);
     assert_eq!(before_tokens.len(), 1);
     match &before_tokens[0] {
-        InlineToken::Word { text, .. } => assert_eq!(text, "word"),
+        InlineToken::DocumentText { text, .. } => assert_eq!(text, "word"),
         _ => panic!("expected word token"),
     }
 
     let after_tokens = super::tokens::collect_inline_tokens_for_block_layout(&div.children[2]);
     assert_eq!(after_tokens.len(), 1);
     match &after_tokens[0] {
-        InlineToken::Word { text, .. } => assert_eq!(text, "after"),
+        InlineToken::DocumentText { text, .. } => assert_eq!(text, "after"),
         _ => panic!("expected word token"),
     }
 }
@@ -1072,4 +1072,70 @@ fn am6_intrinsic_sizes_use_normalized_text_and_the_same_wrap_boundaries() {
             assert_eq!(sizes.max_content_inline_size().get(), max, "{mode}");
         }
     }
+}
+
+#[test]
+fn am7_intrinsic_width_distinguishes_ordinary_and_emergency_breaks() {
+    for (property, value, min) in [
+        ("overflow-wrap", "normal", 50.0),
+        ("overflow-wrap", "break-word", 50.0),
+        ("overflow-wrap", "anywhere", 10.0),
+        ("word-break", "break-word", 10.0),
+        ("word-break", "break-all", 20.0),
+    ] {
+        let dom = html::internal::node_element_from_parts(
+            Id(1),
+            html::internal::html_name("div"),
+            Vec::new(),
+            vec![(property.into(), value.into())],
+            vec![Node::Text {
+                id: Id(2),
+                text: "ab-cdefg".into(),
+            }],
+        );
+        let styled = css::build_style_tree(&dom, None);
+        let owner = crate::layout_block_tree(&styled, 320.0, &TestMeasurer, None);
+        let (sizes, _) = super::intrinsic::intrinsic_sizes_for_layout_box(&TestMeasurer, &owner);
+        assert_eq!(
+            sizes.min_content_inline_size().get(),
+            min,
+            "{property}: {value}"
+        );
+        assert_eq!(
+            sizes.max_content_inline_size().get(),
+            80.0,
+            "{property}: {value}"
+        );
+    }
+}
+
+#[test]
+fn am7_max_content_keeps_unbroken_measurement() {
+    struct KerningMeasurer;
+
+    impl crate::TextMeasurer for KerningMeasurer {
+        fn measure(&self, text: &str, _: &css::ComputedStyle) -> f32 {
+            (text.chars().count() * 5 - text.matches("T/T").count() * 2) as f32
+        }
+
+        fn line_height(&self, _: &css::ComputedStyle) -> f32 {
+            12.0
+        }
+    }
+
+    let dom = html::internal::node_element_from_parts(
+        Id(1),
+        html::internal::html_name("div"),
+        Vec::new(),
+        Vec::new(),
+        vec![Node::Text {
+            id: Id(2),
+            text: "T/T".into(),
+        }],
+    );
+    let styled = css::build_style_tree(&dom, None);
+    let owner = crate::layout_block_tree(&styled, 320.0, &KerningMeasurer, None);
+    let (sizes, _) = super::intrinsic::intrinsic_sizes_for_layout_box(&KerningMeasurer, &owner);
+    assert_eq!(sizes.min_content_inline_size().get(), 10.0);
+    assert_eq!(sizes.max_content_inline_size().get(), 13.0);
 }

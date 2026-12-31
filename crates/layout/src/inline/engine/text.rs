@@ -4,6 +4,7 @@ use css::{ComputedStyle, Length, TextDecorationLine};
 use crate::Rectangle;
 
 use super::super::breaker::break_word_prefix_end;
+use super::super::breaks::visible_text;
 use super::super::metrics::{FragmentMetrics, compute_text_metrics, compute_text_paint_metrics};
 use super::super::tokens::{InlineContext, InlineToken};
 use super::super::types::{
@@ -28,9 +29,12 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
     pub(super) fn document_text_fragment(
         &self,
         token: InlineToken<'style_tree, 'dom>,
-    ) -> LineFragment<'style_tree, 'dom> {
+    ) -> Option<LineFragment<'style_tree, 'dom>> {
         let (text, style, ctx) = match token {
             InlineToken::Word {
+                text, style, ctx, ..
+            }
+            | InlineToken::DocumentText {
                 text, style, ctx, ..
             }
             | InlineToken::PreservedSpace {
@@ -39,11 +43,34 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             InlineToken::Space { style, ctx, .. } => (String::from(" "), style, ctx),
             _ => unreachable!("only document text tokens have text metrics"),
         };
+        let text = match visible_text(&text) {
+            std::borrow::Cow::Borrowed(_) => text,
+            std::borrow::Cow::Owned(text) => text,
+        };
+        self.document_text(text, style, ctx)
+    }
+
+    pub(super) fn document_text_width(&self, text: &str, style: &ComputedStyle) -> f32 {
+        if text.is_empty() {
+            return 0.0;
+        }
+        let run = TextRun { text, style }.shaping_run();
+        normalize_inline_advance(self.measurer, style, self.measurer.measure_run(run))
+    }
+
+    pub(super) fn document_text(
+        &self,
+        text: String,
+        style: &'style_tree ComputedStyle,
+        ctx: InlineContext,
+    ) -> Option<LineFragment<'style_tree, 'dom>> {
+        if text.is_empty() {
+            return None;
+        }
+        let width = self.document_text_width(&text, style);
         let line_metrics = compute_text_metrics(self.measurer, style);
         let paint_metrics = compute_text_paint_metrics(self.measurer, style, line_metrics);
-        let run = TextRun { text: &text, style }.shaping_run();
-        let width = normalize_inline_advance(self.measurer, style, self.measurer.measure_run(run));
-        self.text_fragment(TextFragmentSpec {
+        Some(self.text_fragment(TextFragmentSpec {
             width,
             container: ctx.container,
             source: ctx.text_source,
@@ -54,7 +81,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             source_range: None,
             line_metrics,
             paint_metrics,
-        })
+        }))
     }
 
     pub(super) fn layout_space_token(
