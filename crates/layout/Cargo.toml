@@ -6,3 +6,4 @@ edition = "2024"
 [dependencies]
 css = { path = "../css" }
 html = { path = "../html", features = ["internal-api"] }
+text = { path = "../text" }

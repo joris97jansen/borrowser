@@ -66,6 +66,6 @@ AM3's catalog takes face metadata from the caller. Host font enumeration,
 full Unicode caseless lookup, localized aliases, network font loading, font
 width (`font-stretch`), angled oblique, synthetic faces, variable axes and
 glyph/cluster fallback remain deferred. The selection result describes
-available face metadata. Font data, backend face handles, coverage and
-metrics require later contracts. Layout and Paint use their current text
-backend until [AM4 measurement integration](https://github.com/joris97jansen/borrowser/issues/1165).
+available face metadata. [AM4](am4-font-measurement-contract.md) uses the
+selected ID to obtain parsed font data and exposes measurement through Layout's
+text input. The desktop backend ties measurement and drawing to egui.

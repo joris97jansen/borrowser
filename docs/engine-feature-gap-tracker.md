@@ -324,7 +324,11 @@ Major missing families remain:
     Host font discovery, full Unicode caseless family lookup, localized
     aliases, built-in cursive/fantasy and specialized generic mappings,
     synthetic faces, variable axes and glyph/cluster fallback are deferred.
-    Font metrics and measurement integration remain AM4 work
+  - [AM4 font measurement](rendering/am4-font-measurement-contract.md) exposes
+    static OpenType metrics and scalar advances through Layout's text input.
+    Desktop measurement and drawing still use egui pending the shared
+    paint handoff. Kerning, ligatures, shaping, per-glyph face fallback and
+    outline bounds are outside this measurement subset.
   - whitespace processing and transform behavior, wrapping and line alignment
     remain AM6–AM8 work
   - unsupported text CSS includes the expanded `white-space` grammar and its

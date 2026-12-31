@@ -8,7 +8,7 @@ use super::super::tokens::{InlineContext, InlineToken};
 use super::super::types::{
     AdvanceRect, InlineAction, InlineFragment, InlineTextDecoration, LineFragment, PaintRect,
 };
-use super::state::{InlineLayoutEngine, measure_nonzero};
+use super::state::{InlineLayoutEngine, measure_inline_advance};
 
 struct TextFragmentSpec<'style_tree> {
     container: Option<crate::BoxId>,
@@ -38,7 +38,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
         let line_metrics = compute_text_metrics(self.measurer, style);
         let paint_metrics = compute_text_paint_metrics(self.measurer, style, line_metrics);
         self.text_fragment(TextFragmentSpec {
-            width: measure_nonzero(self.measurer, &text, style),
+            width: measure_inline_advance(self.measurer, &text, style),
             container: ctx.container,
             source: ctx.text_source,
             text,
@@ -61,7 +61,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             return;
         }
 
-        let space_width = measure_nonzero(self.measurer, " ", style);
+        let space_width = measure_inline_advance(self.measurer, " ", style);
         let fits = self.cursor_x + space_width <= self.max_x;
 
         if !fits && !self.is_first_in_line {
@@ -111,7 +111,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
         let remaining_source_end = source_range.map(|(_, end)| end);
 
         while !remaining_text.is_empty() {
-            let word_width = measure_nonzero(self.measurer, &remaining_text, style);
+            let word_width = measure_inline_advance(self.measurer, &remaining_text, style);
             let fits = self.cursor_x + word_width <= self.max_x;
 
             if !fits && !self.is_first_in_line {
@@ -172,7 +172,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             let prefix_text = remaining_text;
             remaining_text = rest;
 
-            let prefix_width = measure_nonzero(self.measurer, &prefix_text, style);
+            let prefix_width = measure_inline_advance(self.measurer, &prefix_text, style);
             let prefix_source = text_source_range(
                 remaining_source_start,
                 remaining_source_end,

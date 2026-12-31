@@ -1398,6 +1398,7 @@ version = "0.1.0"
 dependencies = [
  "css",
  "html",
+ "text",
 ]
 
 [[package]]
@@ -2806,6 +2807,7 @@ version = "0.1.0"
 dependencies = [
  "css",
  "html",
+ "owned_ttf_parser",
 ]
 
 [[package]]

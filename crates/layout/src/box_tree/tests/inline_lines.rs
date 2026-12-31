@@ -26,6 +26,52 @@ fn line_text(line: &LineBox<'_, '_>) -> String {
 }
 
 #[test]
+fn am4_selected_face_advances_and_metrics_drive_inline_lines() {
+    use ::text::fonts::{FontCatalog, FontFace, FontFaceData, FontFaceId};
+    use css::values::{FontStyle, FontWeight, GenericFontFamily};
+
+    let data = FontFaceData::parse(
+        include_bytes!("../../../../text/tests/fixtures/measurement.ttf").to_vec(),
+        0,
+    )
+    .unwrap();
+    let fonts = FontCatalog::with_face_data(
+        [(
+            FontFace {
+                id: FontFaceId(1),
+                family: "Test Metrics".into(),
+                style: FontStyle::Normal,
+                weight: FontWeight::from_number(400.0).unwrap(),
+            },
+            Some(data),
+        )],
+        [(GenericFontFamily::SansSerif, "Test Metrics".into())],
+    )
+    .unwrap();
+    let measurer = crate::FontTextMeasurer::new(&fonts);
+    for (width, content, expected, advance) in [
+        ("34px", "AA AA", &["AA AA"][..], 26.0),
+        ("33px", "AA AA", &["AA", "AA"][..], 12.0),
+        ("22px", "AA Z", &["AA Z"][..], 14.0),
+    ] {
+        let dom = doc(vec![block(width, vec![text(3, content)])]);
+        let styled = css::build_style_tree(&dom, None);
+        let output = layout_document(LayoutPhaseInput::new(&styled, 320.0, &measurer, None));
+        let owner = &output.root().children[0];
+        let lines = layout_inline_for_paint(&measurer, owner.rect, owner);
+        assert_eq!(lines.iter().map(line_text).collect::<Vec<_>>(), expected);
+        for line in &lines {
+            assert_eq!(line.rect.width, advance);
+            assert_eq!(line.rect.height, 13.0);
+            assert_eq!(line.ascent, 9.25);
+            assert_eq!(line.descent, 3.75);
+            assert_eq!(line.baseline - line.rect.y, 9.25);
+        }
+        assert_eq!(owner.rect.height, 8.0 + expected.len() as f32 * 13.0);
+    }
+}
+
+#[test]
 fn al7_collapsed_space_is_measured_only_inside_an_exact_fit_line() {
     let dom = doc(vec![block("33px", vec![text(3, " \tab  \r\ncd  ")])]);
     let styled = css::build_style_tree(&dom, None);

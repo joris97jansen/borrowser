@@ -2,7 +2,7 @@ use std::{collections::HashMap, error::Error, fmt};
 
 use css::values::GenericFontFamily;
 
-use super::{FontFace, FontFaceId};
+use super::{FontFace, FontFaceData, FontFaceId};
 
 /// Supplies the usable static faces and generic mappings from one inventory.
 /// Face IDs must be unique and stable within that inventory. A provider with
@@ -14,6 +14,11 @@ pub trait FontProvider {
 
     /// Maps a CSS generic keyword to a family name in this inventory.
     fn generic_family(&self, generic: GenericFontFamily) -> Option<&str>;
+
+    /// Returns parsed data for a face ID from this inventory, if available.
+    fn face_data(&self, _id: FontFaceId) -> Option<&FontFaceData> {
+        None
+    }
 }
 
 /// A fixed in-memory inventory. Names match with ASCII case folding and all
@@ -22,6 +27,7 @@ pub trait FontProvider {
 pub struct FontCatalog {
     families: HashMap<String, Vec<FontFace>>,
     generics: HashMap<GenericFontFamily, String>,
+    data: HashMap<FontFaceId, FontFaceData>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,18 +43,31 @@ impl Error for DuplicateFontFaceId {}
 
 impl FontCatalog {
     pub fn new(
-        mut faces: Vec<FontFace>,
+        faces: Vec<FontFace>,
         generics: impl IntoIterator<Item = (GenericFontFamily, String)>,
     ) -> Result<Self, DuplicateFontFaceId> {
-        faces.sort_unstable_by_key(|face| face.id);
+        Self::with_face_data(faces.into_iter().map(|face| (face, None)), generics)
+    }
+
+    /// Builds an inventory with optional parsed data attached to each face.
+    pub fn with_face_data(
+        faces: impl IntoIterator<Item = (FontFace, Option<FontFaceData>)>,
+        generics: impl IntoIterator<Item = (GenericFontFamily, String)>,
+    ) -> Result<Self, DuplicateFontFaceId> {
+        let mut faces: Vec<_> = faces.into_iter().collect();
+        faces.sort_unstable_by_key(|(face, _)| face.id);
         for pair in faces.windows(2) {
-            if pair[0].id == pair[1].id {
-                return Err(DuplicateFontFaceId(pair[0].id));
+            if pair[0].0.id == pair[1].0.id {
+                return Err(DuplicateFontFaceId(pair[0].0.id));
             }
         }
 
         let mut families = HashMap::<_, Vec<_>>::new();
-        for face in faces {
+        let mut data = HashMap::new();
+        for (face, face_data) in faces {
+            if let Some(face_data) = face_data {
+                data.insert(face.id, face_data);
+            }
             families
                 .entry(face.family.to_ascii_lowercase())
                 .or_default()
@@ -57,6 +76,7 @@ impl FontCatalog {
         Ok(Self {
             families,
             generics: generics.into_iter().collect(),
+            data,
         })
     }
 }
@@ -70,5 +90,9 @@ impl FontProvider for FontCatalog {
 
     fn generic_family(&self, generic: GenericFontFamily) -> Option<&str> {
         self.generics.get(&generic).map(String::as_str)
+    }
+
+    fn face_data(&self, id: FontFaceId) -> Option<&FontFaceData> {
+        self.data.get(&id)
     }
 }

@@ -79,9 +79,10 @@ containing a span with the text “Hello” and no declarations of its own.
    It measures proportional egui text without wrapping, estimates space width
    using a nonbreaking space and fallbacks, caches that width by rounded font
    size and returns 1.2 times the size for normal line height. Layout approximates
-   [ascent and descent](../../crates/layout/src/inline/metrics.rs) from an
-   80/20 split of the font size and accounts for leading. These heuristics
-   expose neither a matched face nor font-table metrics.
+   [ascent and descent](../../crates/layout/src/inline/metrics.rs) from
+   shared synthetic metrics and accounts for leading. Callers with an
+   inventory can use [AM4](am4-font-measurement-contract.md) to supply
+   measured advances and font-table metrics through Layout's text input.
 4. Layout [aligns fragments](../../crates/layout/src/inline/engine/line.rs)
    to the line baseline and keeps advance and paint rectangles distinct.
    It supplies fragment color, thickness and offset for the underline.
@@ -128,7 +129,9 @@ integrity nor Unicode line breaking.
 Under the AM contract, Text/Fonts turns typed computed font preferences into a
 selection request and matches it against a font provider's available faces.
 [AM3](am3-font-selection-contract.md) implements static face selection and
-its diagnostics. For fixed inputs and coverage, fallback must be deterministic.
+its diagnostics. [AM4](am4-font-measurement-contract.md) adds static font
+metrics and unshaped run measurement. For fixed inputs and coverage,
+fallback must be deterministic.
 Record the chosen face and coverage, any missing requested face or glyph, the fallback
 decision and any unavailable metrics separately. A usable fallback does not
 prove that the requested face matched. CSS Fonts 3 §§5.2–5.3 cover matching
