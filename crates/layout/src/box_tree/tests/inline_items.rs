@@ -43,22 +43,22 @@ fn nested_inline_items_keep_tree_order_and_first_space_style() {
     assert_eq!(
         snapshot,
         concat!(
-            "version: 2\n",
+            "version: 3\n",
             "layout-inline-items\n",
             "context=b1 source=dom(2) items=13\n",
-            "  box=b2 source=dom(3) text bytes=1 source-bytes=2..3 size=10px transform=none shaping=ScalarMapping\n",
-            "  box=b2 source=dom(3) space source-bytes=3..4\n",
+            "  box=b2 source=dom(3) text bytes=1 source-bytes=2..3 size=10px transform=none shaping=ScalarMapping white-space=normal normalization=text original=\"a\" processed=\"a\"\n",
+            "  box=b2 source=dom(3) space source-bytes=3..4 white-space=normal normalization=collapsed wrap=true original=\" \" processed=\" \"\n",
             "  box=b3 source=dom(4) box-start\n",
-            "  box=b4 source=dom(5) text bytes=1 source-bytes=3..4 size=20px transform=Uppercase(deferred) shaping=ScalarMapping\n",
-            "  box=b4 source=dom(5) space source-bytes=4..5\n",
+            "  box=b4 source=dom(5) text bytes=1 source-bytes=3..4 size=20px transform=uppercase shaping=ScalarMapping white-space=normal normalization=text original=\"b\" processed=\"B\"\n",
+            "  box=b4 source=dom(5) space source-bytes=4..5 white-space=normal normalization=collapsed wrap=true original=\" \" processed=\" \"\n",
             "  box=b5 source=dom(6) box-start\n",
-            "  box=b6 source=dom(7) text bytes=3 source-bytes=1..4 size=30px transform=Uppercase(deferred) shaping=ScalarMapping\n",
-            "  box=b6 source=dom(7) space source-bytes=4..5\n",
+            "  box=b6 source=dom(7) text bytes=3 source-bytes=1..4 size=30px transform=uppercase shaping=ScalarMapping white-space=normal normalization=text original=\"\\u{a0}c\" processed=\"\\u{a0}C\"\n",
+            "  box=b6 source=dom(7) space source-bytes=4..5 white-space=normal normalization=collapsed wrap=true original=\" \" processed=\" \"\n",
             "  box=b5 source=dom(6) box-end\n",
             "  box=b3 source=dom(4) box-end\n",
             "  box=b7 source=dom(8) box-start\n",
             "  box=b7 source=dom(8) box-end\n",
-            "  box=b8 source=dom(9) text bytes=1 source-bytes=1..2 size=10px transform=none shaping=ScalarMapping\n",
+            "  box=b8 source=dom(9) text bytes=1 source-bytes=1..2 size=10px transform=none shaping=ScalarMapping white-space=normal normalization=text original=\"d\" processed=\"d\"\n",
         ),
     );
     let key = RetainedLayoutKeySeed {
@@ -99,9 +99,9 @@ fn nested_inline_items_keep_tree_order_and_first_space_style() {
         [
             ("a", 1, 5.0),
             (" ", 1, 5.0),
-            ("b", 3, 10.0),
+            ("B", 3, 10.0),
             (" ", 3, 10.0),
-            ("\u{00a0}c", 5, 30.0),
+            ("\u{00a0}C", 5, 30.0),
             (" ", 5, 15.0),
             ("d", 1, 5.0),
         ],
@@ -152,18 +152,18 @@ fn anonymous_and_atomic_boxes_keep_separate_inline_contexts() {
     assert_eq!(
         output.to_inline_items_debug_snapshot(),
         concat!(
-            "version: 2\n",
+            "version: 3\n",
             "layout-inline-items\n",
             "context=b2 source=anonymous-block(anchor=2) items=3\n",
-            "  box=b3 source=dom(3) text bytes=6 source-bytes=0..6 size=16px transform=none shaping=ScalarMapping\n",
-            "  box=b3 source=dom(3) space source-bytes=6..7\n",
+            "  box=b3 source=dom(3) text bytes=6 source-bytes=0..6 size=16px transform=none shaping=ScalarMapping white-space=normal normalization=text original=\"before\" processed=\"before\"\n",
+            "  box=b3 source=dom(3) space source-bytes=6..7 white-space=normal normalization=collapsed wrap=true original=\" \" processed=\" \"\n",
             "  box=b4 source=dom(4) replaced kind=img\n",
             "context=b5 source=dom(5) items=1\n",
             "  box=b6 source=dom(6) replaced kind=img\n",
             "context=b7 source=anonymous-block(anchor=2) items=1\n",
             "  box=b8 source=dom(7) atomic-inline\n",
             "context=b8 source=dom(7) items=1\n",
-            "  box=b9 source=dom(8) text bytes=6 source-bytes=0..6 size=16px transform=none shaping=ScalarMapping\n",
+            "  box=b9 source=dom(8) text bytes=6 source-bytes=0..6 size=16px transform=none shaping=ScalarMapping white-space=normal normalization=text original=\"inside\" processed=\"inside\"\n",
         ),
     );
 
@@ -220,53 +220,20 @@ fn unsupported_block_inside_inline_is_a_boundary_without_outer_items_from_its_ch
     assert_eq!(
         output.to_inline_items_debug_snapshot(),
         concat!(
-            "version: 2\n",
+            "version: 3\n",
             "layout-inline-items\n",
             "context=b1 source=dom(2) items=7\n",
             "  box=b2 source=dom(3) box-start\n",
-            "  box=b3 source=dom(4) text bytes=4 source-bytes=0..4 size=16px transform=none shaping=ScalarMapping\n",
+            "  box=b3 source=dom(4) text bytes=4 source-bytes=0..4 size=16px transform=none shaping=ScalarMapping white-space=normal normalization=text original=\"left\" processed=\"left\"\n",
             "  box=b4 source=dom(5) unsupported\n",
-            "  box=b6 source=dom(7) text bytes=5 source-bytes=0..5 size=16px transform=none shaping=ScalarMapping\n",
-            "  box=b6 source=dom(7) space source-bytes=5..6\n",
-            "  box=b8 source=dom(11) text bytes=4 source-bytes=1..5 size=16px transform=none shaping=ScalarMapping\n",
+            "  box=b6 source=dom(7) text bytes=5 source-bytes=0..5 size=16px transform=none shaping=ScalarMapping white-space=normal normalization=text original=\"right\" processed=\"right\"\n",
+            "  box=b6 source=dom(7) space source-bytes=5..6 white-space=normal normalization=collapsed wrap=true original=\" \" processed=\" \"\n",
+            "  box=b8 source=dom(11) text bytes=4 source-bytes=1..5 size=16px transform=none shaping=ScalarMapping white-space=normal normalization=text original=\"last\" processed=\"last\"\n",
             "  box=b2 source=dom(3) box-end\n",
             "context=b4 source=dom(5) items=1\n",
-            "  box=b5 source=dom(6) text bytes=5 source-bytes=0..5 size=16px transform=none shaping=ScalarMapping\n",
+            "  box=b5 source=dom(6) text bytes=5 source-bytes=0..5 size=16px transform=none shaping=ScalarMapping white-space=normal normalization=text original=\"block\" processed=\"block\"\n",
         ),
     );
-}
-
-#[test]
-fn authored_white_space_uses_the_same_default_collapse_subset() {
-    for mode in [
-        "normal",
-        "nowrap",
-        "pre",
-        "pre-wrap",
-        "pre-line",
-        "break-spaces",
-    ] {
-        let dom = doc(vec![element(
-            2,
-            "div",
-            vec![("white-space", mode)],
-            vec![text(3, "  alpha\n\t beta ")],
-        )]);
-        let styled = css::build_style_tree(&dom, None);
-        let output = layout(&styled);
-        assert_eq!(
-            output.to_inline_items_debug_snapshot(),
-            concat!(
-                "version: 2\n",
-                "layout-inline-items\n",
-                "context=b1 source=dom(2) items=3\n",
-                "  box=b2 source=dom(3) text bytes=5 source-bytes=2..7 size=16px transform=none shaping=ScalarMapping\n",
-                "  box=b2 source=dom(3) space source-bytes=7..8\n",
-                "  box=b2 source=dom(3) text bytes=4 source-bytes=10..14 size=16px transform=none shaping=ScalarMapping\n",
-            ),
-            "white-space: {mode}",
-        );
-    }
 }
 
 #[test]
@@ -282,17 +249,18 @@ fn mixed_unicode_shaping_is_deferred_without_reordering_or_splitting_the_span() 
     assert_eq!(
         output.to_inline_items_debug_snapshot(),
         concat!(
-            "version: 2\nlayout-inline-items\n",
+            "version: 3\n",
+            "layout-inline-items\n",
             "context=b1 source=dom(2) items=9\n",
-            "  box=b2 source=dom(3) text bytes=1 source-bytes=0..1 size=16px transform=none shaping=ScalarMapping\n",
-            "  box=b2 source=dom(3) space source-bytes=1..2\n",
-            "  box=b2 source=dom(3) text bytes=5 source-bytes=2..7 size=16px transform=none shaping=DeferredUnicode\n",
-            "  box=b2 source=dom(3) space source-bytes=7..8\n",
-            "  box=b2 source=dom(3) text bytes=3 source-bytes=8..11 size=16px transform=none shaping=DeferredUnicode\n",
-            "  box=b2 source=dom(3) space source-bytes=11..12\n",
-            "  box=b2 source=dom(3) text bytes=11 source-bytes=12..23 size=16px transform=none shaping=DeferredUnicode\n",
-            "  box=b2 source=dom(3) space source-bytes=23..24\n",
-            "  box=b2 source=dom(3) text bytes=1 source-bytes=24..25 size=16px transform=none shaping=ScalarMapping\n",
+            "  box=b2 source=dom(3) text bytes=1 source-bytes=0..1 size=16px transform=none shaping=ScalarMapping white-space=normal normalization=text original=\"A\" processed=\"A\"\n",
+            "  box=b2 source=dom(3) space source-bytes=1..2 white-space=normal normalization=collapsed wrap=true original=\" \" processed=\" \"\n",
+            "  box=b2 source=dom(3) text bytes=5 source-bytes=2..7 size=16px transform=none shaping=DeferredUnicode white-space=normal normalization=text original=\"لاB\" processed=\"لاB\"\n",
+            "  box=b2 source=dom(3) space source-bytes=7..8 white-space=normal normalization=collapsed wrap=true original=\" \" processed=\" \"\n",
+            "  box=b2 source=dom(3) text bytes=3 source-bytes=8..11 size=16px transform=none shaping=DeferredUnicode white-space=normal normalization=text original=\"e\\u{301}\" processed=\"e\\u{301}\"\n",
+            "  box=b2 source=dom(3) space source-bytes=11..12 white-space=normal normalization=collapsed wrap=true original=\" \" processed=\" \"\n",
+            "  box=b2 source=dom(3) text bytes=11 source-bytes=12..23 size=16px transform=none shaping=DeferredUnicode white-space=normal normalization=text original=\"👩\\u{200d}💻\" processed=\"👩\\u{200d}💻\"\n",
+            "  box=b2 source=dom(3) space source-bytes=23..24 white-space=normal normalization=collapsed wrap=true original=\" \" processed=\" \"\n",
+            "  box=b2 source=dom(3) text bytes=1 source-bytes=24..25 size=16px transform=none shaping=ScalarMapping white-space=normal normalization=text original=\"Z\" processed=\"Z\"\n",
         )
     );
 

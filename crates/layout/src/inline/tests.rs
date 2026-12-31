@@ -420,6 +420,7 @@ fn space_measurement_matches_rendered_space() {
             source_range: None,
         },
         InlineToken::Space {
+            wraps: true,
             style: &style,
             ctx: ctx.clone(),
             source_range: None,
@@ -1036,5 +1037,39 @@ fn al8_intrinsic_sizing_assigns_inline_edges_to_the_run_on_their_side_of_the_bre
         };
         assert_eq!(first.rect.width, min);
         assert_eq!(second.rect.width, 10.0);
+    }
+}
+
+#[test]
+fn am6_intrinsic_sizes_use_normalized_text_and_the_same_wrap_boundaries() {
+    for (mode, min, max) in [
+        ("normal", 50.0, 100.0),
+        ("nowrap", 100.0, 100.0),
+        ("pre", 100.0, 100.0),
+        ("pre-wrap", 50.0, 100.0),
+        ("pre-line", 50.0, 80.0),
+        ("break-spaces", 60.0, 100.0),
+    ] {
+        let dom = html::internal::node_element_from_parts(
+            Id(1),
+            html::internal::html_name("div"),
+            Vec::new(),
+            vec![
+                ("white-space".into(), mode.into()),
+                ("text-transform".into(), "uppercase".into()),
+            ],
+            vec![Node::Text {
+                id: Id(2),
+                text: "ßﬃ  ab \n c".into(),
+            }],
+        );
+        let styled = css::build_style_tree(&dom, None);
+        let owner = crate::layout_block_tree(&styled, 320.0, &TestMeasurer, None);
+        for source in [&owner, &owner.children[0]] {
+            let (sizes, _) =
+                super::intrinsic::intrinsic_sizes_for_layout_box(&TestMeasurer, source);
+            assert_eq!(sizes.min_content_inline_size().get(), min, "{mode}");
+            assert_eq!(sizes.max_content_inline_size().get(), max, "{mode}");
+        }
     }
 }

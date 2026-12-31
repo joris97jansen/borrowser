@@ -3,7 +3,7 @@
 use crate::{
     BoxKind, FlowParticipation, ListMarker, PositionedContainingBlockStrategy, PositioningScheme,
     ReplacedElementInfoProvider, ReplacedElementPresentation, ReplacedKind,
-    replaced_element_presentation, text::is_html_ascii_whitespace,
+    inline::text_can_be_elided, replaced_element_presentation,
 };
 use css::{Display, StyledNode};
 use html::Node;
@@ -66,8 +66,8 @@ fn generated_children<'style_tree, 'dom>(
     })
 }
 
-fn is_collapsible_text(node: &Node) -> bool {
-    matches!(node, Node::Text { text, .. } if text.chars().all(is_html_ascii_whitespace))
+fn is_collapsible_text(styled: &StyledNode<'_>) -> bool {
+    matches!(styled.node, Node::Text { text, .. } if text_can_be_elided(text, styled.style.white_space()))
 }
 
 fn direct_child_flow<'style_tree, 'dom: 'style_tree>(
@@ -79,7 +79,7 @@ fn direct_child_flow<'style_tree, 'dom: 'style_tree>(
 
     for (child, principal) in children {
         match principal.parent_flow() {
-            ParentFlow::Inline if !(elide_collapsible_text && is_collapsible_text(child.node)) => {
+            ParentFlow::Inline if !(elide_collapsible_text && is_collapsible_text(child)) => {
                 has_inline = true;
             }
             ParentFlow::Block | ParentFlow::Float => has_block = true,
@@ -190,7 +190,7 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
                             // Decide once per segment before allocating a wrapper. Leading
                             // text in a surviving segment opens it at the same place as AL2.
                             let omit = elide_collapsible_text
-                                && is_collapsible_text(child.node)
+                                && is_collapsible_text(child)
                                 && !children
                                     .clone()
                                     .take_while(|(_, next)| {
@@ -201,7 +201,7 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
                                     })
                                     .any(|(next_child, next)| {
                                         matches!(next.parent_flow(), ParentFlow::Inline)
-                                            && !is_collapsible_text(next_child.node)
+                                            && !is_collapsible_text(next_child)
                                     });
                             run = if omit {
                                 InlineRun::Omitted

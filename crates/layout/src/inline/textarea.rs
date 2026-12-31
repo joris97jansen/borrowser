@@ -65,6 +65,7 @@ fn tokenize_textarea_value<'style_tree>(
         tokens.push(match separator {
             "\r" | "\n" => InlineToken::HardBreak { source_range },
             _ => InlineToken::Space {
+                wraps: true,
                 style,
                 ctx: InlineContext::default(),
                 source_range,

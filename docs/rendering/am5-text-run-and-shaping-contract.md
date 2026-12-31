@@ -18,11 +18,9 @@ across boxes, break selection and placement. Paint consumes placed fragments.
   span. A collapsed space maps to the first contributing separator, which also
   supplies its style. This mapping lives at collection, before width-dependent
   trimming and line placement.
-- `text-transform: none` preserves the input. The other computed values are
-  recorded as deferred. [AM6](https://github.com/joris97jansen/borrowser/issues/1167)
-  will supply transformed text before measurement, with source spans kept
-  independently of output length. The case mapping and processing order are
-  specified in [CSS Text Level 3 §2, 30 September 2024](https://www.w3.org/TR/2024/CRD-css-text-3-20240930/#transforming).
+- [AM6 whitespace and case processing](am6-whitespace-and-text-transform.md)
+  supplies normalized and transformed text before measurement, with source
+  spans kept independently of output length.
 - Each span goes to the current backend as one logical `ShapingRun`. Shaping
   boundaries do not introduce new line breaks. Existing document line fitting
   and intrinsic sizing still group text across inline style boundaries when
@@ -57,8 +55,9 @@ those exact glyph IDs and outlines through Paint requires a future handoff
 with the resolved face and positioned glyph clusters. AM5 records support
 and coverage without claiming that the desktop uses the static inventory.
 
-`to_inline_items_debug_snapshot` v2 records item order, source identity and
-UTF-8 offsets, font size, transform status, and shaping mode without storing
-document text. `text_measurement_debug_snapshot` records the font decision,
-advance sources and missing or unknown coverage for an individual span. Both
-are internal regression contracts.
+`to_inline_items_debug_snapshot` v3 records item order, source identity and
+UTF-8 offsets, font size, shaping mode, and the original and processed text
+with its whitespace and transform decisions.
+`text_measurement_debug_snapshot` records the font decision, advance sources
+and missing or unknown coverage for an individual span. Both are internal
+regression contracts.

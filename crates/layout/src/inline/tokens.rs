@@ -8,6 +8,7 @@ use crate::{LayoutBox, ReplacedKind};
 
 use super::get_attr;
 use super::items::{InlineFormattingContext, InlineItemKind};
+use super::runs::PreservedSpace;
 use super::types::{InlineAction, InlineActionKind};
 
 #[derive(Clone, Default)]
@@ -61,7 +62,7 @@ impl InlineContext {
 
 // Internal token representation after whitespace processing.
 // Not exported outside inline; only used within this module tree.
-// A document Space is a collapsed run. Textarea values preserve each space.
+// A document Space is collapsed. Preserved text keeps its measured advance.
 // Box/Replaced sizes are border-box sizes. The engine derives margin-box advances.
 // Only text-control tokens carry byte ranges for editing and hit-testing.
 #[derive(Clone)]
@@ -76,7 +77,14 @@ pub(super) enum InlineToken<'style_tree, 'dom> {
         style: &'style_tree ComputedStyle,
         ctx: InlineContext,
         source_range: Option<(usize, usize)>,
-    }, // a single collapsible space
+        wraps: bool,
+    }, // collapsible in document text
+    PreservedSpace {
+        text: String,
+        style: &'style_tree ComputedStyle,
+        ctx: InlineContext,
+        mode: PreservedSpace,
+    },
     /// Force a new line (e.g. preserved '\n' in `<textarea>`).
     HardBreak {
         source_range: Option<(usize, usize)>,
@@ -132,24 +140,40 @@ pub(super) fn collect_inline_tokens_for_block_layout<'style_tree, 'dom>(
                 contexts.pop();
                 tokens.push(InlineToken::End(source));
             }
-            InlineItemKind::Text { run, .. } => tokens.push(InlineToken::Word {
-                text: run.text.to_owned(),
-                style: run.style,
-                ctx: InlineContext {
+            InlineItemKind::Text {
+                text, preserved, ..
+            } => {
+                let ctx = InlineContext {
                     text_source: Some(source.box_id()),
                     ..ctx.clone()
-                },
-                source_range: None,
-            }),
-            InlineItemKind::Space { .. } => tokens.push(InlineToken::Space {
+                };
+                let text = text.into_owned();
+                tokens.push(if preserved {
+                    InlineToken::PreservedSpace {
+                        text,
+                        style,
+                        ctx,
+                        mode: PreservedSpace::from_white_space(style.white_space()),
+                    }
+                } else {
+                    InlineToken::Word {
+                        text,
+                        style,
+                        ctx,
+                        source_range: None,
+                    }
+                });
+            }
+            InlineItemKind::Space { wraps, .. } => tokens.push(InlineToken::Space {
                 style,
                 ctx: InlineContext {
                     text_source: Some(source.box_id()),
                     ..ctx.clone()
                 },
                 source_range: None,
+                wraps,
             }),
-            InlineItemKind::ForcedBreak => {
+            InlineItemKind::ForcedBreak(_) => {
                 tokens.push(InlineToken::HardBreak { source_range: None })
             }
             InlineItemKind::AtomicInline => tokens.push(InlineToken::Box {

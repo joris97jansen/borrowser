@@ -1,4 +1,4 @@
-use css::ComputedStyle;
+use css::{ComputedStyle, values::WhiteSpace};
 
 use crate::float::FloatExclusions;
 use crate::{Rectangle, TextMeasurer};
@@ -19,6 +19,7 @@ pub(super) enum LineOutput {
 }
 
 pub(super) struct DocumentFlow {
+    pub(super) white_space: WhiteSpace,
     pub(super) rect: Rectangle,
     pub(super) top: Progress,
     pub(super) inline: Progress,
@@ -134,6 +135,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
         let options = InlineLayoutOptions::html_defaults();
         let mut engine = Self::new(measurer, rect, block_style, options, height);
         engine.document = Some(DocumentFlow {
+            white_space: block_style.white_space(),
             rect,
             top: Progress::default().plus(options.padding),
             inline: Progress::default(),
@@ -198,6 +200,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
                         style,
                         ctx,
                         source_range,
+                        ..
                     } => {
                         self.layout_space_token(style, ctx, source_range);
                     }
