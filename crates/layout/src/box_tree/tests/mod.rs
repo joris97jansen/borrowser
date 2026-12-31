@@ -7,6 +7,7 @@ mod display;
 mod fixed_sticky;
 mod floats;
 mod formatting;
+mod fragmentation;
 mod generation;
 mod image_sizing;
 mod inline_items;

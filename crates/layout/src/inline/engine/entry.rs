@@ -32,18 +32,30 @@ pub fn layout_inline_paint_fragments<'style_tree, 'dom>(
     measurer: &dyn TextMeasurer,
     block: &'style_tree LayoutBox<'style_tree, 'dom>,
 ) -> Vec<LineBox<'style_tree, 'dom>> {
+    placed_document_lines(measurer, block, LineOutput::Paint)
+}
+
+/// Project line placement with every ordinary inline slice, including those
+/// without a background or border.
+pub(crate) fn layout_document_fragments<'style_tree, 'dom>(
+    measurer: &dyn TextMeasurer,
+    block: &'style_tree LayoutBox<'style_tree, 'dom>,
+) -> Vec<LineBox<'style_tree, 'dom>> {
+    placed_document_lines(measurer, block, LineOutput::All)
+}
+
+fn placed_document_lines<'style_tree, 'dom>(
+    measurer: &dyn TextMeasurer,
+    block: &'style_tree LayoutBox<'style_tree, 'dom>,
+    output: LineOutput,
+) -> Vec<LineBox<'style_tree, 'dom>> {
     if !block.establishes_inline_formatting_context()
         || block.used_content_size.is_none()
         || block.flow_border_box().is_none()
     {
         return Vec::new();
     }
-    layout_for_paint(
-        measurer,
-        block.visual_content_rect(),
-        block,
-        LineOutput::Paint,
-    )
+    layout_for_paint(measurer, block.visual_content_rect(), block, output)
 }
 
 fn layout_for_paint<'style_tree, 'dom>(

@@ -405,13 +405,16 @@ automatic stacking contexts remain deferred.
 [AN7](rendering/an7-float-placement.md) supplies physical float placement and
 avoidance for the supported subset. [AN8](rendering/an7-float-placement.md#an8-clearance)
 adds physical clearance against earlier floats in the same context.
+[AN9](rendering/an9-continuous-fragment-output.md) exposes continuous box
+fragments, existing line fragments, and typed break controls and candidates
+from Layout. Page and column fragmentainers and break execution remain deferred.
 
 Missing or incomplete after AL:
 
 - full float placement and avoidance, logical `clear`, and dynamic
   recomputation of adjoining parent margins around potential clearance
 - complete absolute and fixed placement and scroll-dependent sticky adjustment
-- fragmentation and pagination
+- break selection and continuation across page and column fragmentainers
 - writing modes and logical-axis remapping
 - CSS Grid, table layout, multi-column layout, CSS regions and broader
   flexbox behavior beyond the [Z subset](rendering/z1-flex-layout-architecture-contract.md)

@@ -20,7 +20,9 @@ mod types;
 mod tests;
 
 pub use button::button_label_from_layout;
+pub(crate) use debug::append_lines_debug;
 pub(crate) use dom_attrs::get_attr;
+pub(crate) use engine::layout_document_fragments;
 pub use engine::{
     layout_inline_content_for_paint, layout_inline_for_paint, layout_inline_paint_fragments,
 };

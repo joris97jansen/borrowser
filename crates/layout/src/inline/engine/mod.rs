@@ -6,6 +6,7 @@ mod state;
 mod text;
 
 pub(super) use entry::layout_document_debug_lines;
+pub(crate) use entry::layout_document_fragments;
 #[cfg(test)]
 pub(crate) use entry::layout_tokens;
 pub use entry::{

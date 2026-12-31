@@ -139,6 +139,8 @@ breaks. These facts can be exposed in continuous layout without executing a
 page or column break. Where break execution is supported, Layout selects the
 break and owns the continuation and the resulting placements. Layout also
 owns any future rules for fragmenting positioned and floated content.
+[AN9 continuous fragments](an9-continuous-fragment-output.md) records the
+implemented projection and break metadata.
 [CSS Fragmentation Level 3 §§2–4](https://www.w3.org/TR/2018/CR-css-break-3-20181204/#fragmentation-model),
 the 4 December 2018 Candidate Recommendation.
 

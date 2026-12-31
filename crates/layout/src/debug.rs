@@ -91,6 +91,72 @@ impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
         out
     }
 
+    /// Internal AN9 snapshot of physical fragments and candidate break boundaries.
+    pub fn to_fragmentation_debug_snapshot(&self, measurer: &dyn crate::TextMeasurer) -> String {
+        use crate::{BreakOpportunity, FragmentationContext};
+
+        let fragments = self.fragments(measurer);
+        let mut out = String::from("version: 1\nlayout-fragmentation\n");
+        match fragments.context {
+            FragmentationContext::Continuous => {
+                out.push_str("context: continuous\nfragmentainers: 0\n");
+            }
+        }
+        let space_label = |space: Option<crate::BoxId>| {
+            space.map_or_else(|| "document".to_owned(), box_id_debug_label)
+        };
+        for fragment in fragments.box_fragments {
+            write!(
+                out,
+                "box-fragment box={} space={} border=({})",
+                box_id_debug_label(fragment.source),
+                space_label(fragment.coordinate_space),
+                rectangle_debug_label(fragment.border_rect),
+            )
+            .expect("write snapshot");
+            if let Some(clip) = fragment.overflow_clip {
+                write!(out, " {}", clip.as_debug_label()).expect("write snapshot");
+            }
+            if let Some(controls) = fragment.break_controls {
+                write!(
+                    out,
+                    " break-before={:?} break-after={:?} break-inside={:?}",
+                    controls.before, controls.after, controls.inside,
+                )
+                .expect("write snapshot");
+            }
+            out.push('\n');
+        }
+        for inline in fragments.inline_fragments {
+            writeln!(
+                out,
+                "inline-fragments owner={} space={} lines={}",
+                box_id_debug_label(inline.owner),
+                space_label(inline.coordinate_space),
+                inline.lines.len(),
+            )
+            .expect("write snapshot");
+            crate::inline::append_lines_debug(&mut out, &inline.lines);
+        }
+        for opportunity in fragments.break_opportunities {
+            match opportunity {
+                BreakOpportunity::BetweenBlocks { previous, next } => writeln!(
+                    out,
+                    "break-opportunity between-blocks previous={} next={}",
+                    box_id_debug_label(previous),
+                    box_id_debug_label(next),
+                ),
+                BreakOpportunity::BetweenLines { owner, next_line } => writeln!(
+                    out,
+                    "break-opportunity between-lines owner={} next-line={next_line}",
+                    box_id_debug_label(owner),
+                ),
+            }
+            .expect("write snapshot");
+        }
+        out
+    }
+
     /// Internal evidence in layout order. Only typed geometry and decision
     /// labels cross this boundary, never image addresses or DOM strings.
     pub fn to_image_sizing_debug_snapshot(&self) -> String {
