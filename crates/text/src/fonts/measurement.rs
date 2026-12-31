@@ -3,6 +3,8 @@ use std::fmt::Write;
 use css::{ComputedStyle, Length};
 use owned_ttf_parser::{AsFaceRef, Face, GlyphId, LineMetrics, OwnedFace};
 
+use crate::runs::{ShapingMode, ShapingRun, TextRun};
+
 use super::{FontFaceId, FontProvider, FontRequest, FontSelection, select_font};
 
 pub use owned_ttf_parser::FaceParsingError as FontDataError;
@@ -62,10 +64,19 @@ impl FontMetrics {
     }
 }
 
-/// Logical measurement of a single unshaped run, independent of wrapping.
+/// Mapping coverage of the selected face, independent of shaping or advances.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlyphCoverage {
+    Unknown,
+    Known { missing: usize },
+}
+
+/// Logical measurement of one shaping input, independent of wrapping.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MeasuredRun {
     pub face_id: Option<FontFaceId>,
+    pub shaping: ShapingMode,
+    pub coverage: GlyphCoverage,
     pub advance_width: f32,
     pub metrics: FontMetrics,
 }
@@ -77,8 +88,13 @@ pub fn font_metrics(provider: &dyn FontProvider, style: &ComputedStyle) -> FontM
 
 /// Measures the supplied text literally in the selected face, in CSS px.
 pub fn measure_text(provider: &dyn FontProvider, style: &ComputedStyle, text: &str) -> MeasuredRun {
-    let (selection, data, em_size) = resolve_face(provider, style);
-    measure_run(selection, data, em_size, text, |_| {})
+    measure_shaping_run(provider, TextRun { text, style }.shaping_run())
+}
+
+/// Measures in logical order using scalar advances, including for deferred runs.
+pub fn measure_shaping_run(provider: &dyn FontProvider, run: ShapingRun<'_, '_>) -> MeasuredRun {
+    let (selection, data, em_size) = resolve_face(provider, run.input().style);
+    measure_run(selection, data, em_size, run, |_| {})
 }
 
 fn resolve_face<'provider>(
@@ -184,14 +200,19 @@ fn measure_run(
     selection: FontSelection<'_>,
     data: Option<&FontFaceData>,
     em_size: f32,
-    text: &str,
+    run: ShapingRun<'_, '_>,
     mut trace_advance: impl FnMut(AdvanceSource),
 ) -> MeasuredRun {
     let face = data.map(|data| data.face.as_face_ref());
     let mut advance_em = 0.0;
-    for ch in text.chars() {
+    let mut missing = 0;
+    for ch in run.input().text.chars() {
         let (advance, source) = scalar_advance(face, ch);
         advance_em += advance;
+        missing += usize::from(matches!(
+            source,
+            AdvanceSource::Notdef | AdvanceSource::SyntheticMissingGlyph
+        ));
         trace_advance(source);
     }
 
@@ -199,6 +220,12 @@ fn measure_run(
         face_id: match selection {
             FontSelection::Matched { face, .. } => Some(face.id),
             FontSelection::Unavailable => None,
+        },
+        shaping: run.mode(),
+        coverage: if face.is_some() {
+            GlyphCoverage::Known { missing }
+        } else {
+            GlyphCoverage::Unknown
         },
         advance_width: (advance_em * f64::from(em_size)).min(f64::from(MAX_MEASUREMENT_PX)) as f32,
         metrics: scaled_metrics(data, em_size),
@@ -241,20 +268,18 @@ pub fn text_measurement_debug_snapshot(
     text: &str,
 ) -> String {
     let (selection, data, em_size) = resolve_face(provider, style);
-    let (mut mapped, mut notdef, mut missing, mut synthetic, mut controls) = (0, 0, 0, 0, 0);
-    let run = measure_run(selection, data, em_size, text, |source| match source {
+    let (mut mapped, mut notdef, mut synthetic, mut controls) = (0, 0, 0, 0);
+    let shaping = TextRun { text, style }.shaping_run();
+    let run = measure_run(selection, data, em_size, shaping, |source| match source {
         AdvanceSource::Mapped => mapped += 1,
-        AdvanceSource::Notdef => {
-            notdef += 1;
-            missing += 1;
-        }
-        AdvanceSource::SyntheticMissingGlyph => {
-            synthetic += 1;
-            missing += 1;
-        }
-        AdvanceSource::Synthetic => synthetic += 1,
+        AdvanceSource::Notdef => notdef += 1,
+        AdvanceSource::SyntheticMissingGlyph | AdvanceSource::Synthetic => synthetic += 1,
         AdvanceSource::LayoutControl => controls += 1,
     });
+    let (coverage, missing) = match run.coverage {
+        GlyphCoverage::Unknown => ("unknown", 0),
+        GlyphCoverage::Known { missing } => ("known", missing),
+    };
     let mut out = String::new();
     match selection {
         FontSelection::Matched { face, source } => writeln!(
@@ -311,9 +336,10 @@ pub fn text_measurement_debug_snapshot(
     .unwrap();
     writeln!(
         out,
-        "run bytes={} advance={:.3} mapped={mapped} missing={missing} notdef={notdef} synthetic={synthetic} controls={controls}",
+        "run bytes={} advance={:.3} mapped={mapped} missing={missing} notdef={notdef} synthetic={synthetic} controls={controls} shaping={:?} coverage={coverage}",
         text.len(),
-        run.advance_width
+        run.advance_width,
+        run.shaping
     )
     .unwrap();
     out

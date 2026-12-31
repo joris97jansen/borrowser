@@ -1,6 +1,7 @@
 use crate::replaced::length::Range as ImageRange;
 use crate::replaced::size::intrinsic_image;
 use crate::text::is_html_ascii_whitespace;
+use ::text::runs::TextRun;
 use css::{ComputedStyle, Length};
 use html::Node;
 
@@ -10,7 +11,7 @@ use crate::{
 };
 
 use super::geometry::InlineEdge;
-use super::items::{InlineFormattingContext, InlineItemKind, InlineTextItem};
+use super::items::{InlineFormattingContext, InlineItemKind};
 use super::progress::Progress;
 use super::runs::{RunItem, document_runs};
 use super::{button::button_label_from_layout, dom_attrs::get_attr};
@@ -130,8 +131,8 @@ fn inline_formatting_context_intrinsic_contributions(
     for item in context.items {
         let source = item.source;
         let (kind, advance) = match item.kind {
-            InlineItemKind::Text(InlineTextItem::Run(text)) => {
-                let width = non_negative_measure(measurer, text, source.style);
+            InlineItemKind::Text { run, .. } => {
+                let width = non_negative_run_measure(measurer, run);
                 (
                     RunItem::Word,
                     IntrinsicAdvance::Size {
@@ -140,11 +141,17 @@ fn inline_formatting_context_intrinsic_contributions(
                     },
                 )
             }
-            InlineItemKind::Text(InlineTextItem::Space) => (
+            InlineItemKind::Space { .. } => (
                 RunItem::Space,
                 IntrinsicAdvance::Size {
                     min: 0.0,
-                    max: non_negative_measure(measurer, " ", source.style),
+                    max: non_negative_run_measure(
+                        measurer,
+                        TextRun {
+                            text: " ",
+                            style: source.style,
+                        },
+                    ),
                 },
             ),
             InlineItemKind::AtomicInline | InlineItemKind::Replaced(_) => {
@@ -157,7 +164,7 @@ fn inline_formatting_context_intrinsic_contributions(
                     },
                 )
             }
-            InlineItemKind::Text(InlineTextItem::ForcedBreak) => (
+            InlineItemKind::ForcedBreak => (
                 RunItem::ForcedBreak,
                 IntrinsicAdvance::Size { min: 0.0, max: 0.0 },
             ),
@@ -221,14 +228,14 @@ struct InlineContributionCollector {
 
 impl InlineContributionCollector {
     fn push_run(&mut self, measurer: &dyn TextMeasurer, text: &str, style: &ComputedStyle) {
-        let width = non_negative_measure(measurer, text, style);
+        let width = non_negative_run_measure(measurer, TextRun { text, style });
         self.line += width;
         self.word += width;
         self.min_content = self.min_content.max(self.word);
     }
 
     fn push_space(&mut self, measurer: &dyn TextMeasurer, style: &ComputedStyle) {
-        self.line += non_negative_measure(measurer, " ", style);
+        self.line += non_negative_run_measure(measurer, TextRun { text: " ", style });
         self.word = 0.0;
     }
 
@@ -387,7 +394,14 @@ fn participates_in_parent_inline_flow(node: &LayoutBox<'_, '_>) -> bool {
 }
 
 fn non_negative_measure(measurer: &dyn TextMeasurer, text: &str, style: &ComputedStyle) -> f32 {
-    let width = measurer.measure(text, style);
+    non_negative_advance(measurer.measure(text, style))
+}
+
+fn non_negative_run_measure(measurer: &dyn TextMeasurer, run: TextRun<'_, '_>) -> f32 {
+    non_negative_advance(measurer.measure_run(run.shaping_run()))
+}
+
+fn non_negative_advance(width: f32) -> f32 {
     if width.is_finite() && width > 0.0 {
         width
     } else {

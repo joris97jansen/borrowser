@@ -318,6 +318,43 @@ fn textarea_breaks_long_unbroken_runs_with_source_ranges() {
 }
 
 #[test]
+fn textarea_prefixes_and_placement_share_string_measurement() {
+    struct RunMeasurer;
+
+    impl TextMeasurer for RunMeasurer {
+        fn measure(&self, text: &str, _: &ComputedStyle) -> f32 {
+            text.chars().count() as f32 * 4.0
+        }
+
+        fn measure_run(&self, run: ::text::runs::ShapingRun<'_, '_>) -> f32 {
+            run.input().text.chars().count() as f32
+        }
+
+        fn line_height(&self, _: &ComputedStyle) -> f32 {
+            12.0
+        }
+    }
+
+    let rect = Rectangle {
+        x: 0.0,
+        y: 0.0,
+        width: 8.0,
+        height: 100.0,
+    };
+    let style = ComputedStyle::initial();
+    let lines = crate::inline::layout_textarea_value_for_paint(&RunMeasurer, rect, &style, "aéaa");
+    assert_eq!(lines.len(), 2);
+    for (line, range) in lines.iter().zip([(0, 3), (3, 5)]) {
+        assert_eq!(line.source_range, Some(range));
+        let [fragment] = line.fragments.as_slice() else {
+            panic!("expected one fragment")
+        };
+        assert_eq!(fragment.source_range, Some(range));
+        assert_eq!(fragment.advance_rect.rect().width, 8.0);
+    }
+}
+
+#[test]
 fn baseline_for_text_only_line_matches_strut() {
     let measurer = TestMeasurer;
     let style = style_with(

@@ -1,18 +1,23 @@
 //! Layout-owned inline content before measurement and line placement.
 
+use std::ops::Range;
+
+use ::text::runs::TextRun;
+use css::{Length, values::TextTransform};
 use html::Node;
 
 use crate::text::is_html_ascii_whitespace;
 use crate::{BoxKind, InlineFormattingParticipation, LayoutBox, ReplacedKind};
 
-pub(super) enum InlineTextItem<'text> {
-    Run(&'text str),
-    Space,
-    ForcedBreak,
-}
-
 pub(super) enum InlineItemKind<'text> {
-    Text(InlineTextItem<'text>),
+    Text {
+        run: TextRun<'text, 'text>,
+        source_bytes: Range<usize>,
+    },
+    Space {
+        source_byte: usize,
+    },
+    ForcedBreak,
     BoxStart,
     BoxEnd,
     AtomicInline,
@@ -63,7 +68,7 @@ fn text_segments(text: &str) -> impl Iterator<Item = (&str, bool)> {
 #[derive(Default)]
 struct ItemCollector<'layout, 'dom> {
     items: Vec<InlineItem<'layout, 'dom>>,
-    pending_space: Option<(usize, SourceBox<'layout, 'dom>)>,
+    pending_space: Option<(usize, SourceBox<'layout, 'dom>, usize)>,
     has_content: bool,
 }
 
@@ -81,13 +86,26 @@ impl<'layout, 'dom> ItemCollector<'layout, 'dom> {
                 let Node::Text { text, .. } = source.node.node else {
                     unreachable!("text-run participation requires a text source");
                 };
-                for (run, followed_by_space) in text_segments(text) {
-                    if !run.is_empty() {
-                        self.push_content(source, Text(InlineTextItem::Run(run)));
+                let mut start = 0;
+                for (text, followed_by_space) in text_segments(text) {
+                    let end = start + text.len();
+                    if !text.is_empty() {
+                        self.push_content(
+                            source,
+                            Text {
+                                run: TextRun {
+                                    text,
+                                    style: source.style,
+                                },
+                                source_bytes: start..end,
+                            },
+                        );
                     }
                     if followed_by_space && self.has_content && self.pending_space.is_none() {
-                        self.pending_space = Some((self.items.len(), source));
+                        self.pending_space = Some((self.items.len(), source, end));
                     }
+                    // Every separator in the current collapse subset is one byte.
+                    start = end + usize::from(followed_by_space);
                 }
             }
             InlineFormattingParticipation::InlineContainer => {
@@ -99,7 +117,7 @@ impl<'layout, 'dom> ItemCollector<'layout, 'dom> {
                     self.has_content = false;
                     self.items.push(InlineItem {
                         source,
-                        kind: Text(InlineTextItem::ForcedBreak),
+                        kind: ForcedBreak,
                     });
                     return;
                 }
@@ -138,14 +156,14 @@ impl<'layout, 'dom> ItemCollector<'layout, 'dom> {
     }
 
     fn push_content(&mut self, source: SourceBox<'layout, 'dom>, kind: InlineItemKind<'layout>) {
-        if let Some((index, space_source)) = self.pending_space.take() {
+        if let Some((index, space_source, source_byte)) = self.pending_space.take() {
             // Insert at the original position, inside the original style boundary.
             // Only intervening boundaries can move, and each moves at most once.
             self.items.insert(
                 index,
                 InlineItem {
                     source: space_source,
-                    kind: InlineItemKind::Text(InlineTextItem::Space),
+                    kind: InlineItemKind::Space { source_byte },
                 },
             );
         }
@@ -158,7 +176,7 @@ impl crate::LayoutPhaseOutput<'_, '_> {
     /// Internal evidence for inline collection, ordered by generated box and
     /// normalized item order. Text lengths omit document content.
     pub fn to_inline_items_debug_snapshot(&self) -> String {
-        let mut out = String::from("version: 1\nlayout-inline-items\n");
+        let mut out = String::from("version: 2\nlayout-inline-items\n");
         append_inline_contexts(&mut out, self.root());
         out
     }
@@ -181,11 +199,24 @@ fn append_inline_contexts(out: &mut String, owner: &LayoutBox<'_, '_>) {
         .expect("write snapshot");
         for item in context.items {
             let label = match item.kind {
-                InlineItemKind::Text(InlineTextItem::Run(text)) => {
-                    format!("text bytes={}", text.len())
+                InlineItemKind::Text { run, source_bytes } => {
+                    let Length::Px(font_size) = run.style.font_size();
+                    let transform = match run.style.text_transform() {
+                        TextTransform::None => "none".into(),
+                        deferred => format!("{deferred:?}(deferred)"),
+                    };
+                    format!(
+                        "text bytes={} source-bytes={}..{} size={font_size}px transform={transform} shaping={:?}",
+                        run.text.len(),
+                        source_bytes.start,
+                        source_bytes.end,
+                        run.shaping_run().mode(),
+                    )
                 }
-                InlineItemKind::Text(InlineTextItem::Space) => "space".into(),
-                InlineItemKind::Text(InlineTextItem::ForcedBreak) => "forced-break".into(),
+                InlineItemKind::Space { source_byte } => {
+                    format!("space source-bytes={source_byte}..{}", source_byte + 1)
+                }
+                InlineItemKind::ForcedBreak => "forced-break".into(),
                 InlineItemKind::BoxStart => "box-start".into(),
                 InlineItemKind::BoxEnd => "box-end".into(),
                 InlineItemKind::AtomicInline => "atomic-inline".into(),

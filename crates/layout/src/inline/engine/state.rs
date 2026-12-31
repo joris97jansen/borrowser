@@ -64,7 +64,14 @@ pub(super) fn measure_inline_advance(
     text: &str,
     style: &ComputedStyle,
 ) -> f32 {
-    let width = measurer.measure(text, style);
+    normalize_inline_advance(measurer, style, measurer.measure(text, style))
+}
+
+pub(super) fn normalize_inline_advance(
+    measurer: &dyn TextMeasurer,
+    style: &ComputedStyle,
+    width: f32,
+) -> f32 {
     if width.is_finite() && width > 0.0 {
         width
     } else if width == 0.0 && measurer.accepts_zero_advance(style) {

@@ -3,9 +3,11 @@ use css::{
     values::{FontStyle, FontWeight, GenericFontFamily},
 };
 use text::fonts::{
-    FontCatalog, FontFace, FontFaceData, FontFaceId, FontMetrics, font_metrics, measure_text,
-    text_measurement_debug_snapshot,
+    FontCatalog, FontFace, FontFaceData, FontFaceId, FontMetrics, GlyphCoverage, font_metrics,
+    measure_shaping_run, measure_text, text_measurement_debug_snapshot,
 };
+
+use text::runs::{ShapingMode, TextRun};
 
 const FONT: &[u8] = include_bytes!("fixtures/measurement.ttf");
 
@@ -61,7 +63,17 @@ fn set_field(font: &mut [u8], tag: &[u8; 4], field_offset: usize, value: i16) {
 #[test]
 fn extracts_metrics_and_scales_measurement_with_computed_font_size() {
     let fonts = regular(FONT.to_vec());
-    let run = measure_text(&fonts, &size(20.0), "AB");
+    let style = size(20.0);
+    let run = measure_shaping_run(
+        &fonts,
+        TextRun {
+            text: "AB",
+            style: &style,
+        }
+        .shaping_run(),
+    );
+    assert_eq!(run.shaping, ShapingMode::ScalarMapping);
+    assert_eq!(run.coverage, GlyphCoverage::Known { missing: 0 });
     assert_eq!(run.face_id, Some(FontFaceId(1)));
     assert_eq!(run.advance_width, 26.0);
     assert_eq!(
@@ -151,13 +163,18 @@ fn measures_whitespace_literally_and_empty_runs_keep_face_metrics() {
 #[test]
 fn reports_missing_glyphs_and_measures_them_using_notdef() {
     let fonts = regular(FONT.to_vec());
+    // Coverage and shaping are independent. C is a simple scalar with no mapping.
+    let missing = measure_text(&fonts, &size(10.0), "AC");
+    assert_eq!(missing.shaping, ShapingMode::ScalarMapping);
+    assert_eq!(missing.coverage, GlyphCoverage::Known { missing: 1 });
+    assert_eq!(missing.advance_width, 10.5);
     assert_eq!(
         text_measurement_debug_snapshot(&fonts, &size(10.0), "A Ω\t"),
         concat!(
             "face=1 family=\"Test Metrics\" source=RequestedFamily(0) data=opentype\n",
             "metrics vertical=os/2 x-height=os/2 cap-height=os/2 underline=post\n",
             "css-px em=10.000 ascent=7.500 descent=2.000 line-gap=3.500 x-height=5.200 cap-height=7.200 underline-position=-1.100 underline-thickness=0.600\n",
-            "run bytes=5 advance=12.500 mapped=2 missing=1 notdef=1 synthetic=0 controls=1\n",
+            "run bytes=5 advance=12.500 mapped=2 missing=1 notdef=1 synthetic=0 controls=1 shaping=DeferredUnicode coverage=known\n",
         )
     );
 }
@@ -211,6 +228,7 @@ fn uses_deterministic_metrics_for_unusable_data_and_missing_faces() {
             (run.face_id, run.advance_width, run.metrics),
             (expected_id, 14.5, fallback)
         );
+        assert_eq!(run.coverage, GlyphCoverage::Unknown);
         let snapshot = text_measurement_debug_snapshot(fonts, &size(10.0), "A A");
         assert!(snapshot.contains("unavailable\nmetrics vertical=fallback"));
         assert!(snapshot.contains("mapped=0 missing=0 notdef=0 synthetic=3"));
