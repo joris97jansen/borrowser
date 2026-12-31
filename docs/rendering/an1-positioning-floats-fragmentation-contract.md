@@ -111,6 +111,8 @@ paths use those areas to fit inline lines and to place blocks where the
 formatting rules require avoidance. Ordinary block boxes and the lines they
 contain can respond differently to the same float. Text measurement and
 candidate breaks still come from the AM handoff.
+[AN7 float placement and avoidance](an7-float-placement.md) describes the
+implemented behavior and its limits.
 
 AN8 uses earlier floats in the same block formatting context for supported
 `clear: left`, `right` and `both` placement. `clear: none` requests no

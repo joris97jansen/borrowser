@@ -930,6 +930,71 @@ mod tests {
     }
 
     #[test]
+    fn an7_float_image_has_one_box_owned_paint_primitive_and_text_avoids_it() {
+        let element = |id, name, declarations: &[(&str, &str)], children| {
+            html::internal::node_element_from_parts(
+                Id(id),
+                html::internal::html_name(name),
+                Vec::new(),
+                declarations
+                    .iter()
+                    .map(|(property, value)| (property.to_string(), value.to_string()))
+                    .collect(),
+                children,
+            )
+        };
+        let dom = element(
+            1,
+            "div",
+            &[
+                ("display", "block"),
+                ("width", "100px"),
+                ("font-size", "10px"),
+            ],
+            vec![
+                element(
+                    2,
+                    "img",
+                    &[("float", "left"), ("width", "40px"), ("height", "25px")],
+                    vec![],
+                ),
+                Node::Text {
+                    id: Id(3),
+                    text: "one two".into(),
+                },
+            ],
+        );
+        let styled = css::build_style_tree(&dom, None);
+        let output =
+            layout::layout_document(LayoutPhaseInput::new(&styled, 100.0, &TestMeasurer, None));
+        let image = find_layout_by_direct_node_id(output.root(), Id(2)).unwrap();
+        let image_source = PaintSource::from_layout(image);
+        let artifact =
+            PaintArtifact::from_phase_input(PaintPhaseInput::new(&output), &TestMeasurer);
+        let node = artifact.tree().node_for_source(image_source).unwrap();
+        let replaced: Vec<_> = node
+            .primitives()
+            .iter()
+            .filter_map(|primitive| match primitive {
+                PaintPrimitive::Replaced(replaced) => Some(replaced),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(replaced.len(), 1);
+        assert_eq!(replaced[0].kind, PaintReplacedKind::Img);
+        assert_eq!(Some(replaced[0].rect), image.border_box());
+
+        let shapes = paint_shapes_for_dom(&dom);
+        let first = shapes.iter().find_map(|shape| match &shape.shape {
+            Shape::Text(text) if text.galley.text() == "one" => Some(text.pos),
+            _ => None,
+        });
+        assert_eq!(first.expect("text after the image float").x, 44.0);
+        let hit = layout::hit_test(output.root(), (10.0, 5.0), &TestMeasurer).unwrap();
+        assert_eq!((hit.node_id, hit.kind), (Id(2), layout::HitKind::Image));
+    }
+
+    #[test]
     fn immediate_paint_preserves_layout_sibling_order() {
         let dom = Node::Document {
             id: Id(1),

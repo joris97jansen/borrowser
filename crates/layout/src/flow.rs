@@ -94,6 +94,8 @@ pub enum FlowParticipation {
     /// The box is excluded from parent normal-flow size contribution and is
     /// queued for a later out-of-flow positioning pass.
     OutOfFlow(OutOfFlowKind),
+    /// A side float placed by its enclosing block formatting context.
+    Float(FloatSide),
 }
 
 impl FlowParticipation {
@@ -103,7 +105,7 @@ impl FlowParticipation {
 
     pub fn out_of_flow_kind(self) -> Option<OutOfFlowKind> {
         match self {
-            Self::InFlow => None,
+            Self::InFlow | Self::Float(_) => None,
             Self::OutOfFlow(kind) => Some(kind),
         }
     }
@@ -111,10 +113,19 @@ impl FlowParticipation {
     pub fn as_debug_label(self) -> &'static str {
         match self {
             Self::InFlow => "in-flow",
+            Self::Float(FloatSide::Left) => "float:left",
+            Self::Float(FloatSide::Right) => "float:right",
             Self::OutOfFlow(OutOfFlowKind::AbsolutelyPositioned) => "out-of-flow:absolute",
             Self::OutOfFlow(OutOfFlowKind::FixedPositioned) => "out-of-flow:fixed",
         }
     }
+}
+
+/// Physical edge used by a float in horizontal block layout.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FloatSide {
+    Left,
+    Right,
 }
 
 /// Supported out-of-flow families for Milestone Y positioning groundwork.

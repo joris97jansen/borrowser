@@ -83,15 +83,29 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
         };
 
         let height = self.current_line_height().max(0.0);
+        let float_available = self
+            .document
+            .as_ref()
+            .filter(|_| !self.line_floats.is_empty())
+            .map(|flow| Rectangle {
+                x: Progress::default()
+                    .plus(flow.rect.x)
+                    .plus(flow.inline_start)
+                    .px(),
+                y,
+                width: flow.inline_size,
+                height,
+            });
         self.lines.push(LineBox {
             rect: Rectangle {
-                x: self.line_start_x,
+                x: float_available.map_or(self.line_start_x, |band| band.x + self.options.padding),
                 y,
                 width,
                 height,
             },
             fragments: std::mem::take(&mut self.line_fragments),
             baseline,
+            float_available,
             ascent: self.line_ascent,
             descent: self.line_descent,
             end,

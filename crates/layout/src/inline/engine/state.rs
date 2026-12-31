@@ -1,5 +1,6 @@
 use css::ComputedStyle;
 
+use crate::float::FloatExclusions;
 use crate::{Rectangle, TextMeasurer};
 
 use super::super::metrics::compute_strut_metrics;
@@ -21,6 +22,8 @@ pub(super) struct DocumentFlow {
     pub(super) rect: Rectangle,
     pub(super) top: Progress,
     pub(super) inline: Progress,
+    pub(super) inline_start: f32,
+    pub(super) inline_size: f32,
 }
 
 pub(super) struct InlineLayoutEngine<'m, 'style_tree, 'dom> {
@@ -30,6 +33,7 @@ pub(super) struct InlineLayoutEngine<'m, 'style_tree, 'dom> {
     pub(super) max_x: f32,
     pub(super) bottom_limit: Option<f32>,
     pub(super) document: Option<DocumentFlow>,
+    pub(super) line_floats: FloatExclusions<'m>,
     pub(super) measured_height: f32,
     pub(super) output: LineOutput,
     pub(super) base_line_height: f32,
@@ -91,6 +95,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             max_x: rect.x + rect.width - padding,
             bottom_limit: available_height.map(|h| rect.y + padding + h),
             document: None,
+            line_floats: FloatExclusions::default(),
             measured_height: 0.0,
             output: LineOutput::All,
             base_line_height,
@@ -125,6 +130,8 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             rect,
             top: Progress::default().plus(options.padding),
             inline: Progress::default(),
+            inline_start: 0.0,
+            inline_size: rect.width,
         });
         // Document flow compares both insets and line progress to the full
         // content height. The absolute origin participates only in output.
@@ -138,6 +145,8 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
     pub(super) fn reset_inline_cursor(&mut self) {
         if let Some(flow) = &mut self.document {
             flow.inline = Progress::default();
+            flow.inline_start = 0.0;
+            flow.inline_size = flow.rect.width;
         } else {
             self.cursor_x = self.line_start_x;
         }

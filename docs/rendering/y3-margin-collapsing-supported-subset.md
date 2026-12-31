@@ -56,10 +56,9 @@ layout artifact preserves these records with the geometry.
 
 ## Deferred cases
 
-- Float placement and clearance remain deferred in Layout. The
-  [computed AN2 inputs](../css/an2-placement-property-inputs.md) leave current
-  adjoining groups unchanged. Layout will apply clearance when deciding
-  which margins adjoin.
+- [AN7 floats](an7-float-placement.md) stay outside adjoining margin groups.
+  Interactions between float placement and collapsing margins remain
+  incomplete. Clearance will affect which margins adjoin.
 - Standalone `display: flow-root`, fragmentation, and vertical writing modes
   are deferred. The CSS cascade uses its existing supported display fallback
   when it encounters `flow-root`.
