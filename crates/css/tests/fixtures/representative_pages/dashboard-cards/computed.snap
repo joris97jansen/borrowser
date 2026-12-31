@@ -51,6 +51,15 @@ element[0]: selector-id=1 namespace=html name="html"
   left: auto
   right: auto
   top: auto
+  font-family: sans-serif
+  font-style: normal
+  font-weight: 400
+  line-height: normal
+  overflow-wrap: normal
+  text-align: start
+  text-transform: none
+  white-space: normal
+  word-break: normal
 element[1]: selector-id=2 namespace=html name="head"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -96,6 +105,15 @@ element[1]: selector-id=2 namespace=html name="head"
   left: auto
   right: auto
   top: auto
+  font-family: sans-serif
+  font-style: normal
+  font-weight: 400
+  line-height: normal
+  overflow-wrap: normal
+  text-align: start
+  text-transform: none
+  white-space: normal
+  word-break: normal
 element[2]: selector-id=3 namespace=html name="title"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -141,6 +159,15 @@ element[2]: selector-id=3 namespace=html name="title"
   left: auto
   right: auto
   top: auto
+  font-family: sans-serif
+  font-style: normal
+  font-weight: 400
+  line-height: normal
+  overflow-wrap: normal
+  text-align: start
+  text-transform: none
+  white-space: normal
+  word-break: normal
 element[3]: selector-id=4 namespace=html name="body"
   background-color: rgba(245, 247, 251, 255)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -186,6 +213,15 @@ element[3]: selector-id=4 namespace=html name="body"
   left: auto
   right: auto
   top: auto
+  font-family: sans-serif
+  font-style: normal
+  font-weight: 400
+  line-height: normal
+  overflow-wrap: normal
+  text-align: start
+  text-transform: none
+  white-space: normal
+  word-break: normal
 element[4]: selector-id=5 namespace=html name="main"
   background-color: rgba(245, 247, 251, 255)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -231,6 +267,15 @@ element[4]: selector-id=5 namespace=html name="main"
   left: auto
   right: auto
   top: auto
+  font-family: sans-serif
+  font-style: normal
+  font-weight: 400
+  line-height: normal
+  overflow-wrap: normal
+  text-align: start
+  text-transform: none
+  white-space: normal
+  word-break: normal
 element[5]: selector-id=6 namespace=html name="section"
   background-color: rgba(255, 255, 255, 255)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -276,6 +321,15 @@ element[5]: selector-id=6 namespace=html name="section"
   left: auto
   right: auto
   top: auto
+  font-family: sans-serif
+  font-style: normal
+  font-weight: 400
+  line-height: normal
+  overflow-wrap: normal
+  text-align: start
+  text-transform: none
+  white-space: normal
+  word-break: normal
 element[6]: selector-id=7 namespace=html name="h2"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -321,6 +375,15 @@ element[6]: selector-id=7 namespace=html name="h2"
   left: auto
   right: auto
   top: auto
+  font-family: sans-serif
+  font-style: normal
+  font-weight: 400
+  line-height: normal
+  overflow-wrap: normal
+  text-align: start
+  text-transform: none
+  white-space: normal
+  word-break: normal
 element[7]: selector-id=8 namespace=html name="p"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -366,6 +429,15 @@ element[7]: selector-id=8 namespace=html name="p"
   left: auto
   right: auto
   top: auto
+  font-family: sans-serif
+  font-style: normal
+  font-weight: 400
+  line-height: normal
+  overflow-wrap: normal
+  text-align: start
+  text-transform: none
+  white-space: normal
+  word-break: normal
 element[8]: selector-id=9 namespace=html name="section"
   background-color: rgba(255, 255, 255, 255)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -411,6 +483,15 @@ element[8]: selector-id=9 namespace=html name="section"
   left: auto
   right: auto
   top: auto
+  font-family: sans-serif
+  font-style: normal
+  font-weight: 400
+  line-height: normal
+  overflow-wrap: normal
+  text-align: start
+  text-transform: none
+  white-space: normal
+  word-break: normal
 element[9]: selector-id=10 namespace=html name="h2"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -456,6 +537,15 @@ element[9]: selector-id=10 namespace=html name="h2"
   left: auto
   right: auto
   top: auto
+  font-family: sans-serif
+  font-style: normal
+  font-weight: 400
+  line-height: normal
+  overflow-wrap: normal
+  text-align: start
+  text-transform: none
+  white-space: normal
+  word-break: normal
 element[10]: selector-id=11 namespace=html name="p"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -501,6 +591,15 @@ element[10]: selector-id=11 namespace=html name="p"
   left: auto
   right: auto
   top: auto
+  font-family: sans-serif
+  font-style: normal
+  font-weight: 400
+  line-height: normal
+  overflow-wrap: normal
+  text-align: start
+  text-transform: none
+  white-space: normal
+  word-break: normal
 element[11]: selector-id=12 namespace=html name="section"
   background-color: rgba(255, 255, 238, 255)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -546,6 +645,15 @@ element[11]: selector-id=12 namespace=html name="section"
   left: auto
   right: auto
   top: auto
+  font-family: sans-serif
+  font-style: normal
+  font-weight: 400
+  line-height: normal
+  overflow-wrap: normal
+  text-align: start
+  text-transform: none
+  white-space: normal
+  word-break: normal
 element[12]: selector-id=13 namespace=html name="h2"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -591,6 +699,15 @@ element[12]: selector-id=13 namespace=html name="h2"
   left: auto
   right: auto
   top: auto
+  font-family: sans-serif
+  font-style: normal
+  font-weight: 400
+  line-height: normal
+  overflow-wrap: normal
+  text-align: start
+  text-transform: none
+  white-space: normal
+  word-break: normal
 element[13]: selector-id=14 namespace=html name="p"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -636,6 +753,15 @@ element[13]: selector-id=14 namespace=html name="p"
   left: auto
   right: auto
   top: auto
+  font-family: sans-serif
+  font-style: normal
+  font-weight: 400
+  line-height: normal
+  overflow-wrap: normal
+  text-align: start
+  text-transform: none
+  white-space: normal
+  word-break: normal
 element[14]: selector-id=15 namespace=html name="section"
   background-color: rgba(255, 255, 255, 255)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -681,6 +807,15 @@ element[14]: selector-id=15 namespace=html name="section"
   left: auto
   right: auto
   top: auto
+  font-family: sans-serif
+  font-style: normal
+  font-weight: 400
+  line-height: normal
+  overflow-wrap: normal
+  text-align: start
+  text-transform: none
+  white-space: normal
+  word-break: normal
 element[15]: selector-id=16 namespace=html name="h2"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -726,6 +861,15 @@ element[15]: selector-id=16 namespace=html name="h2"
   left: auto
   right: auto
   top: auto
+  font-family: sans-serif
+  font-style: normal
+  font-weight: 400
+  line-height: normal
+  overflow-wrap: normal
+  text-align: start
+  text-transform: none
+  white-space: normal
+  word-break: normal
 element[16]: selector-id=17 namespace=html name="ul"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -771,6 +915,15 @@ element[16]: selector-id=17 namespace=html name="ul"
   left: auto
   right: auto
   top: auto
+  font-family: sans-serif
+  font-style: normal
+  font-weight: 400
+  line-height: normal
+  overflow-wrap: normal
+  text-align: start
+  text-transform: none
+  white-space: normal
+  word-break: normal
 element[17]: selector-id=18 namespace=html name="li"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -816,6 +969,15 @@ element[17]: selector-id=18 namespace=html name="li"
   left: auto
   right: auto
   top: auto
+  font-family: sans-serif
+  font-style: normal
+  font-weight: 400
+  line-height: normal
+  overflow-wrap: normal
+  text-align: start
+  text-transform: none
+  white-space: normal
+  word-break: normal
 element[18]: selector-id=19 namespace=html name="li"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -861,4 +1023,13 @@ element[18]: selector-id=19 namespace=html name="li"
   left: auto
   right: auto
   top: auto
+  font-family: sans-serif
+  font-style: normal
+  font-weight: 400
+  line-height: normal
+  overflow-wrap: normal
+  text-align: start
+  text-transform: none
+  white-space: normal
+  word-break: normal
 

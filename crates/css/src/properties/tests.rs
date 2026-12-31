@@ -427,6 +427,87 @@ fn property_registry_entries_are_total_canonical_and_metadata_backed() {
             PropertyLengthSignPolicy::AllowNegative,
             PropertyInvalidationImpact::overflow_clip_layout_paint(),
         ),
+        (
+            PropertyId::FontFamily,
+            PropertyInheritance::Inherited,
+            InitialStyleValue::FontFamilyDefault,
+            PropertySpecifiedValueKind::FontFamily,
+            PropertyComputedValueKind::FontFamily,
+            PropertyLengthSignPolicy::NotLength,
+            PropertyInvalidationImpact::inherited_text_metrics_layout_paint(),
+        ),
+        (
+            PropertyId::FontStyle,
+            PropertyInheritance::Inherited,
+            InitialStyleValue::FontStyleNormal,
+            PropertySpecifiedValueKind::FontStyle,
+            PropertyComputedValueKind::FontStyle,
+            PropertyLengthSignPolicy::NotLength,
+            PropertyInvalidationImpact::inherited_text_metrics_layout_paint(),
+        ),
+        (
+            PropertyId::FontWeight,
+            PropertyInheritance::Inherited,
+            InitialStyleValue::FontWeightNormal,
+            PropertySpecifiedValueKind::FontWeight,
+            PropertyComputedValueKind::FontWeight,
+            PropertyLengthSignPolicy::NotLength,
+            PropertyInvalidationImpact::inherited_text_metrics_layout_paint(),
+        ),
+        (
+            PropertyId::LineHeight,
+            PropertyInheritance::Inherited,
+            InitialStyleValue::LineHeightNormal,
+            PropertySpecifiedValueKind::LineHeight,
+            PropertyComputedValueKind::LineHeight,
+            PropertyLengthSignPolicy::NonNegative,
+            PropertyInvalidationImpact::inherited_text_metrics_layout_paint(),
+        ),
+        (
+            PropertyId::OverflowWrap,
+            PropertyInheritance::Inherited,
+            InitialStyleValue::OverflowWrapNormal,
+            PropertySpecifiedValueKind::OverflowWrap,
+            PropertyComputedValueKind::OverflowWrap,
+            PropertyLengthSignPolicy::NotLength,
+            PropertyInvalidationImpact::inherited_layout_paint(),
+        ),
+        (
+            PropertyId::TextAlign,
+            PropertyInheritance::Inherited,
+            InitialStyleValue::TextAlignStart,
+            PropertySpecifiedValueKind::TextAlign,
+            PropertyComputedValueKind::TextAlign,
+            PropertyLengthSignPolicy::NotLength,
+            PropertyInvalidationImpact::inherited_layout_paint(),
+        ),
+        (
+            PropertyId::TextTransform,
+            PropertyInheritance::Inherited,
+            InitialStyleValue::TextTransformNone,
+            PropertySpecifiedValueKind::TextTransform,
+            PropertyComputedValueKind::TextTransform,
+            PropertyLengthSignPolicy::NotLength,
+            PropertyInvalidationImpact::inherited_text_metrics_layout_paint(),
+        ),
+        (
+            PropertyId::WhiteSpace,
+            PropertyInheritance::Inherited,
+            InitialStyleValue::WhiteSpaceNormal,
+            PropertySpecifiedValueKind::WhiteSpace,
+            PropertyComputedValueKind::WhiteSpace,
+            PropertyLengthSignPolicy::NotLength,
+            PropertyInvalidationImpact::inherited_layout_paint(),
+        ),
+        (
+            PropertyId::WordBreak,
+            PropertyInheritance::Inherited,
+            InitialStyleValue::WordBreakNormal,
+            PropertySpecifiedValueKind::WordBreak,
+            PropertyComputedValueKind::WordBreak,
+            PropertyLengthSignPolicy::NotLength,
+            PropertyInvalidationImpact::inherited_layout_paint(),
+        ),
     ];
 
     let registry = property_registry();
@@ -637,8 +718,29 @@ fn property_registry_invalidation_impact_is_explicit_for_every_supported_longhan
         PropertyId::BreakInside,
     ];
 
+    let inherited_metrics = [
+        PropertyId::FontFamily,
+        PropertyId::FontSize,
+        PropertyId::FontStyle,
+        PropertyId::FontWeight,
+        PropertyId::LineHeight,
+        PropertyId::TextTransform,
+    ];
+    let inherited_layout = [
+        PropertyId::OverflowWrap,
+        PropertyId::TextAlign,
+        PropertyId::WhiteSpace,
+        PropertyId::WordBreak,
+    ];
+
     assert_eq!(
-        paint_only.len() + layout_and_paint.len() + overflow_clip.len() + fragmentation.len() + 6,
+        paint_only.len()
+            + layout_and_paint.len()
+            + overflow_clip.len()
+            + fragmentation.len()
+            + inherited_metrics.len()
+            + inherited_layout.len()
+            + 5,
         property_registry().entries().len()
     );
 
@@ -660,10 +762,26 @@ fn property_registry_invalidation_impact_is_explicit_for_every_supported_longhan
         PropertyId::Display.metadata().invalidation_impact,
         PropertyInvalidationImpact::box_tree_layout_paint()
     );
-    assert_eq!(
-        PropertyId::FontSize.metadata().invalidation_impact,
-        PropertyInvalidationImpact::inherited_text_metrics_layout_paint()
-    );
+    for (properties, expected) in [
+        (
+            inherited_metrics.as_slice(),
+            PropertyInvalidationImpact::inherited_text_metrics_layout_paint(),
+        ),
+        (
+            inherited_layout.as_slice(),
+            PropertyInvalidationImpact::inherited_layout_paint(),
+        ),
+    ] {
+        for &property in properties {
+            assert_explicit_invalidation_impact(property);
+            assert_eq!(
+                property.metadata().invalidation_impact,
+                expected,
+                "{}",
+                property.name()
+            );
+        }
+    }
     for property in overflow_clip {
         let impact = property.metadata().invalidation_impact;
         assert_eq!(

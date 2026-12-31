@@ -82,6 +82,15 @@ fn computed_style_initial_snapshot_is_total_and_canonical() {
             "  left: auto\n",
             "  right: auto\n",
             "  top: auto\n",
+            "  font-family: sans-serif\n",
+            "  font-style: normal\n",
+            "  font-weight: 400\n",
+            "  line-height: normal\n",
+            "  overflow-wrap: normal\n",
+            "  text-align: start\n",
+            "  text-transform: none\n",
+            "  white-space: normal\n",
+            "  word-break: normal\n",
         )
     );
 }
@@ -564,10 +573,52 @@ fn computed_style_get_round_trips_all_builder_supported_properties_losslessly() 
         (PropertyId::Left, length_percentage_or_auto_px(2.0)),
         (PropertyId::Right, length_percentage_or_auto_px(3.0)),
         (PropertyId::Top, length_percentage_or_auto_px(4.0)),
+        (
+            PropertyId::FontFamily,
+            super::support::normalized_value(
+                PropertyId::FontFamily,
+                "font-family: Sample Font, monospace",
+            ),
+        ),
+        (
+            PropertyId::FontStyle,
+            super::support::normalized_value(PropertyId::FontStyle, "font-style: italic"),
+        ),
+        (
+            PropertyId::FontWeight,
+            super::support::normalized_value(PropertyId::FontWeight, "font-weight: 612.5"),
+        ),
+        (
+            PropertyId::LineHeight,
+            super::support::normalized_value(PropertyId::LineHeight, "line-height: 1.5"),
+        ),
+        (
+            PropertyId::OverflowWrap,
+            super::support::normalized_value(PropertyId::OverflowWrap, "overflow-wrap: anywhere"),
+        ),
+        (
+            PropertyId::TextAlign,
+            super::support::normalized_value(PropertyId::TextAlign, "text-align: center"),
+        ),
+        (
+            PropertyId::TextTransform,
+            super::support::normalized_value(
+                PropertyId::TextTransform,
+                "text-transform: uppercase",
+            ),
+        ),
+        (
+            PropertyId::WhiteSpace,
+            super::support::normalized_value(PropertyId::WhiteSpace, "white-space: pre-wrap"),
+        ),
+        (
+            PropertyId::WordBreak,
+            super::support::normalized_value(PropertyId::WordBreak, "word-break: keep-all"),
+        ),
     ];
 
     let mut builder = builder_with_initials_except(PropertyId::ALL.as_slice());
-    for (property, value) in expected {
+    for (property, value) in expected.iter().cloned() {
         builder.record(property, value).unwrap_or_else(|error| {
             panic!(
                 "failed to record test value for '{}': {error}",

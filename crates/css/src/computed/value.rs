@@ -1,9 +1,10 @@
 use crate::{
     InitialStyleValue, PropertyComputedValueKind, PropertyId,
-    specified::{SpecifiedPropertyValue, SpecifiedValue},
+    specified::{SpecifiedFontWeight, SpecifiedLineHeight, SpecifiedPropertyValue, SpecifiedValue},
     values::{
-        BorderStyle, BreakBetween, BreakInside, Clear, Display, Float, Length, LengthPercentage,
-        OutlineStyle, Overflow, Position, TextDecorationLine, ZIndex,
+        BorderStyle, BreakBetween, BreakInside, Clear, Display, Float, FontFamilyList, FontStyle,
+        FontWeight, Length, LengthPercentage, LineHeight, OutlineStyle, Overflow, OverflowWrap,
+        Position, TextAlign, TextDecorationLine, TextTransform, WhiteSpace, WordBreak, ZIndex,
     },
 };
 
@@ -12,16 +13,27 @@ use super::{
     normalize::{
         normalize_border_style, normalize_color, normalize_display, normalize_length,
         normalize_length_percentage_or_auto, normalize_length_percentage_or_none,
-        normalize_outline_style, normalize_text_decoration_line, normalize_z_index,
+        normalize_line_height, normalize_outline_style, normalize_text_decoration_line,
+        normalize_z_index,
     },
 };
 
 /// Typed computed-value surface for the current supported property subset.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ComputedValue {
     BorderStyle(BorderStyle),
     OutlineStyle(OutlineStyle),
     TextDecorationLine(TextDecorationLine),
+    FontFamily(FontFamilyList),
+    FontStyle(FontStyle),
+    FontWeight(FontWeight),
+    LineHeight(LineHeight),
+    OverflowWrap(OverflowWrap),
+    TextAlign(TextAlign),
+    TextTransform(TextTransform),
+    WhiteSpace(WhiteSpace),
+    WordBreak(WordBreak),
+
     Color((u8, u8, u8, u8)),
     Display(Display),
     Overflow(Overflow),
@@ -37,11 +49,21 @@ pub enum ComputedValue {
 }
 
 impl ComputedValue {
-    pub fn discriminant(self) -> ComputedValueDiscriminant {
+    pub fn discriminant(&self) -> ComputedValueDiscriminant {
         match self {
             Self::BorderStyle(_) => ComputedValueDiscriminant::BorderStyle,
             Self::OutlineStyle(_) => ComputedValueDiscriminant::OutlineStyle,
             Self::TextDecorationLine(_) => ComputedValueDiscriminant::TextDecorationLine,
+            Self::FontFamily(_) => ComputedValueDiscriminant::FontFamily,
+            Self::FontStyle(_) => ComputedValueDiscriminant::FontStyle,
+            Self::FontWeight(_) => ComputedValueDiscriminant::FontWeight,
+            Self::LineHeight(_) => ComputedValueDiscriminant::LineHeight,
+            Self::OverflowWrap(_) => ComputedValueDiscriminant::OverflowWrap,
+            Self::TextAlign(_) => ComputedValueDiscriminant::TextAlign,
+            Self::TextTransform(_) => ComputedValueDiscriminant::TextTransform,
+            Self::WhiteSpace(_) => ComputedValueDiscriminant::WhiteSpace,
+            Self::WordBreak(_) => ComputedValueDiscriminant::WordBreak,
+
             Self::Color(_) => ComputedValueDiscriminant::Color,
             Self::Display(_) => ComputedValueDiscriminant::Display,
             Self::Overflow(_) => ComputedValueDiscriminant::Overflow,
@@ -68,6 +90,16 @@ impl ComputedValue {
             InitialStyleValue::TransparentColor => Self::Color((0, 0, 0, 0)),
             InitialStyleValue::DisplayInline => Self::Display(Display::Inline),
             InitialStyleValue::FontSizePx16 => Self::Length(Length::Px(16.0)),
+            InitialStyleValue::FontFamilyDefault => Self::FontFamily(FontFamilyList::default()),
+            InitialStyleValue::FontStyleNormal => Self::FontStyle(FontStyle::Normal),
+            InitialStyleValue::FontWeightNormal => Self::FontWeight(FontWeight::NORMAL),
+            InitialStyleValue::LineHeightNormal => Self::LineHeight(LineHeight::Normal),
+            InitialStyleValue::OverflowWrapNormal => Self::OverflowWrap(OverflowWrap::Normal),
+            InitialStyleValue::TextAlignStart => Self::TextAlign(TextAlign::Start),
+            InitialStyleValue::TextTransformNone => Self::TextTransform(TextTransform::None),
+            InitialStyleValue::WhiteSpaceNormal => Self::WhiteSpace(WhiteSpace::Normal),
+            InitialStyleValue::WordBreakNormal => Self::WordBreak(WordBreak::Normal),
+
             InitialStyleValue::ZeroPx => Self::Length(Length::Px(0.0)),
             InitialStyleValue::AutoKeyword => Self::LengthPercentageOrAuto(None),
             InitialStyleValue::NoneKeyword => Self::LengthPercentageOrNone(None),
@@ -86,16 +118,18 @@ impl ComputedValue {
     ///
     /// This performs canonical value conversion only. It does not apply
     /// inheritance, initial/default fallback, layout-dependent resolution, or
-    /// UA/HTML bridge defaults.
+    /// UA/HTML bridge defaults. Without an element to supply a computed font
+    /// size, this form uses the initial font size for line-height percentages.
     pub fn from_specified(
         specified: &SpecifiedPropertyValue,
     ) -> Result<Self, ComputedValueNormalizationError> {
-        Self::from_specified_with_basis(specified, Default::default())
+        Self::from_specified_with_context(specified, Default::default(), None)
     }
 
-    pub(super) fn from_specified_with_basis(
+    pub(super) fn from_specified_with_context(
         specified: &SpecifiedPropertyValue,
         basis: crate::values::ViewportBasis,
+        font_size: Option<Length>,
     ) -> Result<Self, ComputedValueNormalizationError> {
         let property = specified.property();
         let value = match specified.value() {
@@ -108,6 +142,45 @@ impl ComputedValue {
             SpecifiedValue::TextDecorationLine(text_decoration_line) => Self::TextDecorationLine(
                 normalize_text_decoration_line(text_decoration_line.keyword()),
             ),
+            SpecifiedValue::FontFamily { families, .. } => Self::FontFamily(families.clone()),
+            SpecifiedValue::FontWeight(value) => Self::FontWeight(match value {
+                SpecifiedFontWeight::Normal { .. } => FontWeight::NORMAL,
+                SpecifiedFontWeight::Bold { .. } => FontWeight::BOLD,
+                SpecifiedFontWeight::Number(value) => {
+                    FontWeight::from_number(value.numeric_value()).ok_or_else(|| {
+                        ComputedValueNormalizationError::new(
+                            property,
+                            ComputedValueNormalizationErrorKind::NumberOutOfRange,
+                        )
+                    })?
+                }
+            }),
+            SpecifiedValue::LineHeight(value) => Self::LineHeight(match value {
+                SpecifiedLineHeight::Normal { .. } => LineHeight::Normal,
+                SpecifiedLineHeight::Number(number) => {
+                    let value = number.numeric_value() as f32;
+                    LineHeight::Number(if value == 0.0 { 0.0 } else { value })
+                }
+                SpecifiedLineHeight::LengthPercentage(value) => {
+                    LineHeight::Length(normalize_line_height(
+                        value,
+                        basis,
+                        font_size.unwrap_or_else(|| {
+                            let Self::Length(initial) = Self::from_initial(PropertyId::FontSize)
+                            else {
+                                unreachable!("font-size has a length initial value");
+                            };
+                            initial
+                        }),
+                    )?)
+                }
+            }),
+            SpecifiedValue::FontStyle { keyword, .. } => Self::FontStyle(*keyword),
+            SpecifiedValue::OverflowWrap { keyword, .. } => Self::OverflowWrap(*keyword),
+            SpecifiedValue::TextAlign { keyword, .. } => Self::TextAlign(*keyword),
+            SpecifiedValue::TextTransform { keyword, .. } => Self::TextTransform(*keyword),
+            SpecifiedValue::WhiteSpace { keyword, .. } => Self::WhiteSpace(*keyword),
+            SpecifiedValue::WordBreak { keyword, .. } => Self::WordBreak(*keyword),
             SpecifiedValue::Color(color) => Self::Color(normalize_color(color)),
             SpecifiedValue::Display(display) => Self::Display(normalize_display(display.keyword())),
             SpecifiedValue::Overflow(overflow) => {
@@ -148,11 +221,22 @@ impl ComputedValue {
     ///
     /// This is a public regression/debug contract. Do not replace it with
     /// derived formatting or parser-facing text.
-    pub fn to_debug_label(self) -> String {
-        match self {
+    pub fn to_debug_label(&self) -> String {
+        match *self {
             Self::BorderStyle(style) => border_style_keyword(style).to_string(),
             Self::OutlineStyle(style) => outline_style_keyword(style).to_string(),
             Self::TextDecorationLine(line) => text_decoration_line_keyword(line).to_string(),
+            Self::FontFamily(ref families) => families.to_css_text(),
+            Self::FontWeight(weight) => weight.number().to_string(),
+            Self::LineHeight(LineHeight::Normal) => "normal".to_owned(),
+            Self::LineHeight(LineHeight::Number(number)) => number.to_string(),
+            Self::LineHeight(LineHeight::Length(length)) => format_length(length),
+            Self::FontStyle(keyword) => keyword.as_css_keyword().to_owned(),
+            Self::OverflowWrap(keyword) => keyword.as_css_keyword().to_owned(),
+            Self::TextAlign(keyword) => keyword.as_css_keyword().to_owned(),
+            Self::TextTransform(keyword) => keyword.as_css_keyword().to_owned(),
+            Self::WhiteSpace(keyword) => keyword.as_css_keyword().to_owned(),
+            Self::WordBreak(keyword) => keyword.as_css_keyword().to_owned(),
             Self::Color((r, g, b, a)) => format!("rgba({r}, {g}, {b}, {a})"),
             Self::Display(display) => display_keyword(display).to_string(),
             Self::Overflow(overflow) => overflow_keyword(overflow).to_string(),
@@ -210,6 +294,7 @@ impl std::error::Error for ComputedValueNormalizationError {}
 pub enum ComputedValueNormalizationErrorKind {
     ViewportBasisUnavailable,
     LengthOutOfRange,
+    NumberOutOfRange,
     ValueKindMismatch {
         expected: PropertyComputedValueKind,
         actual: ComputedValueDiscriminant,
@@ -221,6 +306,7 @@ impl ComputedValueNormalizationErrorKind {
         match self {
             Self::ViewportBasisUnavailable => "viewport-basis-unavailable",
             Self::LengthOutOfRange => "length-out-of-range",
+            Self::NumberOutOfRange => "number-out-of-range",
             Self::ValueKindMismatch { .. } => "value-kind-mismatch",
         }
     }
@@ -232,6 +318,15 @@ pub enum ComputedValueDiscriminant {
     BorderStyle,
     OutlineStyle,
     TextDecorationLine,
+    FontFamily,
+    FontStyle,
+    FontWeight,
+    LineHeight,
+    OverflowWrap,
+    TextAlign,
+    TextTransform,
+    WhiteSpace,
+    WordBreak,
     Color,
     Display,
     Overflow,
@@ -252,6 +347,16 @@ impl ComputedValueDiscriminant {
             Self::BorderStyle => "border-style",
             Self::OutlineStyle => "outline-style",
             Self::TextDecorationLine => "text-decoration-line",
+            Self::FontFamily => "font-family",
+            Self::FontStyle => "font-style",
+            Self::FontWeight => "font-weight",
+            Self::LineHeight => "line-height",
+            Self::OverflowWrap => "overflow-wrap",
+            Self::TextAlign => "text-align",
+            Self::TextTransform => "text-transform",
+            Self::WhiteSpace => "white-space",
+            Self::WordBreak => "word-break",
+
             Self::Color => "color",
             Self::Display => "display",
             Self::Overflow => "overflow",
@@ -283,6 +388,15 @@ pub(super) fn computed_value_discriminant(
         PropertyComputedValueKind::TextDecorationLineKeyword => {
             ComputedValueDiscriminant::TextDecorationLine
         }
+        PropertyComputedValueKind::FontFamily => ComputedValueDiscriminant::FontFamily,
+        PropertyComputedValueKind::FontStyle => ComputedValueDiscriminant::FontStyle,
+        PropertyComputedValueKind::FontWeight => ComputedValueDiscriminant::FontWeight,
+        PropertyComputedValueKind::LineHeight => ComputedValueDiscriminant::LineHeight,
+        PropertyComputedValueKind::OverflowWrap => ComputedValueDiscriminant::OverflowWrap,
+        PropertyComputedValueKind::TextAlign => ComputedValueDiscriminant::TextAlign,
+        PropertyComputedValueKind::TextTransform => ComputedValueDiscriminant::TextTransform,
+        PropertyComputedValueKind::WhiteSpace => ComputedValueDiscriminant::WhiteSpace,
+        PropertyComputedValueKind::WordBreak => ComputedValueDiscriminant::WordBreak,
         PropertyComputedValueKind::AbsoluteColor => ComputedValueDiscriminant::Color,
         PropertyComputedValueKind::DisplayKeyword => ComputedValueDiscriminant::Display,
         PropertyComputedValueKind::OverflowKeyword => ComputedValueDiscriminant::Overflow,

@@ -234,10 +234,11 @@ origins.
 - Replaced elements use their resolved margin box for advance and their
   border box for paint. The bottom margin edge supplies their baseline.
   Inline-block baseline placement retains the bottom-margin-edge approximation.
-- CSS does not currently compute authored `line-height` or `vertical-align`.
-  Layout uses the existing `TextMeasurer::line_height` input and baseline
-  alignment. Alignment keywords, lengths and percentages have no effect.
-  Font-provided baselines and last-line inline-block baselines are deferred.
+- Layout resolves [AM2 computed line height](../css/am2-typography-property-foundation.md)
+  for line struts and text fragments. The measurer supplies the normal height.
+  Supported inline participants use baseline alignment. Authored
+  `vertical-align`, font-provided baselines and last-line inline-block baselines
+  are deferred.
 
 The geometry follows the supported horizontal subset of
 [CSS 2.2 §9.4.2](https://www.w3.org/TR/CSS22/visuren.html#inline-formatting) and
@@ -245,7 +246,12 @@ The geometry follows the supported horizontal subset of
 Paint calls `layout_inline_paint_fragments` for text and atomic positions,
 text baselines for underlines, and slices carrying visible backgrounds or
 borders. Layout projects these from the formatting host's used content box.
-Hit testing uses the content-only replay. Natural height measurement uses
+A definite height sizes that box. Text and ordinary inline slices can extend
+past its bottom. The [atomic placement rule](../platform/ak7-image-replaced-element-sizing.md)
+applies to replaced elements and inline blocks. Paint applies the
+box's overflow clip when present
+([CSS 2.2 §11.1.1](https://www.w3.org/TR/CSS22/visufx.html#overflow)).
+Hit testing within the content box uses the content-only replay. Natural height measurement uses
 the same placement rules without materializing fragments. Inline slice hit
 testing and inline outlines are deferred.
 

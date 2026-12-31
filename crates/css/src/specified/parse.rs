@@ -15,6 +15,9 @@ use super::{
     placement::parse_placement_keyword,
     position::parse_position,
     text_decoration::parse_text_decoration_line,
+    typography::{
+        parse_font_family, parse_font_weight, parse_line_height, parse_typography_keyword,
+    },
     value::{SpecifiedDeclarationValue, SpecifiedPropertyValue, SpecifiedValue},
     z_index::parse_z_index,
 };
@@ -34,13 +37,13 @@ pub fn parse_specified_declaration_value_with_limits(
     limits: &SpecifiedValueLimits,
 ) -> Result<SpecifiedDeclarationValue, SpecifiedValueParseError> {
     let component = sole_non_trivia_component(property, value, limits)?;
-    if let Some(value) = parse_supported_css_wide_keyword(property, component)? {
+    if let Some(component) = component
+        && let Some(value) = parse_supported_css_wide_keyword(property, component)?
+    {
         return Ok(SpecifiedDeclarationValue::CssWideKeyword { property, value });
     }
 
-    parse_specified_value_component(property, component).map(|value| {
-        SpecifiedDeclarationValue::Property(SpecifiedPropertyValue { property, value })
-    })
+    parse_property_components(property, value, component).map(SpecifiedDeclarationValue::Property)
 }
 
 /// Parses one model-layer declaration value into a property-aware specified
@@ -58,14 +61,25 @@ pub fn parse_specified_value_with_limits(
     limits: &SpecifiedValueLimits,
 ) -> Result<SpecifiedPropertyValue, SpecifiedValueParseError> {
     let component = sole_non_trivia_component(property, value, limits)?;
-    let specified = parse_specified_value_component(property, component)?;
+    parse_property_components(property, value, component)
+}
 
-    debug_assert_eq!(
-        specified.kind(),
-        property.metadata().specified_value,
-        "specified parser emitted a value kind that does not match property metadata"
-    );
-
+fn parse_property_components(
+    property: PropertyId,
+    value: &DeclarationValue,
+    component: Option<&ValueComponent>,
+) -> Result<SpecifiedPropertyValue, SpecifiedValueParseError> {
+    let kind = property.metadata().specified_value;
+    let specified = if kind == PropertySpecifiedValueKind::FontFamily {
+        SpecifiedValue::FontFamily {
+            families: parse_font_family(property, &value.components)?,
+            span: value.span(),
+        }
+    } else {
+        let component = component.expect("only font-family supports multiple components");
+        parse_specified_value_component(property, kind, component)?
+    };
+    debug_assert_eq!(specified.kind(), kind);
     Ok(SpecifiedPropertyValue {
         property,
         value: specified,
@@ -74,9 +88,10 @@ pub fn parse_specified_value_with_limits(
 
 fn parse_specified_value_component(
     property: PropertyId,
+    kind: PropertySpecifiedValueKind,
     component: &ValueComponent,
 ) -> Result<SpecifiedValue, SpecifiedValueParseError> {
-    let specified = match property.metadata().specified_value {
+    let specified = match kind {
         PropertySpecifiedValueKind::BorderStyleKeyword => {
             SpecifiedValue::BorderStyle(parse_border_style(property, component)?)
         }
@@ -86,6 +101,19 @@ fn parse_specified_value_component(
         PropertySpecifiedValueKind::TextDecorationLineKeyword => {
             SpecifiedValue::TextDecorationLine(parse_text_decoration_line(property, component)?)
         }
+        PropertySpecifiedValueKind::FontFamily => unreachable!("parsed as a component list"),
+        PropertySpecifiedValueKind::FontWeight => {
+            SpecifiedValue::FontWeight(parse_font_weight(property, component)?)
+        }
+        PropertySpecifiedValueKind::LineHeight => {
+            SpecifiedValue::LineHeight(parse_line_height(property, component)?)
+        }
+        PropertySpecifiedValueKind::FontStyle
+        | PropertySpecifiedValueKind::OverflowWrap
+        | PropertySpecifiedValueKind::TextAlign
+        | PropertySpecifiedValueKind::TextTransform
+        | PropertySpecifiedValueKind::WhiteSpace
+        | PropertySpecifiedValueKind::WordBreak => parse_typography_keyword(property, component)?,
         PropertySpecifiedValueKind::Color => {
             SpecifiedValue::Color(parse_color(property, component)?)
         }
@@ -122,12 +150,6 @@ fn parse_specified_value_component(
         }
     };
 
-    debug_assert_eq!(
-        specified.kind(),
-        property.metadata().specified_value,
-        "specified parser emitted a value kind that does not match property metadata"
-    );
-
     Ok(specified)
 }
 
@@ -148,10 +170,7 @@ fn sole_non_trivia_component<'a>(
     property: PropertyId,
     value: &'a DeclarationValue,
     limits: &SpecifiedValueLimits,
-) -> Result<&'a ValueComponent, SpecifiedValueParseError> {
-    // Current S3-supported properties all use one non-trivia component.
-    // Multi-value shorthands, functions, and property-specific component
-    // grammars should replace this gate when those value families are added.
+) -> Result<Option<&'a ValueComponent>, SpecifiedValueParseError> {
     if value.components.len() > limits.max_components_per_value {
         return Err(error(
             property,
@@ -167,15 +186,18 @@ fn sole_non_trivia_component<'a>(
         return Err(error(property, SpecifiedValueParseErrorKind::EmptyValue));
     };
     if components.next().is_some() {
+        if property.metadata().specified_value == PropertySpecifiedValueKind::FontFamily {
+            return Ok(None);
+        }
         return Err(error(
             property,
             SpecifiedValueParseErrorKind::UnexpectedComponentCount,
         ));
     }
-    Ok(component)
+    Ok(Some(component))
 }
 
-fn is_trivia(component: &ValueComponent) -> bool {
+pub(super) fn is_trivia(component: &ValueComponent) -> bool {
     matches!(
         component,
         ValueComponent::Token(ValueToken::Whitespace { .. } | ValueToken::Comment { .. })

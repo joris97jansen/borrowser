@@ -1,7 +1,7 @@
 use crate::Rectangle;
 
 use super::super::progress::Progress;
-use super::super::types::{AdvanceRect, LineBox, LineEnd, PaintRect};
+use super::super::types::{AdvanceRect, InlineFragment, LineBox, LineEnd, PaintRect};
 use super::state::{DocumentFlow, InlineLayoutEngine, LineOutput};
 
 impl DocumentFlow {
@@ -41,15 +41,23 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             let padding = self.options.padding;
             let top = flow.top.plus(flow.rect.y);
             let baseline = top.plus(self.line_ascent);
-            let bottom = flow.line_bottom(self.line_ascent, self.line_descent);
-            if self
-                .bottom_limit
-                .is_some_and(|h| bottom.plus(padding).exceeds(h))
-            {
-                self.stopped = true;
-                return;
+            let extent = flow
+                .line_bottom(self.line_ascent, self.line_descent)
+                .plus(padding);
+            self.measured_height = extent.px();
+            if self.bottom_limit.is_some_and(|h| extent.exceeds(h)) {
+                // Preserve the definite-height admission rule for atomic
+                // fragments. Text and inline decorations keep their overflow.
+                self.line_fragments.retain(|fragment| {
+                    matches!(
+                        fragment.kind,
+                        InlineFragment::Text { .. } | InlineFragment::Container { .. }
+                    )
+                });
+                if self.line_fragments.is_empty() {
+                    return;
+                }
             }
-            self.measured_height = bottom.plus(padding).px();
             if self.output == LineOutput::Height {
                 return;
             }
@@ -109,11 +117,6 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
     fn move_to_next_line(&mut self, next_line_start_idx: Option<usize>) -> bool {
         if let Some(flow) = &mut self.document {
             flow.top = flow.line_bottom(self.line_ascent, self.line_descent);
-            let next_bottom = flow.top.plus(self.base_line_height);
-            let required = next_bottom.plus(self.options.padding);
-            if self.bottom_limit.is_some_and(|h| required.exceeds(h)) {
-                return false;
-            }
         } else {
             self.cursor_y += self.current_line_height();
             if self

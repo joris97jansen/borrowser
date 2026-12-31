@@ -8,6 +8,10 @@ use crate::{
         BorderStyle, BreakBetween, BreakInside, Clear, Display, Float, Length, LengthPercentage,
         OutlineStyle, Overflow, Position, TextDecorationLine, ZIndex,
     },
+    values::{
+        FontFamilyList, FontStyle, FontWeight, LineHeight, OverflowWrap, TextAlign, TextTransform,
+        WhiteSpace, WordBreak,
+    },
 };
 
 use super::{
@@ -138,7 +142,7 @@ impl Outline {
 /// Some runtime fields are grouped for consumer ergonomics, such as
 /// `box_metrics`, but the grouped representation must remain lossless over the
 /// one-value-per-property contract enforced by `ComputedStyleBuilder`.
-#[derive(Clone, Debug, Copy, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ComputedStyle {
     pub(super) viewport_mask: u64,
     pub(super) image_ratio: Option<[u32; 2]>,
@@ -152,6 +156,15 @@ pub struct ComputedStyle {
     /// Inherited. We'll treat this as `px` only for now.
     /// Initial: 16px.
     pub(super) font_size: Length,
+    pub(super) font_family: FontFamilyList,
+    pub(super) font_style: FontStyle,
+    pub(super) font_weight: FontWeight,
+    pub(super) line_height: LineHeight,
+    pub(super) overflow_wrap: OverflowWrap,
+    pub(super) text_align: TextAlign,
+    pub(super) text_transform: TextTransform,
+    pub(super) white_space: WhiteSpace,
+    pub(super) word_break: WordBreak,
 
     /// Grouped runtime projection of margin/padding properties.
     ///
@@ -266,6 +279,42 @@ impl ComputedStyle {
     /// Returns the computed font size in canonical CSS px.
     pub fn font_size(&self) -> Length {
         self.font_size
+    }
+
+    pub fn font_families(&self) -> &[crate::values::FontFamily] {
+        self.font_family.as_slice()
+    }
+
+    pub fn font_style(&self) -> FontStyle {
+        self.font_style
+    }
+
+    pub fn font_weight(&self) -> FontWeight {
+        self.font_weight
+    }
+
+    pub fn line_height(&self) -> LineHeight {
+        self.line_height
+    }
+
+    pub fn overflow_wrap(&self) -> OverflowWrap {
+        self.overflow_wrap
+    }
+
+    pub fn text_align(&self) -> TextAlign {
+        self.text_align
+    }
+
+    pub fn text_transform(&self) -> TextTransform {
+        self.text_transform
+    }
+
+    pub fn white_space(&self) -> WhiteSpace {
+        self.white_space
+    }
+
+    pub fn word_break(&self) -> WordBreak {
+        self.word_break
     }
 
     /// Returns grouped box metrics for layout and paint consumers.
@@ -386,19 +435,17 @@ impl ComputedStyle {
     /// tests and bridge code that need to tweak a single property without
     /// exposing public field mutation.
     pub fn with_property(
-        self,
+        &self,
         property: PropertyId,
         value: ComputedValue,
     ) -> Result<Self, ComputedStyleBuildError> {
         let mut builder = ComputedStyleBuilder::new();
         for entry in self.entries() {
-            let value = if entry.property() == property {
-                value
-            } else {
-                entry.value()
-            };
-            builder.record(entry.property(), value)?;
+            if entry.property() != property {
+                builder.record(entry.property(), entry.into_value())?;
+            }
         }
+        builder.record(property, value)?;
         let mut updated = builder.build()?;
         updated.image_ratio = self.image_ratio;
         updated.viewport_mask = self.viewport_mask & !(1u64 << property.as_index());
@@ -445,6 +492,16 @@ impl ComputedStyle {
             PropertyId::Color => ComputedValue::Color(self.color),
             PropertyId::Display => ComputedValue::Display(self.display),
             PropertyId::FontSize => ComputedValue::Length(self.font_size),
+            PropertyId::FontFamily => ComputedValue::FontFamily(self.font_family.clone()),
+            PropertyId::FontStyle => ComputedValue::FontStyle(self.font_style),
+            PropertyId::FontWeight => ComputedValue::FontWeight(self.font_weight),
+            PropertyId::LineHeight => ComputedValue::LineHeight(self.line_height),
+            PropertyId::OverflowWrap => ComputedValue::OverflowWrap(self.overflow_wrap),
+            PropertyId::TextAlign => ComputedValue::TextAlign(self.text_align),
+            PropertyId::TextTransform => ComputedValue::TextTransform(self.text_transform),
+            PropertyId::WhiteSpace => ComputedValue::WhiteSpace(self.white_space),
+            PropertyId::WordBreak => ComputedValue::WordBreak(self.word_break),
+
             PropertyId::Height => ComputedValue::LengthPercentageOrAuto(self.height),
             PropertyId::MarginBottom => {
                 ComputedValue::Length(Length::Px(self.box_metrics.margin_bottom))
@@ -622,7 +679,7 @@ fn box_sides_debug_label(top: f32, right: f32, bottom: f32, left: f32) -> String
 }
 
 /// One computed entry in a total `ComputedStyle`.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ComputedStyleEntry {
     property: PropertyId,
     value: ComputedValue,
@@ -634,6 +691,10 @@ impl ComputedStyleEntry {
     }
 
     pub fn value(&self) -> ComputedValue {
+        self.value.clone()
+    }
+
+    pub(super) fn into_value(self) -> ComputedValue {
         self.value
     }
 }

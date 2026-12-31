@@ -272,7 +272,7 @@ pub(crate) fn textarea_caret_geometry(
     measurer: &dyn TextMeasurer,
     style: &ComputedStyle,
 ) -> (f32, f32, f32) {
-    let line_h = measurer.line_height(style);
+    let line_h = layout::used_line_height(measurer, style);
     if lines.is_empty() {
         return (0.0, 0.0, line_h);
     }

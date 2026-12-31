@@ -6,11 +6,11 @@ seed: 0
 termination: completed
 input-bytes: 16
 decoded-bytes: 16
-properties-observed: 44
-value-cases-observed: 132
+properties-observed: 53
+value-cases-observed: 159
 missing-declaration-value-cases: 0
-specified-ok-cases: 66
-specified-error-cases: 66
-computed-ok-cases: 66
+specified-ok-cases: 75
+specified-error-cases: 84
+computed-ok-cases: 75
 computed-error-cases: 0
-digest: 14873739524858425881
+digest: 4754686935245699560

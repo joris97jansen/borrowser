@@ -1249,7 +1249,7 @@ fn resolve_image_hints(dom: &html::Node, ratio: [u32; 2]) -> css::StyledNode<'_>
 
 fn hinted_style(dom: &html::Node, ratio: [u32; 2]) -> css::StyledNode<'_> {
     let styled = resolve_image_hints(dom, ratio);
-    let image_style = styled.children[0].children[0].children[0].style;
+    let image_style = &styled.children[0].children[0].children[0].style;
     assert_eq!(image_style.image_ratio(), Some(ratio));
     assert_eq!(image_style.image_hint_axes(), [false, false]);
     styled

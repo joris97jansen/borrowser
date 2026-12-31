@@ -1,3 +1,8 @@
+use super::typography::{SpecifiedFontWeight, SpecifiedLineHeight};
+use crate::values::{
+    FontFamilyList, FontStyle, OverflowWrap, TextAlign, TextTransform, WhiteSpace, WordBreak,
+};
+
 use crate::{
     model::DeclarationValue,
     properties::{PropertyId, PropertySpecifiedValueKind},
@@ -116,6 +121,37 @@ pub enum SpecifiedValue {
     BorderStyle(SpecifiedBorderStyle),
     OutlineStyle(SpecifiedOutlineStyle),
     TextDecorationLine(SpecifiedTextDecorationLine),
+    FontFamily {
+        families: FontFamilyList,
+        span: CssSpan,
+    },
+    FontWeight(SpecifiedFontWeight),
+    LineHeight(SpecifiedLineHeight),
+    FontStyle {
+        keyword: FontStyle,
+        span: CssSpan,
+    },
+    OverflowWrap {
+        keyword: OverflowWrap,
+        span: CssSpan,
+    },
+    TextAlign {
+        keyword: TextAlign,
+        span: CssSpan,
+    },
+    TextTransform {
+        keyword: TextTransform,
+        span: CssSpan,
+    },
+    WhiteSpace {
+        keyword: WhiteSpace,
+        span: CssSpan,
+    },
+    WordBreak {
+        keyword: WordBreak,
+        span: CssSpan,
+    },
+
     Color(SpecifiedColor),
     Display(SpecifiedDisplay),
     Overflow(SpecifiedOverflow),
@@ -146,6 +182,12 @@ impl SpecifiedValue {
     pub(crate) fn viewport_length(&self) -> Option<&CssLengthValue> {
         let length = match self {
             Self::Length(length) => length.value(),
+            Self::LineHeight(SpecifiedLineHeight::LengthPercentage(value)) => {
+                let CssLengthPercentageValue::Length(length) = value.value() else {
+                    return None;
+                };
+                length
+            }
             Self::LengthPercentageOrAuto(SpecifiedLengthPercentageOrAuto::LengthPercentage(
                 value,
             ))
@@ -162,11 +204,28 @@ impl SpecifiedValue {
         length.unit().is_viewport().then_some(length)
     }
 
+    pub(crate) fn uses_element_font_size(&self) -> bool {
+        matches!(
+            self,
+            Self::LineHeight(SpecifiedLineHeight::LengthPercentage(value))
+                if matches!(value.value(), CssLengthPercentageValue::Percentage(_))
+        )
+    }
+
     pub fn kind(&self) -> PropertySpecifiedValueKind {
         match self {
             Self::BorderStyle(_) => PropertySpecifiedValueKind::BorderStyleKeyword,
             Self::OutlineStyle(_) => PropertySpecifiedValueKind::OutlineStyleKeyword,
             Self::TextDecorationLine(_) => PropertySpecifiedValueKind::TextDecorationLineKeyword,
+            Self::FontFamily { .. } => PropertySpecifiedValueKind::FontFamily,
+            Self::FontWeight(_) => PropertySpecifiedValueKind::FontWeight,
+            Self::LineHeight(_) => PropertySpecifiedValueKind::LineHeight,
+            Self::FontStyle { .. } => PropertySpecifiedValueKind::FontStyle,
+            Self::OverflowWrap { .. } => PropertySpecifiedValueKind::OverflowWrap,
+            Self::TextAlign { .. } => PropertySpecifiedValueKind::TextAlign,
+            Self::TextTransform { .. } => PropertySpecifiedValueKind::TextTransform,
+            Self::WhiteSpace { .. } => PropertySpecifiedValueKind::WhiteSpace,
+            Self::WordBreak { .. } => PropertySpecifiedValueKind::WordBreak,
             Self::Color(_) => PropertySpecifiedValueKind::Color,
             Self::Display(_) => PropertySpecifiedValueKind::DisplayKeyword,
             Self::Overflow(_) => PropertySpecifiedValueKind::OverflowKeyword,
@@ -191,7 +250,16 @@ impl SpecifiedValue {
             Self::Display(display) => display.span(),
             Self::Overflow(overflow) => overflow.span(),
             Self::Position(position) => position.span(),
-            Self::Float { span, .. }
+            Self::FontWeight(value) => value.span(),
+            Self::LineHeight(value) => value.span(),
+            Self::FontFamily { span, .. }
+            | Self::FontStyle { span, .. }
+            | Self::OverflowWrap { span, .. }
+            | Self::TextAlign { span, .. }
+            | Self::TextTransform { span, .. }
+            | Self::WhiteSpace { span, .. }
+            | Self::WordBreak { span, .. }
+            | Self::Float { span, .. }
             | Self::Clear { span, .. }
             | Self::BreakBetween { span, .. }
             | Self::BreakInside { span, .. } => *span,
@@ -209,6 +277,15 @@ impl SpecifiedValue {
             Self::TextDecorationLine(text_decoration_line) => {
                 text_decoration_line.to_css_text().to_string()
             }
+            Self::FontFamily { families, .. } => families.to_css_text(),
+            Self::FontWeight(value) => value.to_css_text(),
+            Self::LineHeight(value) => value.to_css_text(),
+            Self::FontStyle { keyword, .. } => keyword.as_css_keyword().to_owned(),
+            Self::OverflowWrap { keyword, .. } => keyword.as_css_keyword().to_owned(),
+            Self::TextAlign { keyword, .. } => keyword.as_css_keyword().to_owned(),
+            Self::TextTransform { keyword, .. } => keyword.as_css_keyword().to_owned(),
+            Self::WhiteSpace { keyword, .. } => keyword.as_css_keyword().to_owned(),
+            Self::WordBreak { keyword, .. } => keyword.as_css_keyword().to_owned(),
             Self::Color(color) => color.to_css_text(),
             Self::Display(display) => display.to_css_text().to_string(),
             Self::Overflow(overflow) => overflow.to_css_text().to_string(),

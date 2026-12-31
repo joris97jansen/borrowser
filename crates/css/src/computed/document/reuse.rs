@@ -28,24 +28,23 @@ impl ComputedStyleReuseCache {
         &mut self,
         resolved_style: &ResolvedStyle,
         parent_style: Option<&ComputedStyle>,
-        computed: ComputedStyle,
+        computed: &ComputedStyle,
     ) {
         if resolved_style.image_dimensions != Default::default() {
             return;
         }
-        let parent = parent_style.copied();
         if self
             .entries
             .iter()
-            .any(|entry| entry.resolved == *resolved_style && entry.parent == parent)
+            .any(|entry| entry.resolved == *resolved_style && entry.parent.as_ref() == parent_style)
         {
             return;
         }
 
         self.entries.push(ComputedStyleReuseEntry {
             resolved: resolved_style.clone(),
-            parent,
-            computed,
+            parent: parent_style.cloned(),
+            computed: computed.clone(),
         });
     }
 
@@ -60,22 +59,19 @@ impl ComputedStyleReuseCache {
             self.stats.misses = self.stats.misses.saturating_add(1);
             return compute_with_basis(resolved_style, parent_style, self.basis);
         }
-        let parent = parent_style.copied();
-        if let Some(entry) = self
-            .entries
-            .iter()
-            .find(|entry| entry.resolved == *resolved_style && entry.parent == parent)
-        {
+        if let Some(entry) = self.entries.iter().find(|entry| {
+            entry.resolved == *resolved_style && entry.parent.as_ref() == parent_style
+        }) {
             self.stats.hits = self.stats.hits.saturating_add(1);
-            return Ok(entry.computed);
+            return Ok(entry.computed.clone());
         }
 
         self.stats.misses = self.stats.misses.saturating_add(1);
         let computed = compute_with_basis(resolved_style, parent_style, self.basis)?;
         self.entries.push(ComputedStyleReuseEntry {
             resolved: resolved_style.clone(),
-            parent,
-            computed,
+            parent: parent_style.cloned(),
+            computed: computed.clone(),
         });
         Ok(computed)
     }

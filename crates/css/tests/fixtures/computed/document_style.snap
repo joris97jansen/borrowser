@@ -45,6 +45,15 @@ element[0]: selector-id=1 namespace=html name="main"
   left: auto
   right: auto
   top: auto
+  font-family: sans-serif
+  font-style: normal
+  font-weight: 400
+  line-height: normal
+  overflow-wrap: normal
+  text-align: start
+  text-transform: none
+  white-space: normal
+  word-break: normal
 element[1]: selector-id=2 namespace=html name="span"
   background-color: rgba(0, 255, 0, 255)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -90,6 +99,15 @@ element[1]: selector-id=2 namespace=html name="span"
   left: auto
   right: auto
   top: auto
+  font-family: sans-serif
+  font-style: normal
+  font-weight: 400
+  line-height: normal
+  overflow-wrap: normal
+  text-align: start
+  text-transform: none
+  white-space: normal
+  word-break: normal
 element[2]: selector-id=3 namespace=html name="button"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -135,3 +153,12 @@ element[2]: selector-id=3 namespace=html name="button"
   left: auto
   right: auto
   top: auto
+  font-family: sans-serif
+  font-style: normal
+  font-weight: 400
+  line-height: normal
+  overflow-wrap: normal
+  text-align: start
+  text-transform: none
+  white-space: normal
+  word-break: normal

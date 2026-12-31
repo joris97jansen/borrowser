@@ -46,7 +46,7 @@ impl FrameDraft {
             if matches!(node.node, Node::Element { .. }) {
                 styles.push(FrameElementStyle {
                     node_id: node.node_id,
-                    style: node.style,
+                    style: node.style.clone(),
                 });
             }
             for child in &node.children {

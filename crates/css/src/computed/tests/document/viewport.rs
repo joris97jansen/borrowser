@@ -699,3 +699,37 @@ fn an2_viewport_insets_update_and_fall_back_as_one_declaration() {
         assert!(!style.depends_on_viewport(PropertyId::Right));
     }
 }
+
+#[test]
+fn am2_line_height_keeps_direct_and_font_size_viewport_dependencies() {
+    use crate::values::LineHeight;
+
+    let dom = document_element(
+        "main",
+        vec![],
+        vec![
+            element("span", vec![], vec![]),
+            element("em", vec![], vec![]),
+        ],
+    );
+    let css = "main { font-size: 4vw; line-height: 150% }                span { font-size: 12px }                em { line-height: 5vh }";
+    for (width, height) in [(500., 600.), (1000., 800.)] {
+        let doc = compute(&dom, css, screen(width, height));
+        let inherited_px = width * 0.06;
+        for (index, pixels) in [(0, inherited_px), (1, inherited_px), (2, height * 0.05)] {
+            let style = doc.entries()[index].style();
+            assert!(style.depends_on_viewport(PropertyId::LineHeight));
+            assert_eq!(style.line_height(), LineHeight::Length(Length::Px(pixels)));
+        }
+        let snapshot = doc.viewport_debug_snapshot().unwrap();
+        assert!(snapshot.contains("property=line-height source=element-font-size"));
+        assert!(snapshot.contains("property=line-height inherited-from="));
+        assert!(snapshot.contains("property=line-height value=5.0vh"));
+    }
+
+    let unavailable = compute(&dom, "main { line-height: 20px; line-height: 2vh }", None);
+    assert_eq!(
+        unavailable.entries()[0].style().line_height(),
+        LineHeight::Length(Length::Px(20.))
+    );
+}

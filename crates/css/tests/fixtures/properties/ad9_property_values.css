@@ -43,4 +43,13 @@
   left: -20%;
   right: auto;
   top: 0;
+  font-family: "Serif", Sample Sans, monospace;
+  font-style: italic;
+  font-weight: 612.5;
+  line-height: 150%;
+  overflow-wrap: anywhere;
+  text-align: center;
+  text-transform: uppercase;
+  white-space: pre-wrap;
+  word-break: keep-all;
 }

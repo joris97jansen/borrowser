@@ -107,7 +107,8 @@ AD7 classifies only currently supported longhands:
 | `color` | `inherited-style+paint` |
 | border style and width longhands, `height`, margin longhands, `max-width`, `min-width`, padding longhands, `width` | `layout+paint` |
 | `display` | `box-tree+layout+paint` |
-| `font-size` | `inherited-style+layout+text-metrics+paint` |
+| `font-family`, `font-size`, `font-style`, `font-weight`, `line-height`, `text-transform` | `inherited-style+layout+text-metrics+paint` |
+| `overflow-wrap`, `text-align`, `white-space`, `word-break` | `inherited-style+layout+paint` |
 | `overflow` | `layout+paint+overflow-clip` |
 | `position` | `layout+paint+paint-order+overflow-clip` |
 | `top`, `right`, `bottom`, `left` | `layout+paint+overflow-clip` |

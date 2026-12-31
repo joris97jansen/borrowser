@@ -15,10 +15,13 @@ pub(super) fn keyword_value(
         return Ok(None);
     };
 
-    Ok(Some(CssKeywordValue::new(
-        *span,
-        resolve_text(property, text)?.to_ascii_lowercase(),
-    )))
+    let raw = resolve_text(property, text)?;
+    let canonical = if raw.contains(['\\', '\0']) {
+        decode_text(property, text, false)?.to_ascii_lowercase()
+    } else {
+        raw.to_ascii_lowercase()
+    };
+    Ok(Some(CssKeywordValue::new(*span, canonical)))
 }
 
 pub(super) fn number_value(
@@ -80,6 +83,15 @@ pub(super) fn resolve_text(
 ) -> Result<&str, SpecifiedValueParseError> {
     text.text
         .as_deref()
+        .ok_or_else(|| error(property, SpecifiedValueParseErrorKind::UnresolvedTokenText))
+}
+
+pub(super) fn decode_text(
+    property: PropertyId,
+    text: &ValueText,
+    string: bool,
+) -> Result<String, SpecifiedValueParseError> {
+    crate::syntax::escape::decode(resolve_text(property, text)?, string)
         .ok_or_else(|| error(property, SpecifiedValueParseErrorKind::UnresolvedTokenText))
 }
 

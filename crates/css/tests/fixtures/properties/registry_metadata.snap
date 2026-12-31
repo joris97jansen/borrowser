@@ -1,6 +1,6 @@
 version: 1
 property-registry-metadata
-properties: 44
+properties: 53
 property[0]: background-color
   inheritance: not-inherited
   initial: transparent
@@ -353,3 +353,75 @@ property[43]: top
   invalid-value-policy: reject-declaration
   length-sign: allow-negative
   invalidation-impact: layout+paint+overflow-clip
+property[44]: font-family
+  inheritance: inherited
+  initial: sans-serif
+  specified-value: font-family
+  computed-value: font-family
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: inherited-style+layout+text-metrics+paint
+property[45]: font-style
+  inheritance: inherited
+  initial: normal
+  specified-value: font-style
+  computed-value: font-style
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: inherited-style+layout+text-metrics+paint
+property[46]: font-weight
+  inheritance: inherited
+  initial: normal
+  specified-value: font-weight
+  computed-value: font-weight
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: inherited-style+layout+text-metrics+paint
+property[47]: line-height
+  inheritance: inherited
+  initial: normal
+  specified-value: line-height
+  computed-value: line-height
+  invalid-value-policy: reject-declaration
+  length-sign: non-negative
+  invalidation-impact: inherited-style+layout+text-metrics+paint
+property[48]: overflow-wrap
+  inheritance: inherited
+  initial: normal
+  specified-value: overflow-wrap
+  computed-value: overflow-wrap
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: inherited-style+layout+paint
+property[49]: text-align
+  inheritance: inherited
+  initial: start
+  specified-value: text-align
+  computed-value: text-align
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: inherited-style+layout+paint
+property[50]: text-transform
+  inheritance: inherited
+  initial: none
+  specified-value: text-transform
+  computed-value: text-transform
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: inherited-style+layout+text-metrics+paint
+property[51]: white-space
+  inheritance: inherited
+  initial: normal
+  specified-value: white-space
+  computed-value: white-space
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: inherited-style+layout+paint
+property[52]: word-break
+  inheritance: inherited
+  initial: normal
+  specified-value: word-break
+  computed-value: word-break
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: inherited-style+layout+paint

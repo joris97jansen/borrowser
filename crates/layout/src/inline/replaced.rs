@@ -96,7 +96,7 @@ pub(crate) fn size_replaced_inline_children<'style_tree, 'dom>(
 
                         // Height from line-height + padding (sane minimum)
                         let bm = child.style.box_metrics();
-                        let line_h = measurer.line_height(child.style);
+                        let line_h = crate::used_line_height(measurer, child.style);
                         let pad_y = (bm.padding_top + bm.padding_bottom).max(4.0);
 
                         let mut h = (line_h + pad_y).max(18.0);
@@ -128,7 +128,7 @@ pub(crate) fn size_replaced_inline_children<'style_tree, 'dom>(
                             resolve_replaced_width_px(child.style, available_width, intrinsic_w);
 
                         let bm = child.style.box_metrics();
-                        let line_h = measurer.line_height(child.style);
+                        let line_h = crate::used_line_height(measurer, child.style);
                         let pad_y = (bm.padding_top + bm.padding_bottom).max(8.0);
 
                         let intrinsic_h = ((rows as f32) * line_h + pad_y).max(36.0);
@@ -173,7 +173,7 @@ pub(crate) fn size_replaced_inline_children<'style_tree, 'dom>(
                         let pad_t = bm.padding_top.max(4.0);
                         let pad_b = bm.padding_bottom.max(4.0);
 
-                        let line_h = measurer.line_height(child.style);
+                        let line_h = crate::used_line_height(measurer, child.style);
 
                         // Intrinsic is text + padding (+ a tiny border fudge).
                         let intrinsic_w = (text_w + pad_l + pad_r + 2.0).max(24.0);

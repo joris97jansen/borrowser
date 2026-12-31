@@ -312,9 +312,18 @@ Major missing families remain:
   - broad shorthand parsing is not yet supported
   - current feature work should prefer explicit longhands unless shorthand
     support is part of the issue scope
-- fonts: `font-family`, `font-weight`, `font-style`, line-height variants
-- text:
-  - `white-space`, text alignment, text transform
+- fonts and text: [AM2 property foundation](css/am2-typography-property-foundation.md)
+  defines inherited computed font, line-height, whitespace, wrapping, alignment
+  and transform inputs, plus the non-inherited underline subset.
+  - deferred font CSS includes the `font` shorthand and system font shorthand
+    keywords, relative and keyword font sizes, relative font weights,
+    explicit oblique angles, font stretch and variant longhands, and
+    font-relative line-height units
+  - font selection and face matching remain AM3 work. Whitespace processing and
+    transform behavior, wrapping and line alignment remain AM6–AM8 work
+  - unsupported text CSS includes the expanded `white-space` grammar and its
+    component longhands, `text-align: match-parent`, `text-align-last`, `text-justify`,
+    language-sensitive and combined transforms, and phrase-based breaking
   - supported text-decoration subset: `text-decoration-line: none` and
     `text-decoration-line: underline`
   - full CSS Text Decoration beyond the AA5 underline subset is missing; see

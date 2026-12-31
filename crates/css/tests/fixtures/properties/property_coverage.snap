@@ -1,6 +1,6 @@
 version: 1
 property-coverage
-properties: 44
+properties: 53
 property[0]: background-color
   supported: yes
   inherited-by-default: not-inherited
@@ -353,3 +353,75 @@ property[43]: top
   computed-value: length-percentage-or-auto
   invalidation-impact: layout+paint+overflow-clip
   shorthand-membership: inset[0]
+property[44]: font-family
+  supported: yes
+  inherited-by-default: inherited
+  initial: sans-serif
+  specified-value: font-family
+  computed-value: font-family
+  invalidation-impact: inherited-style+layout+text-metrics+paint
+  shorthand-membership: none
+property[45]: font-style
+  supported: yes
+  inherited-by-default: inherited
+  initial: normal
+  specified-value: font-style
+  computed-value: font-style
+  invalidation-impact: inherited-style+layout+text-metrics+paint
+  shorthand-membership: none
+property[46]: font-weight
+  supported: yes
+  inherited-by-default: inherited
+  initial: normal
+  specified-value: font-weight
+  computed-value: font-weight
+  invalidation-impact: inherited-style+layout+text-metrics+paint
+  shorthand-membership: none
+property[47]: line-height
+  supported: yes
+  inherited-by-default: inherited
+  initial: normal
+  specified-value: line-height
+  computed-value: line-height
+  invalidation-impact: inherited-style+layout+text-metrics+paint
+  shorthand-membership: none
+property[48]: overflow-wrap
+  supported: yes
+  inherited-by-default: inherited
+  initial: normal
+  specified-value: overflow-wrap
+  computed-value: overflow-wrap
+  invalidation-impact: inherited-style+layout+paint
+  shorthand-membership: none
+property[49]: text-align
+  supported: yes
+  inherited-by-default: inherited
+  initial: start
+  specified-value: text-align
+  computed-value: text-align
+  invalidation-impact: inherited-style+layout+paint
+  shorthand-membership: none
+property[50]: text-transform
+  supported: yes
+  inherited-by-default: inherited
+  initial: none
+  specified-value: text-transform
+  computed-value: text-transform
+  invalidation-impact: inherited-style+layout+text-metrics+paint
+  shorthand-membership: none
+property[51]: white-space
+  supported: yes
+  inherited-by-default: inherited
+  initial: normal
+  specified-value: white-space
+  computed-value: white-space
+  invalidation-impact: inherited-style+layout+paint
+  shorthand-membership: none
+property[52]: word-break
+  supported: yes
+  inherited-by-default: inherited
+  initial: normal
+  specified-value: word-break
+  computed-value: word-break
+  invalidation-impact: inherited-style+layout+paint
+  shorthand-membership: none

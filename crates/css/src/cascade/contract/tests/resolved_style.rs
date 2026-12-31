@@ -124,6 +124,15 @@ fn resolve_cascade_style_marks_inherited_properties_only_when_parent_is_present(
             "  left: initial(auto)\n",
             "  right: initial(auto)\n",
             "  top: initial(auto)\n",
+            "  font-family: inherited\n",
+            "  font-style: inherited\n",
+            "  font-weight: inherited\n",
+            "  line-height: inherited\n",
+            "  overflow-wrap: inherited\n",
+            "  text-align: inherited\n",
+            "  text-transform: inherited\n",
+            "  white-space: inherited\n",
+            "  word-break: inherited\n",
         )
     );
 }
@@ -273,6 +282,15 @@ fn resolve_initial_style_materializes_total_canonical_initial_style() {
             "  left: initial(auto)\n",
             "  right: initial(auto)\n",
             "  top: initial(auto)\n",
+            "  font-family: initial(sans-serif)\n",
+            "  font-style: initial(normal)\n",
+            "  font-weight: initial(normal)\n",
+            "  line-height: initial(normal)\n",
+            "  overflow-wrap: initial(normal)\n",
+            "  text-align: initial(start)\n",
+            "  text-transform: initial(none)\n",
+            "  white-space: initial(normal)\n",
+            "  word-break: initial(normal)\n",
         )
     );
 }
@@ -807,6 +825,15 @@ fn resolved_style_builder_is_deterministic_and_property_sorted() {
             "  left: initial(auto)\n",
             "  right: initial(auto)\n",
             "  top: initial(auto)\n",
+            "  font-family: initial(sans-serif)\n",
+            "  font-style: initial(normal)\n",
+            "  font-weight: initial(normal)\n",
+            "  line-height: initial(normal)\n",
+            "  overflow-wrap: initial(normal)\n",
+            "  text-align: initial(start)\n",
+            "  text-transform: initial(none)\n",
+            "  white-space: initial(normal)\n",
+            "  word-break: initial(normal)\n",
         )
     );
 }

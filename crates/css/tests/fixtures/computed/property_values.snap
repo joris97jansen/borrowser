@@ -155,3 +155,84 @@ case[17]: display
   conversion: keyword-to-computed-enum
   specified-error: unsupported-display-keyword
   computed: not-computed
+case[18]: font-family
+  property: font-family
+  specified-contract: font-family
+  computed-contract: font-family
+  conversion: font-family-list
+  specified-kind: font-family
+  specified: "Serif", "Sample Sans", monospace
+  computed-kind: font-family
+  computed: "Serif", "Sample Sans", monospace
+case[19]: font-style
+  property: font-style
+  specified-contract: font-style
+  computed-contract: font-style
+  conversion: keyword-to-computed-enum
+  specified-kind: font-style
+  specified: italic
+  computed-kind: font-style
+  computed: italic
+case[20]: font-weight
+  property: font-weight
+  specified-contract: font-weight
+  computed-contract: font-weight
+  conversion: font-weight-to-number
+  specified-kind: font-weight
+  specified: 612.5
+  computed-kind: font-weight
+  computed: 612.5
+case[21]: line-height
+  property: line-height
+  specified-contract: line-height
+  computed-contract: line-height
+  conversion: line-height-to-number-or-css-px
+  specified-kind: line-height
+  specified: 150%
+  computed-kind: line-height
+  computed: 24px
+case[22]: overflow-wrap
+  property: overflow-wrap
+  specified-contract: overflow-wrap
+  computed-contract: overflow-wrap
+  conversion: keyword-to-computed-enum
+  specified-kind: overflow-wrap
+  specified: anywhere
+  computed-kind: overflow-wrap
+  computed: anywhere
+case[23]: text-align
+  property: text-align
+  specified-contract: text-align
+  computed-contract: text-align
+  conversion: keyword-to-computed-enum
+  specified-kind: text-align
+  specified: center
+  computed-kind: text-align
+  computed: center
+case[24]: text-transform
+  property: text-transform
+  specified-contract: text-transform
+  computed-contract: text-transform
+  conversion: keyword-to-computed-enum
+  specified-kind: text-transform
+  specified: uppercase
+  computed-kind: text-transform
+  computed: uppercase
+case[25]: white-space
+  property: white-space
+  specified-contract: white-space
+  computed-contract: white-space
+  conversion: keyword-to-computed-enum
+  specified-kind: white-space
+  specified: pre-wrap
+  computed-kind: white-space
+  computed: pre-wrap
+case[26]: word-break
+  property: word-break
+  specified-contract: word-break
+  computed-contract: word-break
+  conversion: keyword-to-computed-enum
+  specified-kind: word-break
+  specified: keep-all
+  computed-kind: word-break
+  computed: keep-all

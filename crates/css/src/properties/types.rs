@@ -50,10 +50,19 @@ pub enum PropertyId {
     Left,
     Right,
     Top,
+    FontFamily,
+    FontStyle,
+    FontWeight,
+    LineHeight,
+    OverflowWrap,
+    TextAlign,
+    TextTransform,
+    WhiteSpace,
+    WordBreak,
 }
 
 impl PropertyId {
-    pub const ALL: [Self; 44] = [
+    pub const ALL: [Self; 53] = [
         Self::BackgroundColor,
         Self::BorderBottomColor,
         Self::BorderBottomStyle,
@@ -98,6 +107,15 @@ impl PropertyId {
         Self::Left,
         Self::Right,
         Self::Top,
+        Self::FontFamily,
+        Self::FontStyle,
+        Self::FontWeight,
+        Self::LineHeight,
+        Self::OverflowWrap,
+        Self::TextAlign,
+        Self::TextTransform,
+        Self::WhiteSpace,
+        Self::WordBreak,
     ];
 
     pub const fn as_index(self) -> usize {
@@ -146,6 +164,15 @@ impl PropertyId {
             Self::Left => 41,
             Self::Right => 42,
             Self::Top => 43,
+            Self::FontFamily => 44,
+            Self::FontStyle => 45,
+            Self::FontWeight => 46,
+            Self::LineHeight => 47,
+            Self::OverflowWrap => 48,
+            Self::TextAlign => 49,
+            Self::TextTransform => 50,
+            Self::WhiteSpace => 51,
+            Self::WordBreak => 52,
         }
     }
 
@@ -249,8 +276,17 @@ const fn default_length_sign_policy(
         | PropertySpecifiedValueKind::ClearKeyword
         | PropertySpecifiedValueKind::BreakBetweenKeyword
         | PropertySpecifiedValueKind::BreakInsideKeyword
+        | PropertySpecifiedValueKind::FontFamily
+        | PropertySpecifiedValueKind::FontStyle
+        | PropertySpecifiedValueKind::FontWeight
+        | PropertySpecifiedValueKind::OverflowWrap
+        | PropertySpecifiedValueKind::TextAlign
+        | PropertySpecifiedValueKind::TextTransform
+        | PropertySpecifiedValueKind::WhiteSpace
+        | PropertySpecifiedValueKind::WordBreak
         | PropertySpecifiedValueKind::ZIndex => PropertyLengthSignPolicy::NotLength,
         PropertySpecifiedValueKind::Length
+        | PropertySpecifiedValueKind::LineHeight
         | PropertySpecifiedValueKind::LengthPercentageOrAuto
         | PropertySpecifiedValueKind::LengthPercentageOrNone => {
             PropertyLengthSignPolicy::NonNegative
@@ -276,14 +312,23 @@ impl PropertyInheritance {
 
 /// Typed specified-value shape the property parser is expected to emit.
 ///
-/// The current supported subset keeps specified-value parsing layout
-/// independent. Percentages are preserved for layout-dependent resolution
-/// rather than resolved during parsing or computed-style construction.
+/// Specified-value parsing preserves percentages. Computation resolves them
+/// when CSS supplies the basis, as with line-height. Box percentages that
+/// need geometry remain for Layout to resolve.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PropertySpecifiedValueKind {
     BorderStyleKeyword,
     OutlineStyleKeyword,
     TextDecorationLineKeyword,
+    FontFamily,
+    FontStyle,
+    FontWeight,
+    LineHeight,
+    OverflowWrap,
+    TextAlign,
+    TextTransform,
+    WhiteSpace,
+    WordBreak,
     Color,
     DisplayKeyword,
     OverflowKeyword,
@@ -304,6 +349,15 @@ impl PropertySpecifiedValueKind {
             Self::BorderStyleKeyword => "border-style-keyword",
             Self::OutlineStyleKeyword => "outline-style-keyword",
             Self::TextDecorationLineKeyword => "text-decoration-line-keyword",
+            Self::FontFamily => "font-family",
+            Self::FontStyle => "font-style",
+            Self::FontWeight => "font-weight",
+            Self::LineHeight => "line-height",
+            Self::OverflowWrap => "overflow-wrap",
+            Self::TextAlign => "text-align",
+            Self::TextTransform => "text-transform",
+            Self::WhiteSpace => "white-space",
+            Self::WordBreak => "word-break",
             Self::Color => "color",
             Self::DisplayKeyword => "display-keyword",
             Self::OverflowKeyword => "overflow-keyword",
@@ -331,6 +385,15 @@ pub enum PropertyComputedValueKind {
     BorderStyleKeyword,
     OutlineStyleKeyword,
     TextDecorationLineKeyword,
+    FontFamily,
+    FontStyle,
+    FontWeight,
+    LineHeight,
+    OverflowWrap,
+    TextAlign,
+    TextTransform,
+    WhiteSpace,
+    WordBreak,
     DisplayKeyword,
     OverflowKeyword,
     PositionKeyword,
@@ -351,6 +414,15 @@ impl PropertyComputedValueKind {
             Self::BorderStyleKeyword => "border-style-keyword",
             Self::OutlineStyleKeyword => "outline-style-keyword",
             Self::TextDecorationLineKeyword => "text-decoration-line-keyword",
+            Self::FontFamily => "font-family",
+            Self::FontStyle => "font-style",
+            Self::FontWeight => "font-weight",
+            Self::LineHeight => "line-height",
+            Self::OverflowWrap => "overflow-wrap",
+            Self::TextAlign => "text-align",
+            Self::TextTransform => "text-transform",
+            Self::WhiteSpace => "white-space",
+            Self::WordBreak => "word-break",
             Self::DisplayKeyword => "display-keyword",
             Self::OverflowKeyword => "overflow-keyword",
             Self::PositionKeyword => "position-keyword",
@@ -454,6 +526,10 @@ impl PropertyInvalidationImpact {
 
     pub const fn box_tree_layout_paint() -> Self {
         Self::new(Self::BOX_TREE | Self::LAYOUT | Self::PAINT, false)
+    }
+
+    pub const fn inherited_layout_paint() -> Self {
+        Self::new(Self::INHERITED_STYLE | Self::LAYOUT | Self::PAINT, false)
     }
 
     pub const fn inherited_text_metrics_layout_paint() -> Self {
@@ -599,6 +675,15 @@ pub enum InitialStyleValue {
     TransparentColor,
     DisplayInline,
     FontSizePx16,
+    FontFamilyDefault,
+    FontStyleNormal,
+    FontWeightNormal,
+    LineHeightNormal,
+    OverflowWrapNormal,
+    TextAlignStart,
+    TextTransformNone,
+    WhiteSpaceNormal,
+    WordBreakNormal,
     ZeroPx,
     AutoKeyword,
     NoneKeyword,
@@ -621,6 +706,15 @@ impl InitialStyleValue {
             Self::TransparentColor => "transparent",
             Self::DisplayInline => "inline",
             Self::FontSizePx16 => "16px",
+            Self::FontFamilyDefault => "sans-serif",
+            Self::FontStyleNormal => "normal",
+            Self::FontWeightNormal => "normal",
+            Self::LineHeightNormal => "normal",
+            Self::OverflowWrapNormal => "normal",
+            Self::TextAlignStart => "start",
+            Self::TextTransformNone => "none",
+            Self::WhiteSpaceNormal => "normal",
+            Self::WordBreakNormal => "normal",
             Self::ZeroPx => "0px",
             Self::AutoKeyword => "auto",
             Self::NoneKeyword => "none",

@@ -17,4 +17,13 @@ div {
   width: -1px;
   width: 1e39px;
   display: nonsense;
+  font-family: "Serif", Sample Sans, monospace;
+  font-style: italic;
+  font-weight: 612.5;
+  line-height: 150%;
+  overflow-wrap: anywhere;
+  text-align: center;
+  text-transform: uppercase;
+  white-space: pre-wrap;
+  word-break: keep-all;
 }

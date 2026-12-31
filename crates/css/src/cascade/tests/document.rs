@@ -1106,7 +1106,7 @@ fn ak7_ratio_only_change_invalidates_layout_and_preserves_ordinary_reuse() {
             crate::compute_document_styles_from_resolved_styles_with_reuse_stats(&dom, &resolved)
                 .unwrap();
         assert!(computed.reuse_stats.hits > 0);
-        let image = *computed.computed.entries()[1].style();
+        let image = computed.computed.entries()[1].style().clone();
         assert_eq!(image.width(), None);
         assert_eq!(image.height(), None);
         assert_eq!(image.image_hint_axes(), [false, false]);

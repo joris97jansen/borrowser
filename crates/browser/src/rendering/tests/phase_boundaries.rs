@@ -542,7 +542,7 @@ fn runtime_ua_display_defaults_are_author_and_inline_overridable() {
         styled_element_display(style_output.root(), "title"),
         Display::Block
     );
-    let title_style = find_styled_element(style_output.root(), "title")
+    let title_style = &find_styled_element(style_output.root(), "title")
         .expect("title must exist in the structured style output")
         .style;
     assert_eq!(

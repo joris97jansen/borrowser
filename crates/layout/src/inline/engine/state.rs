@@ -126,8 +126,8 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             top: Progress::default().plus(options.padding),
             inline: Progress::default(),
         });
-        // Document flow compares both insets and line progress to the full
-        // content height. The absolute origin participates only in output.
+        // Atomic placement compares both insets and line progress to the
+        // full content height. Absolute coordinates are only for output.
         engine.bottom_limit = height;
         engine.cursor_x = 0.0;
         engine.cursor_y = 0.0;

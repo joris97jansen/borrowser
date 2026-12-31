@@ -141,8 +141,8 @@ pub(super) fn compute_document_styles_from_resolved_styles_pass(
                 return Ok(None);
             }
 
-            reuse_cache.seed(resolved.style(), parent_style, *previous.style());
-            *previous.style()
+            reuse_cache.seed(resolved.style(), parent_style, previous.style());
+            previous.style().clone()
         } else {
             reuse_cache.lookup_or_compute(resolved.style(), parent_style)?
         };
@@ -154,7 +154,7 @@ pub(super) fn compute_document_styles_from_resolved_styles_pass(
             basis,
         );
 
-        computed_by_element.insert(element, style);
+        computed_by_element.insert(element, style.clone());
         entries.push(ComputedElementStyle::new(
             element,
             expected_namespace,

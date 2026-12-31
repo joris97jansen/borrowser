@@ -396,7 +396,7 @@ fn non_negative_measure(measurer: &dyn TextMeasurer, text: &str, style: &Compute
 }
 
 fn non_negative_line_height(measurer: &dyn TextMeasurer, style: &ComputedStyle) -> f32 {
-    let height = measurer.line_height(style);
+    let height = crate::used_line_height(measurer, style);
     if height.is_finite() && height > 0.0 {
         height
     } else {

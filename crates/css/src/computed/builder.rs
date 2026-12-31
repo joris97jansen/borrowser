@@ -32,6 +32,14 @@ impl ComputedStyleBuilder {
         self.viewport_mask |= 1u64 << property.as_index();
     }
 
+    pub(super) fn computed_font_size(&self) -> Length {
+        expect_length(&self.entries, PropertyId::FontSize)
+    }
+
+    pub(super) fn depends_on_viewport(&self, property: PropertyId) -> bool {
+        self.viewport_mask & (1u64 << property.as_index()) != 0
+    }
+
     pub fn record(
         &mut self,
         property: PropertyId,
@@ -101,13 +109,54 @@ impl ComputedStyleBuilder {
             unreachable!("break-inside must have its registered computed value kind");
         };
 
+        let ComputedValue::FontFamily(font_family) = self.entries[&PropertyId::FontFamily].clone()
+        else {
+            unreachable!("font-family must have its registered computed value kind");
+        };
+        let ComputedValue::FontStyle(font_style) = self.entries[&PropertyId::FontStyle] else {
+            unreachable!("font-style must have its registered computed value kind");
+        };
+        let ComputedValue::FontWeight(font_weight) = self.entries[&PropertyId::FontWeight] else {
+            unreachable!("font-weight must have its registered computed value kind");
+        };
+        let ComputedValue::LineHeight(line_height) = self.entries[&PropertyId::LineHeight] else {
+            unreachable!("line-height must have its registered computed value kind");
+        };
+        let ComputedValue::OverflowWrap(overflow_wrap) = self.entries[&PropertyId::OverflowWrap]
+        else {
+            unreachable!("overflow-wrap must have its registered computed value kind");
+        };
+        let ComputedValue::TextAlign(text_align) = self.entries[&PropertyId::TextAlign] else {
+            unreachable!("text-align must have its registered computed value kind");
+        };
+        let ComputedValue::TextTransform(text_transform) = self.entries[&PropertyId::TextTransform]
+        else {
+            unreachable!("text-transform must have its registered computed value kind");
+        };
+        let ComputedValue::WhiteSpace(white_space) = self.entries[&PropertyId::WhiteSpace] else {
+            unreachable!("white-space must have its registered computed value kind");
+        };
+        let ComputedValue::WordBreak(word_break) = self.entries[&PropertyId::WordBreak] else {
+            unreachable!("word-break must have its registered computed value kind");
+        };
+
         Ok(ComputedStyle {
             viewport_mask: self.viewport_mask,
             image_ratio: None,
             image_hint_axes: [false; 2],
             color: expect_color(&self.entries, PropertyId::Color),
             background_color: expect_color(&self.entries, PropertyId::BackgroundColor),
-            font_size: expect_length(&self.entries, PropertyId::FontSize),
+            font_size: self.computed_font_size(),
+            font_family,
+            font_style,
+            font_weight,
+            line_height,
+            overflow_wrap,
+            text_align,
+            text_transform,
+            white_space,
+            word_break,
+
             box_metrics: BoxMetrics {
                 margin_top: expect_px(&self.entries, PropertyId::MarginTop),
                 margin_right: expect_px(&self.entries, PropertyId::MarginRight),
@@ -170,7 +219,7 @@ fn expect_outline_style(
     entries: &BTreeMap<PropertyId, ComputedValue>,
     property: PropertyId,
 ) -> OutlineStyle {
-    match entries.get(&property).copied() {
+    match entries.get(&property).cloned() {
         Some(ComputedValue::OutlineStyle(style)) => style,
         Some(other) => unreachable!(
             "property '{}' expected outline-style computed value, got {:?}",
@@ -188,7 +237,7 @@ fn expect_border_style(
     entries: &BTreeMap<PropertyId, ComputedValue>,
     property: PropertyId,
 ) -> BorderStyle {
-    match entries.get(&property).copied() {
+    match entries.get(&property).cloned() {
         Some(ComputedValue::BorderStyle(style)) => style,
         Some(other) => unreachable!(
             "property '{}' expected border-style computed value, got {:?}",
@@ -206,7 +255,7 @@ fn expect_color(
     entries: &BTreeMap<PropertyId, ComputedValue>,
     property: PropertyId,
 ) -> (u8, u8, u8, u8) {
-    match entries.get(&property).copied() {
+    match entries.get(&property).cloned() {
         Some(ComputedValue::Color(color)) => color,
         Some(other) => unreachable!(
             "property '{}' expected color computed value, got {:?}",
@@ -221,7 +270,7 @@ fn expect_color(
 }
 
 fn expect_display(entries: &BTreeMap<PropertyId, ComputedValue>, property: PropertyId) -> Display {
-    match entries.get(&property).copied() {
+    match entries.get(&property).cloned() {
         Some(ComputedValue::Display(display)) => display,
         Some(other) => unreachable!(
             "property '{}' expected display computed value, got {:?}",
@@ -239,7 +288,7 @@ fn expect_overflow(
     entries: &BTreeMap<PropertyId, ComputedValue>,
     property: PropertyId,
 ) -> Overflow {
-    match entries.get(&property).copied() {
+    match entries.get(&property).cloned() {
         Some(ComputedValue::Overflow(overflow)) => overflow,
         Some(other) => unreachable!(
             "property '{}' expected overflow computed value, got {:?}",
@@ -257,7 +306,7 @@ fn expect_position(
     entries: &BTreeMap<PropertyId, ComputedValue>,
     property: PropertyId,
 ) -> Position {
-    match entries.get(&property).copied() {
+    match entries.get(&property).cloned() {
         Some(ComputedValue::Position(position)) => position,
         Some(other) => unreachable!(
             "property '{}' expected position computed value, got {:?}",
@@ -285,7 +334,7 @@ fn expect_break_between(
 }
 
 fn expect_z_index(entries: &BTreeMap<PropertyId, ComputedValue>, property: PropertyId) -> ZIndex {
-    match entries.get(&property).copied() {
+    match entries.get(&property).cloned() {
         Some(ComputedValue::ZIndex(z_index)) => z_index,
         Some(other) => unreachable!(
             "property '{}' expected z-index computed value, got {:?}",
@@ -303,7 +352,7 @@ fn expect_text_decoration_line(
     entries: &BTreeMap<PropertyId, ComputedValue>,
     property: PropertyId,
 ) -> TextDecorationLine {
-    match entries.get(&property).copied() {
+    match entries.get(&property).cloned() {
         Some(ComputedValue::TextDecorationLine(line)) => line,
         Some(other) => unreachable!(
             "property '{}' expected text-decoration-line computed value, got {:?}",
@@ -318,7 +367,7 @@ fn expect_text_decoration_line(
 }
 
 fn expect_length(entries: &BTreeMap<PropertyId, ComputedValue>, property: PropertyId) -> Length {
-    match entries.get(&property).copied() {
+    match entries.get(&property).cloned() {
         Some(ComputedValue::Length(length)) => length,
         Some(other) => unreachable!(
             "property '{}' expected length computed value, got {:?}",
@@ -342,7 +391,7 @@ fn expect_length_percentage_or_auto(
     entries: &BTreeMap<PropertyId, ComputedValue>,
     property: PropertyId,
 ) -> Option<LengthPercentage> {
-    match entries.get(&property).copied() {
+    match entries.get(&property).cloned() {
         Some(ComputedValue::LengthPercentageOrAuto(value)) => value,
         Some(other) => unreachable!(
             "property '{}' expected length-percentage-or-auto computed value, got {:?}",
@@ -360,7 +409,7 @@ fn expect_length_percentage_or_none(
     entries: &BTreeMap<PropertyId, ComputedValue>,
     property: PropertyId,
 ) -> Option<LengthPercentage> {
-    match entries.get(&property).copied() {
+    match entries.get(&property).cloned() {
         Some(ComputedValue::LengthPercentageOrNone(value)) => value,
         Some(other) => unreachable!(
             "property '{}' expected length-percentage-or-none computed value, got {:?}",
