@@ -270,13 +270,13 @@ impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
         out
     }
 
-    /// Stable snapshot of collected flex inputs and used row layout decisions.
+    /// Stable snapshot of collected flex inputs, line decisions and used geometry.
     ///
     /// Collection uses the same generated children and computed values as the
     /// geometry pass, including after retained layout is materialized.
     pub fn to_flex_debug_snapshot(&self) -> String {
         let mut out = String::new();
-        writeln!(&mut out, "version: 2").expect("write snapshot");
+        writeln!(&mut out, "version: 3").expect("write snapshot");
         writeln!(&mut out, "layout-flex").expect("write snapshot");
         writeln!(&mut out, "viewport-width: {:.2}", self.viewport_width()).expect("write snapshot");
         writeln!(
@@ -568,7 +568,7 @@ fn append_layout_flex_snapshot(
 
         writeln!(
             out,
-            "container[{container_index}]: box-id={} source={} node={} outer={outer} direction={} wrap={} item-gap={} line-gap={} used-item-gap={row_gap} main=({}) cross=({}) items={}",
+            "container[{container_index}]: box-id={} source={} node={} outer={outer} direction={} wrap={} item-gap={} line-gap={} used-item-gap={row_gap} main=({}) cross=({}) items={} justify-content={} align-content={}",
             box_id_debug_label(layout.box_id()),
             layout_box_source_debug_label(layout.source),
             node_debug_label(layout.node.node),
@@ -579,6 +579,8 @@ fn append_layout_flex_snapshot(
             retained_flex_container_main_axis_debug_label(layout.flex_container_main_axis),
             retained_flex_container_cross_axis_debug_label(layout.flex_container_cross_axis),
             context.items.len(),
+            flex_value_label(ComputedAdvancedLayoutValue::ContentAlignment(context.justify)),
+            flex_value_label(ComputedAdvancedLayoutValue::ContentAlignment(context.align_content)),
         )
         .expect("write snapshot");
 
@@ -586,7 +588,7 @@ fn append_layout_flex_snapshot(
             let item = &layout.children[input.source_index];
             writeln!(
                 out,
-                "  item[{item_index}]: box-id={} source={} node={} source-index={} order={} grow={} shrink={} basis={} min-width={} max-width={} main=({}) cross=({})",
+                "  item[{item_index}]: box-id={} source={} node={} source-index={} order={} grow={} shrink={} basis={} min-width={} max-width={} main=({}) cross=({}) effective-align-self={} rect={}",
                 box_id_debug_label(item.box_id()),
                 layout_box_source_debug_label(item.source),
                 node_debug_label(item.node.node),
@@ -599,6 +601,17 @@ fn append_layout_flex_snapshot(
                 ComputedValue::LengthPercentageOrNone(input.max_inline).to_debug_label(),
                 retained_flex_item_main_axis_debug_label(item.flex_item_main_axis),
                 retained_flex_item_cross_axis_debug_label(item.flex_item_cross_axis),
+                flex_value_label(ComputedAdvancedLayoutValue::ItemAlignment(input.alignment)),
+                rectangle_debug_label(item.rect),
+            )
+            .expect("write snapshot");
+        }
+        for (index, line) in layout.flex_lines.iter().enumerate() {
+            writeln!(
+                out,
+                "  line[{index}]: items={}..{} outer-base={:.2}px initial-free={:.2}px remaining={:.2}px distribution={} cross-size={:.2}px cross-offset={:.2}px",
+                line.items.start, line.items.end, line.outer_base, line.initial_free, line.remaining,
+                line.distribution.as_debug_label(), line.cross_size.get(), line.cross_offset.get(),
             )
             .expect("write snapshot");
         }

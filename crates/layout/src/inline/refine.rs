@@ -1,27 +1,25 @@
 use css::{Clear, Display};
 use html::Node;
 
-use crate::flex::{input::FlexFormattingContext, resolve_flex_main_axis_layout_with_gap};
 use crate::float::{Clearance, FloatArea, FloatContext, FloatFit, coordinate};
 use crate::margin_collapse::{is_in_flow_block, prepare_block_margins};
 use crate::replaced::length::Range as ImageRange;
-use crate::replaced::size::image_flex_content;
 use crate::{
     AvailableSize, AvailableSpace, BlockFlowMarginCollapseCursor, BlockFormattingParticipation,
-    BoxKind, ConstraintSpace, CssPx, DisplayBoxBehavior, FlexFormattingParticipation,
-    FlexItemCrossAxisInput, FlexItemCrossAxisLayout, FlexItemMainAxisInput, FlexItemMainAxisLayout,
-    FloatSide, FlowParticipation, InitialContainingBlock, IntrinsicSizes, LayoutBox,
-    NormalFlowSizingMode, Rectangle, ResolvedAxisSize, SignedCssPx, SizeResolutionInput,
-    SizeResolutionReason, StylePreferredSize, StyleSizeInputs, TextMeasurer, UsedAxisSize,
-    UsedContentSize, resolve_flex_cross_axis_layout, resolve_flex_distributed_block_size,
-    resolve_flex_distributed_inline_size, resolve_normal_flow_block_size,
-    resolve_normal_flow_inline_size,
+    BoxKind, ConstraintSpace, CssPx, DisplayBoxBehavior, FlexFormattingParticipation, FloatSide,
+    FlowParticipation, InitialContainingBlock, IntrinsicSizes, LayoutBox, NormalFlowSizingMode,
+    Rectangle, ResolvedAxisSize, SignedCssPx, SizeResolutionInput, SizeResolutionReason,
+    StylePreferredSize, StyleSizeInputs, TextMeasurer, UsedAxisSize, UsedContentSize,
+    resolve_normal_flow_block_size, resolve_normal_flow_inline_size,
 };
+
+mod flex;
 
 use super::engine::measure_document_lines;
 use super::intrinsic::intrinsic_sizes_for_layout_box;
 use super::replaced::size_replaced_inline_children;
 use super::tokens::collect_inline_tokens_for_block_layout;
+use flex::layout_flex_container;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct FlowContentBox {
@@ -41,6 +39,8 @@ struct ForcedAxisSizes {
     inline: Option<ResolvedAxisSize>,
     block: Option<ResolvedAxisSize>,
     image_range: ImageRange,
+    block_definite: bool,
+    measure_auto_block: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -156,6 +156,12 @@ fn layout_box<'style_tree, 'dom>(
             node.style,
             node.replaced_intrinsic.unwrap_or_default(),
             match sizing {
+                BoxSizing::Flow(_)
+                    if node.flex_formatting_participation()
+                        == FlexFormattingParticipation::FlexItem =>
+                {
+                    ConstraintSpace::from_containing_size(constraints.containing_size())
+                }
                 BoxSizing::Flow(_) => {
                     crate::replaced::size::image_space(containing_width, containing_width)
                 }
@@ -170,7 +176,22 @@ fn layout_box<'style_tree, 'dom>(
     }
 
     let mode = normal_flow_sizing_mode(node);
-    let (sizing_input, _) = size_resolution_input_for_layout_box(measurer, node, constraints);
+    let mut sizing_input = size_resolution_input_for_layout_box(
+        measurer,
+        node,
+        constraints,
+        forced_sizes.inline.is_none(),
+    );
+    if forced_sizes.measure_auto_block {
+        let style = sizing_input.style();
+        let block = crate::AxisStyleSizeInput::new(
+            StylePreferredSize::Auto,
+            style.block().min(),
+            style.block().max(),
+        );
+        let style = StyleSizeInputs::new(style.inline(), block, style.box_metrics());
+        sizing_input = SizeResolutionInput::new(constraints, style, sizing_input.intrinsic());
+    }
     let inline_mode = match sizing {
         BoxSizing::Absolute(sizing)
             if sizing.shrink_to_fit_inline
@@ -223,7 +244,12 @@ fn layout_box<'style_tree, 'dom>(
                 sizing_input,
                 inline_size,
                 content_box,
-                forced_block,
+                forced_block.map(|block| {
+                    (
+                        block,
+                        forced_sizes.block_definite || matches!(sizing, BoxSizing::Absolute(_)),
+                    )
+                }),
             );
         }
 
@@ -232,11 +258,16 @@ fn layout_box<'style_tree, 'dom>(
         0.0
     };
 
-    // Flex's distributed heights keep their existing percentage behavior.
+    // A definite flexed or stretched block axis can size percentage descendants.
     let (definite_size, containing_block_size) = if matches!(sizing, BoxSizing::Flow(_))
         && let Some(size) = forced_block
     {
-        (Some(size), AvailableSize::Indefinite)
+        let basis = if forced_sizes.block_definite {
+            AvailableSize::Definite(size.content().value())
+        } else {
+            AvailableSize::Indefinite
+        };
+        (Some(size), basis)
     } else {
         let size = forced_block.or_else(|| definite_normal_flow_block_size(sizing_input, mode));
         let basis = size.map_or(AvailableSize::Indefinite, |resolved| {
@@ -573,329 +604,6 @@ fn prelayout_inline_blocks(
     }
 }
 
-fn layout_flex_container<'style_tree, 'dom>(
-    measurer: &dyn TextMeasurer,
-    node: &mut LayoutBox<'style_tree, 'dom>,
-    sizing_input: SizeResolutionInput,
-    inline_size: ResolvedAxisSize,
-    content_box: FlowContentBox,
-    forced_block_size: Option<ResolvedAxisSize>,
-) -> f32 {
-    for child in &mut node.children {
-        if child.positioning_scheme().is_absolutely_positioned() {
-            child.absolute_position = Some(crate::absolute::AbsolutePosition::StaticAnchor([
-                content_box.inline_start.get(),
-                content_box.block_start.get(),
-            ]));
-        }
-    }
-    let context = FlexFormattingContext::collect(node);
-    let item_gap = context.resolve_row_item_gap(Some(inline_size.content()));
-    let flex_entries = flex_item_main_axis_entries(measurer, node, content_box, &context);
-    let flex_inputs = flex_entries
-        .iter()
-        .map(|entry| entry.flex_input)
-        .collect::<Vec<_>>();
-    let raw_layout =
-        resolve_flex_main_axis_layout_with_gap(content_box.inline_size, &flex_inputs, item_gap);
-    node.flex_container_main_axis = Some(raw_layout.container());
-
-    let mut cursor = 0.0;
-    let mut item_layouts = Vec::with_capacity(flex_entries.len());
-
-    for (index, (entry, raw_item)) in flex_entries
-        .into_iter()
-        .zip(raw_layout.items().iter().copied())
-        .enumerate()
-    {
-        let child = &mut node.children[entry.child_index];
-        let target = raw_item.target_main_size();
-        let mut image_range = entry.image_range;
-        let distributed_inline = if child.is_image() {
-            let metrics = entry.sizing_input.style().box_metrics();
-            let edges = metrics.image_inline_edges();
-            let content = image_flex_content(entry.basis, target, edges, &mut image_range);
-            let size = resolve_flex_distributed_inline_size(entry.sizing_input, content);
-            ResolvedAxisSize::for_image(size.content(), edges)
-        } else {
-            // A rounded border cannot reconstruct an unchanged percentage basis.
-            let content = if child.contains_image && target == entry.basis.border() {
-                entry.basis.content().value()
-            } else if child.contains_image {
-                let metrics = entry.sizing_input.style().box_metrics();
-                flex_wrapper_content(target, metrics.image_inline_edges())
-            } else {
-                content_size_for_border_width(child, target)
-            };
-            resolve_flex_distributed_inline_size(entry.sizing_input, content)
-        };
-        let forced = ForcedAxisSizes {
-            inline: Some(distributed_inline),
-            block: None,
-            image_range,
-        };
-
-        if index != 0 {
-            cursor += item_gap.get();
-        }
-        cursor += entry.flex_input.margin_start().get();
-        let offset = SignedCssPx::saturating(cursor);
-        let final_item = crate::FlexItemMainAxisLayout::new(
-            entry.flex_input,
-            distributed_inline.border(),
-            offset,
-        );
-
-        let child_x = SignedCssPx::saturating(content_box.inline_start.get() + offset.get()).get();
-        let child_y = child
-            .flow_margins()
-            .apply_block_start(content_box.block_start)
-            .get();
-        let child_height = layout_box(
-            measurer,
-            child,
-            child_x,
-            child_y,
-            entry
-                .sizing_input
-                .constraint_space()
-                .with_available_space(AvailableSpace::new(
-                    AvailableSize::Definite(distributed_inline.border()),
-                    AvailableSize::Indefinite,
-                )),
-            BoxSizing::Flow(forced),
-            None,
-        );
-
-        let margins = child.flow_margins();
-        let cross_input = FlexItemCrossAxisInput::default_row_stretch(
-            css_px_from_nonnegative(child_height, "flex item hypothetical cross size"),
-            margins.block_start(),
-            margins.block_end(),
-            flex_item_can_stretch_cross_axis(entry.sizing_input),
-        );
-        item_layouts.push(FlexItemLayoutEntry {
-            child_index: entry.child_index,
-            sizing_input: entry.sizing_input,
-            forced,
-            main_layout: final_item,
-            cross_input,
-        });
-        cursor += distributed_inline.border().get() + entry.flex_input.margin_end().get();
-    }
-
-    let cross_inputs = item_layouts
-        .iter()
-        .map(|entry| entry.cross_input)
-        .collect::<Vec<_>>();
-    let auto_cross_layout = resolve_flex_cross_axis_layout(None, &cross_inputs);
-    let block_size = forced_block_size.unwrap_or_else(|| {
-        resolve_block_axis_size(
-            sizing_input,
-            normal_flow_sizing_mode(node),
-            auto_cross_layout.container().auto_cross_size().get(),
-        )
-    });
-    let available_cross_size =
-        flex_container_available_cross_size(sizing_input, block_size, forced_block_size.is_some());
-    let cross_layout = resolve_flex_cross_axis_layout(available_cross_size, &cross_inputs);
-    node.flex_container_cross_axis = Some(cross_layout.container());
-
-    for (entry, cross_item) in item_layouts
-        .into_iter()
-        .zip(cross_layout.items().iter().copied())
-    {
-        let child = &mut node.children[entry.child_index];
-        child.flex_item_main_axis = Some(entry.main_layout);
-        let forced = flex_item_forced_sizes(child, &entry, cross_item, block_size.content());
-        let offset = cross_item.cross_offset();
-        child.flex_item_cross_axis = Some(match forced.block {
-            // Stretch keeps the start margin as its offset. Record the actual
-            // border target after resolving image content or its wrapper.
-            Some(block) if child.contains_image => {
-                FlexItemCrossAxisLayout::new(entry.cross_input, block.border(), offset)
-            }
-            _ => cross_item,
-        });
-        let child_x = SignedCssPx::saturating(
-            content_box.inline_start.get() + entry.main_layout.main_offset().get(),
-        )
-        .get();
-        let child_y = content_box.block_start.get() + offset.get();
-
-        let _ = layout_box(
-            measurer,
-            child,
-            child_x,
-            child_y,
-            entry
-                .sizing_input
-                .constraint_space()
-                .with_available_space(AvailableSpace::new(
-                    AvailableSize::Definite(entry.main_layout.target_main_size()),
-                    AvailableSize::Indefinite,
-                )),
-            BoxSizing::Flow(forced),
-            None,
-        );
-    }
-
-    finish_resolved_size(node, inline_size, block_size)
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct FlexItemLayoutEntry {
-    child_index: usize,
-    sizing_input: SizeResolutionInput,
-    forced: ForcedAxisSizes,
-    main_layout: FlexItemMainAxisLayout,
-    cross_input: FlexItemCrossAxisInput,
-}
-
-fn flex_container_available_cross_size(
-    sizing_input: SizeResolutionInput,
-    block_size: ResolvedAxisSize,
-    forced_block_size: bool,
-) -> Option<CssPx> {
-    if forced_block_size {
-        return Some(block_size.content().value());
-    }
-
-    match (
-        sizing_input.style().block().preferred(),
-        block_size.content().preferred_reason(),
-    ) {
-        (
-            StylePreferredSize::Length(_) | StylePreferredSize::Percentage(_),
-            SizeResolutionReason::DefiniteLength
-            | SizeResolutionReason::PercentageOfDefiniteContainingBlock,
-        ) => Some(block_size.content().value()),
-        _ => None,
-    }
-}
-
-fn flex_item_can_stretch_cross_axis(sizing_input: SizeResolutionInput) -> bool {
-    matches!(
-        sizing_input.style().block().preferred(),
-        StylePreferredSize::Auto
-    )
-}
-
-fn flex_item_forced_sizes(
-    child: &LayoutBox<'_, '_>,
-    entry: &FlexItemLayoutEntry,
-    cross_item: FlexItemCrossAxisLayout,
-    container_block: UsedAxisSize,
-) -> ForcedAxisSizes {
-    let mut forced = entry.forced;
-    if !cross_item.stretches() {
-        return forced;
-    }
-
-    let mut target = cross_item.target_cross_size();
-    let natural_row = child.contains_image && container_block.is_natural_block_size();
-    if natural_row {
-        // Compare in the same order as the flex line measurement. Subtracting
-        // margins from that rounded sum can move the border in either direction.
-        let measured = cross_item.hypothetical_cross_size();
-        let outer =
-            cross_item.margin_before().get() + measured.get() + cross_item.margin_after().get();
-        if outer == container_block.value().get() || target < measured {
-            target = measured;
-        }
-    }
-    let block = if let Some(image) = child.image_sizing {
-        // Stretch forces the second pass, so it cannot rediscover range loss
-        // from the ratio transfer that determined the hypothetical height.
-        forced.image_range.include(image.range);
-        let metrics = entry.sizing_input.style().box_metrics();
-        let edges = metrics.image_block_edges();
-        let content = image_flex_content(image.block, target, edges, &mut forced.image_range);
-        let size = resolve_flex_distributed_block_size(entry.sizing_input, content);
-        ResolvedAxisSize::for_image(size.content(), edges)
-    } else if child.contains_image {
-        let measured = child.used_content_size.map(|size| size.block().value());
-        let metrics = entry.sizing_input.style().box_metrics();
-        let distributed = flex_wrapper_content(target, metrics.image_block_edges());
-        // A taller peer cannot shrink the measured line. The wrapper's
-        // rounded border and the exact sum of its edges can disagree.
-        let content = if natural_row
-            && let Some(height) = measured
-            && (target == cross_item.hypothetical_cross_size() || distributed < height)
-        {
-            height
-        } else {
-            distributed
-        };
-        let size = resolve_flex_distributed_block_size(entry.sizing_input, content);
-        // Growth from an automatic row is still natural. A nested row
-        // must preserve its children's measured lines on the second pass.
-        if natural_row && measured.is_some_and(|height| size.content().value() >= height) {
-            size.with_natural_stretch()
-        } else {
-            size
-        }
-    } else {
-        let content = content_size_for_border_height(child, target);
-        resolve_flex_distributed_block_size(entry.sizing_input, content)
-    };
-    forced.block = Some(block);
-    forced
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct FlexItemMainAxisEntry {
-    child_index: usize,
-    sizing_input: SizeResolutionInput,
-    basis: ResolvedAxisSize,
-    image_range: ImageRange,
-    flex_input: FlexItemMainAxisInput,
-}
-
-fn flex_item_main_axis_entries(
-    measurer: &dyn TextMeasurer,
-    node: &LayoutBox<'_, '_>,
-    content_box: FlowContentBox,
-    context: &FlexFormattingContext,
-) -> Vec<FlexItemMainAxisEntry> {
-    context
-        .items
-        .iter()
-        .map(|item| {
-            let child_index = item.source_index;
-            let child = &node.children[child_index];
-            let child_inline =
-                normal_flow_child_inline_input(content_box, child, AvailableSize::Indefinite);
-            let (sizing_input, image_range) =
-                size_resolution_input_for_layout_box(measurer, child, child_inline.constraints);
-            let basis = resolve_normal_flow_inline_size(
-                sizing_input,
-                NormalFlowSizingMode::FlexItemMainAxis,
-            );
-            let basis = if child.is_image() {
-                let edges = sizing_input.style().box_metrics().image_inline_edges();
-                ResolvedAxisSize::for_image(basis.content(), edges)
-            } else {
-                basis
-            };
-            let margins = child.flow_margins();
-            let flex_input = FlexItemMainAxisInput::default_row_auto_basis(
-                basis.border(),
-                margins.inline_start(),
-                margins.inline_end(),
-            );
-
-            FlexItemMainAxisEntry {
-                child_index,
-                sizing_input,
-                basis,
-                image_range,
-                flex_input,
-            }
-        })
-        .collect()
-}
-
 fn participates_in_parent_normal_flow(node: &LayoutBox<'_, '_>) -> bool {
     node.flow_participation().contributes_to_parent_flow()
 }
@@ -961,7 +669,8 @@ fn size_resolution_input_for_layout_box(
     measurer: &dyn TextMeasurer,
     node: &LayoutBox<'_, '_>,
     constraint_space: ConstraintSpace,
-) -> (SizeResolutionInput, ImageRange) {
+    measure_intrinsic: bool,
+) -> SizeResolutionInput {
     let style = if node.is_anonymous() {
         StyleSizeInputs::auto_zero()
     } else if node.is_image() {
@@ -974,23 +683,15 @@ fn size_resolution_input_for_layout_box(
             .expect("computed style must materialize deterministic sizing inputs")
     };
 
-    let (intrinsic, range) = if node.is_anonymous()
-        && node.flex_formatting_participation() != FlexFormattingParticipation::FlexItem
+    let intrinsic = if !measure_intrinsic
+        || (node.is_anonymous()
+            && node.flex_formatting_participation() != FlexFormattingParticipation::FlexItem)
     {
-        (IntrinsicSizes::zero(), ImageRange::default())
+        IntrinsicSizes::zero()
     } else {
-        intrinsic_sizes_for_layout_box(measurer, node)
+        intrinsic_sizes_for_layout_box(measurer, node).0
     };
-
-    // Only an automatic flex basis consumes the intrinsic image width.
-    // A definite width gets its range evidence from the actual layout pass.
-    let image_range = if style.inline().preferred() == StylePreferredSize::Auto {
-        range
-    } else {
-        ImageRange::default()
-    };
-    let input = SizeResolutionInput::new(constraint_space, style, intrinsic);
-    (input, image_range)
+    SizeResolutionInput::new(constraint_space, style, intrinsic)
 }
 
 fn resolve_block_axis_size(
@@ -1021,31 +722,6 @@ fn finish_resolved_size(
         block_size.content(),
     ));
     height
-}
-
-// Deduct all edges before rounding. A residual width can become a large
-// image height when a percentage is transferred through an aspect ratio.
-fn flex_wrapper_content(target: CssPx, edges: f64) -> CssPx {
-    css_px_from_nonnegative(
-        (f64::from(target.get()) - edges) as f32,
-        "flex wrapper content",
-    )
-}
-
-fn content_size_for_border_width(node: &LayoutBox<'_, '_>, border_width: CssPx) -> CssPx {
-    let bm = node.box_metrics();
-    css_px_from_nonnegative(
-        border_width.get() - bm.border_left - bm.padding_left - bm.padding_right - bm.border_right,
-        "flex item target content size",
-    )
-}
-
-fn content_size_for_border_height(node: &LayoutBox<'_, '_>, border_height: CssPx) -> CssPx {
-    let bm = node.box_metrics();
-    css_px_from_nonnegative(
-        border_height.get() - bm.border_top - bm.padding_top - bm.padding_bottom - bm.border_bottom,
-        "flex item target cross content size",
-    )
 }
 
 fn css_px_from_nonnegative(value: f32, label: &str) -> CssPx {

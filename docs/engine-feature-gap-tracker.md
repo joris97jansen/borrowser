@@ -35,19 +35,23 @@ items for block and inline flex containers. The input model represents signed
 `order`, all directions and wrap modes, axis-specific gap values, flex
 factors and basis, and available min/max constraints. It records source
 identity and excludes positioned children and whitespace-only text sequences.
-The single-row pass uses order-modified placement, the item gap, and the
-existing default flex distribution and cross-axis stretch.
+[AO4](rendering/ao4-flex-sizing-and-alignment.md) resolves author flex bases
+and factors, forms lines, and sizes and aligns rows and columns, including
+reversals and axis-specific gaps. Its retained debug output records line
+membership, flex distribution, alignment and final item rectangles.
+Layout reuses the supported text and replaced sizing inputs. Paint
+consumes the resulting Layout geometry.
 
 Missing:
 
-- geometry for columns, reversed axes and multiple lines, including line gaps
-- applying authored grow, shrink, basis and alignment during sizing and placement
-- baseline alignment and full flex-specific intrinsic sizing across directions and wrap modes
-- flex-specific absolute static positioning and order-modified paint sequencing
+- shared baseline alignment, content-based automatic minimums and auto-margin distribution
+- complete intrinsic sizing across directions and wrap modes, including wrapped-column cross contributions and intrinsic block-axis keywords
+- full flex percentage definiteness, min/max heights and additional writing modes
+- flex-specific absolute static positioning, order-modified paint sequencing and fragmentation
 - item generation for `display: contents` and generated pseudo-elements
 
-Paint consumes Layout geometry. The Z-series Flexbox documents describe the
-original subset and the AO3 contract tracks the current participation limits.
+The Z-series Flexbox documents describe the original subset. The AO3 and
+AO4 contracts describe current participation and geometry.
 
 ## CSS Property Coverage
 

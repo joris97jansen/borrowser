@@ -1,10 +1,11 @@
-//! Layout-owned flex algorithms for the Milestone Z core subset.
+//! Layout-owned sizing and placement for Flexbox.
 //!
 //! This module is deliberately independent of CSS parsing. CSS owns authored
 //! values; layout consumes typed factors, sizes, alignment defaults, and
 //! generated flex item participation metadata.
 
 pub(crate) mod input;
+pub(crate) mod lines;
 
 use std::fmt::Write;
 
@@ -13,12 +14,18 @@ use crate::{CssPx, SignedCssPx};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FlexMainAxis {
     Row,
+    RowReverse,
+    Column,
+    ColumnReverse,
 }
 
 impl FlexMainAxis {
     pub fn as_debug_label(self) -> &'static str {
         match self {
             Self::Row => "row",
+            Self::RowReverse => "row-reverse",
+            Self::Column => "column",
+            Self::ColumnReverse => "column-reverse",
         }
     }
 }
@@ -26,12 +33,14 @@ impl FlexMainAxis {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FlexCrossAxis {
     Block,
+    Inline,
 }
 
 impl FlexCrossAxis {
     pub fn as_debug_label(self) -> &'static str {
         match self {
             Self::Block => "block",
+            Self::Inline => "inline",
         }
     }
 }
@@ -63,6 +72,7 @@ pub enum FlexFreeSpaceDistribution {
     PositiveGrow,
     NegativeShrink,
     NegativeNoShrink,
+    PerLine,
 }
 
 impl FlexFreeSpaceDistribution {
@@ -74,6 +84,7 @@ impl FlexFreeSpaceDistribution {
             Self::PositiveGrow => "positive-grow",
             Self::NegativeShrink => "negative-shrink",
             Self::NegativeNoShrink => "negative-no-shrink",
+            Self::PerLine => "per-line",
         }
     }
 }
@@ -98,7 +109,7 @@ pub struct FlexContainerCrossAxisLayout {
 }
 
 impl FlexContainerCrossAxisLayout {
-    fn new(
+    pub(crate) fn new(
         axis: FlexCrossAxis,
         available_cross_size: Option<CssPx>,
         line_cross_size: CssPx,
@@ -147,7 +158,7 @@ impl FlexContainerCrossAxisLayout {
 }
 
 impl FlexContainerMainAxisLayout {
-    fn new(
+    pub(crate) fn new(
         axis: FlexMainAxis,
         available_main_size: CssPx,
         item_gap: CssPx,
@@ -271,7 +282,7 @@ impl FlexItemCrossAxisInput {
         self.can_stretch
     }
 
-    fn outer_hypothetical_size(self) -> f32 {
+    pub(crate) fn outer_hypothetical_size(self) -> f32 {
         self.margin_before.get() + self.hypothetical_cross_size.get() + self.margin_after.get()
     }
 }
@@ -324,14 +335,6 @@ impl FlexItemMainAxisInput {
 
     pub fn flex_shrink(self) -> f32 {
         self.flex_shrink
-    }
-
-    fn outer_base_size(self) -> f32 {
-        self.margin_start.get() + self.base_main_size.get() + self.margin_end.get()
-    }
-
-    fn scaled_shrink_factor(self) -> f32 {
-        self.flex_shrink * self.base_main_size.get()
     }
 }
 
@@ -555,48 +558,29 @@ pub fn resolve_flex_main_axis_layout(
     available_main_size: CssPx,
     items: &[FlexItemMainAxisInput],
 ) -> FlexMainAxisLayout {
-    resolve_flex_main_axis_layout_with_gap(available_main_size, items, CssPx::ZERO)
-}
-
-pub(crate) fn resolve_flex_main_axis_layout_with_gap(
-    available_main_size: CssPx,
-    items: &[FlexItemMainAxisInput],
-    item_gap: CssPx,
-) -> FlexMainAxisLayout {
-    let total_outer_base = items.iter().map(|item| item.outer_base_size()).sum::<f32>();
-    // Count only gutters between items. Keep their aggregate finite even
-    // when an authored gap is larger than the container.
-    let gap_space = f64::from(item_gap.get()) * items.len().saturating_sub(1) as f64;
-    let free_space = SignedCssPx::saturating(
-        (f64::from(available_main_size.get() - total_outer_base) - gap_space) as f32,
-    );
-    let free_space_value = free_space.get();
-
-    let distribution = distribution_for(items, free_space_value);
-    let target_sizes = target_sizes_for_distribution(items, free_space_value, distribution);
-
+    let inputs: Vec<_> = items
+        .iter()
+        .copied()
+        .map(lines::MainItem::unconstrained)
+        .collect();
+    let mut line = lines::FlexLine::new(0..inputs.len());
+    let targets = line.flex(&inputs, available_main_size, CssPx::ZERO);
     let mut cursor = 0.0;
-    let mut layout_items = Vec::with_capacity(items.len());
-    for (index, (item, target_size)) in items.iter().copied().zip(target_sizes).enumerate() {
-        if index != 0 {
-            cursor += item_gap.get();
-        }
-        cursor += item.margin_start().get();
-        let offset = SignedCssPx::saturating(cursor);
-        layout_items.push(FlexItemMainAxisLayout::new(item, target_size, offset));
-        cursor += target_size.get() + item.margin_end().get();
-    }
-
-    let container = FlexContainerMainAxisLayout::new(
-        FlexMainAxis::Row,
-        available_main_size,
-        item_gap,
-        signed_px_from_finite(total_outer_base, "flex total outer base size"),
-        free_space,
-        distribution,
-    );
-
-    FlexMainAxisLayout::new(container, layout_items)
+    let items = items
+        .iter()
+        .copied()
+        .zip(targets)
+        .map(|(item, target)| {
+            cursor += f64::from(item.margin_start().get());
+            let offset = SignedCssPx::saturating(cursor as f32);
+            cursor += f64::from(target.get()) + f64::from(item.margin_end().get());
+            FlexItemMainAxisLayout::new(item, target, offset)
+        })
+        .collect();
+    FlexMainAxisLayout::new(
+        line.main_summary(FlexMainAxis::Row, available_main_size, CssPx::ZERO),
+        items,
+    )
 }
 
 pub fn resolve_flex_cross_axis_layout(
@@ -630,78 +614,6 @@ pub fn resolve_flex_cross_axis_layout(
     );
 
     FlexCrossAxisLayout::new(container, layout_items)
-}
-
-fn distribution_for(items: &[FlexItemMainAxisInput], free_space: f32) -> FlexFreeSpaceDistribution {
-    if items.is_empty() {
-        return FlexFreeSpaceDistribution::NoItems;
-    }
-
-    if free_space == 0.0 {
-        return FlexFreeSpaceDistribution::ExactFit;
-    }
-
-    if free_space > 0.0 {
-        let grow_sum = items.iter().map(|item| item.flex_grow()).sum::<f32>();
-        if grow_sum > 0.0 {
-            FlexFreeSpaceDistribution::PositiveGrow
-        } else {
-            FlexFreeSpaceDistribution::PositiveNoGrow
-        }
-    } else {
-        let shrink_sum = items
-            .iter()
-            .map(|item| item.scaled_shrink_factor())
-            .sum::<f32>();
-        if shrink_sum > 0.0 {
-            FlexFreeSpaceDistribution::NegativeShrink
-        } else {
-            FlexFreeSpaceDistribution::NegativeNoShrink
-        }
-    }
-}
-
-fn target_sizes_for_distribution(
-    items: &[FlexItemMainAxisInput],
-    free_space: f32,
-    distribution: FlexFreeSpaceDistribution,
-) -> Vec<CssPx> {
-    match distribution {
-        FlexFreeSpaceDistribution::PositiveGrow => {
-            let grow_sum = items.iter().map(|item| item.flex_grow()).sum::<f32>();
-            items
-                .iter()
-                .map(|item| {
-                    css_px_from_nonnegative(
-                        item.base_main_size().get() + free_space * (item.flex_grow() / grow_sum),
-                        "flex grown target size",
-                    )
-                })
-                .collect()
-        }
-        FlexFreeSpaceDistribution::NegativeShrink => {
-            let shrink_sum = items
-                .iter()
-                .map(|item| item.scaled_shrink_factor())
-                .sum::<f32>();
-            items
-                .iter()
-                .map(|item| {
-                    let shrink = free_space.abs() * (item.scaled_shrink_factor() / shrink_sum);
-                    css_px_from_nonnegative(
-                        (item.base_main_size().get() - shrink).max(0.0),
-                        "flex shrunken target size",
-                    )
-                })
-                .collect()
-        }
-        FlexFreeSpaceDistribution::NoItems
-        | FlexFreeSpaceDistribution::ExactFit
-        | FlexFreeSpaceDistribution::PositiveNoGrow
-        | FlexFreeSpaceDistribution::NegativeNoShrink => {
-            items.iter().map(|item| item.base_main_size()).collect()
-        }
-    }
 }
 
 fn target_cross_size_for_item(item: FlexItemCrossAxisInput, line_cross_size: CssPx) -> CssPx {

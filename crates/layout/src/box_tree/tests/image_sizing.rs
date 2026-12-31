@@ -1568,12 +1568,12 @@ fn ak7_flex_image_preserves_zero_and_transfers_only_distributed_width() {
             "width:0px; height:auto; padding-left:100px; padding-right:0.3px",
             (100.3, 0., 100.3, 0.),
         ),
-        // The 120px and 40px border bases shrink by half in the 80px row.
+        // Shrink distributes the 80px deficit using the 100px and 40px content bases.
         (
             [2, 1],
             "display:flex; width:80px",
             "width:100px; height:auto; padding-left:10px; padding-right:10px",
-            (120., 40., 60., 20.),
+            (120., 300. / 7., 440. / 7., 150. / 7.),
         ),
     ] {
         let sibling = element_with_attributes(
@@ -2191,5 +2191,104 @@ fn ak9_only_video_participates_in_flow_and_enclosing_link_hits() {
                 assert_eq!(hit.href.as_deref(), Some("outer"));
             }
         }
+    }
+}
+
+#[test]
+fn ao4_image_flex_basis_drives_ratio_transfer_in_both_axes() {
+    let ratio = [2, 1];
+    let row = image_row(
+        ratio,
+        "display:flex; width:160px",
+        "width:90px; height:auto; flex:1 1 50%",
+        None,
+    );
+    let styled = hinted_style(&row, ratio);
+    check_single_image(&styled, (160., 80.), (160., 80.), Some(80.), false, false);
+
+    let column = image_row(
+        ratio,
+        "display:flex; flex-direction:column; width:200px; height:120px; align-items:start",
+        "width:auto; height:10px; flex:0 0 40px",
+        None,
+    );
+    let styled = hinted_style(&column, ratio);
+    let output = layout(&styled);
+    let image = find_layout_by_direct_node_id(output.root(), Id(3)).unwrap();
+    assert_eq!((image.rect.width, image.rect.height), (80., 40.));
+    assert_eq!(
+        image.flex_item_main_axis.unwrap().base_main_size().get(),
+        40.
+    );
+    assert_eq!(
+        image
+            .flex_item_cross_axis
+            .unwrap()
+            .target_cross_size()
+            .get(),
+        80.
+    );
+}
+
+#[test]
+fn ao4_definite_row_stretch_transfers_ratio_into_content_basis() {
+    // Covers the definite, single-line stretch case from WPT
+    // css/css-flexbox/image-as-flexitem-size-003.html using local raster metadata.
+    struct Raster;
+    impl crate::ReplacedElementInfoProvider for Raster {
+        fn resolve_image_source(&self, _: Id, _: &str) -> Option<String> {
+            None
+        }
+
+        fn intrinsic_for_img(
+            &self,
+            owner: Id,
+        ) -> Option<crate::replaced::intrinsic::IntrinsicSize> {
+            (owner == Id(3)).then(|| crate::replaced::intrinsic::IntrinsicSize::raster([16, 16]))
+        }
+    }
+    for (item_style, base, size) in [
+        ("width:auto; min-width:0", 40., (40., 40.)),
+        (
+            "width:7px; flex-basis:content; min-width:0",
+            40.,
+            (40., 40.),
+        ),
+        ("width:12px; min-width:0", 12., (12., 40.)),
+        ("flex-basis:10px; min-width:0", 10., (10., 40.)),
+        ("height:12px; min-width:0", 12., (12., 12.)),
+        ("align-self:start; min-width:0", 16., (16., 16.)),
+        (
+            concat!(
+                "margin-top:2px; margin-bottom:2px; padding-top:3px; padding-bottom:3px;",
+                "padding-left:1px; padding-right:1px; min-width:0"
+            ),
+            32.,
+            (32., 36.),
+        ),
+    ] {
+        let row = styled_element(
+            2,
+            "section",
+            "display:flex; width:40px; height:40px",
+            vec![styled_element(3, "img", item_style, vec![])],
+        );
+        let dom = doc(vec![styled_element(10, "html", "display:block", vec![row])]);
+        let env = css::SelectorMatchingEnvironment::new(html::DocumentMode::NoQuirks);
+        let styled = css::build_style_tree_with_stylesheets(&dom, env, &[]).unwrap();
+        let output = layout_document(LayoutPhaseInput::new(
+            &styled,
+            320.,
+            &TestMeasurer,
+            Some(&Raster),
+        ));
+        let image = find_layout_by_direct_node_id(output.root(), Id(3)).unwrap();
+        assert_eq!(
+            image.flex_item_main_axis.unwrap().base_main_size().get(),
+            base,
+            "{item_style}: {}",
+            output.to_flex_debug_snapshot()
+        );
+        assert_eq!((image.rect.width, image.rect.height), size, "{item_style}");
     }
 }
