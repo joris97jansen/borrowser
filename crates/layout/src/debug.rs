@@ -624,6 +624,25 @@ fn append_layout_advanced_flow_snapshot(
         band.y = crate::float::coordinate(f64::from(band.y) + f64::from(layout.rect.y));
         write!(out, " float-band=({})", rectangle_debug_label(band)).expect("write snapshot");
     }
+    let clear = match layout.clear_value() {
+        css::Clear::None => None,
+        css::Clear::Left => Some("left"),
+        css::Clear::Right => Some("right"),
+        css::Clear::Both => Some("both"),
+    };
+    if let Some(clear) = clear {
+        use crate::float::Clearance;
+        let (decision, amount) = match layout.clearance {
+            Some(Clearance::Applied(amount)) => ("applied", amount.get()),
+            Some(Clearance::NotNeeded) => ("not-needed", 0.0),
+            None => ("ignored", 0.0),
+        };
+        write!(
+            out,
+            " clearance=(clear={clear} decision={decision} amount={amount:.2}px)"
+        )
+        .expect("write snapshot");
+    }
     out.push('\n');
 
     let mut next_index = index + 1;

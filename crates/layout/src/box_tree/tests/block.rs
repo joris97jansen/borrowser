@@ -254,7 +254,7 @@ fn al4_anonymous_runs_stack_in_order_as_neutral_block_children() {
 }
 
 #[test]
-fn an7_positioned_fallback_excludes_the_relative_float_from_block_flow() {
+fn an8_sticky_block_clears_the_flow_position_of_a_relative_float() {
     let dom = doc(vec![element(
         2,
         "main",
@@ -326,15 +326,15 @@ fn an7_positioned_fallback_excludes_the_relative_float_from_block_flow() {
     assert!(relative.has_float_placement());
     assert_eq!(relative.rect, rect(80.0, 0.0, 20.0, 10.0));
     assert_eq!(relative.border_box(), Some(rect(80.0, 50.0, 20.0, 10.0)));
-    assert_eq!(sticky.rect, rect(0.0, 0.0, 100.0, 10.0));
-    assert_eq!(parent.rect.height, 10.0);
+    assert_eq!(sticky.rect, rect(0.0, 10.0, 100.0, 10.0));
+    assert_eq!(parent.rect.height, 20.0);
 
     assert_eq!(fixed.kind, crate::BoxKind::Block);
     assert_eq!(image.kind, crate::BoxKind::Block);
-    assert_eq!(image.border_box(), Some(rect(0.0, 10.0, 20.0, 15.0)));
+    assert_eq!(image.border_box(), Some(rect(0.0, 20.0, 20.0, 15.0)));
     assert_eq!(absolute.border_box(), Some(rect(0.0, 0.0, 0.0, 30.0)));
     assert!(absolute.overflow_clip().is_some());
-    assert_eq!(fixed.border_box(), Some(rect(0.0, 10.0, 0.0, 20.0)));
+    assert_eq!(fixed.border_box(), Some(rect(0.0, 20.0, 0.0, 20.0)));
     assert!(fixed.overflow_clip().is_none());
     for node in [absolute, fixed, image] {
         assert!(node.formatting_context().is_none());
@@ -345,7 +345,7 @@ fn an7_positioned_fallback_excludes_the_relative_float_from_block_flow() {
     assert_eq!(participants[0].box_id(), absolute.box_id());
     assert_eq!(participants[1].box_id(), fixed.box_id());
     assert_eq!(participants[2].box_id(), image.box_id());
-    let hit = crate::hit_test(output.root(), (2.0, 0.0), &TestMeasurer).unwrap();
+    let hit = crate::hit_test(output.root(), (2.0, 11.0), &TestMeasurer).unwrap();
     assert_eq!(hit.node_id, Id(5));
 }
 

@@ -1,5 +1,4 @@
 use crate::containing_block::{absolute_reference, flow_reference_for_children, resolve_inset};
-use crate::margin_collapse::BlockMarginCollapse;
 use crate::relative::place_relative_box;
 use crate::{
     AvailableSize, AvailableSpace, BoxId, BoxKind, ConstraintSpace, ContainingBlock,
@@ -264,5 +263,4 @@ fn activate_subtree(layout: &mut LayoutBox<'_, '_>) {
             activate_subtree(child);
         }
     }
-    layout.block_margin_collapse = BlockMarginCollapse::for_box(layout);
 }

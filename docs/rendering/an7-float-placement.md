@@ -49,10 +49,47 @@ occupied geometry. Fresh and materialized Layout replay the same line
 placement for Paint and hit testing. Paint consumes the resulting geometry
 through its existing box and inline paths.
 
-Clearance is AN8 work. Complete float and margin-collapse interaction,
-float-sensitive intrinsic contributions, independent blocks shrinking beside
-floats, logical float values, float behavior on native controls and complete
-CSS float painting order are outside this subset.
+## AN8 clearance
+
+Layout uses the computed physical `clear: left`, `right`, and `both` on
+supported in-flow block-level boxes. A box compares its hypothetical
+border-box top to the lowest earlier matching float margin-box bottom in
+the current block formatting context. Float width and horizontal overlap
+do not affect this decision. `clear: none` makes no clearance request.
+When the border edge is already at or below the float bottom, ordinary
+sibling margin grouping still applies.
+
+When clearance is needed, it separates the preceding group from the box's
+top margin and places the border edge at the float bottom. The amount is
+the signed space inserted before the top margin, so it can be zero or
+negative. An empty cleared block can still collapse with its following
+siblings. That cleared group stays inside its parent. Static preparation
+of parent margin groups stops at a first child that may clear, or at a
+trailing through group that may contain clearance. Dynamic recomputation
+of those parent groups when a matching float is present but no clearance
+is used remains deferred.
+
+Ordinary nested blocks share the enclosing float list. A block that
+establishes an independent context clears against its parent's list
+and lays out its descendants with a separate list. If the resulting
+border box still conflicts with a float, the independent-block fit moves
+it beside or below the float. Inline layout sees the bands that intersect
+its lines at the resolved flow position.
+On floated boxes `clear` constrains the float's outer top before the normal
+band search. Inline-level boxes, flex items, and absolutely or fixed
+positioned boxes ignore `clear`. Logical `clear` values remain unsupported.
+
+The advanced-flow snapshot shows the requested side, decision and signed
+amount for boxes with a computed value other than `none`. Float-band
+entries show any independent avoidance. Retained Layout preserves both
+records.
+
+Full float and margin-collapse interaction, float-sensitive intrinsic
+contributions, independent blocks shrinking beside floats, logical float
+values, float behavior on native controls and complete CSS float painting
+order remain outside this subset.
 
 [CSS 2.2 §§9.4.1 and 9.5](https://www.w3.org/TR/CSS22/visuren.html#normal-flow)
+[CSS 2.2 §9.5.2](https://www.w3.org/TR/CSS22/visuren.html#flow-control)
+[CSS 2.2 §8.3.1](https://www.w3.org/TR/CSS22/box.html#collapsing-margins)
 [CSS 2.2 §§10.3.5–6 and 10.6.7](https://www.w3.org/TR/CSS22/visudet.html#float-width)

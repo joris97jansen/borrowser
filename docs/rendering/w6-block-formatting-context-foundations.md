@@ -161,7 +161,8 @@ unrepresentable size and position arithmetic.
 policy and derives supported clipping from the laid-out border box.
 [AN7 float placement](an7-float-placement.md) supplies margin-box exclusions,
 line avoidance and float extent for independent block formatting contexts.
-Scroll behavior and clearance remain deferred.
+[AN8 clearance](an7-float-placement.md#an8-clearance) resolves physical
+`clear` before laying out a block's contents. Scroll behavior remains deferred.
 Relative and sticky boxes keep their normal-flow positions. Supported
 [AN4 relative offsets](an4-relative-positioning.md) move the visual geometry
 of relative boxes.

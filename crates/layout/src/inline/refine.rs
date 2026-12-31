@@ -1,8 +1,8 @@
-use css::Display;
+use css::{Clear, Display};
 use html::Node;
 
-use crate::float::{FloatArea, FloatContext, FloatFit, coordinate};
-use crate::margin_collapse::is_in_flow_block;
+use crate::float::{Clearance, FloatArea, FloatContext, FloatFit, coordinate};
+use crate::margin_collapse::{is_in_flow_block, prepare_block_margins};
 use crate::replaced::length::Range as ImageRange;
 use crate::replaced::size::image_flex_content;
 use crate::{
@@ -59,6 +59,7 @@ pub(crate) fn layout_absolute_subtree(
     node: &mut LayoutBox<'_, '_>,
     sizing: crate::absolute::AbsoluteSizing,
 ) {
+    prepare_block_margins(node);
     layout_box(
         measurer,
         node,
@@ -97,6 +98,7 @@ pub(crate) fn refine_layout_with_containing_block(
         initial.height(),
     );
 
+    prepare_block_margins(layout_root);
     layout_box(
         measurer,
         layout_root,
@@ -122,6 +124,7 @@ fn layout_box<'style_tree, 'dom>(
     node.rect.x = x;
     node.rect.y = y;
     node.float_band = None;
+    node.clearance = None;
     node.line_floats = None;
 
     if matches!(
@@ -350,6 +353,23 @@ fn layout_block_children(
 
         let margins = child.block_margin_collapse;
         let mut placement = cursor.next_block(margins.start);
+        let clear = child.clear_value();
+        let clearance = if clear == Clear::None {
+            None
+        } else {
+            let origin = f64::from(block_start.get());
+            let hypothetical_top = f64::from(placement.border_block_start().get());
+            Some(
+                match floats.clear_bottom(clear).map(|bottom| bottom - origin) {
+                    Some(bottom) if hypothetical_top < bottom => {
+                        let (cleared, amount) = cursor.clear_block(margins.start, bottom);
+                        placement = cleared;
+                        Clearance::Applied(amount)
+                    }
+                    _ => Clearance::NotNeeded,
+                },
+            )
+        };
         let y = placement
             .with_origin(block_start)
             .border_block_start()
@@ -365,8 +385,9 @@ fn layout_block_children(
             BoxSizing::normal(),
             Some(floats),
         );
+        child.clearance = clearance;
 
-        if child.establishes_formatting_context().is_some() || child.is_image() {
+        if child.establishes_float_context() || child.is_image() {
             let start = f64::from(inline.border_x);
             let bounds = [start, content_box.inline_end().max(start)];
             let fit = floats.fit(
@@ -435,6 +456,17 @@ fn layout_float(
     let mut y = f64::from(outer_top.get().max(containing.block_start.get()));
     if let Some(previous_top) = floats.latest_top() {
         y = y.max(previous_top);
+    }
+    let clear = child.clear_value();
+    if clear != Clear::None {
+        child.clearance = Some(match floats.clear_bottom(clear) {
+            Some(bottom) if y < bottom => {
+                let amount = SignedCssPx::saturating((bottom - y) as f32);
+                y = bottom;
+                Clearance::Applied(amount)
+            }
+            _ => Clearance::NotNeeded,
+        });
     }
     let bounds = [
         f64::from(containing.inline_start.get()),

@@ -167,6 +167,7 @@ pub struct LayoutBox<'style_tree, 'dom> {
     pub(crate) contains_image: bool,
     pub(crate) line_floats: Option<Box<crate::float::InlineFloatAreas>>,
     pub(crate) float_band: Option<Rectangle>,
+    pub(crate) clearance: Option<crate::float::Clearance>,
     pub block_flow_placement: Option<BlockFlowBlockPlacement>,
     pub(crate) block_margin_collapse: crate::margin_collapse::BlockMarginCollapse,
     pub overflow_policy: OverflowPolicy,
@@ -199,6 +200,14 @@ impl<'style_tree, 'dom> LayoutBox<'style_tree, 'dom> {
     pub(crate) fn establishes_float_context(&self) -> bool {
         self.establishes_formatting_context().is_some()
             || self.flex_formatting_participation() == FlexFormattingParticipation::FlexItem
+    }
+
+    pub(crate) fn clear_value(&self) -> css::Clear {
+        if self.is_anonymous() {
+            css::Clear::None
+        } else {
+            self.style.clear()
+        }
     }
 
     pub fn box_id(&self) -> BoxId {

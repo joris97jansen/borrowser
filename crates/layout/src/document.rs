@@ -73,7 +73,7 @@ fn layout_box_from_generated_tree<'style_tree, 'dom>(
         child.contains_image && child.flow_participation().contributes_to_parent_flow()
     });
 
-    let mut layout = LayoutBox {
+    LayoutBox {
         box_id: box_node.id(),
         kind: box_node.kind(),
         display_behavior: box_node.display_behavior(),
@@ -115,12 +115,11 @@ fn layout_box_from_generated_tree<'style_tree, 'dom>(
         child_block_percentage_basis: AvailableSize::Indefinite,
         line_floats: None,
         float_band: None,
+        clearance: None,
         block_flow_placement: None,
         block_margin_collapse: BlockMarginCollapse::default(),
         overflow_policy: overflow_policy_for_source(source, &styled.style),
-    };
-    layout.block_margin_collapse = BlockMarginCollapse::for_box(&layout);
-    layout
+    }
 }
 
 fn overflow_policy_for_source(
