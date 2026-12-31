@@ -5,6 +5,7 @@ mod containing_blocks;
 mod debug;
 mod display;
 mod fixed_sticky;
+mod flex_inputs;
 mod floats;
 mod formatting;
 mod fragmentation;

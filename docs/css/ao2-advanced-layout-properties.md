@@ -10,7 +10,7 @@ value, inheritance and invalidation classification.
 
 | Area | CSS support |
 | --- | --- |
-| Display | `flex`, `inline-flex`, `grid`, `inline-grid`, `table`, `inline-table`, and the eight table-internal keywords. The equivalent `block` or `inline` plus `flex`, `grid` or `table` pairs map to the same typed values. The Layout fallback uses normal-flow block boxes for Grid and table-internal roles, and atomic inline boxes for the inline variants. CSS blockifies the advanced inline and table-internal displays before inheritance and Layout when the element is the document root, is absolutely positioned or floated, or is a child of a Flexbox or Grid container. Existing replaced-element handling applies. |
+| Display | `flex`, `inline-flex`, `grid`, `inline-grid`, `table`, `inline-table`, and the eight table-internal keywords. The equivalent `block` or `inline` plus `flex`, `grid` or `table` pairs map to the same typed values. Layout uses normal-flow fallback boxes for Grid and table roles. [AO3](../rendering/ao3-flex-formatting-inputs.md) establishes the Flex context for the flex variants. CSS blockifies the advanced inline and table-internal displays before inheritance and Layout when the element is the document root, is absolutely positioned or floated, or is a child of a Flexbox or Grid container. Existing replaced-element handling applies. |
 | Flexbox | All four directions, the three wrap modes, signed `order`, finite nonnegative grow and shrink factors, and `flex-basis` from `auto`, `content`, `min-content`, `max-content`, `fit-content` or a nonnegative length-percentage. The omitted basis in `flex` is the zero length per Flexbox §7.1. `flex: none` is `0 0 auto`. |
 | Alignment and gaps | `justify-content`, `align-content`, `align-items` and `align-self` accept their positional, baseline, distribution and overflow-alignment keywords where the respective grammar permits them. `gap` expands to row and column gaps. Both accept `normal` and nonnegative length-percentages. The three historical Grid gap names enter the same canonical cascade. |
 | Grid | Explicit and automatic track lists support nonnegative lengths, percentages, fractions, `auto`, intrinsic sizes, `minmax()` and `fit-content()`. Explicit lists also support positive integer `repeat()`. CSS preserves each repeat pattern and caps the expanded list at 1,024 tracks. Auto-flow accepts both axes with optional `dense`. Grid placement supports `auto`, signed nonzero 32-bit line indices, positive spans and case-sensitive names. `grid-template-areas` validates rectangular named areas, stores zero-based ranges with exclusive ends and caps the area matrix at 4,096 cells. |
@@ -39,10 +39,9 @@ subgrid, masonry, `grid` and `grid-template` shorthands, and Grid's separate
 math, relative font units, functional flex basis sizing and color functions
 remain outside the supported value subset. Column rule widths retain
 subpixel CSS lengths until device-pixel painting is implemented. Flexbox
-algorithm extensions, Grid placement and sizing, table wrappers and
-anonymous boxes, and Multi-Column geometry and fragmentation land in later
-AO issues. The Layout fallback preserves the computed display for those
-consumers and debug output.
+sizing and alignment, Grid placement and sizing, table wrappers and
+anonymous boxes, and Multi-Column geometry and fragmentation are covered
+by separate AO issues.
 
 ## Specifications
 

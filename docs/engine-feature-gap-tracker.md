@@ -20,8 +20,8 @@ broader Flexbox behavior are pending implementation in AO.
 table and Multi-Column properties through the CSS registry and computed
 style. The scoped value gaps include Grid line-name definitions,
 automatic repeats, functional flex-basis sizing and additional length and
-color functions. Layout currently uses the documented display fallback
-while the AO formatting algorithms are pending.
+color functions. Grid and table roles use the documented display fallback
+while their AO formatting algorithms are pending.
 
 Deferred beyond AO are subgrid, masonry, full table compatibility, complete
 fragmentation and paged media, CSS regions, container queries, CSS containment,
@@ -30,36 +30,24 @@ layout worklets, and browser-specific quirks beyond documented static behavior.
 
 ### Flexbox
 
-Current supported subset:
-
-- `display: flex`
-- block-level flex containers
-- direct generated in-flow children as flex items
-- row-only, single-line layout
-- internal default grow/shrink/basis behavior
-- default cross-axis stretch behavior for auto-height items
+[AO3](rendering/ao3-flex-formatting-inputs.md) collects generated in-flow
+items for block and inline flex containers. The input model represents signed
+`order`, all directions and wrap modes, axis-specific gap values, flex
+factors and basis, and available min/max constraints. It records source
+identity and excludes positioned children and whitespace-only text sequences.
+The single-row pass uses order-modified placement, the item gap, and the
+existing default flex distribution and cross-axis stretch.
 
 Missing:
 
-- `inline-flex`
-- authored `flex-direction`, including column and reverse directions
-- authored `flex-wrap` and multi-line layout
-- `flex-flow`
-- `justify-content`
-- authored `align-items`, `align-self`, and `align-content`
-- `gap`, `row-gap`, and `column-gap`
-- `order`
-- authored `flex`, `flex-grow`, `flex-shrink`, and `flex-basis`
-- baseline alignment
-- full min-content/max-content flexbox behavior
-- flex-specific paint behavior
+- geometry for columns, reversed axes and multiple lines, including line gaps
+- applying authored grow, shrink, basis and alignment during sizing and placement
+- baseline alignment and full flex-specific intrinsic sizing across directions and wrap modes
+- flex-specific absolute static positioning and order-modified paint sequencing
+- item generation for `display: contents` and generated pseudo-elements
 
-Notes:
-
-- Paint does not implement flexbox. Layout computes flex geometry; paint only
-  consumes final layout rectangles.
-- Unsupported flex behavior is tracked in
-  `docs/rendering/z6-flex-unsupported-feature-handling.md`.
+Paint consumes Layout geometry. The Z-series Flexbox documents describe the
+original subset and the AO3 contract tracks the current participation limits.
 
 ## CSS Property Coverage
 

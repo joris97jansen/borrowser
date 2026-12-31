@@ -97,9 +97,11 @@ impl PrincipalBox {
             FlowParticipation::InFlow => {}
         }
 
+        if self.kind == BoxKind::InlineBlock {
+            return ParentFlow::Inline;
+        }
         match self.behavior {
             DisplayBoxBehavior::Inline
-            | DisplayBoxBehavior::InlineBlock
             | DisplayBoxBehavior::TextRun
             | DisplayBoxBehavior::ReplacedInline => ParentFlow::Inline,
             _ => ParentFlow::Block,
@@ -236,6 +238,9 @@ fn principal_box_for_styled_node(
             || matches!(flow_participation, FlowParticipation::Float(_)));
     let (kind, behavior) = match role {
         BoxGenerationRole::DocumentRoot => (BoxKind::Block, DisplayBoxBehavior::DocumentRoot),
+        BoxGenerationRole::DocumentElement if style.display() == Display::Flex => {
+            (BoxKind::Block, DisplayBoxBehavior::FlexContainer)
+        }
         BoxGenerationRole::DocumentElement => (BoxKind::Block, DisplayBoxBehavior::DocumentElement),
         BoxGenerationRole::TextRun => (BoxKind::Block, DisplayBoxBehavior::TextRun),
         BoxGenerationRole::Anonymous(_) => (BoxKind::Block, DisplayBoxBehavior::Anonymous),
@@ -263,9 +268,11 @@ fn principal_box_for_styled_node(
                     Display::InlineBlock => (BoxKind::InlineBlock, DisplayBoxBehavior::InlineBlock),
                     Display::ListItem => (BoxKind::Block, DisplayBoxBehavior::ListItem),
                     Display::Flex => (BoxKind::Block, DisplayBoxBehavior::FlexContainer),
-                    // These outer display roles keep normal-flow placement until
-                    // the corresponding AO formatting contexts can consume them.
-                    Display::InlineFlex | Display::InlineGrid | Display::InlineTable => {
+                    Display::InlineFlex => {
+                        (BoxKind::InlineBlock, DisplayBoxBehavior::FlexContainer)
+                    }
+                    // Grid and table keep their normal-flow fallback for now.
+                    Display::InlineGrid | Display::InlineTable => {
                         (BoxKind::InlineBlock, DisplayBoxBehavior::InlineBlock)
                     }
                     Display::Grid

@@ -777,7 +777,7 @@ fn ao2_computed_advanced_display_preserves_outer_box_roles() {
             6,
             Display::InlineFlex,
             BoxKind::InlineBlock,
-            DisplayBoxBehavior::InlineBlock,
+            DisplayBoxBehavior::FlexContainer,
         ),
         (
             7,

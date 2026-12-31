@@ -1,6 +1,7 @@
 use css::{Clear, Display};
 use html::Node;
 
+use crate::flex::{input::FlexFormattingContext, resolve_flex_main_axis_layout_with_gap};
 use crate::float::{Clearance, FloatArea, FloatContext, FloatFit, coordinate};
 use crate::margin_collapse::{is_in_flow_block, prepare_block_margins};
 use crate::replaced::length::Range as ImageRange;
@@ -13,8 +14,8 @@ use crate::{
     NormalFlowSizingMode, Rectangle, ResolvedAxisSize, SignedCssPx, SizeResolutionInput,
     SizeResolutionReason, StylePreferredSize, StyleSizeInputs, TextMeasurer, UsedAxisSize,
     UsedContentSize, resolve_flex_cross_axis_layout, resolve_flex_distributed_block_size,
-    resolve_flex_distributed_inline_size, resolve_flex_main_axis_layout,
-    resolve_normal_flow_block_size, resolve_normal_flow_inline_size,
+    resolve_flex_distributed_inline_size, resolve_normal_flow_block_size,
+    resolve_normal_flow_inline_size,
 };
 
 use super::engine::measure_document_lines;
@@ -536,18 +537,20 @@ fn prelayout_inline_blocks(
 ) {
     use crate::InlineFormattingParticipation::{AtomicInline, InlineContainer};
 
-    // An inline flex item can start this pass as an InlineContainer.
-    // Only recursive traversal through wrappers is limited to in-flow images.
     for child in &mut parent.children {
         if !participates_in_parent_normal_flow(child) {
             continue;
         }
 
         match (child.kind, child.inline_formatting_participation()) {
-            (BoxKind::Inline, InlineContainer) if child.contains_image => {
+            (BoxKind::Inline, InlineContainer) => {
                 prelayout_inline_blocks(measurer, child, content_box, true);
             }
-            (BoxKind::InlineBlock, AtomicInline) if !through_wrapper || child.contains_image => {
+            (BoxKind::InlineBlock, AtomicInline)
+                if !through_wrapper
+                    || child.contains_image
+                    || child.display_behavior() == DisplayBoxBehavior::FlexContainer =>
+            {
                 // This atomic box owns its descendants. Its parent line will
                 // place the measured box at the final baseline.
                 let inline =
@@ -586,20 +589,24 @@ fn layout_flex_container<'style_tree, 'dom>(
             ]));
         }
     }
-    let flex_entries = flex_item_main_axis_entries(measurer, node, content_box);
+    let context = FlexFormattingContext::collect(node);
+    let item_gap = context.resolve_row_item_gap(Some(inline_size.content()));
+    let flex_entries = flex_item_main_axis_entries(measurer, node, content_box, &context);
     let flex_inputs = flex_entries
         .iter()
         .map(|entry| entry.flex_input)
         .collect::<Vec<_>>();
-    let raw_layout = resolve_flex_main_axis_layout(content_box.inline_size, &flex_inputs);
+    let raw_layout =
+        resolve_flex_main_axis_layout_with_gap(content_box.inline_size, &flex_inputs, item_gap);
     node.flex_container_main_axis = Some(raw_layout.container());
 
     let mut cursor = 0.0;
     let mut item_layouts = Vec::with_capacity(flex_entries.len());
 
-    for (entry, raw_item) in flex_entries
+    for (index, (entry, raw_item)) in flex_entries
         .into_iter()
         .zip(raw_layout.items().iter().copied())
+        .enumerate()
     {
         let child = &mut node.children[entry.child_index];
         let target = raw_item.target_main_size();
@@ -628,15 +635,18 @@ fn layout_flex_container<'style_tree, 'dom>(
             image_range,
         };
 
+        if index != 0 {
+            cursor += item_gap.get();
+        }
         cursor += entry.flex_input.margin_start().get();
-        let offset = signed_px_from_finite(cursor, "flex item final main offset");
+        let offset = SignedCssPx::saturating(cursor);
         let final_item = crate::FlexItemMainAxisLayout::new(
             entry.flex_input,
             distributed_inline.border(),
             offset,
         );
 
-        let child_x = content_box.inline_start.get() + offset.get();
+        let child_x = SignedCssPx::saturating(content_box.inline_start.get() + offset.get()).get();
         let child_y = child
             .flow_margins()
             .apply_block_start(content_box.block_start)
@@ -707,7 +717,10 @@ fn layout_flex_container<'style_tree, 'dom>(
             }
             _ => cross_item,
         });
-        let child_x = content_box.inline_start.get() + entry.main_layout.main_offset().get();
+        let child_x = SignedCssPx::saturating(
+            content_box.inline_start.get() + entry.main_layout.main_offset().get(),
+        )
+        .get();
         let child_y = content_box.block_start.get() + offset.get();
 
         let _ = layout_box(
@@ -843,12 +856,14 @@ fn flex_item_main_axis_entries(
     measurer: &dyn TextMeasurer,
     node: &LayoutBox<'_, '_>,
     content_box: FlowContentBox,
+    context: &FlexFormattingContext,
 ) -> Vec<FlexItemMainAxisEntry> {
-    node.children
+    context
+        .items
         .iter()
-        .enumerate()
-        .filter(|(_, child)| participates_in_parent_flex_layout(child))
-        .map(|(child_index, child)| {
+        .map(|item| {
+            let child_index = item.source_index;
+            let child = &node.children[child_index];
             let child_inline =
                 normal_flow_child_inline_input(content_box, child, AvailableSize::Indefinite);
             let (sizing_input, image_range) =
@@ -879,14 +894,6 @@ fn flex_item_main_axis_entries(
             }
         })
         .collect()
-}
-
-fn participates_in_parent_flex_layout(node: &LayoutBox<'_, '_>) -> bool {
-    node.flow_participation().contributes_to_parent_flow()
-        && matches!(
-            node.flex_formatting_participation(),
-            FlexFormattingParticipation::FlexItem
-        )
 }
 
 fn participates_in_parent_normal_flow(node: &LayoutBox<'_, '_>) -> bool {
@@ -937,6 +944,13 @@ fn normal_flow_sizing_mode(node: &LayoutBox<'_, '_>) -> NormalFlowSizingMode {
     match node.block_formatting_participation() {
         BlockFormattingParticipation::Root => NormalFlowSizingMode::Document,
         BlockFormattingParticipation::BlockLevel => NormalFlowSizingMode::BlockLevel,
+        BlockFormattingParticipation::InlineLevel
+            if node.flex_formatting_participation() == FlexFormattingParticipation::FlexItem =>
+        {
+            // The flex container places this item; its own contents need a
+            // block extent even when its generated outer role is inline.
+            NormalFlowSizingMode::BlockLevel
+        }
         BlockFormattingParticipation::InlineLevel => NormalFlowSizingMode::InlineLevel,
         BlockFormattingParticipation::AtomicInline => NormalFlowSizingMode::AtomicInline,
         BlockFormattingParticipation::None => NormalFlowSizingMode::BlockLevel,
@@ -960,7 +974,9 @@ fn size_resolution_input_for_layout_box(
             .expect("computed style must materialize deterministic sizing inputs")
     };
 
-    let (intrinsic, range) = if node.is_anonymous() {
+    let (intrinsic, range) = if node.is_anonymous()
+        && node.flex_formatting_participation() != FlexFormattingParticipation::FlexItem
+    {
         (IntrinsicSizes::zero(), ImageRange::default())
     } else {
         intrinsic_sizes_for_layout_box(measurer, node)

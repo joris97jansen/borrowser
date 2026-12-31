@@ -3,7 +3,7 @@
 use crate::{
     BoxKind, FlowParticipation, ListMarker, PositionedContainingBlockStrategy, PositioningScheme,
     ReplacedElementInfoProvider, ReplacedElementPresentation, ReplacedKind,
-    inline::text_can_be_elided, replaced_element_presentation,
+    inline::text_can_be_elided, replaced_element_presentation, text::is_html_ascii_whitespace,
 };
 use css::{Display, StyledNode};
 use html::Node;
@@ -68,6 +68,10 @@ fn generated_children<'style_tree, 'dom>(
 
 fn is_collapsible_text(styled: &StyledNode<'_>) -> bool {
     matches!(styled.node, Node::Text { text, .. } if text_can_be_elided(text, styled.style.white_space()))
+}
+
+fn is_whitespace_only_text(node: &Node) -> bool {
+    matches!(node, Node::Text { text, .. } if text.chars().all(is_html_ascii_whitespace))
 }
 
 fn direct_child_flow<'style_tree, 'dom: 'style_tree>(
@@ -147,6 +151,8 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
         preserve_button_label_text: bool,
     ) {
         let parent = self.node(parent_id);
+        let flex_container =
+            parent.establishes_formatting_context() == Some(FormattingContextKind::Flex);
         let supports_wrapping = supports_anonymous_block_children(parent);
         let elide_collapsible_text = supports_wrapping && !preserve_button_label_text;
         let inline_block = parent.display_behavior() == DisplayBoxBehavior::InlineBlock;
@@ -179,7 +185,33 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
                 continue;
             }
 
-            let target_parent = if wrap_inline_runs {
+            let target_parent = if flex_container {
+                if principal.role() != BoxGenerationRole::TextRun {
+                    run = InlineRun::Closed;
+                    parent_id
+                } else {
+                    if matches!(run, InlineRun::Closed) {
+                        // Each generated text sequence gets a single anonymous
+                        // item, with whitespace-only sequences omitted even
+                        // when inline layout would preserve their spaces.
+                        let omit = is_whitespace_only_text(child.node)
+                            && !children
+                                .clone()
+                                .take_while(|(_, next)| next.role() == BoxGenerationRole::TextRun)
+                                .any(|(text, _)| !is_whitespace_only_text(text.node));
+                        run = if omit {
+                            InlineRun::Omitted
+                        } else {
+                            InlineRun::Open(self.push_anonymous_block_box(parent_id, styled))
+                        };
+                    }
+                    match run {
+                        InlineRun::Open(wrapper) => wrapper,
+                        InlineRun::Omitted => continue,
+                        InlineRun::Closed => unreachable!("a text child decides its sequence"),
+                    }
+                }
+            } else if wrap_inline_runs {
                 match flow {
                     ParentFlow::Block | ParentFlow::Float => {
                         run = InlineRun::Closed;
@@ -493,7 +525,7 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
             return FlexFormattingParticipation::None;
         };
 
-        if self.node(parent).display_behavior() != DisplayBoxBehavior::FlexContainer {
+        if self.node(parent).establishes_formatting_context() != Some(FormattingContextKind::Flex) {
             return FlexFormattingParticipation::None;
         }
 
@@ -529,14 +561,16 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
 }
 
 fn supports_anonymous_block_children(node: &BoxNode<'_, '_>) -> bool {
-    matches!(node.kind(), BoxKind::Block)
-        && matches!(
-            node.display_behavior(),
-            DisplayBoxBehavior::DocumentElement
-                | DisplayBoxBehavior::Block
-                | DisplayBoxBehavior::ListItem
-                | DisplayBoxBehavior::Anonymous
-        )
+    match node.display_behavior() {
+        DisplayBoxBehavior::DocumentElement
+        | DisplayBoxBehavior::Block
+        | DisplayBoxBehavior::ListItem
+        | DisplayBoxBehavior::Anonymous => node.kind() == BoxKind::Block,
+        DisplayBoxBehavior::Inline => {
+            node.flex_formatting_participation() == FlexFormattingParticipation::FlexItem
+        }
+        _ => false,
+    }
 }
 
 fn list_container_kind(node: &Node) -> (bool, bool) {
