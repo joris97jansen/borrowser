@@ -8,7 +8,20 @@ and `docs/html5/`.
 
 Use this file to answer: "what major browser/CSS features are still missing?"
 
-## Flexbox
+## Advanced Layout Systems
+
+[AO1](rendering/ao1-advanced-layout-formatting-system-contracts.md) defines
+the ownership and extension points for Flexbox, Grid, Tables and Multi-Column.
+Milestone AO targets static foundations for the four systems. The current
+Flexbox subset is documented below. Grid, table layout, Multi-Column and
+broader Flexbox behavior are pending implementation in AO.
+
+Deferred beyond AO are subgrid, masonry, full table compatibility, complete
+fragmentation and paged media, CSS regions, container queries, CSS containment,
+scroll-driven layout, dynamic JavaScript-driven layout changes and layout APIs,
+layout worklets, and browser-specific quirks beyond documented static behavior.
+
+### Flexbox
 
 Current supported subset:
 
@@ -432,8 +445,8 @@ Missing or incomplete:
 - fragmentation execution, including break selection and continuation across
   page and column fragmentainers, paged media and regions
 - writing modes and logical-axis remapping
-- CSS Grid, table layout, multi-column layout, CSS regions and broader
-  flexbox behavior beyond the [Z subset](rendering/z1-flex-layout-architecture-contract.md)
+- CSS Grid, table layout, multi-column layout and broader Flexbox behavior
+  tracked under [Advanced Layout Systems](#advanced-layout-systems)
 - authored whitespace and wrap modes, advanced Unicode line breaking,
   hyphenation, bidi, shaping, font fallback, and authored `line-height` and
   `vertical-align`
