@@ -28,6 +28,7 @@ members = [
   "crates/net",
   "crates/html",
   "crates/css",
+  "crates/text",
   "crates/layout",
   "crates/gfx",
   "crates/js",

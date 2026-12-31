@@ -127,8 +127,9 @@ integrity nor Unicode line breaking.
 
 Under the AM contract, Text/Fonts turns typed computed font preferences into a
 selection request and matches it against a font provider's available faces.
-For fixed inputs and coverage, fallback must be deterministic. Record the
-chosen face and coverage, any missing requested face or glyph, the fallback
+[AM3](am3-font-selection-contract.md) implements static face selection and
+its diagnostics. For fixed inputs and coverage, fallback must be deterministic.
+Record the chosen face and coverage, any missing requested face or glyph, the fallback
 decision and any unavailable metrics separately. A usable fallback does not
 prove that the requested face matched. CSS Fonts 3 §§5.2–5.3 cover matching
 and cluster handling.

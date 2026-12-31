@@ -40,7 +40,8 @@ controls and alignment also affect layout and paint. Changing the supported
 decoration line affects paint alone. Changing text color affects inherited
 style and paint. Underline propagation through boxes is a Layout operation.
 
-Font family, weight and style are available for [AM3 face selection](https://github.com/joris97jansen/borrowser/issues/1164).
+Font family, weight and style are available for
+[AM3 face selection](../rendering/am3-font-selection-contract.md).
 [AM6](https://github.com/joris97jansen/borrowser/issues/1167) will apply the
 whitespace and transform inputs, [AM7](https://github.com/joris97jansen/borrowser/issues/1168)
 will apply the wrapping inputs, and AM8 will apply text alignment. These
