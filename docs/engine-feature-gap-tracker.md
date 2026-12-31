@@ -407,12 +407,15 @@ escape and distributed auto margins remain open.
 out of flow against the static viewport. Sticky boxes stay in flow with
 computed insets available for future scrollport constraints. Dynamic fixed
 attachment, sticky adjustment, transform and paged references, and
-automatic stacking contexts remain deferred. Float avoidance, clearance and
-fragment-aware output remain follow-on AN work.
+automatic stacking contexts remain deferred.
+[AN7](rendering/an7-float-placement.md) supplies physical float placement and
+avoidance for the supported subset. [AN8](rendering/an7-float-placement.md#an8-clearance)
+adds physical clearance against earlier floats in the same context.
 
 Missing or incomplete after AL:
 
-- float placement and avoidance, `clear` and clearance
+- full float placement and avoidance, logical `clear`, and dynamic
+  recomputation of adjoining parent margins around potential clearance
 - complete absolute and fixed placement and scroll-dependent sticky adjustment
 - fragmentation and pagination
 - writing modes and logical-axis remapping
@@ -2481,14 +2484,34 @@ margins and padding, automatic horizontal margin distribution,
 `box-sizing`, CSS min/max-height, and percentage height in the specialized
 replaced and flex sizing paths remain deferred. Full BFC auto extent for
 overlapping margins remains future work.
-CSS computes `float` and `clear`. Float placement, avoidance and clearance
-remain follow-on Layout work. Inline relative offsets, scroll-dependent sticky
+CSS computes `float` and `clear`. AN7 implements supported float placement
+and avoidance. AN8 implements physical clearance in the same formatting
+context. Inline relative offsets, scroll-dependent sticky
 offsets, full absolute/fixed placement and blockification, standalone `flow-root`,
 scrolling, and per-axis overflow remain deferred. Deferred positioned
 subtrees retain metadata and supply no used rectangles or clips to Paint
 and retained observations.
 Geometry uses the current finite `f32` coordinate range.
 Large projected coordinates may lose subpixel separation.
+
+## AN7 float placement and avoidance (#1178)
+
+[Float layout](rendering/an7-float-placement.md) places physical left and
+right floats in their enclosing block formatting context, wraps lines
+within the available bands and places independent blocks beside or below
+earlier floats. AK image metadata supplies floated image sizing. Anonymous
+runs share their enclosing context, and nested independent contexts contain
+their own floats. Layout retains exclusion geometry for line replay.
+Floats inside ordinary inline wrappers, same-line placement after inline
+content, complete intrinsic sizing and CSS float paint order remain deferred.
+
+## AN8 clearance and float/block interaction (#1179)
+
+[Clearance](rendering/an7-float-placement.md#an8-clearance) positions
+in-flow blocks and floats below the relevant earlier float margin boxes.
+Layout records the signed amount and isolates float queries by formatting
+context. Logical `clear`, full float-aware parent margin recomputation and
+clearance on inline-level content remain outside the supported subset.
 
 ## AL5 vertical margin collapse (#1156)
 
@@ -2497,7 +2520,7 @@ combine sibling, eligible parent/child, and collapse-through empty block
 margins. Layout keeps the signed extrema until placement and exposes the
 groups in the retained advanced-flow snapshot. Border, padding, generated
 inline content, replaced content, and independent formatting contexts
-separate the relevant edges. Floats, clearance, standalone `flow-root`,
+separate the relevant edges. Full float-related margin collapse, standalone `flow-root`,
 fragmentation, authored minimum and maximum heights, and bottom or through
 collapse with percentage heights remain deferred. Retained inline boxes are
 conservative separators even when line layout contributes no height.

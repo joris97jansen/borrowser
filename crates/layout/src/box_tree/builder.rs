@@ -56,9 +56,10 @@ enum InlineRun {
 fn generated_children<'style_tree, 'dom>(
     styled: &'style_tree StyledNode<'dom>,
     parent_role: BoxGenerationRole,
+    parent_accepts_floats: bool,
 ) -> impl Iterator<Item = (&'style_tree StyledNode<'dom>, PrincipalBox)> + Clone {
     styled.children.iter().filter_map(move |child| {
-        match display_box_generation(child, Some(parent_role)) {
+        match display_box_generation(child, Some(parent_role), parent_accepts_floats) {
             DisplayBoxGeneration::GeneratePrincipalBox(principal) => Some((child, principal)),
             DisplayBoxGeneration::SuppressSubtree(_) => None,
         }
@@ -81,7 +82,7 @@ fn direct_child_flow<'style_tree, 'dom: 'style_tree>(
             ParentFlow::Inline if !(elide_collapsible_text && is_collapsible_text(child.node)) => {
                 has_inline = true;
             }
-            ParentFlow::Block => has_block = true,
+            ParentFlow::Block | ParentFlow::Float => has_block = true,
             ParentFlow::Inline | ParentFlow::OutOfFlow => {}
         }
 
@@ -107,7 +108,7 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
         styled: &'style_tree StyledNode<'dom>,
         replaced_info: Option<&dyn ReplacedElementInfoProvider>,
     ) -> BoxId {
-        match display_box_generation(styled, None) {
+        match display_box_generation(styled, None, false) {
             DisplayBoxGeneration::GeneratePrincipalBox(principal) => {
                 self.build_styled_subtree(styled, None, principal, replaced_info, false)
             }
@@ -148,19 +149,25 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
         let parent = self.node(parent_id);
         let supports_wrapping = supports_anonymous_block_children(parent);
         let elide_collapsible_text = supports_wrapping && !preserve_button_label_text;
-        let mut children = generated_children(styled, parent.role());
-        let child_flow =
-            if supports_wrapping || parent.display_behavior() == DisplayBoxBehavior::InlineBlock {
-                direct_child_flow(children.clone(), elide_collapsible_text)
-            } else {
-                DirectChildFlow::NoInline
-            };
+        let inline_block = parent.display_behavior() == DisplayBoxBehavior::InlineBlock;
+        let supports_floats = supports_wrapping || inline_block;
+        let mut children = generated_children(styled, parent.role(), supports_floats);
+        let has_float = inline_block
+            && children
+                .clone()
+                .any(|(_, child)| matches!(child.parent_flow(), ParentFlow::Float));
+        let child_flow = if supports_floats {
+            direct_child_flow(children.clone(), elide_collapsible_text)
+        } else {
+            DirectChildFlow::NoInline
+        };
         self.node_mut(parent_id)
             .establishes_inline_formatting_context = child_flow == DirectChildFlow::InlineOnly;
 
         let (is_ul, is_ol) = list_container_kind(styled.node);
         let mut next_ol_index: u32 = 1;
-        let wrap_inline_runs = supports_wrapping && child_flow == DirectChildFlow::Mixed;
+        let wrap_inline_runs =
+            (supports_wrapping || has_float) && child_flow == DirectChildFlow::Mixed;
         let mut run = InlineRun::Closed;
 
         while let Some((child, principal)) = children.next() {
@@ -174,7 +181,7 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
 
             let target_parent = if wrap_inline_runs {
                 match flow {
-                    ParentFlow::Block => {
+                    ParentFlow::Block | ParentFlow::Float => {
                         run = InlineRun::Closed;
                         parent_id
                     }
@@ -187,7 +194,10 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
                                 && !children
                                     .clone()
                                     .take_while(|(_, next)| {
-                                        !matches!(next.parent_flow(), ParentFlow::Block)
+                                        !matches!(
+                                            next.parent_flow(),
+                                            ParentFlow::Block | ParentFlow::Float
+                                        )
                                     })
                                     .any(|(next_child, next)| {
                                         matches!(next.parent_flow(), ParentFlow::Inline)
@@ -266,7 +276,7 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
         let id = BoxId(self.nodes.len());
         let containing_block = self.containing_block_for_child(parent);
         let positioning_scheme = principal.positioning_scheme();
-        let flow_participation = positioning_scheme.flow_participation();
+        let flow_participation = principal.flow_participation();
         let flex_formatting_participation =
             self.flex_formatting_participation_for_child(parent, flow_participation);
         let positioned_containing_block = self.positioned_containing_block_for_child(
@@ -296,7 +306,7 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
             flow_participation,
             positioned_containing_block,
             establishes_positioned_containing_block,
-            formatting_context: if flow_participation.contributes_to_parent_flow() {
+            formatting_context: if flow_participation.out_of_flow_kind().is_none() {
                 self.formatting_context_for_child(parent)
             } else {
                 None

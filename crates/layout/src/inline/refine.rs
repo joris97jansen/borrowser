@@ -1,18 +1,20 @@
-use css::Display;
+use css::{Clear, Display};
 use html::Node;
 
-use crate::margin_collapse::is_in_flow_block;
+use crate::float::{Clearance, FloatArea, FloatContext, FloatFit, coordinate};
+use crate::margin_collapse::{is_in_flow_block, prepare_block_margins};
 use crate::replaced::length::Range as ImageRange;
 use crate::replaced::size::image_flex_content;
 use crate::{
     AvailableSize, AvailableSpace, BlockFlowMarginCollapseCursor, BlockFormattingParticipation,
     BoxKind, ConstraintSpace, CssPx, DisplayBoxBehavior, FlexFormattingParticipation,
     FlexItemCrossAxisInput, FlexItemCrossAxisLayout, FlexItemMainAxisInput, FlexItemMainAxisLayout,
-    InitialContainingBlock, IntrinsicSizes, LayoutBox, NormalFlowSizingMode, Rectangle,
-    ResolvedAxisSize, SignedCssPx, SizeResolutionInput, SizeResolutionReason, StylePreferredSize,
-    StyleSizeInputs, TextMeasurer, UsedAxisSize, UsedContentSize, resolve_flex_cross_axis_layout,
-    resolve_flex_distributed_block_size, resolve_flex_distributed_inline_size,
-    resolve_flex_main_axis_layout, resolve_normal_flow_block_size, resolve_normal_flow_inline_size,
+    FloatSide, FlowParticipation, InitialContainingBlock, IntrinsicSizes, LayoutBox,
+    NormalFlowSizingMode, Rectangle, ResolvedAxisSize, SignedCssPx, SizeResolutionInput,
+    SizeResolutionReason, StylePreferredSize, StyleSizeInputs, TextMeasurer, UsedAxisSize,
+    UsedContentSize, resolve_flex_cross_axis_layout, resolve_flex_distributed_block_size,
+    resolve_flex_distributed_inline_size, resolve_flex_main_axis_layout,
+    resolve_normal_flow_block_size, resolve_normal_flow_inline_size,
 };
 
 use super::engine::measure_document_lines;
@@ -57,6 +59,7 @@ pub(crate) fn layout_absolute_subtree(
     node: &mut LayoutBox<'_, '_>,
     sizing: crate::absolute::AbsoluteSizing,
 ) {
+    prepare_block_margins(node);
     layout_box(
         measurer,
         node,
@@ -64,6 +67,7 @@ pub(crate) fn layout_absolute_subtree(
         0.0,
         sizing.space,
         BoxSizing::Absolute(sizing),
+        None,
     );
 }
 
@@ -94,6 +98,7 @@ pub(crate) fn refine_layout_with_containing_block(
         initial.height(),
     );
 
+    prepare_block_margins(layout_root);
     layout_box(
         measurer,
         layout_root,
@@ -101,6 +106,7 @@ pub(crate) fn refine_layout_with_containing_block(
         rect.y,
         constraints,
         BoxSizing::normal(),
+        None,
     );
     crate::absolute::place_positioned_boxes(measurer, layout_root, initial);
 }
@@ -112,10 +118,14 @@ fn layout_box<'style_tree, 'dom>(
     y: f32,
     constraints: ConstraintSpace,
     sizing: BoxSizing,
+    enclosing_floats: Option<&mut FloatContext>,
 ) -> f32 {
     // Position & width are authoritative here
     node.rect.x = x;
     node.rect.y = y;
+    node.float_band = None;
+    node.clearance = None;
+    node.line_floats = None;
 
     if matches!(
         node.node.node,
@@ -181,6 +191,11 @@ fn layout_box<'style_tree, 'dom>(
     node.rect.width = inline_size.border().get();
     let content_box = flow_content_box(node, inline_size.content());
 
+    let mut local_floats = FloatContext::default();
+    let floats = enclosing_floats
+        .filter(|_| !node.establishes_float_context())
+        .unwrap_or(&mut local_floats);
+
     let inline_height = if let Node::Element { element } = node.node.node {
         // Preserve the legacy inline HTML root behavior.
         if !node.is_anonymous()
@@ -211,7 +226,7 @@ fn layout_box<'style_tree, 'dom>(
             );
         }
 
-        layout_inline_content(measurer, node, content_box)
+        layout_inline_content(measurer, node, content_box, floats)
     } else {
         0.0
     };
@@ -240,11 +255,19 @@ fn layout_box<'style_tree, 'dom>(
         content_box,
         containing_block_size,
         inline_height,
+        floats,
     );
 
     let block_size = definite_size.unwrap_or_else(|| {
-        resolve_block_axis_size(sizing_input, mode, inline_height + children_height)
+        let flow_height = inline_height + children_height;
+        let content_height = local_floats.max_bottom().map_or(flow_height, |bottom| {
+            flow_height.max(coordinate(
+                bottom - f64::from(content_box.block_start.get()),
+            ))
+        });
+        resolve_block_axis_size(sizing_input, mode, content_height)
     });
+    local_floats.finish(node);
     finish_resolved_size(node, inline_size, block_size)
 }
 
@@ -276,6 +299,7 @@ fn layout_block_children(
     content_box: FlowContentBox,
     containing_block_size: AvailableSize,
     inline_height: f32,
+    floats: &mut FloatContext,
 ) -> f32 {
     let block_start = SignedCssPx::saturating(content_box.block_start.get() + inline_height);
     // Measure advances locally so projecting a large document offset cannot
@@ -301,6 +325,21 @@ fn layout_block_children(
                 y.get(),
             ]));
         }
+        if let FlowParticipation::Float(side) = child.flow_participation() {
+            let outer_top = cursor
+                .next_in_flow_block(crate::FlowMargins::zero())
+                .with_origin(block_start)
+                .border_block_start();
+            layout_float(
+                measurer,
+                child,
+                content_box,
+                containing_block_size,
+                outer_top,
+                side,
+                floats,
+            );
+        }
         if !is_in_flow_block(child) {
             continue;
         }
@@ -313,19 +352,59 @@ fn layout_block_children(
         }
 
         let margins = child.block_margin_collapse;
-        let placement = cursor.next_block(margins.start);
-        let positioned = placement.with_origin(block_start);
-        child.block_flow_placement = Some(positioned);
+        let mut placement = cursor.next_block(margins.start);
+        let clear = child.clear_value();
+        let clearance = if clear == Clear::None {
+            None
+        } else {
+            let origin = f64::from(block_start.get());
+            let hypothetical_top = f64::from(placement.border_block_start().get());
+            Some(
+                match floats.clear_bottom(clear).map(|bottom| bottom - origin) {
+                    Some(bottom) if hypothetical_top < bottom => {
+                        let (cleared, amount) = cursor.clear_block(margins.start, bottom);
+                        placement = cleared;
+                        Clearance::Applied(amount)
+                    }
+                    _ => Clearance::NotNeeded,
+                },
+            )
+        };
+        let y = placement
+            .with_origin(block_start)
+            .border_block_start()
+            .get();
         let inline = normal_flow_child_inline_input(content_box, child, containing_block_size);
 
         let height = layout_box(
             measurer,
             child,
             inline.border_x,
-            positioned.border_block_start().get(),
+            y,
             inline.constraints,
             BoxSizing::normal(),
+            Some(floats),
         );
+        child.clearance = clearance;
+
+        if child.establishes_float_context() || child.is_image() {
+            let start = f64::from(inline.border_x);
+            let bounds = [start, content_box.inline_end().max(start)];
+            let fit = floats.fit(
+                bounds,
+                f64::from(y),
+                [f64::from(child.rect.width), f64::from(height)],
+                FloatSide::Left,
+            );
+            if fit.avoided {
+                let dx = coordinate(fit.band.inline[0] - f64::from(inline.border_x));
+                let dy = coordinate(fit.top - f64::from(y));
+                child.shift_flow_subtree([dx, dy]);
+                placement = placement.with_origin(SignedCssPx::saturating(dy));
+                record_float_band(child, &fit, f64::from(height));
+            }
+        }
+        child.block_flow_placement = Some(placement.with_origin(block_start));
 
         cursor.finish_block(
             placement.border_block_start(),
@@ -338,10 +417,89 @@ fn layout_block_children(
     cursor.content_block_size(collapse.joins_last_child).get()
 }
 
+impl FlowContentBox {
+    fn inline_end(self) -> f64 {
+        f64::from(self.inline_start.get()) + f64::from(self.inline_size.get())
+    }
+}
+
+fn layout_float(
+    measurer: &dyn TextMeasurer,
+    child: &mut LayoutBox<'_, '_>,
+    containing: FlowContentBox,
+    containing_block_size: AvailableSize,
+    outer_top: SignedCssPx,
+    side: FloatSide,
+    floats: &mut FloatContext,
+) {
+    let inline = normal_flow_child_inline_input(containing, child, containing_block_size);
+    layout_box(
+        measurer,
+        child,
+        0.0,
+        0.0,
+        inline.constraints,
+        BoxSizing::normal(),
+        None,
+    );
+
+    let margins = child.flow_margins();
+    let [left, right, top, bottom] = [
+        margins.left(),
+        margins.right(),
+        margins.top(),
+        margins.bottom(),
+    ]
+    .map(|px| f64::from(px.get()));
+    let width = (f64::from(child.rect.width) + left + right).max(0.0);
+    let height = (f64::from(child.rect.height) + top + bottom).max(0.0);
+    let mut y = f64::from(outer_top.get().max(containing.block_start.get()));
+    if let Some(previous_top) = floats.latest_top() {
+        y = y.max(previous_top);
+    }
+    let clear = child.clear_value();
+    if clear != Clear::None {
+        child.clearance = Some(match floats.clear_bottom(clear) {
+            Some(bottom) if y < bottom => {
+                let amount = SignedCssPx::saturating((bottom - y) as f32);
+                y = bottom;
+                Clearance::Applied(amount)
+            }
+            _ => Clearance::NotNeeded,
+        });
+    }
+    let bounds = [
+        f64::from(containing.inline_start.get()),
+        containing.inline_end(),
+    ];
+    let fit = floats.fit(bounds, y, [width, height], side);
+    let x = match side {
+        FloatSide::Left => fit.band.inline[0],
+        FloatSide::Right => fit.band.inline[1] - width,
+    };
+    child.shift_flow_subtree([coordinate(x + left), coordinate(fit.top + top)]);
+    floats.push(FloatArea {
+        side,
+        inline: [x, x + width],
+        block: [fit.top, fit.top + height],
+    });
+    record_float_band(child, &fit, height);
+}
+
+fn record_float_band(child: &mut LayoutBox<'_, '_>, fit: &FloatFit, height: f64) {
+    child.float_band = Some(Rectangle {
+        x: coordinate(fit.band.inline[0] - f64::from(child.rect.x)),
+        y: coordinate(fit.top - f64::from(child.rect.y)),
+        width: coordinate(fit.band.width()),
+        height: coordinate(height),
+    });
+}
+
 fn layout_inline_content(
     measurer: &dyn TextMeasurer,
     node: &mut LayoutBox<'_, '_>,
     content_box: FlowContentBox,
+    floats: &FloatContext,
 ) -> f32 {
     let content_x = content_box.inline_start.get();
     let content_top = content_box.block_start.get();
@@ -353,11 +511,6 @@ fn layout_inline_content(
         return 0.0;
     }
 
-    let tokens = collect_inline_tokens_for_block_layout(node);
-    if tokens.is_empty() {
-        return 0.0;
-    }
-
     // Measure the full inline stack in local coordinates. Its natural size
     // is independent of the projected line positions and any paint limit.
     let block_rect = Rectangle {
@@ -366,7 +519,13 @@ fn layout_inline_content(
         width: content_width,
         height: 0.0,
     };
-    measure_document_lines(measurer, block_rect, node.style, tokens)
+    let line_floats = floats.exclusions_for_inline(block_rect);
+    node.line_floats = line_floats.for_replay();
+    let tokens = collect_inline_tokens_for_block_layout(node);
+    if tokens.is_empty() {
+        return 0.0;
+    }
+    measure_document_lines(measurer, block_rect, node.style, tokens, line_floats)
 }
 
 fn prelayout_inline_blocks(
@@ -403,6 +562,7 @@ fn prelayout_inline_blocks(
                     y.get(),
                     inline.constraints,
                     BoxSizing::normal(),
+                    None,
                 );
             }
             _ => {}
@@ -494,6 +654,7 @@ fn layout_flex_container<'style_tree, 'dom>(
                     AvailableSize::Indefinite,
                 )),
             BoxSizing::Flow(forced),
+            None,
         );
 
         let margins = child.flow_margins();
@@ -562,6 +723,7 @@ fn layout_flex_container<'style_tree, 'dom>(
                     AvailableSize::Indefinite,
                 )),
             BoxSizing::Flow(forced),
+            None,
         );
     }
 
@@ -767,6 +929,9 @@ fn normal_flow_child_inline_input(
 fn normal_flow_sizing_mode(node: &LayoutBox<'_, '_>) -> NormalFlowSizingMode {
     if node.is_anonymous() {
         return NormalFlowSizingMode::Anonymous;
+    }
+    if matches!(node.flow_participation(), FlowParticipation::Float(_)) {
+        return NormalFlowSizingMode::Float;
     }
 
     match node.block_formatting_participation() {

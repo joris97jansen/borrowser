@@ -589,7 +589,7 @@ fn append_layout_advanced_flow_snapshot(
     let padding_box = block_geometry.map(|geometry| geometry.padding);
     let margin_box = block_geometry.map(|geometry| geometry.margin);
 
-    writeln!(
+    write!(
         out,
         "{indent}box[{index}]: box-id={} source={} node={} kind={} cb={} establishes-cb={} position={} flow={} positioned-cb={} establishes-positioned-cb={} fc={} establishes-fc={} block-participation={} inline-participation={} block-flow-placement={} overflow={} margin={} border={} border-box={} content-box={} padding-box={} margin-box={} children={}{}",
         box_id_debug_label(layout.box_id()),
@@ -618,6 +618,32 @@ fn append_layout_advanced_flow_snapshot(
         layout.block_margin_collapse.debug_suffix(),
     )
     .expect("write snapshot");
+
+    if let Some(mut band) = layout.float_band {
+        band.x = crate::float::coordinate(f64::from(band.x) + f64::from(layout.rect.x));
+        band.y = crate::float::coordinate(f64::from(band.y) + f64::from(layout.rect.y));
+        write!(out, " float-band=({})", rectangle_debug_label(band)).expect("write snapshot");
+    }
+    let clear = match layout.clear_value() {
+        css::Clear::None => None,
+        css::Clear::Left => Some("left"),
+        css::Clear::Right => Some("right"),
+        css::Clear::Both => Some("both"),
+    };
+    if let Some(clear) = clear {
+        use crate::float::Clearance;
+        let (decision, amount) = match layout.clearance {
+            Some(Clearance::Applied(amount)) => ("applied", amount.get()),
+            Some(Clearance::NotNeeded) => ("not-needed", 0.0),
+            None => ("ignored", 0.0),
+        };
+        write!(
+            out,
+            " clearance=(clear={clear} decision={decision} amount={amount:.2}px)"
+        )
+        .expect("write snapshot");
+    }
+    out.push('\n');
 
     let mut next_index = index + 1;
     for child in &layout.children {

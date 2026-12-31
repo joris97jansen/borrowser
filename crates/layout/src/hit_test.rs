@@ -69,10 +69,20 @@ fn hit_test_box<'style_tree, 'dom>(
         }
     }
 
+    // The unoccupied area of an anonymous run can overlap a float painted
+    // by a sibling. Let block traversal check that float before falling back.
+    if node.is_anonymous() && node.line_floats.is_some() {
+        return None;
+    }
+
     // 3) fallback: this block
     Some(HitResult {
         node_id: node.node_id(),
-        kind: HitKind::BlockBox,
+        kind: if node.has_float_placement() && node.is_image() {
+            HitKind::Image
+        } else {
+            HitKind::BlockBox
+        },
         fragment_rect: rect,
         local_pos: (point.0 - rect.x, point.1 - rect.y),
         href: None,
@@ -86,7 +96,10 @@ fn hit_test_inline_fragments<'style_tree, 'dom>(
 ) -> Option<HitResult> {
     match layout.node.node {
         Node::Element { .. } => {
-            if layout.style.display() == Display::Inline && !layout.has_absolute_placement() {
+            if layout.style.display() == Display::Inline
+                && !layout.has_absolute_placement()
+                && !layout.has_float_placement()
+            {
                 return None;
             }
         }

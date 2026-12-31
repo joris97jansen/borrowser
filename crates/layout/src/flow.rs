@@ -94,6 +94,8 @@ pub enum FlowParticipation {
     /// The box is excluded from parent normal-flow size contribution and is
     /// queued for a later out-of-flow positioning pass.
     OutOfFlow(OutOfFlowKind),
+    /// A side float placed by its enclosing block formatting context.
+    Float(FloatSide),
 }
 
 impl FlowParticipation {
@@ -103,7 +105,7 @@ impl FlowParticipation {
 
     pub fn out_of_flow_kind(self) -> Option<OutOfFlowKind> {
         match self {
-            Self::InFlow => None,
+            Self::InFlow | Self::Float(_) => None,
             Self::OutOfFlow(kind) => Some(kind),
         }
     }
@@ -111,10 +113,19 @@ impl FlowParticipation {
     pub fn as_debug_label(self) -> &'static str {
         match self {
             Self::InFlow => "in-flow",
+            Self::Float(FloatSide::Left) => "float:left",
+            Self::Float(FloatSide::Right) => "float:right",
             Self::OutOfFlow(OutOfFlowKind::AbsolutelyPositioned) => "out-of-flow:absolute",
             Self::OutOfFlow(OutOfFlowKind::FixedPositioned) => "out-of-flow:fixed",
         }
     }
+}
+
+/// Physical edge used by a float in horizontal block layout.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FloatSide {
+    Left,
+    Right,
 }
 
 /// Supported out-of-flow families for Milestone Y positioning groundwork.
@@ -807,6 +818,31 @@ impl BlockFlowMarginCollapseCursor {
             border_block_start,
             margin_collapse,
         }
+    }
+
+    /// Insert clearance before the box's adjoining start group and end the
+    /// preceding group. A cleared empty box can still collapse forward.
+    pub(crate) fn clear_block(
+        &mut self,
+        start: CollapsedMargin,
+        float_bottom: f64,
+    ) -> (BlockFlowBlockPlacement, SignedCssPx) {
+        let previous_end = if self.adjoins_parent_start {
+            self.last_border_end
+        } else {
+            self.current_block_position()
+        };
+        let start = f64::from(start.value().get());
+        let margin_start = float_bottom - start;
+        let amount = SignedCssPx::saturating((margin_start - f64::from(previous_end.get())) as f32);
+        self.last_border_end = SignedCssPx::saturating(margin_start as f32);
+        self.pending = None;
+        self.adjoins_parent_start = false;
+        let placement = BlockFlowBlockPlacement {
+            border_block_start: SignedCssPx::saturating(float_bottom as f32),
+            margin_collapse: None,
+        };
+        (placement, amount)
     }
 
     pub fn finish_in_flow_block(

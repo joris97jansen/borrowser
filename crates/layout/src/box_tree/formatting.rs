@@ -1,6 +1,6 @@
 //! Formatting-context and flow participation classification.
 
-use crate::OverflowPolicy;
+use crate::{FlowParticipation, OverflowPolicy};
 use css::StyledNode;
 
 use super::display::{DisplayBoxBehavior, PrincipalBox};
@@ -92,6 +92,7 @@ pub(super) fn principal_establishes_formatting_context(
         DisplayBoxBehavior::Block | DisplayBoxBehavior::ListItem
             if is_layout_root
                 || principal.positioning_scheme().is_absolutely_positioned()
+                || matches!(principal.flow_participation(), FlowParticipation::Float(_))
                 || overflow_establishes_formatting_context(styled) =>
         {
             Some(FormattingContextKind::Block)

@@ -20,7 +20,7 @@ impl LayoutPhaseOutput<'_, '_> {
 }
 
 fn append_inline_lines(out: &mut String, owner: &LayoutBox<'_, '_>, measurer: &dyn TextMeasurer) {
-    if !owner.flow_participation().contributes_to_parent_flow() {
+    if owner.flow_participation().out_of_flow_kind().is_some() {
         return;
     }
     if owner.establishes_inline_formatting_context() {
@@ -41,7 +41,7 @@ fn append_inline_lines(out: &mut String, owner: &LayoutBox<'_, '_>, measurer: &d
                 LineEnd::ForcedBreak => "forced-break",
                 LineEnd::EndOfContent => "end-of-content",
             };
-            writeln!(
+            write!(
                 out,
                 "  line={index} {} baseline={:.2} ascent={:.2} descent={:.2} end={end}",
                 rectangle_debug_label(line.rect),
@@ -50,6 +50,11 @@ fn append_inline_lines(out: &mut String, owner: &LayoutBox<'_, '_>, measurer: &d
                 line.descent,
             )
             .expect("write snapshot");
+            if let Some(band) = line.float_available {
+                write!(out, " available=({})", rectangle_debug_label(band))
+                    .expect("write snapshot");
+            }
+            out.push('\n');
             for fragment in line.fragments {
                 match fragment.kind {
                     InlineFragment::Text {

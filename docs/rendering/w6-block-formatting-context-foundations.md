@@ -158,9 +158,11 @@ The block pass accumulates geometry in container-local coordinates and bounds
 unrepresentable size and position arithmetic.
 
 [Y4 overflow](y4-overflow-semantics-supported-subset.md) exposes the computed
-policy and derives supported clipping from the laid-out border box. Scroll
-behavior, float placement and clearance remain deferred after
-[AN2 computed placement inputs](../css/an2-placement-property-inputs.md).
+policy and derives supported clipping from the laid-out border box.
+[AN7 float placement](an7-float-placement.md) supplies margin-box exclusions,
+line avoidance and float extent for independent block formatting contexts.
+[AN8 clearance](an7-float-placement.md#an8-clearance) resolves physical
+`clear` before laying out a block's contents. Scroll behavior remains deferred.
 Relative and sticky boxes keep their normal-flow positions. Supported
 [AN4 relative offsets](an4-relative-positioning.md) move the visual geometry
 of relative boxes.
@@ -185,8 +187,8 @@ internal regression contracts in deterministic tree order.
 ## Deferred Work
 
 AL5 covers [adjoining margins](y3-margin-collapsing-supported-subset.md) at
-supported parent and child edges and through empty blocks. Float-aware BFC
-extent, positioned geometry, `flow-root`, containment, scrolling, and
+supported parent and child edges and through empty blocks. Full float-aware
+BFC extent, positioned geometry, `flow-root`, containment, scrolling, and
 fragmentation remain deferred. The
 [feature gap tracker](../engine-feature-gap-tracker.md#al4-normal-flow-block-layout-1155)
 records limitations and fallbacks.

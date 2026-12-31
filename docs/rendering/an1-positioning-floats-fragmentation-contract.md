@@ -111,12 +111,16 @@ paths use those areas to fit inline lines and to place blocks where the
 formatting rules require avoidance. Ordinary block boxes and the lines they
 contain can respond differently to the same float. Text measurement and
 candidate breaks still come from the AM handoff.
+[AN7 float placement and avoidance](an7-float-placement.md) describes the
+implemented behavior and its limits.
 
 AN8 uses earlier floats in the same block formatting context for supported
 `clear: left`, `right` and `both` placement. `clear: none` requests no
 clearance. Layout owns the required displacement and accounts for clearance
 in the existing block and margin-collapse rules. Floats in an independent
 formatting context do not contribute clearance to the enclosing one.
+[AN8 clearance](an7-float-placement.md#an8-clearance) defines the implemented
+margin interactions and the retained debug record.
 [CSS 2.2 §§9.4–9.5](https://www.w3.org/TR/CSS22/visuren.html#normal-flow)
 
 ### Fragmentation

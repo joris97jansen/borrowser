@@ -165,12 +165,51 @@ pub struct LayoutBox<'style_tree, 'dom> {
     pub(crate) child_block_percentage_basis: crate::AvailableSize,
     pub(crate) image_sizing: Option<crate::replaced::size::ImageSizing>,
     pub(crate) contains_image: bool,
+    pub(crate) line_floats: Option<Box<crate::float::InlineFloatAreas>>,
+    pub(crate) float_band: Option<Rectangle>,
+    pub(crate) clearance: Option<crate::float::Clearance>,
     pub block_flow_placement: Option<BlockFlowBlockPlacement>,
     pub(crate) block_margin_collapse: crate::margin_collapse::BlockMarginCollapse,
     pub overflow_policy: OverflowPolicy,
 }
 
 impl<'style_tree, 'dom> LayoutBox<'style_tree, 'dom> {
+    // Shift used flow geometry and static anchors together. Local float bands
+    // are relative to their boxes and need no translation.
+    pub(crate) fn shift_flow_subtree(&mut self, [x, y]: [f32; 2]) {
+        let add = |value, delta| SignedCssPx::saturating(value + delta).get();
+        if let Some(crate::absolute::AbsolutePosition::StaticAnchor(point)) =
+            &mut self.absolute_position
+        {
+            *point = [add(point[0], x), add(point[1], y)];
+        }
+        if self.positioning_deferred {
+            return;
+        }
+
+        self.rect.x = add(self.rect.x, x);
+        self.rect.y = add(self.rect.y, y);
+        self.block_flow_placement = self
+            .block_flow_placement
+            .map(|placement| placement.with_origin(SignedCssPx::saturating(y)));
+        for child in &mut self.children {
+            child.shift_flow_subtree([x, y]);
+        }
+    }
+
+    pub(crate) fn establishes_float_context(&self) -> bool {
+        self.establishes_formatting_context().is_some()
+            || self.flex_formatting_participation() == FlexFormattingParticipation::FlexItem
+    }
+
+    pub(crate) fn clear_value(&self) -> css::Clear {
+        if self.is_anonymous() {
+            css::Clear::None
+        } else {
+            self.style.clear()
+        }
+    }
+
     pub fn box_id(&self) -> BoxId {
         self.box_id
     }
@@ -281,6 +320,11 @@ impl<'style_tree, 'dom> LayoutBox<'style_tree, 'dom> {
 
     pub fn block_flow_placement(&self) -> Option<BlockFlowBlockPlacement> {
         self.block_flow_placement
+    }
+
+    /// Whether Layout supplied box-owned placement for a float.
+    pub fn has_float_placement(&self) -> bool {
+        matches!(self.flow_participation, FlowParticipation::Float(_)) && self.float_band.is_some()
     }
 
     /// Whether Layout supplied box-owned placement for an absolute or fixed box.

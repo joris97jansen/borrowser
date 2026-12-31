@@ -9,6 +9,7 @@ use super::{PaintClip, PaintPrimitive};
 // completed block or flex placement authorizes a box anchor in its own right.
 pub(super) fn box_placed(layout: &LayoutBox<'_, '_>) -> bool {
     layout.has_absolute_placement()
+        || layout.has_float_placement()
         || (layout.flow_participation().contributes_to_parent_flow()
             && (layout.block_flow_placement.is_some()
                 || (layout.flex_item_main_axis.is_some() && layout.flex_item_cross_axis.is_some())))

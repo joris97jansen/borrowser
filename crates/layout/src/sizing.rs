@@ -889,6 +889,7 @@ pub enum NormalFlowSizingMode {
     BlockLevel,
     InlineLevel,
     AtomicInline,
+    Float,
     FlexItemMainAxis,
     Anonymous,
 }
@@ -900,6 +901,7 @@ impl NormalFlowSizingMode {
             Self::BlockLevel => "block-level",
             Self::InlineLevel => "inline-level",
             Self::AtomicInline => "atomic-inline",
+            Self::Float => "float",
             Self::FlexItemMainAxis => "flex-item-main-axis",
             Self::Anonymous => "anonymous",
         }
@@ -981,9 +983,10 @@ pub fn resolve_normal_flow_inline_size(
                 CssPx::ZERO,
                 SizeResolutionReason::DeferredIndefinitePercentage,
             )),
-        (NormalFlowSizingMode::AtomicInline, StylePreferredSize::Auto) => {
-            atomic_inline_auto_preferred(intrinsic, available_content_size)
-        }
+        (
+            NormalFlowSizingMode::AtomicInline | NormalFlowSizingMode::Float,
+            StylePreferredSize::Auto,
+        ) => atomic_inline_auto_preferred(intrinsic, available_content_size),
         (NormalFlowSizingMode::FlexItemMainAxis, StylePreferredSize::Auto) => {
             flex_item_main_axis_auto_preferred(intrinsic)
         }

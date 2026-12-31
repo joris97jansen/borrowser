@@ -33,8 +33,8 @@ adjoining rules in effect, as described in
 
 ## Placement and debug output
 
-Layout computes block margin groups during bottom-up projection of the
-generated tree. Block placement consumes these groups in flow order. A
+Layout prepares block margin groups from the generated tree before sizing
+and resolves sibling collapse and clearance in flow order. A
 through block keeps its group pending for the next sibling. Its border
 position uses the margins preceding its bottom edge, or the parent's content
 start if its margins adjoin the parent's top. The group's eventual placement
@@ -56,10 +56,9 @@ layout artifact preserves these records with the geometry.
 
 ## Deferred cases
 
-- Float placement and clearance remain deferred in Layout. The
-  [computed AN2 inputs](../css/an2-placement-property-inputs.md) leave current
-  adjoining groups unchanged. Layout will apply clearance when deciding
-  which margins adjoin.
+- [AN8 clearance](an7-float-placement.md#an8-clearance) separates the
+  preceding group from a cleared box's top margin. Dynamic recomputation
+  of parent-edge groups around potential clearance remains deferred.
 - Standalone `display: flow-root`, fragmentation, and vertical writing modes
   are deferred. The CSS cascade uses its existing supported display fallback
   when it encounters `flow-root`.

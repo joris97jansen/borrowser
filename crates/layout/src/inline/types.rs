@@ -143,6 +143,7 @@ pub struct LineBox<'style_tree, 'dom> {
     pub(crate) ascent: f32,
     pub(crate) descent: f32,
     pub(crate) end: LineEnd,
+    pub(crate) float_available: Option<Rectangle>,
     /// Optional mapping back to the source text byte range (start, end) covered by this line.
     pub source_range: Option<(usize, usize)>,
 }

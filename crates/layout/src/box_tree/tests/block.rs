@@ -254,7 +254,7 @@ fn al4_anonymous_runs_stack_in_order_as_neutral_block_children() {
 }
 
 #[test]
-fn al4_positioned_fallback_and_ignored_float_leave_block_flow_intact() {
+fn an8_sticky_block_clears_the_flow_position_of_a_relative_float() {
     let dom = doc(vec![element(
         2,
         "main",
@@ -277,6 +277,7 @@ fn al4_positioned_fallback_and_ignored_float_leave_block_flow_intact() {
                     ("position", "relative"),
                     ("height", "10px"),
                     ("float", "right"),
+                    ("width", "20px"),
                     ("top", "50px"),
                 ],
                 vec![],
@@ -322,8 +323,9 @@ fn al4_positioned_fallback_and_ignored_float_leave_block_flow_intact() {
     };
     assert_eq!(relative.positioning_scheme(), PositioningScheme::Relative);
     assert_eq!(sticky.positioning_scheme(), PositioningScheme::Sticky);
-    assert_eq!(relative.rect, rect(0.0, 0.0, 100.0, 10.0));
-    assert_eq!(relative.border_box(), Some(rect(0.0, 50.0, 100.0, 10.0)));
+    assert!(relative.has_float_placement());
+    assert_eq!(relative.rect, rect(80.0, 0.0, 20.0, 10.0));
+    assert_eq!(relative.border_box(), Some(rect(80.0, 50.0, 20.0, 10.0)));
     assert_eq!(sticky.rect, rect(0.0, 10.0, 100.0, 10.0));
     assert_eq!(parent.rect.height, 20.0);
 
@@ -343,8 +345,8 @@ fn al4_positioned_fallback_and_ignored_float_leave_block_flow_intact() {
     assert_eq!(participants[0].box_id(), absolute.box_id());
     assert_eq!(participants[1].box_id(), fixed.box_id());
     assert_eq!(participants[2].box_id(), image.box_id());
-    let hit = crate::hit_test(output.root(), (2.0, 0.0), &TestMeasurer).unwrap();
-    assert_eq!(hit.node_id, Id(2));
+    let hit = crate::hit_test(output.root(), (2.0, 11.0), &TestMeasurer).unwrap();
+    assert_eq!(hit.node_id, Id(5));
 }
 
 #[test]
