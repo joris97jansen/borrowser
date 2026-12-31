@@ -58,4 +58,5 @@ shifted block host, and supported block descendants inside a line-placed
 inline-block can have offsets of their own. Logical insets, RTL and vertical
 writing-mode conflict rules, and recomputing scrollable overflow from shifted
 geometry remain deferred. [AN5](an5-absolute-positioning.md) covers absolute
-placement. Fixed, sticky and float placement are follow-on AN work.
+placement. [AN6](an6-fixed-sticky-positioning.md) covers fixed placement and
+the static sticky model. Float placement is follow-on AN work.

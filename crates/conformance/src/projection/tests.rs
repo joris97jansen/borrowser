@@ -319,7 +319,7 @@ fn al2_canvas_respects_suppression_in_the_same_accepted_frame_as_layout() {
 }
 
 #[test]
-fn an5_layout_projection_exposes_absolute_geometry_and_preserves_flow() {
+fn positioned_layout_projection_exposes_absolute_and_fixed_geometry_and_preserves_flow() {
     for position in ["absolute", "fixed"] {
         let input = format!(
             r#"<!doctype html>
@@ -338,16 +338,12 @@ fn an5_layout_projection_exposes_absolute_geometry_and_preserves_flow() {
                 ..ObservationRequest::NONE
             },
         );
-        let positioned = if position == "absolute" {
-            vec![BorderBox {
-                left: 12.0,
-                top: 8.0,
-                right: 52.0,
-                bottom: 38.0,
-            }]
-        } else {
-            vec![]
-        };
+        let positioned = vec![BorderBox {
+            left: 12.0,
+            top: 8.0,
+            right: 52.0,
+            bottom: 38.0,
+        }];
         assert_eq!(
             capture.observations.layout,
             Observation::Observed(vec![

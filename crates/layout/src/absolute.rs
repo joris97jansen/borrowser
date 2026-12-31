@@ -79,16 +79,24 @@ fn place_box(
         context.translation = [0.0; 2];
     }
 
-    if layout.positioning_scheme() == PositioningScheme::Absolute {
+    let scheme = layout.positioning_scheme();
+    if scheme.is_absolutely_positioned() {
+        let anchor = if scheme == PositioningScheme::Fixed {
+            Anchor {
+                reference: initial.fixed_reference(),
+                translation: [0.0; 2],
+                atomic_scope: None,
+            }
+        } else {
+            context.absolute
+        };
         // The current line handoff cannot place a box against a reference
         // outside its atomic inline coordinate space. Native inline controls
         // also require a box-owned replacement path.
-        if context.atomic_scope != context.absolute.atomic_scope
-            || layout.kind == BoxKind::ReplacedInline
-        {
+        if context.atomic_scope != anchor.atomic_scope || layout.kind == BoxKind::ReplacedInline {
             return;
         }
-        let Some(translation) = place_absolute_box(measurer, layout, context) else {
+        let Some(translation) = place_absolute_box(measurer, layout, context, anchor) else {
             return;
         };
         context.translation = translation;
@@ -130,8 +138,9 @@ fn place_absolute_box(
     measurer: &dyn TextMeasurer,
     layout: &mut LayoutBox<'_, '_>,
     context: Context,
+    anchor: Anchor,
 ) -> Option<[f64; 2]> {
-    let reference = context.absolute.reference;
+    let reference = anchor.reference;
     let [x, y] = reference.origin?;
     let reference_source = match reference.id {
         ContainingBlockReference::PaddingBox(source) => Some(source),
@@ -197,7 +206,7 @@ fn place_absolute_box(
         if [inline, block][axis].uses_static_anchor() {
             context.translation[axis]
         } else {
-            context.absolute.translation[axis]
+            anchor.translation[axis]
         }
     }))
 }

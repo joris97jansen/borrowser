@@ -267,6 +267,46 @@ fn an4_runtime_paints_relative_inset_shorthand_after_resize_and_retained_reuse()
 }
 
 #[test]
+fn an6_runtime_paints_fixed_bottom_after_height_resize_and_retained_reuse() {
+    let mut tab = aq5_settled_document(concat!(
+        "<!doctype html><style>",
+        "html, body { display:block; margin:0; padding:0 }",
+        "main { display:block; position:relative; top:7px; width:100px; height:40px }",
+        "aside { display:block; position:fixed; inset:auto 20px 10% auto; ",
+        "        width:30px; height:20px; background-color:#123456 }",
+        "footer { display:block; height:10px; background-color:#456789 }",
+        "</style><main><aside></aside><footer></footer></main>",
+    ));
+    let ctx = Context::default();
+    let mut previous_key = None;
+    for (height, repeated) in [(200.0, false), (300.0, false), (300.0, true)] {
+        let output = aq5_frame(&mut tab, &ctx, aq2_input(320.0, height, 1.0));
+        let fill_origin = |color| {
+            output
+                .shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    egui::Shape::Rect(rect) if rect.fill == color => Some(rect.rect.min),
+                    _ => None,
+                })
+                .unwrap()
+        };
+        let fixed = fill_origin(egui::Color32::from_rgb(0x12, 0x34, 0x56));
+        let flow = fill_origin(egui::Color32::from_rgb(0x45, 0x67, 0x89));
+        assert_eq!(fixed - flow, egui::vec2(270.0, height * 0.9 - 27.0));
+
+        let key = tab.page.retained_layout_artifact().unwrap().key();
+        assert_eq!(Some(key) == previous_key, repeated);
+        assert_eq!(
+            tab.last_render_trace.as_ref().unwrap().layout.kind
+                == RenderPhaseExecutionKind::MaterializedFromRetainedArtifacts,
+            repeated
+        );
+        previous_key = Some(key);
+    }
+}
+
+#[test]
 fn aq2_real_frames_rebuild_on_subpixel_height_and_scale_changes_only_once() {
     use crate::rendering::RepaintExecutionScope;
     use crate::rendering::environment::{CssViewportSize, Orientation, RenderingTarget};

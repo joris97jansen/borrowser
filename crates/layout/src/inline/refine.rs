@@ -287,7 +287,7 @@ fn layout_block_children(
 
     let inline_context = parent.establishes_inline_formatting_context();
     for child in &mut parent.children {
-        if child.positioning_scheme() == crate::PositioningScheme::Absolute {
+        if child.positioning_scheme().is_absolutely_positioned() {
             let y = if inline_context {
                 content_box.block_start
             } else {
@@ -419,7 +419,7 @@ fn layout_flex_container<'style_tree, 'dom>(
     forced_block_size: Option<ResolvedAxisSize>,
 ) -> f32 {
     for child in &mut node.children {
-        if child.positioning_scheme() == crate::PositioningScheme::Absolute {
+        if child.positioning_scheme().is_absolutely_positioned() {
             child.absolute_position = Some(crate::absolute::AbsolutePosition::StaticAnchor([
                 content_box.inline_start.get(),
                 content_box.block_start.get(),

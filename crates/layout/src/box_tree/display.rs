@@ -200,7 +200,7 @@ fn principal_box_for_styled_node(styled: &StyledNode<'_>, role: BoxGenerationRol
         PositioningScheme::from_css_position(style.position())
     };
 
-    let blockify = positioning_scheme == PositioningScheme::Absolute
+    let blockify = positioning_scheme.is_absolutely_positioned()
         && matches!(replaced_kind, None | Some(ReplacedKind::Img));
     let (kind, behavior) = match role {
         BoxGenerationRole::DocumentRoot => (BoxKind::Block, DisplayBoxBehavior::DocumentRoot),

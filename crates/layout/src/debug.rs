@@ -1,6 +1,6 @@
 use std::fmt::Write;
 
-use css::StyledNode;
+use css::{PropertyId, StyledNode};
 use html::Node;
 
 use crate::{
@@ -195,6 +195,13 @@ impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
         out
     }
 
+    /// Internal evidence of viewport placement and static sticky behavior.
+    pub fn to_fixed_sticky_positioning_debug_snapshot(&self) -> String {
+        let mut out = String::from("version: 1\nlayout-fixed-sticky-positioning\n");
+        append_fixed_sticky_positioning_snapshot(&mut out, self, self.root());
+        out
+    }
+
     /// Stable flex-focused debug snapshot for retained flex layout decisions.
     ///
     /// This surface serializes the flex metadata stored on `LayoutBox` by the
@@ -335,34 +342,82 @@ fn append_absolute_positioning_snapshot(
     layout: &LayoutBox<'_, '_>,
 ) {
     if layout.positioning_scheme() == PositioningScheme::Absolute {
-        let id = box_id_debug_label(layout.box_id());
-        if let Some(crate::absolute::AbsolutePosition::Placed(placement)) =
-            &layout.absolute_position
-        {
-            let reference = output.containing_block_for_box(layout);
-            let [x, y] = placement.origin;
-            let [width, height] = placement.bases;
-            let [sx, sy] = placement.static_anchor;
-            let [top, right, bottom, left] = placement.insets.map(|value| {
-                value.map_or_else(|| "auto".to_owned(), |value| format!("{value:.2}px"))
-            });
-            writeln!(
-                out,
-                "{id} containing-block={} origin=({x:.2},{y:.2}) width={} height={} static=({sx:.2},{sy:.2}) insets=(top={top} right={right} bottom={bottom} left={left}) size={} rect={}",
-                containing_block_reference_debug_label(reference.id),
-                available_size_debug_label(width),
-                available_size_debug_label(height),
-                used_content_size_debug_label(layout.used_content_size),
-                optional_rectangle_debug_label(layout.border_box()),
-            )
-            .expect("write snapshot");
-        } else {
-            writeln!(out, "{id} deferred").expect("write snapshot");
-        }
+        write_absolute_placement(out, output, layout);
     }
 
     for child in &layout.children {
         append_absolute_positioning_snapshot(out, output, child);
+    }
+}
+
+fn append_fixed_sticky_positioning_snapshot(
+    out: &mut String,
+    output: &LayoutPhaseOutput<'_, '_>,
+    layout: &LayoutBox<'_, '_>,
+) {
+    match layout.positioning_scheme() {
+        PositioningScheme::Fixed => {
+            out.push_str("fixed ");
+            write_absolute_placement(out, output, layout);
+        }
+        PositioningScheme::Sticky => {
+            let reference = output.containing_block_for_box(layout);
+            let [top, right, bottom, left] = [
+                PropertyId::Top,
+                PropertyId::Right,
+                PropertyId::Bottom,
+                PropertyId::Left,
+            ]
+            .map(|property| layout.style.get(property).value().to_debug_label());
+            let (flow, visual) = if layout.used_content_size.is_some() {
+                (layout.flow_border_box(), layout.border_box())
+            } else {
+                (None, None)
+            };
+            writeln!(
+                out,
+                "sticky {} containing-block={} scroll-adjustment=deferred insets=(top={top} right={right} bottom={bottom} left={left}) flow={} visual={}",
+                box_id_debug_label(layout.box_id()),
+                containing_block_reference_debug_label(reference.id),
+                optional_rectangle_debug_label(flow),
+                optional_rectangle_debug_label(visual),
+            )
+            .expect("write snapshot");
+        }
+        _ => {}
+    }
+
+    for child in &layout.children {
+        append_fixed_sticky_positioning_snapshot(out, output, child);
+    }
+}
+
+fn write_absolute_placement(
+    out: &mut String,
+    output: &LayoutPhaseOutput<'_, '_>,
+    layout: &LayoutBox<'_, '_>,
+) {
+    let id = box_id_debug_label(layout.box_id());
+    if let Some(crate::absolute::AbsolutePosition::Placed(placement)) = &layout.absolute_position {
+        let reference = output.containing_block_for_box(layout);
+        let [x, y] = placement.origin;
+        let [width, height] = placement.bases;
+        let [sx, sy] = placement.static_anchor;
+        let [top, right, bottom, left] = placement
+            .insets
+            .map(|value| value.map_or_else(|| "auto".to_owned(), |value| format!("{value:.2}px")));
+        writeln!(
+            out,
+            "{id} containing-block={} origin=({x:.2},{y:.2}) width={} height={} static=({sx:.2},{sy:.2}) insets=(top={top} right={right} bottom={bottom} left={left}) size={} rect={}",
+            containing_block_reference_debug_label(reference.id),
+            available_size_debug_label(width),
+            available_size_debug_label(height),
+            used_content_size_debug_label(layout.used_content_size),
+            optional_rectangle_debug_label(layout.border_box()),
+        )
+        .expect("write snapshot");
+    } else {
+        writeln!(out, "{id} deferred").expect("write snapshot");
     }
 }
 

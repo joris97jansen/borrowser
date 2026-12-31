@@ -327,13 +327,12 @@ fn al4_positioned_fallback_and_ignored_float_leave_block_flow_intact() {
     assert_eq!(sticky.rect, rect(0.0, 10.0, 100.0, 10.0));
     assert_eq!(parent.rect.height, 20.0);
 
-    assert_eq!(fixed.kind, crate::BoxKind::InlineBlock);
+    assert_eq!(fixed.kind, crate::BoxKind::Block);
     assert_eq!(image.kind, crate::BoxKind::Block);
     assert_eq!(image.border_box(), Some(rect(0.0, 20.0, 20.0, 15.0)));
     assert_eq!(absolute.border_box(), Some(rect(0.0, 0.0, 0.0, 30.0)));
     assert!(absolute.overflow_clip().is_some());
-    assert!(fixed.used_content_size.is_none());
-    assert!(fixed.block_box_geometry().is_none());
+    assert_eq!(fixed.border_box(), Some(rect(0.0, 20.0, 0.0, 20.0)));
     assert!(fixed.overflow_clip().is_none());
     for node in [absolute, fixed, image] {
         assert!(node.formatting_context().is_none());
@@ -429,36 +428,37 @@ fn al4_detached_positioned_root_has_no_used_geometry_or_hit() {
 }
 
 #[test]
-fn al4_deferred_fixed_subtree_has_no_live_or_retained_geometry() {
+fn an6_fixed_subtree_in_an_atomic_inline_scope_has_no_live_or_retained_geometry() {
     let dom = doc(vec![element(
         2,
         "main",
         vec![],
-        vec![
-            element(
-                3,
+        vec![element(
+            3,
+            "span",
+            vec![
+                ("display", "inline-block"),
+                ("width", "20px"),
+                ("height", "10px"),
+            ],
+            vec![element(
+                4,
                 "aside",
-                vec![
-                    ("position", "fixed"),
-                    ("outline-width", "4px"),
-                    ("outline-style", "solid"),
-                ],
+                vec![("position", "fixed"), ("top", "2px"), ("left", "3px")],
                 vec![element(
-                    4,
+                    6,
                     "section",
                     vec![("overflow", "hidden"), ("height", "30px")],
                     vec![],
                 )],
-            ),
-            element(5, "footer", vec![("height", "10px")], vec![]),
-        ],
+            )],
+        )],
     )]);
     let styled = css::build_style_tree(&dom, None);
     let output = layout_document(LayoutPhaseInput::new(&styled, 100.0, &TestMeasurer, None));
     let parent = &output.root().children[0];
-    let positioned = &parent.children[0];
+    let positioned = &parent.children[0].children[0];
     let nested = &positioned.children[0];
-    let sibling = &parent.children[1];
 
     assert_eq!(
         output.out_of_flow_participants()[0].box_id(),
@@ -469,7 +469,6 @@ fn al4_deferred_fixed_subtree_has_no_live_or_retained_geometry() {
         nested.overflow_policy(),
         OverflowPolicy::uniform(OverflowKeyword::Hidden)
     );
-    assert_eq!(sibling.border_box(), Some(rect(0.0, 0.0, 100.0, 10.0)));
     for deferred in [positioned, nested] {
         assert_eq!(deferred.rect, rect(0.0, 0.0, 0.0, 0.0));
         assert!(deferred.border_box().is_none());
@@ -479,7 +478,7 @@ fn al4_deferred_fixed_subtree_has_no_live_or_retained_geometry() {
     let advanced = output.to_advanced_flow_debug_snapshot();
     let nested_row = advanced
         .lines()
-        .find(|line| line.contains("source=dom(4)"))
+        .find(|line| line.contains("source=dom(6)"))
         .unwrap();
     assert!(nested_row.contains("clip=none"));
     assert!(
@@ -495,12 +494,11 @@ fn al4_deferred_fixed_subtree_has_no_live_or_retained_geometry() {
     .for_viewport_width(100.0);
     let artifact = crate::RetainedLayoutArtifact::from_layout_output(key, &output);
     let parent = artifact.root().children().next().unwrap();
-    let mut children = parent.children();
-    let positioned = children.next().unwrap();
+    let atomic = parent.children().next().unwrap();
+    let positioned = atomic.children().next().unwrap();
     let nested = positioned.children().next().unwrap();
     assert!(positioned.border_box().is_none());
     assert!(nested.border_box().is_none());
-    assert_eq!(children.next().unwrap().border_box(), sibling.border_box());
     assert_eq!(
         artifact
             .materialize(&styled)

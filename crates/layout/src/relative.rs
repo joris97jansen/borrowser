@@ -35,7 +35,7 @@ pub(crate) fn place_relative_box(
     mut translation: [f64; 2],
 ) -> [f64; 2] {
     debug_assert!(
-        layout.positioning_scheme() == PositioningScheme::Absolute
+        layout.positioning_scheme().is_absolutely_positioned()
             || reference.id == ContainingBlockReference::Initial
             || layout.containing_block().is_some_and(|id| {
                 reference.id == ContainingBlockReference::ContentBox(id.box_id())

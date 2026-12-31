@@ -52,7 +52,7 @@ fn an3_initial_reference_uses_viewport_dimensions_and_sizes_the_root() {
             ..initial
         }
     );
-    assert!(by_node(&output, 3).border_box().is_none());
+    assert!(by_node(&output, 3).has_absolute_placement());
 
     let width_only = layout_document(input());
     assert_eq!(by_node(&width_only, 2).rect.width, 160.0);
@@ -428,24 +428,17 @@ fn an3_out_of_flow_inline_ancestors_preserve_box_references() {
         ] {
             let block = reference(&output, child);
             assert_eq!(block.id, id, "{position} ancestor for child {child}");
-            if position == "absolute" {
-                assert_eq!(block.origin, Some([0.0, 0.0]));
-                assert_eq!(block.inline_size, definite(0.0));
-                assert_eq!(block.block_size, definite(0.0));
-                assert_eq!(
-                    block.percentage_block_basis,
-                    if child == 3 {
-                        definite(0.0)
-                    } else {
-                        AvailableSize::Indefinite
-                    }
-                );
-            } else {
-                assert_eq!(block.origin, None);
-                assert_eq!(block.inline_size, AvailableSize::Indefinite);
-                assert_eq!(block.block_size, AvailableSize::Indefinite);
-                assert_eq!(block.percentage_block_basis, AvailableSize::Indefinite);
-            }
+            assert_eq!(block.origin, Some([0.0, 0.0]));
+            assert_eq!(block.inline_size, definite(0.0));
+            assert_eq!(block.block_size, definite(0.0));
+            assert_eq!(
+                block.percentage_block_basis,
+                if child == 3 {
+                    definite(0.0)
+                } else {
+                    AvailableSize::Indefinite
+                }
+            );
         }
     }
 }

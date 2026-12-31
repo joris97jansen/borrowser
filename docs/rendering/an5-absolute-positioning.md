@@ -57,5 +57,6 @@ Full intrinsic sizing, distributed auto margins, fragmented inline references
 and line-accurate static positioning remain deferred. A box that needs to
 cross an atomic inline placement scope stays deferred. Box-owned native form
 control replacement, escaping intervening overflow clips, scrollable overflow
-recomputation, writing-mode remapping, fixed and sticky placement, and paged
-positioning are follow-on work.
+recomputation, writing-mode remapping, and paged positioning remain open.
+[AN6](an6-fixed-sticky-positioning.md) uses the same sizing and inset rules
+for fixed boxes with the viewport reference.
