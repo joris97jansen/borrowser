@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
 use css::StyledNode;
 use html::internal::Id;
@@ -209,6 +209,7 @@ struct RetainedLayoutBox {
     flex_item_main_axis: Option<FlexItemMainAxisLayout>,
     flex_container_cross_axis: Option<FlexContainerCrossAxisLayout>,
     flex_item_cross_axis: Option<FlexItemCrossAxisLayout>,
+    grid: Option<Arc<crate::grid::GridFormattingContext>>,
     flex_lines: Box<[crate::flex::lines::FlexLine]>,
     list_marker: Option<ListMarker>,
     replaced: Option<ReplacedKind>,
@@ -266,6 +267,7 @@ impl RetainedLayoutBox {
             flex_container_cross_axis: layout.flex_container_cross_axis,
             flex_item_cross_axis: layout.flex_item_cross_axis,
             flex_lines: layout.flex_lines.clone(),
+            grid: layout.grid.clone(),
             list_marker: layout.list_marker,
             replaced: layout.replaced,
             replaced_presentation: layout.replaced_presentation.clone(),
@@ -333,6 +335,7 @@ impl RetainedLayoutBox {
             flex_container_cross_axis: self.flex_container_cross_axis,
             flex_item_cross_axis: self.flex_item_cross_axis,
             flex_lines: self.flex_lines.clone(),
+            grid: self.grid.clone(),
             list_marker: self.list_marker,
             replaced: self.replaced,
             replaced_presentation: self.replaced_presentation.clone(),

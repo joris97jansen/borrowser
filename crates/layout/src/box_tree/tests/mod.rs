@@ -10,6 +10,7 @@ mod floats;
 mod formatting;
 mod fragmentation;
 mod generation;
+mod grid_placement;
 mod image_sizing;
 mod inline_items;
 mod inline_lines;

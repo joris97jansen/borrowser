@@ -1,9 +1,12 @@
+use std::sync::Arc;
+
 use css::StyledNode;
 
 use crate::margin_collapse::BlockMarginCollapse;
 use crate::{
-    AvailableSize, BoxId, BoxSource, BoxTree, LayoutBox, LayoutPhaseInput, LayoutPhaseOutput,
-    OverflowKeyword, OverflowPolicy, Rectangle, ReplacedElementInfoProvider, TextMeasurer,
+    AvailableSize, BoxId, BoxSource, BoxTree, FormattingContextKind, LayoutBox, LayoutPhaseInput,
+    LayoutPhaseOutput, OverflowKeyword, OverflowPolicy, Rectangle, ReplacedElementInfoProvider,
+    TextMeasurer,
 };
 
 /// Compute block layout for a style tree.
@@ -73,6 +76,14 @@ fn layout_box_from_generated_tree<'style_tree, 'dom>(
         child.contains_image && child.flow_participation().contributes_to_parent_flow()
     });
 
+    let grid = (box_node.establishes_formatting_context() == Some(FormattingContextKind::Grid))
+        .then(|| {
+            Arc::new(crate::grid::GridFormattingContext::place(
+                box_node.style(),
+                &children_boxes,
+            ))
+        });
+
     LayoutBox {
         box_id: box_node.id(),
         kind: box_node.kind(),
@@ -108,6 +119,7 @@ fn layout_box_from_generated_tree<'style_tree, 'dom>(
         flex_container_cross_axis: None,
         flex_item_cross_axis: None,
         flex_lines: Box::default(),
+        grid,
         list_marker: box_node.list_marker(),
         replaced: box_node.replaced(),
         replaced_presentation: box_node.replaced_presentation().cloned(),

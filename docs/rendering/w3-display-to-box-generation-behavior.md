@@ -56,7 +56,8 @@ The current supported computed `display` values are:
 - `inline`
 - `inline-block`
 - `list-item`
-- `flex` for ordinary elements in the existing [Z2 subset](z2-flex-box-tree-structure.md)
+- `flex` and `inline-flex` in the [AO3 subset](ao3-flex-formatting-inputs.md)
+- `grid` and `inline-grid` in the [AO5 subset](ao5-grid-placement.md)
 - `none`
 
 The current principal-box mapping is:
@@ -71,13 +72,18 @@ The current principal-box mapping is:
 | ordinary element, `display: inline-block` | principal inline-block box | `InlineBlock` |
 | ordinary element, `display: list-item` | principal list-item block box | `Block` plus list marker metadata when applicable |
 | ordinary element, `display: flex` | principal flex container | `Block` |
+| ordinary element, `display: inline-flex` | principal flex container | `InlineBlock` |
+| non-replaced element, `display: grid` | principal grid container | `Block` |
+| non-replaced element, `display: inline-grid` | principal grid container | `InlineBlock` |
 | replaced ordinary element, inline-level display | principal replaced inline box | `ReplacedInline` |
 | element, `display: none` | no box, suppress subtree | none |
 | comment node | no box | none |
 
 Block and inline are the outer categories for ordinary flow. Inline-block is
 atomic inline flow-root in the supported subset. List-item keeps block flow and
-marker metadata. The document-element bridge retains its existing block role.
+marker metadata. The document-element bridge retains its block outer role.
+[AO2](../css/ao2-advanced-layout-properties.md) documents advanced display
+blockification and [AO5](ao5-grid-placement.md) describes Grid item generation.
 
 `DisplayBoxBehavior` records the semantic display-driven behavior separately
 from `BoxKind`, because multiple behaviors can currently project into the same
@@ -132,7 +138,6 @@ new display modes through the current block fallback.
 
 Deferred future display modes include:
 
-- grid
 - flow-root
 - table and table-internal display values
 - ruby

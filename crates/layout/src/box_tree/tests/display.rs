@@ -766,12 +766,17 @@ fn ao2_computed_advanced_display_preserves_outer_box_roles() {
     let styled = css::build_style_tree(&dom, None);
     let tree = BoxTree::generate(&styled, None);
     for (id, display, kind, behavior) in [
-        (4, Display::Grid, BoxKind::Block, DisplayBoxBehavior::Block),
+        (
+            4,
+            Display::Grid,
+            BoxKind::Block,
+            DisplayBoxBehavior::GridContainer,
+        ),
         (
             5,
             Display::InlineGrid,
             BoxKind::InlineBlock,
-            DisplayBoxBehavior::InlineBlock,
+            DisplayBoxBehavior::GridContainer,
         ),
         (
             6,
@@ -791,7 +796,12 @@ fn ao2_computed_advanced_display_preserves_outer_box_roles() {
             BoxKind::Block,
             DisplayBoxBehavior::Block,
         ),
-        (9, Display::Grid, BoxKind::Block, DisplayBoxBehavior::Block),
+        (
+            9,
+            Display::Grid,
+            BoxKind::Block,
+            DisplayBoxBehavior::GridContainer,
+        ),
     ] {
         let node = box_by_node_id(&tree, Id(id));
         assert_eq!(

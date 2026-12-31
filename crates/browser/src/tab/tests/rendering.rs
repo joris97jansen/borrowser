@@ -2071,3 +2071,49 @@ fn ao4_runtime_paints_wrapped_reverse_flex_geometry_in_retained_frames() {
         before.paint_artifacts.stats.reuse_count + 1
     );
 }
+
+#[test]
+fn ao5_runtime_paints_grid_children_across_retained_frames() {
+    let mut tab = aq5_settled_document(concat!(
+        "<!doctype html><div style='display:grid;grid-template-columns:repeat(2,1fr)'>",
+        "A<span style='display:inline'>B</span>",
+        "<input type='text' style='grid-column:2' placeholder='D'>",
+        "</div>",
+        "<div><span>Before <span style='display:inline-grid;width:80px'>C</span></span></div>",
+    ));
+    let ctx = Context::default();
+    let draw = |tab: &mut Tab| {
+        let mut glyphs: Vec<_> = aq5_frame(tab, &ctx, aq2_input(800., 600., 1.))
+            .shapes
+            .into_iter()
+            .filter_map(|shape| match shape.shape {
+                egui::Shape::Text(text) if matches!(text.galley.text(), "A" | "B" | "C" | "D") => {
+                    Some((text.galley.text().to_owned(), text.pos))
+                }
+                _ => None,
+            })
+            .collect();
+        glyphs.sort_by(|(left, _), (right, _)| left.cmp(right));
+        glyphs
+    };
+
+    let fresh = draw(&mut tab);
+    assert_eq!(
+        fresh
+            .iter()
+            .map(|(text, _)| text.as_str())
+            .collect::<Vec<_>>(),
+        ["A", "B", "C", "D"],
+    );
+    let before = tab.page.retained_render_state_debug_snapshot();
+    assert_eq!(draw(&mut tab), fresh);
+    let after = tab.page.retained_render_state_debug_snapshot();
+    assert_eq!(
+        after.layout_artifacts.stats.reuse_count,
+        before.layout_artifacts.stats.reuse_count + 1
+    );
+    assert_eq!(
+        after.paint_artifacts.stats.reuse_count,
+        before.paint_artifacts.stats.reuse_count + 1
+    );
+}
