@@ -210,9 +210,8 @@ fn write_specified_value(
         SpecifiedFontWeight, SpecifiedLengthPercentageOrAuto, SpecifiedLengthPercentageOrNone,
         SpecifiedLineHeight, SpecifiedValue, SpecifiedZIndexValue,
     };
-    use crate::values::CssColorSyntax;
-
     match value {
+        SpecifiedValue::AdvancedLayout { value, .. } => value.write_specified_css_text(writer),
         SpecifiedValue::BorderStyle(value) => writer.write_str(value.to_css_text()),
         SpecifiedValue::OutlineStyle(value) => writer.write_str(value.to_css_text()),
         SpecifiedValue::TextDecorationLine(value) => writer.write_str(value.to_css_text()),
@@ -225,9 +224,7 @@ fn write_specified_value(
         SpecifiedValue::LineHeight(value) => match value {
             SpecifiedLineHeight::Normal { .. } => writer.write_str("normal"),
             SpecifiedLineHeight::Number(value) => writer.write_str(value.repr()),
-            SpecifiedLineHeight::LengthPercentage(value) => {
-                write_length_percentage(writer, value.value())
-            }
+            SpecifiedLineHeight::LengthPercentage(value) => value.value().write_css_text(writer),
         },
         SpecifiedValue::FontStyle { keyword, .. } => writer.write_str(keyword.as_css_keyword()),
         SpecifiedValue::OverflowWrap { keyword, .. } => writer.write_str(keyword.as_css_keyword()),
@@ -235,13 +232,7 @@ fn write_specified_value(
         SpecifiedValue::TextTransform { keyword, .. } => writer.write_str(keyword.as_css_keyword()),
         SpecifiedValue::WhiteSpace { keyword, .. } => writer.write_str(keyword.as_css_keyword()),
         SpecifiedValue::WordBreak { keyword, .. } => writer.write_str(keyword.as_css_keyword()),
-        SpecifiedValue::Color(value) => match value.syntax() {
-            CssColorSyntax::Keyword(keyword) => writer.write_str(keyword.as_css_keyword()),
-            CssColorSyntax::Hex(hex) => {
-                writer.write_char('#')?;
-                writer.write_str(hex.digits())
-            }
-        },
+        SpecifiedValue::Color(value) => value.write_css_text(writer),
         SpecifiedValue::Display(value) => writer.write_str(value.to_css_text()),
         SpecifiedValue::Overflow(value) => writer.write_str(value.to_css_text()),
         SpecifiedValue::Position(value) => writer.write_str(value.to_css_text()),
@@ -259,34 +250,16 @@ fn write_specified_value(
         }
         SpecifiedValue::LengthPercentageOrAuto(value) => match value {
             SpecifiedLengthPercentageOrAuto::LengthPercentage(value) => {
-                write_length_percentage(writer, value.value())
+                value.value().write_css_text(writer)
             }
             SpecifiedLengthPercentageOrAuto::Auto { .. } => writer.write_str("auto"),
         },
         SpecifiedValue::LengthPercentageOrNone(value) => match value {
             SpecifiedLengthPercentageOrNone::LengthPercentage(value) => {
-                write_length_percentage(writer, value.value())
+                value.value().write_css_text(writer)
             }
             SpecifiedLengthPercentageOrNone::None { .. } => writer.write_str("none"),
         },
-    }
-}
-
-fn write_length_percentage(
-    writer: &mut impl Write,
-    value: &crate::values::CssLengthPercentageValue,
-) -> fmt::Result {
-    use crate::values::CssLengthPercentageValue;
-
-    match value {
-        CssLengthPercentageValue::Length(value) => {
-            writer.write_str(value.number())?;
-            writer.write_str(value.unit().suffix())
-        }
-        CssLengthPercentageValue::Percentage(value) => {
-            writer.write_str(value.number())?;
-            writer.write_char('%')
-        }
     }
 }
 

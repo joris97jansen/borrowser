@@ -1,4 +1,5 @@
 use super::registry::property_registry;
+use crate::values::{AdvancedLayoutInitial, AdvancedLayoutValueKind};
 
 /// Engine-owned identifier for one supported CSS property.
 ///
@@ -59,10 +60,43 @@ pub enum PropertyId {
     TextTransform,
     WhiteSpace,
     WordBreak,
+    FlexDirection,
+    FlexWrap,
+    FlexGrow,
+    FlexShrink,
+    FlexBasis,
+    Order,
+    JustifyContent,
+    AlignContent,
+    AlignItems,
+    AlignSelf,
+    RowGap,
+    ColumnGap,
+    GridTemplateColumns,
+    GridTemplateRows,
+    GridTemplateAreas,
+    GridAutoColumns,
+    GridAutoRows,
+    GridAutoFlow,
+    GridColumnStart,
+    GridColumnEnd,
+    GridRowStart,
+    GridRowEnd,
+    TableLayout,
+    BorderCollapse,
+    BorderSpacing,
+    CaptionSide,
+    EmptyCells,
+    ColumnCount,
+    ColumnWidth,
+    ColumnFill,
+    ColumnRuleWidth,
+    ColumnRuleStyle,
+    ColumnRuleColor,
 }
 
 impl PropertyId {
-    pub const ALL: [Self; 53] = [
+    pub const ALL: [Self; 86] = [
         Self::BackgroundColor,
         Self::BorderBottomColor,
         Self::BorderBottomStyle,
@@ -116,6 +150,39 @@ impl PropertyId {
         Self::TextTransform,
         Self::WhiteSpace,
         Self::WordBreak,
+        Self::FlexDirection,
+        Self::FlexWrap,
+        Self::FlexGrow,
+        Self::FlexShrink,
+        Self::FlexBasis,
+        Self::Order,
+        Self::JustifyContent,
+        Self::AlignContent,
+        Self::AlignItems,
+        Self::AlignSelf,
+        Self::RowGap,
+        Self::ColumnGap,
+        Self::GridTemplateColumns,
+        Self::GridTemplateRows,
+        Self::GridTemplateAreas,
+        Self::GridAutoColumns,
+        Self::GridAutoRows,
+        Self::GridAutoFlow,
+        Self::GridColumnStart,
+        Self::GridColumnEnd,
+        Self::GridRowStart,
+        Self::GridRowEnd,
+        Self::TableLayout,
+        Self::BorderCollapse,
+        Self::BorderSpacing,
+        Self::CaptionSide,
+        Self::EmptyCells,
+        Self::ColumnCount,
+        Self::ColumnWidth,
+        Self::ColumnFill,
+        Self::ColumnRuleWidth,
+        Self::ColumnRuleStyle,
+        Self::ColumnRuleColor,
     ];
 
     pub const fn as_index(self) -> usize {
@@ -173,6 +240,39 @@ impl PropertyId {
             Self::TextTransform => 50,
             Self::WhiteSpace => 51,
             Self::WordBreak => 52,
+            Self::FlexDirection => 53,
+            Self::FlexWrap => 54,
+            Self::FlexGrow => 55,
+            Self::FlexShrink => 56,
+            Self::FlexBasis => 57,
+            Self::Order => 58,
+            Self::JustifyContent => 59,
+            Self::AlignContent => 60,
+            Self::AlignItems => 61,
+            Self::AlignSelf => 62,
+            Self::RowGap => 63,
+            Self::ColumnGap => 64,
+            Self::GridTemplateColumns => 65,
+            Self::GridTemplateRows => 66,
+            Self::GridTemplateAreas => 67,
+            Self::GridAutoColumns => 68,
+            Self::GridAutoRows => 69,
+            Self::GridAutoFlow => 70,
+            Self::GridColumnStart => 71,
+            Self::GridColumnEnd => 72,
+            Self::GridRowStart => 73,
+            Self::GridRowEnd => 74,
+            Self::TableLayout => 75,
+            Self::BorderCollapse => 76,
+            Self::BorderSpacing => 77,
+            Self::CaptionSide => 78,
+            Self::EmptyCells => 79,
+            Self::ColumnCount => 80,
+            Self::ColumnWidth => 81,
+            Self::ColumnFill => 82,
+            Self::ColumnRuleWidth => 83,
+            Self::ColumnRuleStyle => 84,
+            Self::ColumnRuleColor => 85,
         }
     }
 
@@ -265,6 +365,7 @@ const fn default_length_sign_policy(
     specified_value: PropertySpecifiedValueKind,
 ) -> PropertyLengthSignPolicy {
     match specified_value {
+        PropertySpecifiedValueKind::AdvancedLayout(_) => PropertyLengthSignPolicy::NotLength,
         PropertySpecifiedValueKind::Color
         | PropertySpecifiedValueKind::BorderStyleKeyword
         | PropertySpecifiedValueKind::OutlineStyleKeyword
@@ -317,6 +418,7 @@ impl PropertyInheritance {
 /// need geometry remain for Layout to resolve.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PropertySpecifiedValueKind {
+    AdvancedLayout(AdvancedLayoutValueKind),
     BorderStyleKeyword,
     OutlineStyleKeyword,
     TextDecorationLineKeyword,
@@ -346,6 +448,7 @@ pub enum PropertySpecifiedValueKind {
 impl PropertySpecifiedValueKind {
     pub fn as_debug_label(self) -> &'static str {
         match self {
+            Self::AdvancedLayout(kind) => kind.as_debug_label(),
             Self::BorderStyleKeyword => "border-style-keyword",
             Self::OutlineStyleKeyword => "outline-style-keyword",
             Self::TextDecorationLineKeyword => "text-decoration-line-keyword",
@@ -381,6 +484,7 @@ impl PropertySpecifiedValueKind {
 /// contract for the supported subset.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PropertyComputedValueKind {
+    AdvancedLayout(AdvancedLayoutValueKind),
     AbsoluteColor,
     BorderStyleKeyword,
     OutlineStyleKeyword,
@@ -410,6 +514,7 @@ pub enum PropertyComputedValueKind {
 impl PropertyComputedValueKind {
     pub fn as_debug_label(self) -> &'static str {
         match self {
+            Self::AdvancedLayout(kind) => kind.as_debug_label(),
             Self::AbsoluteColor => "absolute-color",
             Self::BorderStyleKeyword => "border-style-keyword",
             Self::OutlineStyleKeyword => "outline-style-keyword",
@@ -504,6 +609,7 @@ impl PropertyInvalidationImpact {
     const OVERFLOW_CLIP: u16 = 1 << 6;
     const FUTURE_COMPOSITOR: u16 = 1 << 7;
     const FRAGMENTATION: u16 = 1 << 8;
+    const INTRINSIC_SIZE: u16 = 1 << 9;
 
     const fn new(flags: u16, conservative: bool) -> Self {
         Self {
@@ -556,6 +662,15 @@ impl PropertyInvalidationImpact {
 
     pub const fn fragmentation_layout_paint() -> Self {
         Self::new(Self::FRAGMENTATION | Self::LAYOUT | Self::PAINT, false)
+    }
+
+    pub const fn with_intrinsic_size(mut self) -> Self {
+        self.flags |= Self::INTRINSIC_SIZE;
+        self
+    }
+
+    pub const fn affects_intrinsic_size(self) -> bool {
+        self.has_flag(Self::INTRINSIC_SIZE)
     }
 
     pub const fn conservative_layout_paint_order_paint() -> Self {
@@ -612,6 +727,7 @@ impl PropertyInvalidationImpact {
             || self.affects_text_metrics()
             || self.affects_overflow_clip()
             || self.affects_fragmentation()
+            || self.affects_intrinsic_size()
     }
 
     pub const fn requires_runtime_paint(self) -> bool {
@@ -628,6 +744,9 @@ impl PropertyInvalidationImpact {
         }
         if self.affects_layout() {
             labels.push("layout");
+        }
+        if self.affects_intrinsic_size() {
+            labels.push("intrinsic-size");
         }
         if self.affects_text_metrics() {
             labels.push("text-metrics");
@@ -669,6 +788,7 @@ impl PropertyInvalidationImpact {
 /// responsible for converting these tokens into normalized runtime data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InitialStyleValue {
+    AdvancedLayout(AdvancedLayoutInitial),
     BorderStyleNone,
     OutlineStyleNone,
     ColorBlack,
@@ -700,6 +820,7 @@ pub enum InitialStyleValue {
 impl InitialStyleValue {
     pub fn as_debug_label(self) -> &'static str {
         match self {
+            Self::AdvancedLayout(value) => value.keyword(),
             Self::BorderStyleNone => "none",
             Self::OutlineStyleNone => "none",
             Self::ColorBlack => "black",

@@ -54,6 +54,39 @@ element[0]: selector-id=1 namespace=html name="main"
   text-transform: none
   white-space: normal
   word-break: normal
+  flex-direction: row
+  flex-wrap: nowrap
+  flex-grow: 0
+  flex-shrink: 1
+  flex-basis: auto
+  order: 0
+  justify-content: normal
+  align-content: normal
+  align-items: normal
+  align-self: auto
+  row-gap: normal
+  column-gap: normal
+  grid-template-columns: none
+  grid-template-rows: none
+  grid-template-areas: none
+  grid-auto-columns: auto
+  grid-auto-rows: auto
+  grid-auto-flow: row
+  grid-column-start: auto
+  grid-column-end: auto
+  grid-row-start: auto
+  grid-row-end: auto
+  table-layout: auto
+  border-collapse: separate
+  border-spacing: 0px 0px
+  caption-side: top
+  empty-cells: show
+  column-count: auto
+  column-width: auto
+  column-fill: balance
+  column-rule-width: 0px
+  column-rule-style: none
+  column-rule-color: currentcolor
 element[1]: selector-id=2 namespace=html name="span"
   background-color: rgba(0, 255, 0, 255)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -108,6 +141,39 @@ element[1]: selector-id=2 namespace=html name="span"
   text-transform: none
   white-space: normal
   word-break: normal
+  flex-direction: row
+  flex-wrap: nowrap
+  flex-grow: 0
+  flex-shrink: 1
+  flex-basis: auto
+  order: 0
+  justify-content: normal
+  align-content: normal
+  align-items: normal
+  align-self: auto
+  row-gap: normal
+  column-gap: normal
+  grid-template-columns: none
+  grid-template-rows: none
+  grid-template-areas: none
+  grid-auto-columns: auto
+  grid-auto-rows: auto
+  grid-auto-flow: row
+  grid-column-start: auto
+  grid-column-end: auto
+  grid-row-start: auto
+  grid-row-end: auto
+  table-layout: auto
+  border-collapse: separate
+  border-spacing: 0px 0px
+  caption-side: top
+  empty-cells: show
+  column-count: auto
+  column-width: auto
+  column-fill: balance
+  column-rule-width: 0px
+  column-rule-style: none
+  column-rule-color: currentcolor
 element[2]: selector-id=3 namespace=html name="button"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -162,3 +228,36 @@ element[2]: selector-id=3 namespace=html name="button"
   text-transform: none
   white-space: normal
   word-break: normal
+  flex-direction: row
+  flex-wrap: nowrap
+  flex-grow: 0
+  flex-shrink: 1
+  flex-basis: auto
+  order: 0
+  justify-content: normal
+  align-content: normal
+  align-items: normal
+  align-self: auto
+  row-gap: normal
+  column-gap: normal
+  grid-template-columns: none
+  grid-template-rows: none
+  grid-template-areas: none
+  grid-auto-columns: auto
+  grid-auto-rows: auto
+  grid-auto-flow: row
+  grid-column-start: auto
+  grid-column-end: auto
+  grid-row-start: auto
+  grid-row-end: auto
+  table-layout: auto
+  border-collapse: separate
+  border-spacing: 0px 0px
+  caption-side: top
+  empty-cells: show
+  column-count: auto
+  column-width: auto
+  column-fill: balance
+  column-rule-width: 0px
+  column-rule-style: none
+  column-rule-color: currentcolor

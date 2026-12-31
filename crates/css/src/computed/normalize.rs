@@ -1,12 +1,12 @@
 use crate::{
     PropertyId,
     specified::{
-        SpecifiedColor, SpecifiedColorKeyword, SpecifiedColorSyntax, SpecifiedDisplayKeyword,
-        SpecifiedLength, SpecifiedLengthPercentage, SpecifiedLengthPercentageOrAuto,
+        SpecifiedColor, SpecifiedColorKeyword, SpecifiedColorSyntax, SpecifiedLength,
+        SpecifiedLengthPercentage, SpecifiedLengthPercentageOrAuto,
         SpecifiedLengthPercentageOrNone, SpecifiedZIndexValue,
     },
     values::{
-        BorderStyle, CssLengthPercentageValue, CssLengthValue, CssPercentageValue, Display, Length,
+        BorderStyle, CssLengthPercentageValue, CssLengthValue, CssPercentageValue, Length,
         LengthPercentage, OutlineStyle, Percentage, TextDecorationLine, ZIndex,
     },
 };
@@ -38,17 +38,6 @@ pub(super) fn normalize_color_keyword(keyword: SpecifiedColorKeyword) -> (u8, u8
         SpecifiedColorKeyword::Transparent => (0, 0, 0, 0),
         SpecifiedColorKeyword::White => (255, 255, 255, 255),
         SpecifiedColorKeyword::Yellow => (255, 255, 0, 255),
-    }
-}
-
-pub(super) fn normalize_display(display: SpecifiedDisplayKeyword) -> Display {
-    match display {
-        SpecifiedDisplayKeyword::Block => Display::Block,
-        SpecifiedDisplayKeyword::Inline => Display::Inline,
-        SpecifiedDisplayKeyword::InlineBlock => Display::InlineBlock,
-        SpecifiedDisplayKeyword::ListItem => Display::ListItem,
-        SpecifiedDisplayKeyword::Flex => Display::Flex,
-        SpecifiedDisplayKeyword::None => Display::None,
     }
 }
 
@@ -106,7 +95,12 @@ fn normalize_css_length(
     })?;
     let scaled = length.numeric_value() * (f64::from(axis) / 100.0);
     if !scaled.is_finite()
-        || (property != PropertyId::LineHeight && scaled.abs() > f64::from(f32::MAX))
+        || (property != PropertyId::LineHeight
+            && !matches!(
+                property.metadata().computed_value,
+                crate::PropertyComputedValueKind::AdvancedLayout(_)
+            )
+            && scaled.abs() > f64::from(f32::MAX))
     {
         return Err(ComputedValueNormalizationError::new(
             property,

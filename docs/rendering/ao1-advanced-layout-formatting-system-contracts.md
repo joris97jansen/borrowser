@@ -28,6 +28,10 @@ belong in UA style and participate in the cascade. CSS anonymous table fix-up
 belongs to Layout, after HTML tree construction.
 [CSS Display Level 3 §§2.1–2.4](https://www.w3.org/TR/2026/CRD-css-display-3-20260605/#the-display-properties)
 
+[AO2 advanced layout CSS inputs](../css/ao2-advanced-layout-properties.md)
+documents the typed values, invalidation and display fallback now available
+to Layout.
+
 ## Shared layout vocabulary
 
 | Concept | Meaning at the Layout boundary |

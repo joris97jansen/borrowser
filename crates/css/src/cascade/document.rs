@@ -19,7 +19,9 @@ impl ResolvedElementStyle {
         element_name: String,
         mut style: ResolvedStyle,
         viewport_inline: bool,
+        is_document_element: bool,
     ) -> Self {
+        style.is_document_element = is_document_element;
         style.no_ui_audio = element_namespace == html::ElementNamespace::Html
             && element_name.eq_ignore_ascii_case("audio");
         Self {

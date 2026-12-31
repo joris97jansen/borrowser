@@ -1,4 +1,6 @@
+use crate::values::{AdvancedLayoutValue, ColumnRuleStyle, ComputedAdvancedLayoutValue};
 use std::fmt::Write;
+use std::sync::Arc;
 
 use crate::{
     PropertyComputedValueKind, PropertyId,
@@ -144,7 +146,9 @@ impl Outline {
 /// one-value-per-property contract enforced by `ComputedStyleBuilder`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ComputedStyle {
-    pub(super) viewport_mask: u64,
+    // The sorted slice stores properties whose values differ from their registry defaults.
+    pub(super) advanced_layout: Option<Arc<[(PropertyId, ComputedAdvancedLayoutValue)]>>,
+    pub(super) viewport_mask: u128,
     pub(super) image_ratio: Option<[u32; 2]>,
     pub(super) image_hint_axes: [bool; 2],
     /// Inherited by default. Initial: black.
@@ -220,12 +224,12 @@ pub struct ComputedStyle {
     pub(super) max_width: Option<LengthPercentage>,
 }
 
-const _: () = assert!(PropertyId::ALL.len() <= u64::BITS as usize);
+const _: () = assert!(PropertyId::ALL.len() <= u128::BITS as usize);
 
 impl ComputedStyle {
     /// Effective dependency after cascade, inheritance and defaulting.
     pub fn depends_on_viewport(&self, property: PropertyId) -> bool {
-        self.viewport_mask & (1u64 << property.as_index()) != 0
+        self.viewport_mask & (1u128 << property.as_index()) != 0
     }
 
     /// Non-inherited HTML auto-ratio candidate, independent of axis winners.
@@ -388,11 +392,44 @@ impl ComputedStyle {
         self.break_inside
     }
 
-    pub(super) fn compute_float(&mut self) {
-        // CSS 2.2 §9.7 suppresses floats on absolutely positioned boxes.
-        if self.display != Display::None
-            && matches!(self.position, Position::Absolute | Position::Fixed)
+    pub(super) fn compute_box_placement(
+        &mut self,
+        parent: Option<&Self>,
+        is_document_element: bool,
+    ) {
+        let out_of_flow = matches!(self.position, Position::Absolute | Position::Fixed);
+        let parent_establishes_advanced_layout = parent.is_some_and(|style| {
+            matches!(
+                style.display,
+                Display::Flex | Display::InlineFlex | Display::Grid | Display::InlineGrid
+            )
+        });
+
+        // CSS Display §2.7 transforms the advanced display value before it can
+        // be inherited or consumed by Layout.
+        if out_of_flow
+            || self.float != Float::None
+            || is_document_element
+            || parent_establishes_advanced_layout
         {
+            self.display = match self.display {
+                Display::InlineFlex => Display::Flex,
+                Display::InlineGrid => Display::Grid,
+                Display::InlineTable => Display::Table,
+                Display::TableRowGroup
+                | Display::TableHeaderGroup
+                | Display::TableFooterGroup
+                | Display::TableRow
+                | Display::TableColumnGroup
+                | Display::TableColumn
+                | Display::TableCell
+                | Display::TableCaption => Display::Block,
+                display => display,
+            };
+        }
+
+        // CSS 2.2 §9.7 suppresses floats on absolutely positioned boxes.
+        if self.display != Display::None && out_of_flow {
             self.float = Float::None;
         }
     }
@@ -442,13 +479,20 @@ impl ComputedStyle {
         let mut builder = ComputedStyleBuilder::new();
         for entry in self.entries() {
             if entry.property() != property {
-                builder.record(entry.property(), entry.into_value())?;
+                let property = entry.property();
+                // Keep the normalized width when changing the rule style.
+                let value = if property == PropertyId::ColumnRuleWidth {
+                    self.advanced_layout_value(property)
+                } else {
+                    entry.into_value()
+                };
+                builder.record(property, value)?;
             }
         }
         builder.record(property, value)?;
         let mut updated = builder.build()?;
         updated.image_ratio = self.image_ratio;
-        updated.viewport_mask = self.viewport_mask & !(1u64 << property.as_index());
+        updated.viewport_mask = self.viewport_mask & !(1u128 << property.as_index());
         updated.image_hint_axes = self.image_hint_axes;
         match property {
             PropertyId::Width => updated.image_hint_axes[0] = false,
@@ -546,9 +590,32 @@ impl ComputedStyle {
                 ComputedValue::TextDecorationLine(self.text_decoration_line)
             }
             PropertyId::Width => ComputedValue::LengthPercentageOrAuto(self.width),
+            PropertyId::ColumnRuleWidth
+                if matches!(
+                    self.advanced_layout_value(PropertyId::ColumnRuleStyle),
+                    ComputedValue::AdvancedLayout(AdvancedLayoutValue::ColumnRuleStyle(
+                        ColumnRuleStyle::None | ColumnRuleStyle::Hidden
+                    ))
+                ) =>
+            {
+                ComputedValue::AdvancedLayout(AdvancedLayoutValue::ColumnRuleWidth(Length::Px(0.0)))
+            }
+            _ => self.advanced_layout_value(property),
         };
 
         ComputedStyleEntry { property, value }
+    }
+
+    fn advanced_layout_value(&self, property: PropertyId) -> ComputedValue {
+        if let Some(values) = &self.advanced_layout
+            && let Ok(index) = values.binary_search_by_key(&property, |(id, _)| *id)
+        {
+            return ComputedValue::AdvancedLayout(values[index].1.clone());
+        }
+        let crate::InitialStyleValue::AdvancedLayout(initial) = property.initial_value() else {
+            unreachable!("every other property has a computed style field");
+        };
+        ComputedValue::AdvancedLayout(initial.into())
     }
 
     /// Iterates computed entries in canonical property order.
@@ -580,7 +647,7 @@ impl ComputedStyle {
         let _ = write!(
             out,
             "display={} overflow={} position={} z-index={} color={} background={} font-size={} width={} height={} margin={} padding={} border={}",
-            display_debug_label(self.display()),
+            self.display().as_css_keyword(),
             overflow_debug_label(self.overflow()),
             position_debug_label(self.position()),
             z_index_debug_label(self.z_index()),
@@ -609,17 +676,6 @@ impl ComputedStyle {
             ),
         );
         out
-    }
-}
-
-fn display_debug_label(display: Display) -> &'static str {
-    match display {
-        Display::Block => "block",
-        Display::Inline => "inline",
-        Display::InlineBlock => "inline-block",
-        Display::ListItem => "list-item",
-        Display::Flex => "flex",
-        Display::None => "none",
     }
 }
 

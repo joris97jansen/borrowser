@@ -20,7 +20,7 @@ use super::{
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ComputedStyleBuilder {
     entries: BTreeMap<PropertyId, ComputedValue>,
-    viewport_mask: u64,
+    viewport_mask: u128,
 }
 
 impl ComputedStyleBuilder {
@@ -29,7 +29,7 @@ impl ComputedStyleBuilder {
     }
 
     pub(super) fn mark_viewport(&mut self, property: PropertyId) {
-        self.viewport_mask |= 1u64 << property.as_index();
+        self.viewport_mask |= 1u128 << property.as_index();
     }
 
     pub(super) fn computed_font_size(&self) -> Length {
@@ -37,7 +37,7 @@ impl ComputedStyleBuilder {
     }
 
     pub(super) fn depends_on_viewport(&self, property: PropertyId) -> bool {
-        self.viewport_mask & (1u64 << property.as_index()) != 0
+        self.viewport_mask & (1u128 << property.as_index()) != 0
     }
 
     pub fn record(
@@ -140,7 +140,8 @@ impl ComputedStyleBuilder {
             unreachable!("word-break must have its registered computed value kind");
         };
 
-        Ok(ComputedStyle {
+        let mut style = ComputedStyle {
+            advanced_layout: None,
             viewport_mask: self.viewport_mask,
             image_ratio: None,
             image_hint_axes: [false; 2],
@@ -198,7 +199,25 @@ impl ComputedStyleBuilder {
             height: expect_length_percentage_or_auto(&self.entries, PropertyId::Height),
             min_width: expect_length_percentage_or_auto(&self.entries, PropertyId::MinWidth),
             max_width: expect_length_percentage_or_none(&self.entries, PropertyId::MaxWidth),
-        })
+        };
+        let advanced_layout: Vec<_> = self
+            .entries
+            .into_iter()
+            .filter_map(|(property, value)| {
+                let ComputedValue::AdvancedLayout(value) = value else {
+                    return None;
+                };
+                let crate::InitialStyleValue::AdvancedLayout(initial) = property.initial_value()
+                else {
+                    unreachable!("advanced layout value must match the registry");
+                };
+                (value != initial.into()).then_some((property, value))
+            })
+            .collect();
+        if !advanced_layout.is_empty() {
+            style.advanced_layout = Some(advanced_layout.into());
+        }
+        Ok(style)
     }
 }
 

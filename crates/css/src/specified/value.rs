@@ -1,3 +1,4 @@
+use super::advanced_layout::SpecifiedAdvancedLayoutValue;
 use super::typography::{SpecifiedFontWeight, SpecifiedLineHeight};
 use crate::values::{
     FontFamilyList, FontStyle, OverflowWrap, TextAlign, TextTransform, WhiteSpace, WordBreak,
@@ -118,6 +119,10 @@ impl SpecifiedPropertyValue {
 /// before computation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SpecifiedValue {
+    AdvancedLayout {
+        value: std::sync::Arc<SpecifiedAdvancedLayoutValue>,
+        span: CssSpan,
+    },
     BorderStyle(SpecifiedBorderStyle),
     OutlineStyle(SpecifiedOutlineStyle),
     TextDecorationLine(SpecifiedTextDecorationLine),
@@ -181,6 +186,7 @@ pub enum SpecifiedValue {
 impl SpecifiedValue {
     pub(crate) fn viewport_length(&self) -> Option<&CssLengthValue> {
         let length = match self {
+            Self::AdvancedLayout { value, .. } => return value.viewport_length(),
             Self::Length(length) => length.value(),
             Self::LineHeight(SpecifiedLineHeight::LengthPercentage(value)) => {
                 let CssLengthPercentageValue::Length(length) = value.value() else {
@@ -214,6 +220,9 @@ impl SpecifiedValue {
 
     pub fn kind(&self) -> PropertySpecifiedValueKind {
         match self {
+            Self::AdvancedLayout { value, .. } => {
+                PropertySpecifiedValueKind::AdvancedLayout(value.kind())
+            }
             Self::BorderStyle(_) => PropertySpecifiedValueKind::BorderStyleKeyword,
             Self::OutlineStyle(_) => PropertySpecifiedValueKind::OutlineStyleKeyword,
             Self::TextDecorationLine(_) => PropertySpecifiedValueKind::TextDecorationLineKeyword,
@@ -243,6 +252,7 @@ impl SpecifiedValue {
 
     pub fn span(&self) -> CssSpan {
         match self {
+            Self::AdvancedLayout { span, .. } => *span,
             Self::BorderStyle(border_style) => border_style.span(),
             Self::OutlineStyle(outline_style) => outline_style.span(),
             Self::TextDecorationLine(text_decoration_line) => text_decoration_line.span(),
@@ -272,6 +282,13 @@ impl SpecifiedValue {
 
     pub fn to_css_text(&self) -> String {
         match self {
+            Self::AdvancedLayout { value, .. } => {
+                let mut out = String::new();
+                value
+                    .write_specified_css_text(&mut out)
+                    .expect("write to string");
+                out
+            }
             Self::BorderStyle(border_style) => border_style.to_css_text().to_string(),
             Self::OutlineStyle(outline_style) => outline_style.to_css_text().to_string(),
             Self::TextDecorationLine(text_decoration_line) => {
@@ -344,6 +361,10 @@ pub struct SpecifiedColor {
 }
 
 impl SpecifiedColor {
+    pub(crate) fn write_css_text(&self, out: &mut impl std::fmt::Write) -> std::fmt::Result {
+        self.value.write_css_text(out)
+    }
+
     pub fn span(&self) -> CssSpan {
         self.value.span()
     }
@@ -381,28 +402,7 @@ impl SpecifiedDisplay {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SpecifiedDisplayKeyword {
-    Block,
-    Inline,
-    InlineBlock,
-    ListItem,
-    Flex,
-    None,
-}
-
-impl SpecifiedDisplayKeyword {
-    pub fn as_css_keyword(self) -> &'static str {
-        match self {
-            Self::Block => "block",
-            Self::Inline => "inline",
-            Self::InlineBlock => "inline-block",
-            Self::ListItem => "list-item",
-            Self::Flex => "flex",
-            Self::None => "none",
-        }
-    }
-}
+pub type SpecifiedDisplayKeyword = crate::values::Display;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SpecifiedOverflow {

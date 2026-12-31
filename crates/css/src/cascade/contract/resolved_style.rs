@@ -1,4 +1,5 @@
 use crate::cascade::{CascadeOriginBand, ImageDimensions};
+#[cfg(test)]
 use std::collections::BTreeMap;
 
 use crate::property_registry;
@@ -109,6 +110,7 @@ impl ResolvedStyleEntry {
 pub struct ResolvedStyle {
     // Part of materialization cache identity, independent of the display winner.
     pub(crate) no_ui_audio: bool,
+    pub(crate) is_document_element: bool,
     pub(crate) image_dimensions: ImageDimensions,
     entries: Vec<ResolvedStyleEntry>,
 }
@@ -158,9 +160,7 @@ impl ResolvedStyle {
     }
 
     pub fn get(&self, property: CascadePropertyId) -> Option<&ResolvedStyleEntry> {
-        self.entries
-            .iter()
-            .find(|entry| entry.property() == property)
+        self.entries.get(property.as_index())
     }
 }
 
@@ -173,15 +173,11 @@ impl ResolvedStyle {
 /// remain cascade-owned initial/default tokens until the computed-value layer
 /// consumes them.
 pub fn resolve_initial_style() -> ResolvedStyle {
-    let mut builder = ResolvedStyleBuilder::new();
-
-    for property in property_registry().ids() {
-        builder.record_initial(property);
-    }
-
-    builder
-        .build()
-        .expect("initial style resolution must produce a total supported-property output")
+    resolve_cascade_style_with_winners(
+        |_| None,
+        ImageDimensions::default(),
+        InheritanceParentPresence::Absent,
+    )
 }
 
 /// Resolves a total `ResolvedStyle` from authored winners plus compatibility
@@ -260,38 +256,40 @@ fn resolve_cascade_style_with_winners<'a>(
     hints: ImageDimensions,
     parent_presence: InheritanceParentPresence,
 ) -> ResolvedStyle {
-    let mut builder = ResolvedStyleBuilder::new();
-
-    for property in property_registry().ids() {
-        let winner = winner_for_property(property);
-        let hint = match property {
-            CascadePropertyId::Width => hints.width,
-            CascadePropertyId::Height => hints.height,
-            _ => None,
-        };
-        // Presentational hints precede all author rules, including a
-        // universal selector. Compare before interpreting CSS-wide winners.
-        let source = match hint {
-            Some(px)
-                if winner.as_ref().is_none_or(|input| {
-                    matches!(
-                        input.winner().priority.band(),
-                        CascadeOriginBand::UserAgentNormal | CascadeOriginBand::UserNormal
-                    )
-                }) =>
-            {
-                ResolvedValueSource::ImageDimensionHint(px)
-            }
-            _ => resolve_property_source(property, winner, parent_presence),
-        };
-        builder.record_source(property, source);
+    // The registry already streams every property once in canonical order.
+    let entries = property_registry()
+        .ids()
+        .map(|property| {
+            let winner = winner_for_property(property);
+            let hint = match property {
+                CascadePropertyId::Width => hints.width,
+                CascadePropertyId::Height => hints.height,
+                _ => None,
+            };
+            // Presentational hints precede all author rules, including a
+            // universal selector. Compare before interpreting CSS-wide winners.
+            let source = match hint {
+                Some(px)
+                    if winner.as_ref().is_none_or(|input| {
+                        matches!(
+                            input.winner().priority.band(),
+                            CascadeOriginBand::UserAgentNormal | CascadeOriginBand::UserNormal
+                        )
+                    }) =>
+                {
+                    ResolvedValueSource::ImageDimensionHint(px)
+                }
+                _ => resolve_property_source(property, winner, parent_presence),
+            };
+            ResolvedStyleEntry { property, source }
+        })
+        .collect();
+    ResolvedStyle {
+        no_ui_audio: false,
+        is_document_element: false,
+        image_dimensions: hints,
+        entries,
     }
-
-    let mut style = builder
-        .build()
-        .expect("cascade style resolution must produce a total supported-property output");
-    style.image_dimensions = hints;
-    style
 }
 
 fn resolve_property_source(
@@ -383,18 +381,20 @@ pub fn resolve_cascade_style_from_rule_inputs(
 
 /// Error returned when a final `ResolvedStyle` is missing supported
 /// properties.
+#[cfg(test)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ResolvedStyleBuildError {
     missing_properties: Vec<CascadePropertyId>,
 }
 
+#[cfg(test)]
 impl ResolvedStyleBuildError {
-    #[cfg(test)]
     pub(crate) fn missing_properties(&self) -> &[CascadePropertyId] {
         &self.missing_properties
     }
 }
 
+#[cfg(test)]
 impl std::fmt::Display for ResolvedStyleBuildError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "resolved style is missing supported properties: ")?;
@@ -408,20 +408,22 @@ impl std::fmt::Display for ResolvedStyleBuildError {
     }
 }
 
+#[cfg(test)]
 impl std::error::Error for ResolvedStyleBuildError {}
 
 /// Deterministic builder for `ResolvedStyle`.
+#[cfg(test)]
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct ResolvedStyleBuilder {
     entries: BTreeMap<CascadePropertyId, ResolvedValueSource>,
 }
 
+#[cfg(test)]
 impl ResolvedStyleBuilder {
     pub(crate) fn new() -> Self {
         Self::default()
     }
 
-    #[cfg(test)]
     pub(crate) fn record_winner(&mut self, property: CascadePropertyId, winner: CascadeWinner) {
         let previous = self
             .entries
@@ -432,7 +434,6 @@ impl ResolvedStyleBuilder {
         );
     }
 
-    #[cfg(test)]
     pub(crate) fn record_inherited(&mut self, property: CascadePropertyId) {
         assert_eq!(
             property.metadata().inheritance,
@@ -459,14 +460,6 @@ impl ResolvedStyleBuilder {
         );
     }
 
-    fn record_source(&mut self, property: CascadePropertyId, source: ResolvedValueSource) {
-        let previous = self.entries.insert(property, source);
-        assert!(
-            previous.is_none(),
-            "resolved style must not record the same property twice"
-        );
-    }
-
     pub(crate) fn build(self) -> Result<ResolvedStyle, ResolvedStyleBuildError> {
         let missing_properties = property_registry()
             .ids()
@@ -479,6 +472,7 @@ impl ResolvedStyleBuilder {
 
         Ok(ResolvedStyle {
             no_ui_audio: false,
+            is_document_element: false,
             image_dimensions: ImageDimensions::default(),
             entries: self
                 .entries

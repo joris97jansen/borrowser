@@ -1,6 +1,6 @@
 version: 1
 shorthand-registry
-shorthands: 5
+shorthands: 16
 shorthand[0]: outline
   longhands: 3
   longhand[0]: outline-color
@@ -21,3 +21,49 @@ shorthand[3]: page-break-before
 shorthand[4]: page-break-inside
   longhands: 1
   longhand[0]: break-inside
+shorthand[5]: flex-flow
+  longhands: 2
+  longhand[0]: flex-direction
+  longhand[1]: flex-wrap
+shorthand[6]: flex
+  longhands: 3
+  longhand[0]: flex-grow
+  longhand[1]: flex-shrink
+  longhand[2]: flex-basis
+shorthand[7]: gap
+  longhands: 2
+  longhand[0]: row-gap
+  longhand[1]: column-gap
+shorthand[8]: grid-gap
+  longhands: 2
+  longhand[0]: row-gap
+  longhand[1]: column-gap
+shorthand[9]: grid-row-gap
+  longhands: 1
+  longhand[0]: row-gap
+shorthand[10]: grid-column-gap
+  longhands: 1
+  longhand[0]: column-gap
+shorthand[11]: grid-row
+  longhands: 2
+  longhand[0]: grid-row-start
+  longhand[1]: grid-row-end
+shorthand[12]: grid-column
+  longhands: 2
+  longhand[0]: grid-column-start
+  longhand[1]: grid-column-end
+shorthand[13]: grid-area
+  longhands: 4
+  longhand[0]: grid-row-start
+  longhand[1]: grid-column-start
+  longhand[2]: grid-row-end
+  longhand[3]: grid-column-end
+shorthand[14]: columns
+  longhands: 2
+  longhand[0]: column-width
+  longhand[1]: column-count
+shorthand[15]: column-rule
+  longhands: 3
+  longhand[0]: column-rule-width
+  longhand[1]: column-rule-style
+  longhand[2]: column-rule-color

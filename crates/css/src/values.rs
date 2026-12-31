@@ -1,3 +1,6 @@
+mod advanced_layout;
+pub use advanced_layout::*;
+
 mod typography;
 
 pub use typography::{
@@ -324,6 +327,11 @@ impl CssLengthValue {
         self.unit
     }
 
+    pub(crate) fn write_css_text(&self, out: &mut impl std::fmt::Write) -> std::fmt::Result {
+        out.write_str(self.number())?;
+        out.write_str(self.unit().suffix())
+    }
+
     pub fn to_css_text(&self) -> String {
         format!("{}{}", self.number.repr(), self.unit.suffix())
     }
@@ -376,6 +384,16 @@ impl CssLengthPercentageValue {
         match self {
             Self::Length(length) => length.span(),
             Self::Percentage(percentage) => percentage.span(),
+        }
+    }
+
+    pub(crate) fn write_css_text(&self, out: &mut impl std::fmt::Write) -> std::fmt::Result {
+        match self {
+            Self::Length(length) => length.write_css_text(out),
+            Self::Percentage(percentage) => {
+                out.write_str(percentage.number())?;
+                out.write_char('%')
+            }
         }
     }
 
@@ -477,6 +495,16 @@ impl CssColorValue {
 
     pub fn syntax(&self) -> &CssColorSyntax {
         &self.syntax
+    }
+
+    pub(crate) fn write_css_text(&self, out: &mut impl std::fmt::Write) -> std::fmt::Result {
+        match self.syntax() {
+            CssColorSyntax::Keyword(keyword) => out.write_str(keyword.as_css_keyword()),
+            CssColorSyntax::Hex(hex) => {
+                out.write_char('#')?;
+                out.write_str(hex.digits())
+            }
+        }
     }
 
     pub fn to_css_text(&self) -> String {
@@ -603,7 +631,7 @@ pub enum LengthPercentage {
     Percentage(Percentage),
 }
 
-/// CSS `display` value. This will be expanded over time.
+/// CSS display value in the supported keyword subset.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Display {
     Block,
@@ -611,7 +639,70 @@ pub enum Display {
     InlineBlock,
     ListItem,
     Flex,
+    InlineFlex,
+    Grid,
+    InlineGrid,
+    Table,
+    InlineTable,
+    TableRowGroup,
+    TableHeaderGroup,
+    TableFooterGroup,
+    TableRow,
+    TableColumnGroup,
+    TableColumn,
+    TableCell,
+    TableCaption,
     None,
+}
+impl Display {
+    pub fn as_css_keyword(self) -> &'static str {
+        match self {
+            Self::Block => "block",
+            Self::Inline => "inline",
+            Self::InlineBlock => "inline-block",
+            Self::ListItem => "list-item",
+            Self::Flex => "flex",
+            Self::InlineFlex => "inline-flex",
+            Self::Grid => "grid",
+            Self::InlineGrid => "inline-grid",
+            Self::Table => "table",
+            Self::InlineTable => "inline-table",
+            Self::TableRowGroup => "table-row-group",
+            Self::TableHeaderGroup => "table-header-group",
+            Self::TableFooterGroup => "table-footer-group",
+            Self::TableRow => "table-row",
+            Self::TableColumnGroup => "table-column-group",
+            Self::TableColumn => "table-column",
+            Self::TableCell => "table-cell",
+            Self::TableCaption => "table-caption",
+            Self::None => "none",
+        }
+    }
+
+    pub(crate) fn from_keyword(keyword: &str) -> Option<Self> {
+        match keyword {
+            "block" => Some(Self::Block),
+            "inline" => Some(Self::Inline),
+            "inline-block" => Some(Self::InlineBlock),
+            "list-item" => Some(Self::ListItem),
+            "flex" => Some(Self::Flex),
+            "inline-flex" => Some(Self::InlineFlex),
+            "grid" => Some(Self::Grid),
+            "inline-grid" => Some(Self::InlineGrid),
+            "table" => Some(Self::Table),
+            "inline-table" => Some(Self::InlineTable),
+            "table-row-group" => Some(Self::TableRowGroup),
+            "table-header-group" => Some(Self::TableHeaderGroup),
+            "table-footer-group" => Some(Self::TableFooterGroup),
+            "table-row" => Some(Self::TableRow),
+            "table-column-group" => Some(Self::TableColumnGroup),
+            "table-column" => Some(Self::TableColumn),
+            "table-cell" => Some(Self::TableCell),
+            "table-caption" => Some(Self::TableCaption),
+            "none" => Some(Self::None),
+            _ => None,
+        }
+    }
 }
 
 /// CSS physical border style for the current supported subset.
@@ -809,17 +900,7 @@ pub fn parse_length(value: &str) -> Option<Length> {
 /// Parse a `display` value into a Display enum.
 /// We keep this strict and only support a small subset for now.
 pub fn parse_display(value: &str) -> Option<Display> {
-    let v = value.trim().to_ascii_lowercase();
-
-    match v.as_str() {
-        "block" => Some(Display::Block),
-        "inline" => Some(Display::Inline),
-        "inline-block" => Some(Display::InlineBlock),
-        "list-item" => Some(Display::ListItem),
-        "flex" => Some(Display::Flex),
-        "none" => Some(Display::None),
-        _ => None, // unknown / unsupported → ignored
-    }
+    Display::from_keyword(&value.trim().to_ascii_lowercase())
 }
 
 /// A losing declaration only depends on admission. A winner also needs the exact axes.

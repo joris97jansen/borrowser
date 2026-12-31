@@ -243,7 +243,14 @@ fn principal_box_for_styled_node(
         BoxGenerationRole::OrdinaryElement => {
             if !blockify
                 && replaced_kind.is_some()
-                && matches!(style.display(), Display::Inline | Display::InlineBlock)
+                && matches!(
+                    style.display(),
+                    Display::Inline
+                        | Display::InlineBlock
+                        | Display::InlineFlex
+                        | Display::InlineGrid
+                        | Display::InlineTable
+                )
             {
                 (BoxKind::ReplacedInline, DisplayBoxBehavior::ReplacedInline)
             } else {
@@ -256,6 +263,21 @@ fn principal_box_for_styled_node(
                     Display::InlineBlock => (BoxKind::InlineBlock, DisplayBoxBehavior::InlineBlock),
                     Display::ListItem => (BoxKind::Block, DisplayBoxBehavior::ListItem),
                     Display::Flex => (BoxKind::Block, DisplayBoxBehavior::FlexContainer),
+                    // These outer display roles keep normal-flow placement until
+                    // the corresponding AO formatting contexts can consume them.
+                    Display::InlineFlex | Display::InlineGrid | Display::InlineTable => {
+                        (BoxKind::InlineBlock, DisplayBoxBehavior::InlineBlock)
+                    }
+                    Display::Grid
+                    | Display::Table
+                    | Display::TableRowGroup
+                    | Display::TableHeaderGroup
+                    | Display::TableFooterGroup
+                    | Display::TableRow
+                    | Display::TableColumnGroup
+                    | Display::TableColumn
+                    | Display::TableCell
+                    | Display::TableCaption => (BoxKind::Block, DisplayBoxBehavior::Block),
                     Display::None => unreachable!("display:none is suppressed before box creation"),
                 }
             }

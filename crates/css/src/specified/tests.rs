@@ -340,12 +340,12 @@ fn parses_percentages_for_supported_sizing_properties_without_resolving_them() {
 #[test]
 fn rejects_values_that_do_not_match_the_property_specified_shape() {
     assert_eq!(
-        parse_error(PropertyId::Display, "display: grid"),
+        parse_error(PropertyId::Display, "display: masonry"),
         SpecifiedValueParseErrorKind::UnsupportedDisplayKeyword
     );
     assert_eq!(
-        parse_error(PropertyId::Display, "display: inline-flex"),
-        SpecifiedValueParseErrorKind::UnsupportedDisplayKeyword
+        parse_error(PropertyId::Display, "display: inline inline-flex"),
+        SpecifiedValueParseErrorKind::UnexpectedComponentCount
     );
     assert_eq!(
         parse_error(PropertyId::BorderTopStyle, "border-top-style: dashed"),
@@ -538,6 +538,57 @@ fn supported_property_metadata_matches_emitted_specified_value_kinds() {
         (PropertyId::TextTransform, "text-transform: uppercase"),
         (PropertyId::WhiteSpace, "white-space: pre-wrap"),
         (PropertyId::WordBreak, "word-break: keep-all"),
+        (PropertyId::FlexDirection, "flex-direction: column-reverse"),
+        (PropertyId::FlexWrap, "flex-wrap: wrap-reverse"),
+        (PropertyId::FlexGrow, "flex-grow: 2.5"),
+        (PropertyId::FlexShrink, "flex-shrink: 0"),
+        (PropertyId::FlexBasis, "flex-basis: 30%"),
+        (PropertyId::Order, "order: -2"),
+        (PropertyId::JustifyContent, "justify-content: space-evenly"),
+        (PropertyId::AlignContent, "align-content: last baseline"),
+        (PropertyId::AlignItems, "align-items: safe center"),
+        (PropertyId::AlignSelf, "align-self: stretch"),
+        (PropertyId::RowGap, "row-gap: normal"),
+        (PropertyId::ColumnGap, "column-gap: 12%"),
+        (
+            PropertyId::GridTemplateColumns,
+            "grid-template-columns: repeat(2, minmax(30px, 1fr) 12%)",
+        ),
+        (
+            PropertyId::GridTemplateRows,
+            "grid-template-rows: auto max-content",
+        ),
+        (
+            PropertyId::GridTemplateAreas,
+            "grid-template-areas: \"head head\" \"nav body\"",
+        ),
+        (
+            PropertyId::GridAutoColumns,
+            "grid-auto-columns: min-content 1fr",
+        ),
+        (
+            PropertyId::GridAutoRows,
+            "grid-auto-rows: fit-content(100px)",
+        ),
+        (PropertyId::GridAutoFlow, "grid-auto-flow: dense column"),
+        (PropertyId::GridColumnStart, "grid-column-start: Main"),
+        (PropertyId::GridColumnEnd, "grid-column-end: span 2"),
+        (PropertyId::GridRowStart, "grid-row-start: -1"),
+        (PropertyId::GridRowEnd, "grid-row-end: 2 Side"),
+        (PropertyId::TableLayout, "table-layout: fixed"),
+        (PropertyId::BorderCollapse, "border-collapse: collapse"),
+        (PropertyId::BorderSpacing, "border-spacing: 8px 4px"),
+        (PropertyId::CaptionSide, "caption-side: bottom"),
+        (PropertyId::EmptyCells, "empty-cells: hide"),
+        (PropertyId::ColumnCount, "column-count: 3"),
+        (PropertyId::ColumnWidth, "column-width: 240px"),
+        (PropertyId::ColumnFill, "column-fill: auto"),
+        (PropertyId::ColumnRuleWidth, "column-rule-width: thick"),
+        (PropertyId::ColumnRuleStyle, "column-rule-style: dashed"),
+        (
+            PropertyId::ColumnRuleColor,
+            "column-rule-color: currentcolor",
+        ),
     ];
 
     for property in property_registry().ids() {
@@ -625,4 +676,157 @@ fn viewport_length_grammar_and_signs_follow_the_registry() {
     for value in ["1vw junk", "1 vw", "1e999vh", r"2v\0 w"] {
         parse_error(PropertyId::Width, &format!("width:{value}"));
     }
+}
+
+#[test]
+fn ao2_advanced_layout_values_reject_invalid_grammars_and_ranges() {
+    for declaration in [
+        "flex-direction: vertical",
+        "flex-wrap: wrap nowrap",
+        "flex-grow: 1e39",
+        "flex-shrink: -1e-999",
+        "flex-basis: -5%",
+        "order: 2.5",
+        "justify-content: baseline",
+        "align-content: left",
+        "align-items: auto",
+        "align-self: safe stretch",
+        "row-gap: -1px",
+        "column-gap: 1e39%",
+        "grid-template-columns: minmax(1fr, 20px)",
+        "grid-template-rows: repeat(2, repeat(2, 1fr))",
+        "grid-template-rows: repeat(512, auto 1fr) 1px",
+        "grid-template-areas: \"A A\" \"a\"",
+        "grid-template-areas: \"x | y\"",
+        "grid-auto-columns: none",
+        "grid-auto-rows: 1e-999",
+        "grid-auto-flow: row column",
+        "grid-row-start: 0",
+        "grid-row-end: span -2",
+        "grid-row-end: Main span 3",
+        "grid-row-end: 3 span Main",
+        "grid-column-start: span",
+        "grid-column-end: 2 default",
+        "table-layout: auto fixed",
+        "border-collapse: solid",
+        "border-spacing: 10px 20%",
+        "caption-side: middle",
+        "empty-cells: none",
+        "column-width: 20%",
+        "column-count: 0",
+        "column-fill: fill",
+        "column-rule-width: -2px",
+        "column-rule-style: thick",
+        "column-rule-color: inherit red",
+        "display: inline table-row",
+    ] {
+        let (name, _) = declaration.split_once(':').unwrap();
+        let property = PropertyId::from_name(name).unwrap();
+        assert!(
+            parse_specified_declaration_value(property, &declaration_value(declaration)).is_err(),
+            "accepted {declaration}"
+        );
+    }
+
+    for declaration in [
+        "flex-flow: column column-reverse",
+        "flex: auto initial",
+        "gap: initial 2px",
+        "grid-gap: 2px -2px",
+        "grid-row-gap: 2px 3px",
+        "grid-column-gap: nonsense",
+        "grid-row: 2 /",
+        "grid-column: / 2",
+        "grid-area: a / b / c / d / e",
+        "columns: 3 4",
+        "column-rule: solid dotted",
+    ] {
+        let (name, _) = declaration.split_once(':').unwrap();
+        let shorthand = ShorthandId::from_name(name).unwrap();
+        assert!(
+            expand_shorthand_declaration(shorthand, &declaration_value(declaration)).is_err(),
+            "accepted {declaration}"
+        );
+    }
+}
+
+#[test]
+fn ao2_table_display_keywords_are_individually_typed() {
+    for (keyword, expected) in [
+        ("table", SpecifiedDisplayKeyword::Table),
+        ("inline-table", SpecifiedDisplayKeyword::InlineTable),
+        ("table-row-group", SpecifiedDisplayKeyword::TableRowGroup),
+        (
+            "table-header-group",
+            SpecifiedDisplayKeyword::TableHeaderGroup,
+        ),
+        (
+            "table-footer-group",
+            SpecifiedDisplayKeyword::TableFooterGroup,
+        ),
+        ("table-row", SpecifiedDisplayKeyword::TableRow),
+        (
+            "table-column-group",
+            SpecifiedDisplayKeyword::TableColumnGroup,
+        ),
+        ("table-column", SpecifiedDisplayKeyword::TableColumn),
+        ("table-cell", SpecifiedDisplayKeyword::TableCell),
+        ("table-caption", SpecifiedDisplayKeyword::TableCaption),
+    ] {
+        let value = parse(PropertyId::Display, &format!("display: {keyword}"));
+        let SpecifiedValue::Display(display) = value.value() else {
+            panic!("expected display")
+        };
+        assert_eq!(display.keyword(), expected);
+    }
+}
+
+#[test]
+fn ao2_diagnostic_value_serialization_stops_at_the_writer_limit() {
+    use std::fmt::{self, Write};
+
+    struct Bounded {
+        text: String,
+        remaining: usize,
+    }
+
+    impl Write for Bounded {
+        fn write_str(&mut self, text: &str) -> fmt::Result {
+            self.remaining = self.remaining.checked_sub(text.len()).ok_or(fmt::Error)?;
+            self.text.push_str(text);
+            Ok(())
+        }
+    }
+
+    let declaration = declaration_value(&format!("grid-column-start: {}", "GridLine".repeat(512)));
+    let value = crate::CascadeSpecifiedValue::parse(PropertyId::GridColumnStart, &declaration)
+        .expect("valid Grid line");
+    let mut out = Bounded {
+        text: String::new(),
+        remaining: 32,
+    };
+    assert!(value.write_css_text(&mut out).is_err());
+    assert_eq!(out.text, "GridLine".repeat(4));
+
+    let declaration = declaration_value(&format!("grid-template-columns: {}", "1fr ".repeat(512)));
+    let value = crate::CascadeSpecifiedValue::parse(PropertyId::GridTemplateColumns, &declaration)
+        .expect("valid explicit track list");
+    let mut out = Bounded {
+        text: String::new(),
+        remaining: 32,
+    };
+    assert!(value.write_css_text(&mut out).is_err());
+    assert_eq!(out.text, "1fr ".repeat(8));
+
+    let row = format!("\"{}\"", "a ".repeat(64));
+    let declaration =
+        declaration_value(&format!("grid-template-areas: {}", vec![row; 64].join(" ")));
+    let value = crate::CascadeSpecifiedValue::parse(PropertyId::GridTemplateAreas, &declaration)
+        .expect("valid maximum-size area matrix");
+    let mut out = Bounded {
+        text: String::new(),
+        remaining: 33,
+    };
+    assert!(value.write_css_text(&mut out).is_err());
+    assert_eq!(out.text, format!("\"{}", "a ".repeat(16)));
 }

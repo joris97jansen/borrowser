@@ -4,6 +4,7 @@ use crate::{
 };
 
 use super::{
+    advanced_layout::parse_advanced_layout,
     border::parse_border_style,
     color::parse_color,
     css_wide::parse_supported_css_wide_keyword,
@@ -70,13 +71,25 @@ fn parse_property_components(
     component: Option<&ValueComponent>,
 ) -> Result<SpecifiedPropertyValue, SpecifiedValueParseError> {
     let kind = property.metadata().specified_value;
-    let specified = if kind == PropertySpecifiedValueKind::FontFamily {
+    let specified = if let PropertySpecifiedValueKind::AdvancedLayout(advanced) = kind {
+        let components = value
+            .components
+            .iter()
+            .filter(|component| !is_trivia(component))
+            .collect::<Vec<_>>();
+        SpecifiedValue::AdvancedLayout {
+            value: std::sync::Arc::new(parse_advanced_layout(property, advanced, &components)?),
+            span: value.span(),
+        }
+    } else if kind == PropertySpecifiedValueKind::DisplayKeyword {
+        SpecifiedValue::Display(parse_display(property, value)?)
+    } else if kind == PropertySpecifiedValueKind::FontFamily {
         SpecifiedValue::FontFamily {
             families: parse_font_family(property, &value.components)?,
             span: value.span(),
         }
     } else {
-        let component = component.expect("only font-family supports multiple components");
+        let component = component.expect("list-valued properties are parsed separately");
         parse_specified_value_component(property, kind, component)?
     };
     debug_assert_eq!(specified.kind(), kind);
@@ -101,7 +114,9 @@ fn parse_specified_value_component(
         PropertySpecifiedValueKind::TextDecorationLineKeyword => {
             SpecifiedValue::TextDecorationLine(parse_text_decoration_line(property, component)?)
         }
-        PropertySpecifiedValueKind::FontFamily => unreachable!("parsed as a component list"),
+        PropertySpecifiedValueKind::FontFamily
+        | PropertySpecifiedValueKind::AdvancedLayout(_)
+        | PropertySpecifiedValueKind::DisplayKeyword => unreachable!("parsed as a component list"),
         PropertySpecifiedValueKind::FontWeight => {
             SpecifiedValue::FontWeight(parse_font_weight(property, component)?)
         }
@@ -116,9 +131,6 @@ fn parse_specified_value_component(
         | PropertySpecifiedValueKind::WordBreak => parse_typography_keyword(property, component)?,
         PropertySpecifiedValueKind::Color => {
             SpecifiedValue::Color(parse_color(property, component)?)
-        }
-        PropertySpecifiedValueKind::DisplayKeyword => {
-            SpecifiedValue::Display(parse_display(property, component)?)
         }
         PropertySpecifiedValueKind::OverflowKeyword => {
             SpecifiedValue::Overflow(parse_overflow(property, component)?)
@@ -186,7 +198,12 @@ fn sole_non_trivia_component<'a>(
         return Err(error(property, SpecifiedValueParseErrorKind::EmptyValue));
     };
     if components.next().is_some() {
-        if property.metadata().specified_value == PropertySpecifiedValueKind::FontFamily {
+        if matches!(
+            property.metadata().specified_value,
+            PropertySpecifiedValueKind::FontFamily
+                | PropertySpecifiedValueKind::AdvancedLayout(_)
+                | PropertySpecifiedValueKind::DisplayKeyword
+        ) {
             return Ok(None);
         }
         return Err(error(

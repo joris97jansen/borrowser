@@ -16,6 +16,13 @@ Milestone AO targets static foundations for the four systems. The current
 Flexbox subset is documented below. Grid, table layout, Multi-Column and
 broader Flexbox behavior are pending implementation in AO.
 
+[AO2](css/ao2-advanced-layout-properties.md) supplies typed Flexbox, Grid,
+table and Multi-Column properties through the CSS registry and computed
+style. The scoped value gaps include Grid line-name definitions,
+automatic repeats, functional flex-basis sizing and additional length and
+color functions. Layout currently uses the documented display fallback
+while the AO formatting algorithms are pending.
+
 Deferred beyond AO are subgrid, masonry, full table compatibility, complete
 fragmentation and paged media, CSS regions, container queries, CSS containment,
 scroll-driven layout, dynamic JavaScript-driven layout changes and layout APIs,

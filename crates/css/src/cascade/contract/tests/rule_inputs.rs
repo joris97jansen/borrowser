@@ -135,8 +135,8 @@ fn cascade_rule_input_keeps_declaration_filter_state_explicit() {
                 4,
                 CascadeImportance::Normal,
                 CascadePropertyId::Display,
-                parse_error(CascadePropertyId::Display, "display: grid"),
-                preserved_value("display: grid"),
+                parse_error(CascadePropertyId::Display, "display: masonry"),
+                preserved_value("display: masonry"),
             ),
         ],
     )

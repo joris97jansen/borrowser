@@ -5,8 +5,9 @@ use super::{
         PropertyLengthSignPolicy, PropertyMetadata, PropertySpecifiedValueKind,
     },
 };
+use crate::values::{AdvancedLayoutInitial as Initial, AdvancedLayoutValueKind as Advanced};
 
-pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; 53] = [
+pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; PropertyId::ALL.len()] = [
     PropertyRegistration::new(
         PropertyId::BackgroundColor,
         "background-color",
@@ -154,7 +155,7 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; 53] = [
             InitialStyleValue::DisplayInline,
             PropertySpecifiedValueKind::DisplayKeyword,
             PropertyComputedValueKind::DisplayKeyword,
-            PropertyInvalidationImpact::box_tree_layout_paint(),
+            PropertyInvalidationImpact::box_tree_layout_paint().with_intrinsic_size(),
         ),
     ),
     PropertyRegistration::new(
@@ -545,19 +546,364 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; 53] = [
             PropertyInvalidationImpact::inherited_layout_paint(),
         ),
     ),
+    PropertyRegistration::new(
+        PropertyId::FlexDirection,
+        "flex-direction",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::Row),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::FlexDirection),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::FlexDirection),
+            PropertyInvalidationImpact::layout_and_paint().with_intrinsic_size(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::FlexWrap,
+        "flex-wrap",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::NoWrap),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::FlexWrap),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::FlexWrap),
+            PropertyInvalidationImpact::layout_and_paint().with_intrinsic_size(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::FlexGrow,
+        "flex-grow",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::GrowZero),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::FlexFactor),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::FlexFactor),
+            PropertyInvalidationImpact::layout_and_paint().with_intrinsic_size(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::FlexShrink,
+        "flex-shrink",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::ShrinkOne),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::FlexFactor),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::FlexFactor),
+            PropertyInvalidationImpact::layout_and_paint().with_intrinsic_size(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::FlexBasis,
+        "flex-basis",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::AutoBasis),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::FlexBasis),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::FlexBasis),
+            PropertyInvalidationImpact::layout_and_paint().with_intrinsic_size(),
+        )
+        .with_length_sign(PropertyLengthSignPolicy::NonNegative),
+    ),
+    PropertyRegistration::new(
+        PropertyId::Order,
+        "order",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::OrderZero),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::Order),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::Order),
+            PropertyInvalidationImpact::layout_paint_order_paint().with_intrinsic_size(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::JustifyContent,
+        "justify-content",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::NormalContent),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::ContentAlignment),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::ContentAlignment),
+            PropertyInvalidationImpact::layout_and_paint(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::AlignContent,
+        "align-content",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::NormalContent),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::ContentAlignment),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::ContentAlignment),
+            PropertyInvalidationImpact::layout_and_paint(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::AlignItems,
+        "align-items",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::NormalItems),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::ItemAlignment),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::ItemAlignment),
+            PropertyInvalidationImpact::layout_and_paint(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::AlignSelf,
+        "align-self",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::AutoSelf),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::ItemAlignment),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::ItemAlignment),
+            PropertyInvalidationImpact::layout_and_paint(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::RowGap,
+        "row-gap",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::NormalGap),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::Gap),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::Gap),
+            PropertyInvalidationImpact::layout_and_paint().with_intrinsic_size(),
+        )
+        .with_length_sign(PropertyLengthSignPolicy::NonNegative),
+    ),
+    PropertyRegistration::new(
+        PropertyId::ColumnGap,
+        "column-gap",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::NormalGap),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::Gap),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::Gap),
+            PropertyInvalidationImpact::fragmentation_layout_paint().with_intrinsic_size(),
+        )
+        .with_length_sign(PropertyLengthSignPolicy::NonNegative),
+    ),
+    PropertyRegistration::new(
+        PropertyId::GridTemplateColumns,
+        "grid-template-columns",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::NoTracks),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::GridTracks),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::GridTracks),
+            PropertyInvalidationImpact::layout_and_paint().with_intrinsic_size(),
+        )
+        .with_length_sign(PropertyLengthSignPolicy::NonNegative),
+    ),
+    PropertyRegistration::new(
+        PropertyId::GridTemplateRows,
+        "grid-template-rows",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::NoTracks),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::GridTracks),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::GridTracks),
+            PropertyInvalidationImpact::layout_and_paint().with_intrinsic_size(),
+        )
+        .with_length_sign(PropertyLengthSignPolicy::NonNegative),
+    ),
+    PropertyRegistration::new(
+        PropertyId::GridTemplateAreas,
+        "grid-template-areas",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::NoAreas),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::GridAreas),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::GridAreas),
+            PropertyInvalidationImpact::layout_and_paint().with_intrinsic_size(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::GridAutoColumns,
+        "grid-auto-columns",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::AutoTracks),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::GridTracks),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::GridTracks),
+            PropertyInvalidationImpact::layout_and_paint().with_intrinsic_size(),
+        )
+        .with_length_sign(PropertyLengthSignPolicy::NonNegative),
+    ),
+    PropertyRegistration::new(
+        PropertyId::GridAutoRows,
+        "grid-auto-rows",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::AutoTracks),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::GridTracks),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::GridTracks),
+            PropertyInvalidationImpact::layout_and_paint().with_intrinsic_size(),
+        )
+        .with_length_sign(PropertyLengthSignPolicy::NonNegative),
+    ),
+    PropertyRegistration::new(
+        PropertyId::GridAutoFlow,
+        "grid-auto-flow",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::RowAutoFlow),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::GridAutoFlow),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::GridAutoFlow),
+            PropertyInvalidationImpact::layout_and_paint().with_intrinsic_size(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::GridColumnStart,
+        "grid-column-start",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::AutoLine),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::GridLine),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::GridLine),
+            PropertyInvalidationImpact::layout_and_paint().with_intrinsic_size(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::GridColumnEnd,
+        "grid-column-end",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::AutoLine),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::GridLine),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::GridLine),
+            PropertyInvalidationImpact::layout_and_paint().with_intrinsic_size(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::GridRowStart,
+        "grid-row-start",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::AutoLine),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::GridLine),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::GridLine),
+            PropertyInvalidationImpact::layout_and_paint().with_intrinsic_size(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::GridRowEnd,
+        "grid-row-end",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::AutoLine),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::GridLine),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::GridLine),
+            PropertyInvalidationImpact::layout_and_paint().with_intrinsic_size(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::TableLayout,
+        "table-layout",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::AutoTable),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::TableLayout),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::TableLayout),
+            PropertyInvalidationImpact::layout_and_paint().with_intrinsic_size(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::BorderCollapse,
+        "border-collapse",
+        PropertyMetadata::inherited(
+            InitialStyleValue::AdvancedLayout(Initial::SeparateBorders),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::BorderCollapse),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::BorderCollapse),
+            PropertyInvalidationImpact::inherited_layout_paint().with_intrinsic_size(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::BorderSpacing,
+        "border-spacing",
+        PropertyMetadata::inherited(
+            InitialStyleValue::AdvancedLayout(Initial::ZeroSpacing),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::BorderSpacing),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::BorderSpacing),
+            PropertyInvalidationImpact::inherited_layout_paint().with_intrinsic_size(),
+        )
+        .with_length_sign(PropertyLengthSignPolicy::NonNegative),
+    ),
+    PropertyRegistration::new(
+        PropertyId::CaptionSide,
+        "caption-side",
+        PropertyMetadata::inherited(
+            InitialStyleValue::AdvancedLayout(Initial::TopCaption),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::CaptionSide),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::CaptionSide),
+            PropertyInvalidationImpact::inherited_layout_paint(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::EmptyCells,
+        "empty-cells",
+        PropertyMetadata::inherited(
+            InitialStyleValue::AdvancedLayout(Initial::ShowEmptyCells),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::EmptyCells),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::EmptyCells),
+            PropertyInvalidationImpact::inherited_layout_paint().with_intrinsic_size(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::ColumnCount,
+        "column-count",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::AutoCount),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::ColumnCount),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::ColumnCount),
+            PropertyInvalidationImpact::fragmentation_layout_paint().with_intrinsic_size(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::ColumnWidth,
+        "column-width",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::AutoWidth),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::ColumnWidth),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::ColumnWidth),
+            PropertyInvalidationImpact::fragmentation_layout_paint().with_intrinsic_size(),
+        )
+        .with_length_sign(PropertyLengthSignPolicy::NonNegative),
+    ),
+    PropertyRegistration::new(
+        PropertyId::ColumnFill,
+        "column-fill",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::Balance),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::ColumnFill),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::ColumnFill),
+            PropertyInvalidationImpact::fragmentation_layout_paint(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::ColumnRuleWidth,
+        "column-rule-width",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::MediumRule),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::ColumnRuleWidth),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::ColumnRuleWidth),
+            PropertyInvalidationImpact::paint_only(),
+        )
+        .with_length_sign(PropertyLengthSignPolicy::NonNegative),
+    ),
+    PropertyRegistration::new(
+        PropertyId::ColumnRuleStyle,
+        "column-rule-style",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::NoRule),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::ColumnRuleStyle),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::ColumnRuleStyle),
+            PropertyInvalidationImpact::paint_only(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::ColumnRuleColor,
+        "column-rule-color",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::AdvancedLayout(Initial::CurrentColor),
+            PropertySpecifiedValueKind::AdvancedLayout(Advanced::ColumnRuleColor),
+            PropertyComputedValueKind::AdvancedLayout(Advanced::ColumnRuleColor),
+            PropertyInvalidationImpact::paint_only(),
+        ),
+    ),
 ];
 
-pub(super) const PROPERTY_LOOKUP_BY_NAME: [PropertyNameLookupEntry; 53] = [
+pub(super) const PROPERTY_LOOKUP_BY_NAME: [PropertyNameLookupEntry; PropertyId::ALL.len()] = [
+    PropertyNameLookupEntry::new("align-content", PropertyId::AlignContent),
+    PropertyNameLookupEntry::new("align-items", PropertyId::AlignItems),
+    PropertyNameLookupEntry::new("align-self", PropertyId::AlignSelf),
     PropertyNameLookupEntry::new("background-color", PropertyId::BackgroundColor),
     PropertyNameLookupEntry::new("border-bottom-color", PropertyId::BorderBottomColor),
     PropertyNameLookupEntry::new("border-bottom-style", PropertyId::BorderBottomStyle),
     PropertyNameLookupEntry::new("border-bottom-width", PropertyId::BorderBottomWidth),
+    PropertyNameLookupEntry::new("border-collapse", PropertyId::BorderCollapse),
     PropertyNameLookupEntry::new("border-left-color", PropertyId::BorderLeftColor),
     PropertyNameLookupEntry::new("border-left-style", PropertyId::BorderLeftStyle),
     PropertyNameLookupEntry::new("border-left-width", PropertyId::BorderLeftWidth),
     PropertyNameLookupEntry::new("border-right-color", PropertyId::BorderRightColor),
     PropertyNameLookupEntry::new("border-right-style", PropertyId::BorderRightStyle),
     PropertyNameLookupEntry::new("border-right-width", PropertyId::BorderRightWidth),
+    PropertyNameLookupEntry::new("border-spacing", PropertyId::BorderSpacing),
     PropertyNameLookupEntry::new("border-top-color", PropertyId::BorderTopColor),
     PropertyNameLookupEntry::new("border-top-style", PropertyId::BorderTopStyle),
     PropertyNameLookupEntry::new("border-top-width", PropertyId::BorderTopWidth),
@@ -565,15 +911,40 @@ pub(super) const PROPERTY_LOOKUP_BY_NAME: [PropertyNameLookupEntry; 53] = [
     PropertyNameLookupEntry::new("break-after", PropertyId::BreakAfter),
     PropertyNameLookupEntry::new("break-before", PropertyId::BreakBefore),
     PropertyNameLookupEntry::new("break-inside", PropertyId::BreakInside),
+    PropertyNameLookupEntry::new("caption-side", PropertyId::CaptionSide),
     PropertyNameLookupEntry::new("clear", PropertyId::Clear),
     PropertyNameLookupEntry::new("color", PropertyId::Color),
+    PropertyNameLookupEntry::new("column-count", PropertyId::ColumnCount),
+    PropertyNameLookupEntry::new("column-fill", PropertyId::ColumnFill),
+    PropertyNameLookupEntry::new("column-gap", PropertyId::ColumnGap),
+    PropertyNameLookupEntry::new("column-rule-color", PropertyId::ColumnRuleColor),
+    PropertyNameLookupEntry::new("column-rule-style", PropertyId::ColumnRuleStyle),
+    PropertyNameLookupEntry::new("column-rule-width", PropertyId::ColumnRuleWidth),
+    PropertyNameLookupEntry::new("column-width", PropertyId::ColumnWidth),
     PropertyNameLookupEntry::new("display", PropertyId::Display),
+    PropertyNameLookupEntry::new("empty-cells", PropertyId::EmptyCells),
+    PropertyNameLookupEntry::new("flex-basis", PropertyId::FlexBasis),
+    PropertyNameLookupEntry::new("flex-direction", PropertyId::FlexDirection),
+    PropertyNameLookupEntry::new("flex-grow", PropertyId::FlexGrow),
+    PropertyNameLookupEntry::new("flex-shrink", PropertyId::FlexShrink),
+    PropertyNameLookupEntry::new("flex-wrap", PropertyId::FlexWrap),
     PropertyNameLookupEntry::new("float", PropertyId::Float),
     PropertyNameLookupEntry::new("font-family", PropertyId::FontFamily),
     PropertyNameLookupEntry::new("font-size", PropertyId::FontSize),
     PropertyNameLookupEntry::new("font-style", PropertyId::FontStyle),
     PropertyNameLookupEntry::new("font-weight", PropertyId::FontWeight),
+    PropertyNameLookupEntry::new("grid-auto-columns", PropertyId::GridAutoColumns),
+    PropertyNameLookupEntry::new("grid-auto-flow", PropertyId::GridAutoFlow),
+    PropertyNameLookupEntry::new("grid-auto-rows", PropertyId::GridAutoRows),
+    PropertyNameLookupEntry::new("grid-column-end", PropertyId::GridColumnEnd),
+    PropertyNameLookupEntry::new("grid-column-start", PropertyId::GridColumnStart),
+    PropertyNameLookupEntry::new("grid-row-end", PropertyId::GridRowEnd),
+    PropertyNameLookupEntry::new("grid-row-start", PropertyId::GridRowStart),
+    PropertyNameLookupEntry::new("grid-template-areas", PropertyId::GridTemplateAreas),
+    PropertyNameLookupEntry::new("grid-template-columns", PropertyId::GridTemplateColumns),
+    PropertyNameLookupEntry::new("grid-template-rows", PropertyId::GridTemplateRows),
     PropertyNameLookupEntry::new("height", PropertyId::Height),
+    PropertyNameLookupEntry::new("justify-content", PropertyId::JustifyContent),
     PropertyNameLookupEntry::new("left", PropertyId::Left),
     PropertyNameLookupEntry::new("line-height", PropertyId::LineHeight),
     PropertyNameLookupEntry::new("margin-bottom", PropertyId::MarginBottom),
@@ -582,6 +953,7 @@ pub(super) const PROPERTY_LOOKUP_BY_NAME: [PropertyNameLookupEntry; 53] = [
     PropertyNameLookupEntry::new("margin-top", PropertyId::MarginTop),
     PropertyNameLookupEntry::new("max-width", PropertyId::MaxWidth),
     PropertyNameLookupEntry::new("min-width", PropertyId::MinWidth),
+    PropertyNameLookupEntry::new("order", PropertyId::Order),
     PropertyNameLookupEntry::new("outline-color", PropertyId::OutlineColor),
     PropertyNameLookupEntry::new("outline-style", PropertyId::OutlineStyle),
     PropertyNameLookupEntry::new("outline-width", PropertyId::OutlineWidth),
@@ -593,6 +965,8 @@ pub(super) const PROPERTY_LOOKUP_BY_NAME: [PropertyNameLookupEntry; 53] = [
     PropertyNameLookupEntry::new("padding-top", PropertyId::PaddingTop),
     PropertyNameLookupEntry::new("position", PropertyId::Position),
     PropertyNameLookupEntry::new("right", PropertyId::Right),
+    PropertyNameLookupEntry::new("row-gap", PropertyId::RowGap),
+    PropertyNameLookupEntry::new("table-layout", PropertyId::TableLayout),
     PropertyNameLookupEntry::new("text-align", PropertyId::TextAlign),
     PropertyNameLookupEntry::new("text-decoration-line", PropertyId::TextDecorationLine),
     PropertyNameLookupEntry::new("text-transform", PropertyId::TextTransform),

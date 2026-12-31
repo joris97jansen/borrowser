@@ -1,6 +1,6 @@
 version: 1
 property-value-parsing
-properties: 53
+properties: 86
 property[0]: background-color
   property: background-color
   specified-contract: color
@@ -478,3 +478,300 @@ property[52]: word-break
   specified: keep-all
   computed-kind: word-break
   computed: keep-all
+property[53]: flex-direction
+  property: flex-direction
+  specified-contract: flex-direction
+  computed-contract: flex-direction
+  conversion: normalize-advanced-layout-components
+  specified-kind: flex-direction
+  specified: column-reverse
+  computed-kind: flex-direction
+  computed: column-reverse
+property[54]: flex-wrap
+  property: flex-wrap
+  specified-contract: flex-wrap
+  computed-contract: flex-wrap
+  conversion: normalize-advanced-layout-components
+  specified-kind: flex-wrap
+  specified: wrap-reverse
+  computed-kind: flex-wrap
+  computed: wrap-reverse
+property[55]: flex-grow
+  property: flex-grow
+  specified-contract: flex-factor
+  computed-contract: flex-factor
+  conversion: normalize-advanced-layout-components
+  specified-kind: flex-factor
+  specified: 2.5
+  computed-kind: flex-factor
+  computed: 2.5
+property[56]: flex-shrink
+  property: flex-shrink
+  specified-contract: flex-factor
+  computed-contract: flex-factor
+  conversion: normalize-advanced-layout-components
+  specified-kind: flex-factor
+  specified: 0
+  computed-kind: flex-factor
+  computed: 0
+property[57]: flex-basis
+  property: flex-basis
+  specified-contract: flex-basis
+  computed-contract: flex-basis
+  conversion: normalize-advanced-layout-components
+  specified-kind: flex-basis
+  specified: 30%
+  computed-kind: flex-basis
+  computed: 30.000002%
+property[58]: order
+  property: order
+  specified-contract: order-integer
+  computed-contract: order-integer
+  conversion: normalize-advanced-layout-components
+  specified-kind: order-integer
+  specified: -2
+  computed-kind: order-integer
+  computed: -2
+property[59]: justify-content
+  property: justify-content
+  specified-contract: content-alignment
+  computed-contract: content-alignment
+  conversion: normalize-advanced-layout-components
+  specified-kind: content-alignment
+  specified: space-evenly
+  computed-kind: content-alignment
+  computed: space-evenly
+property[60]: align-content
+  property: align-content
+  specified-contract: content-alignment
+  computed-contract: content-alignment
+  conversion: normalize-advanced-layout-components
+  specified-kind: content-alignment
+  specified: last baseline
+  computed-kind: content-alignment
+  computed: last baseline
+property[61]: align-items
+  property: align-items
+  specified-contract: item-alignment
+  computed-contract: item-alignment
+  conversion: normalize-advanced-layout-components
+  specified-kind: item-alignment
+  specified: safe center
+  computed-kind: item-alignment
+  computed: safe center
+property[62]: align-self
+  property: align-self
+  specified-contract: item-alignment
+  computed-contract: item-alignment
+  conversion: normalize-advanced-layout-components
+  specified-kind: item-alignment
+  specified: stretch
+  computed-kind: item-alignment
+  computed: stretch
+property[63]: row-gap
+  property: row-gap
+  specified-contract: gap-size
+  computed-contract: gap-size
+  conversion: normalize-advanced-layout-components
+  specified-kind: gap-size
+  specified: normal
+  computed-kind: gap-size
+  computed: normal
+property[64]: column-gap
+  property: column-gap
+  specified-contract: gap-size
+  computed-contract: gap-size
+  conversion: normalize-advanced-layout-components
+  specified-kind: gap-size
+  specified: 12%
+  computed-kind: gap-size
+  computed: 12%
+property[65]: grid-template-columns
+  property: grid-template-columns
+  specified-contract: grid-tracks
+  computed-contract: grid-tracks
+  conversion: normalize-advanced-layout-components
+  specified-kind: grid-tracks
+  specified: repeat(2, minmax(30px, 1fr) 12%)
+  computed-kind: grid-tracks
+  computed: repeat(2, minmax(30px, 1fr) 12%)
+property[66]: grid-template-rows
+  property: grid-template-rows
+  specified-contract: grid-tracks
+  computed-contract: grid-tracks
+  conversion: normalize-advanced-layout-components
+  specified-kind: grid-tracks
+  specified: auto max-content
+  computed-kind: grid-tracks
+  computed: auto max-content
+property[67]: grid-template-areas
+  property: grid-template-areas
+  specified-contract: grid-areas
+  computed-contract: grid-areas
+  conversion: normalize-advanced-layout-components
+  specified-kind: grid-areas
+  specified: "head head" "nav body"
+  computed-kind: grid-areas
+  computed: "head head" "nav body"
+property[68]: grid-auto-columns
+  property: grid-auto-columns
+  specified-contract: grid-tracks
+  computed-contract: grid-tracks
+  conversion: normalize-advanced-layout-components
+  specified-kind: grid-tracks
+  specified: min-content 1fr
+  computed-kind: grid-tracks
+  computed: min-content 1fr
+property[69]: grid-auto-rows
+  property: grid-auto-rows
+  specified-contract: grid-tracks
+  computed-contract: grid-tracks
+  conversion: normalize-advanced-layout-components
+  specified-kind: grid-tracks
+  specified: fit-content(100px)
+  computed-kind: grid-tracks
+  computed: fit-content(100px)
+property[70]: grid-auto-flow
+  property: grid-auto-flow
+  specified-contract: grid-auto-flow
+  computed-contract: grid-auto-flow
+  conversion: normalize-advanced-layout-components
+  specified-kind: grid-auto-flow
+  specified: column dense
+  computed-kind: grid-auto-flow
+  computed: column dense
+property[71]: grid-column-start
+  property: grid-column-start
+  specified-contract: grid-line
+  computed-contract: grid-line
+  conversion: normalize-advanced-layout-components
+  specified-kind: grid-line
+  specified: Main
+  computed-kind: grid-line
+  computed: Main
+property[72]: grid-column-end
+  property: grid-column-end
+  specified-contract: grid-line
+  computed-contract: grid-line
+  conversion: normalize-advanced-layout-components
+  specified-kind: grid-line
+  specified: span 2
+  computed-kind: grid-line
+  computed: span 2
+property[73]: grid-row-start
+  property: grid-row-start
+  specified-contract: grid-line
+  computed-contract: grid-line
+  conversion: normalize-advanced-layout-components
+  specified-kind: grid-line
+  specified: -1
+  computed-kind: grid-line
+  computed: -1
+property[74]: grid-row-end
+  property: grid-row-end
+  specified-contract: grid-line
+  computed-contract: grid-line
+  conversion: normalize-advanced-layout-components
+  specified-kind: grid-line
+  specified: 2 Side
+  computed-kind: grid-line
+  computed: 2 Side
+property[75]: table-layout
+  property: table-layout
+  specified-contract: table-layout
+  computed-contract: table-layout
+  conversion: normalize-advanced-layout-components
+  specified-kind: table-layout
+  specified: fixed
+  computed-kind: table-layout
+  computed: fixed
+property[76]: border-collapse
+  property: border-collapse
+  specified-contract: border-collapse
+  computed-contract: border-collapse
+  conversion: normalize-advanced-layout-components
+  specified-kind: border-collapse
+  specified: collapse
+  computed-kind: border-collapse
+  computed: collapse
+property[77]: border-spacing
+  property: border-spacing
+  specified-contract: border-spacing
+  computed-contract: border-spacing
+  conversion: normalize-advanced-layout-components
+  specified-kind: border-spacing
+  specified: 8px 4px
+  computed-kind: border-spacing
+  computed: 8px 4px
+property[78]: caption-side
+  property: caption-side
+  specified-contract: caption-side
+  computed-contract: caption-side
+  conversion: normalize-advanced-layout-components
+  specified-kind: caption-side
+  specified: bottom
+  computed-kind: caption-side
+  computed: bottom
+property[79]: empty-cells
+  property: empty-cells
+  specified-contract: empty-cells
+  computed-contract: empty-cells
+  conversion: normalize-advanced-layout-components
+  specified-kind: empty-cells
+  specified: hide
+  computed-kind: empty-cells
+  computed: hide
+property[80]: column-count
+  property: column-count
+  specified-contract: column-count
+  computed-contract: column-count
+  conversion: normalize-advanced-layout-components
+  specified-kind: column-count
+  specified: 3
+  computed-kind: column-count
+  computed: 3
+property[81]: column-width
+  property: column-width
+  specified-contract: column-width
+  computed-contract: column-width
+  conversion: normalize-advanced-layout-components
+  specified-kind: column-width
+  specified: 240px
+  computed-kind: column-width
+  computed: 240px
+property[82]: column-fill
+  property: column-fill
+  specified-contract: column-fill
+  computed-contract: column-fill
+  conversion: normalize-advanced-layout-components
+  specified-kind: column-fill
+  specified: auto
+  computed-kind: column-fill
+  computed: auto
+property[83]: column-rule-width
+  property: column-rule-width
+  specified-contract: column-rule-width
+  computed-contract: column-rule-width
+  conversion: normalize-advanced-layout-components
+  specified-kind: column-rule-width
+  specified: thick
+  computed-kind: column-rule-width
+  computed: 5px
+property[84]: column-rule-style
+  property: column-rule-style
+  specified-contract: column-rule-style
+  computed-contract: column-rule-style
+  conversion: normalize-advanced-layout-components
+  specified-kind: column-rule-style
+  specified: dashed
+  computed-kind: column-rule-style
+  computed: dashed
+property[85]: column-rule-color
+  property: column-rule-color
+  specified-contract: column-rule-color
+  computed-contract: column-rule-color
+  conversion: normalize-advanced-layout-components
+  specified-kind: column-rule-color
+  specified: currentcolor
+  computed-kind: column-rule-color
+  computed: currentcolor

@@ -1,11 +1,8 @@
 use std::fmt::Write;
 
 use crate::{
-    PropertyId,
-    model::DeclarationValue,
-    property_value_boundary,
-    specified::parse_specified_value,
-    values::{Display, Length},
+    PropertyId, model::DeclarationValue, property_value_boundary, specified::parse_specified_value,
+    values::Length,
 };
 
 use super::value::normalize_specified_value;
@@ -94,17 +91,6 @@ fn write_computed_value_debug_snapshot_body(
             )
             .expect("write snapshot");
         }
-    }
-}
-
-pub(super) fn display_keyword(display: Display) -> &'static str {
-    match display {
-        Display::Block => "block",
-        Display::Inline => "inline",
-        Display::InlineBlock => "inline-block",
-        Display::ListItem => "list-item",
-        Display::Flex => "flex",
-        Display::None => "none",
     }
 }
 

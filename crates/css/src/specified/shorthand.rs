@@ -1,3 +1,5 @@
+mod advanced_layout;
+
 use crate::{
     model::{DeclarationValue, ValueComponent, ValueText, ValueToken},
     properties::{PropertyId, ShorthandId},
@@ -140,6 +142,7 @@ pub fn expand_shorthand_declaration(
         ShorthandId::PageBreakAfter
         | ShorthandId::PageBreakBefore
         | ShorthandId::PageBreakInside => expand_page_break_alias(shorthand, value),
+        _ => advanced_layout::expand(shorthand, value),
     }
 }
 
@@ -503,13 +506,20 @@ fn css_wide_shorthand_value(
     let [component] = components else {
         return Ok(None);
     };
-    let ValueComponent::Token(ValueToken::Ident { span, text }) = component else {
-        return Ok(None);
-    };
-    let Some(text) = text.text.as_deref() else {
-        return Ok(None);
-    };
-    let Some(keyword) = CssWideKeyword::from_canonical(&text.to_ascii_lowercase()) else {
+    let property = shorthand.longhands()[0];
+    let keyword = super::core::keyword_value(property, component).map_err(|error| {
+        ShorthandExpansionError::new(
+            shorthand,
+            ShorthandExpansionErrorKind::LonghandValueRejected {
+                property,
+                kind: error.kind(),
+            },
+        )
+    })?;
+    let Some(keyword) = keyword
+        .as_ref()
+        .and_then(|keyword| CssWideKeyword::from_canonical(keyword.canonical()))
+    else {
         return Ok(None);
     };
 
@@ -521,7 +531,7 @@ fn css_wide_shorthand_value(
     }
 
     Ok(Some(DeclarationValue {
-        span: *span,
+        span: component.span(),
         components: vec![(*component).clone()],
     }))
 }
