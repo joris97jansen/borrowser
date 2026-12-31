@@ -91,4 +91,6 @@
   text-decoration-thickness: 2px;
   text-underline-offset: -10%;
   text-underline-position: from-font;
+  justify-items: safe right;
+  justify-self: auto;
 }

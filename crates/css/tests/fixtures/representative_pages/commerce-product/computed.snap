@@ -99,6 +99,8 @@ element[0]: selector-id=1 namespace=html name="html"
   text-decoration-thickness: auto
   text-underline-offset: auto
   text-underline-position: auto
+  justify-items: normal
+  justify-self: auto
 element[1]: selector-id=2 namespace=html name="head"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -192,6 +194,8 @@ element[1]: selector-id=2 namespace=html name="head"
   text-decoration-thickness: auto
   text-underline-offset: auto
   text-underline-position: auto
+  justify-items: normal
+  justify-self: auto
 element[2]: selector-id=3 namespace=html name="title"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -285,6 +289,8 @@ element[2]: selector-id=3 namespace=html name="title"
   text-decoration-thickness: auto
   text-underline-offset: auto
   text-underline-position: auto
+  justify-items: normal
+  justify-self: auto
 element[3]: selector-id=4 namespace=html name="body"
   background-color: rgba(250, 250, 250, 255)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -378,6 +384,8 @@ element[3]: selector-id=4 namespace=html name="body"
   text-decoration-thickness: auto
   text-underline-offset: auto
   text-underline-position: auto
+  justify-items: normal
+  justify-self: auto
 element[4]: selector-id=5 namespace=html name="main"
   background-color: rgba(255, 255, 255, 255)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -471,6 +479,8 @@ element[4]: selector-id=5 namespace=html name="main"
   text-decoration-thickness: auto
   text-underline-offset: auto
   text-underline-position: auto
+  justify-items: normal
+  justify-self: auto
 element[5]: selector-id=6 namespace=html name="section"
   background-color: rgba(238, 238, 238, 255)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -564,6 +574,8 @@ element[5]: selector-id=6 namespace=html name="section"
   text-decoration-thickness: auto
   text-underline-offset: auto
   text-underline-position: auto
+  justify-items: normal
+  justify-self: auto
 element[6]: selector-id=7 namespace=html name="img"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -657,6 +669,8 @@ element[6]: selector-id=7 namespace=html name="img"
   text-decoration-thickness: auto
   text-underline-offset: auto
   text-underline-position: auto
+  justify-items: normal
+  justify-self: auto
 element[7]: selector-id=8 namespace=html name="section"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -750,6 +764,8 @@ element[7]: selector-id=8 namespace=html name="section"
   text-decoration-thickness: auto
   text-underline-offset: auto
   text-underline-position: auto
+  justify-items: normal
+  justify-self: auto
 element[8]: selector-id=9 namespace=html name="h1"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -843,6 +859,8 @@ element[8]: selector-id=9 namespace=html name="h1"
   text-decoration-thickness: auto
   text-underline-offset: auto
   text-underline-position: auto
+  justify-items: normal
+  justify-self: auto
 element[9]: selector-id=10 namespace=html name="p"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -936,6 +954,8 @@ element[9]: selector-id=10 namespace=html name="p"
   text-decoration-thickness: auto
   text-underline-offset: auto
   text-underline-position: auto
+  justify-items: normal
+  justify-self: auto
 element[10]: selector-id=11 namespace=html name="p"
   background-color: rgba(255, 255, 238, 255)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -1029,6 +1049,8 @@ element[10]: selector-id=11 namespace=html name="p"
   text-decoration-thickness: auto
   text-underline-offset: auto
   text-underline-position: auto
+  justify-items: normal
+  justify-self: auto
 element[11]: selector-id=12 namespace=html name="form"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -1122,6 +1144,8 @@ element[11]: selector-id=12 namespace=html name="form"
   text-decoration-thickness: auto
   text-underline-offset: auto
   text-underline-position: auto
+  justify-items: normal
+  justify-self: auto
 element[12]: selector-id=13 namespace=html name="label"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -1215,6 +1239,8 @@ element[12]: selector-id=13 namespace=html name="label"
   text-decoration-thickness: auto
   text-underline-offset: auto
   text-underline-position: auto
+  justify-items: normal
+  justify-self: auto
 element[13]: selector-id=14 namespace=html name="select"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -1308,6 +1334,8 @@ element[13]: selector-id=14 namespace=html name="select"
   text-decoration-thickness: auto
   text-underline-offset: auto
   text-underline-position: auto
+  justify-items: normal
+  justify-self: auto
 element[14]: selector-id=15 namespace=html name="option"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -1401,6 +1429,8 @@ element[14]: selector-id=15 namespace=html name="option"
   text-decoration-thickness: auto
   text-underline-offset: auto
   text-underline-position: auto
+  justify-items: normal
+  justify-self: auto
 element[15]: selector-id=16 namespace=html name="option"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -1494,6 +1524,8 @@ element[15]: selector-id=16 namespace=html name="option"
   text-decoration-thickness: auto
   text-underline-offset: auto
   text-underline-position: auto
+  justify-items: normal
+  justify-self: auto
 element[16]: selector-id=17 namespace=html name="input"
   background-color: rgba(238, 238, 255, 255)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -1587,6 +1619,8 @@ element[16]: selector-id=17 namespace=html name="input"
   text-decoration-thickness: auto
   text-underline-offset: auto
   text-underline-position: auto
+  justify-items: normal
+  justify-self: auto
 element[17]: selector-id=18 namespace=html name="button"
   background-color: rgba(0, 128, 0, 255)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -1680,4 +1714,6 @@ element[17]: selector-id=18 namespace=html name="button"
   text-decoration-thickness: auto
   text-underline-offset: auto
   text-underline-position: auto
+  justify-items: normal
+  justify-self: auto
 

@@ -1,6 +1,6 @@
 version: 1
 property-coverage
-properties: 92
+properties: 94
 property[0]: background-color
   supported: yes
   inherited-by-default: not-inherited
@@ -736,4 +736,20 @@ property[91]: text-underline-position
   specified-value: text-underline-position
   computed-value: text-underline-position
   invalidation-impact: inherited-style+paint
+  shorthand-membership: none
+property[92]: justify-items
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: normal
+  specified-value: item-alignment
+  computed-value: item-alignment
+  invalidation-impact: layout+paint
+  shorthand-membership: none
+property[93]: justify-self
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: auto
+  specified-value: item-alignment
+  computed-value: item-alignment
+  invalidation-impact: layout+paint
   shorthand-membership: none
