@@ -832,10 +832,15 @@ mod tests {
                         ("height", "36px"),
                         ("background-color", "#ff0000"),
                     ],
-                    vec![Node::Text {
-                        id: Id(5),
-                        text: "abs".into(),
-                    }],
+                    vec![block(
+                        5,
+                        "span",
+                        &[("display", "inline"), ("background-color", "#00ff00")],
+                        vec![Node::Text {
+                            id: Id(6),
+                            text: "abs".into(),
+                        }],
+                    )],
                 ),
                 block(
                     3,
@@ -867,26 +872,32 @@ mod tests {
             .filter_map(|shape| match &shape.shape {
                 Shape::Rect(rect)
                     if rect.rect.is_positive()
-                        && [Color32::RED, Color32::BLUE].contains(&rect.fill) =>
+                        && [Color32::RED, Color32::BLUE, Color32::GREEN].contains(&rect.fill) =>
                 {
                     Some((rect.fill, rect.rect))
                 }
                 _ => None,
             })
             .collect();
+        let [sibling, positioned, inline] = fills.as_slice() else {
+            panic!("expected sibling, positioned box and inline slice fills: {fills:?}");
+        };
         assert_eq!(
-            fills,
-            [
-                (
-                    Color32::BLUE,
-                    Rect::from_min_size(Pos2::ZERO, Vec2::new(40.0, 46.0))
-                ),
-                (
-                    Color32::RED,
-                    Rect::from_min_size(Pos2::new(35.0, 5.0), Vec2::new(42.0, 36.0))
-                ),
-            ]
+            *sibling,
+            (
+                Color32::BLUE,
+                Rect::from_min_size(Pos2::ZERO, Vec2::new(40.0, 46.0))
+            ),
         );
+        assert_eq!(
+            *positioned,
+            (
+                Color32::RED,
+                Rect::from_min_size(Pos2::new(35.0, 5.0), Vec2::new(42.0, 36.0))
+            ),
+        );
+        assert_eq!(inline.0, Color32::GREEN);
+        assert!(positioned.1.contains_rect(inline.1));
 
         assert!(shapes.iter().any(|shape| {
             matches!(&shape.shape, Shape::Text(text) if text.galley.text() == "abs")

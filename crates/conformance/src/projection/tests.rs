@@ -24,6 +24,29 @@ fn projection_production_fixtures_match_independent_expectations() {
         }
     }
 }
+
+#[test]
+fn al9_normal_flow_fixtures_match_their_projections() {
+    for id in [
+        "layout/normal-block-flow",
+        "layout/margin-collapse",
+        "layout/normal-inline-flow",
+    ] {
+        let fixture = crate::fixtures::fixture(id);
+        let (input, _) = fixture.phase().unwrap();
+        let capture = execute_fixture(input.html, fixture.request()).unwrap();
+        assert_eq!(
+            capture.observations,
+            fixture
+                .independent()
+                .unwrap()
+                .expected
+                .observations()
+                .unwrap(),
+            "{id}"
+        );
+    }
+}
 #[test]
 fn projection_attributes_are_canonical_but_structure_text_and_templates_are_exact() {
     let request = crate::fixtures::fixture("dom/structure").request();

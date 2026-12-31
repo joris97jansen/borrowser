@@ -12,6 +12,7 @@ use super::document::OpenInline;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum LineOutput {
     All,
+    Paint,
     Content,
     Height,
 }
@@ -45,7 +46,10 @@ pub(super) struct InlineLayoutEngine<'m, 'style_tree, 'dom> {
     pub(super) line_source_start: Option<usize>,
     pub(super) line_source_end: Option<usize>,
     pub(super) open_inlines: Vec<OpenInline<'style_tree, 'dom>>,
-    pub(super) placed_inlines: usize,
+    // Indices into the open-inline stack. Only the placed prefix has a
+    // fragment on this line. Undecorated ancestors need no continuation work.
+    pub(super) slice_owners: Vec<usize>,
+    pub(super) placed_slices: usize,
     pub(super) stopped: bool,
 }
 
@@ -103,7 +107,8 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             line_source_start: None,
             line_source_end: None,
             open_inlines: Vec::new(),
-            placed_inlines: 0,
+            slice_owners: Vec::new(),
+            placed_slices: 0,
             stopped: false,
         }
     }

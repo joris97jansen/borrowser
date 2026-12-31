@@ -2,7 +2,7 @@ use std::fmt::Write;
 
 use css::{Display, Length, TextDecorationLine};
 use html::internal::Id;
-use layout::inline::{InlineFragment, layout_inline_content_for_paint};
+use layout::inline::{InlineFragment, layout_inline_paint_fragments};
 use layout::{LayoutBox, LayoutPhaseOutput, ListMarker, Rectangle, ReplacedKind, TextMeasurer};
 
 use super::PaintPhaseInput;
@@ -801,9 +801,8 @@ fn append_box_primitives(
     primitives: &mut Vec<PaintPrimitive>,
 ) {
     let source = PaintSource::from_layout(layout);
-    append_background_primitive(layout, source, border_rect, primitives);
-    if let Some(border) = border_primitive_from_layout(layout, source, border_rect) {
-        primitives.push(PaintPrimitive::Border(border));
+    if paints_box_decoration(layout) {
+        append_box_decoration(layout, border_rect, [true; 2], primitives);
     }
     append_list_marker_primitive(layout, source, border_rect, primitives);
     append_clip_primitive(layout, source, primitives);
@@ -823,22 +822,46 @@ fn append_box_primitives(
     }
 }
 
-fn append_background_primitive(
+fn paints_box_decoration(layout: &LayoutBox<'_, '_>) -> bool {
+    use layout::InlineFormattingParticipation::{InlineContainer, TextRun};
+    !layout.is_anonymous()
+        && (!matches!(
+            layout.inline_formatting_participation(),
+            InlineContainer | TextRun
+        ) || super::image_placement::box_placed(layout))
+}
+
+fn append_box_decoration(
     layout: &LayoutBox<'_, '_>,
-    source: PaintSource,
-    border_rect: Rectangle,
+    rect: Rectangle,
+    [first, last]: [bool; 2],
     primitives: &mut Vec<PaintPrimitive>,
 ) {
+    let source = PaintSource::from_layout(layout);
     let color = PaintColor::from_rgba(layout.style.background_color());
-    if layout.is_anonymous() || !color.is_visible() {
-        return;
+    if color.is_visible() {
+        primitives.push(PaintPrimitive::Background(PaintBackground {
+            source,
+            rect,
+            color,
+        }));
     }
 
-    primitives.push(PaintPrimitive::Background(PaintBackground {
+    let edges = layout.style.border_edges();
+    let used = layout.box_metrics();
+    let border = PaintBorder {
         source,
-        rect: border_rect,
-        color,
-    }));
+        rect,
+        edges: PaintBorderEdges {
+            top: paint_border_side(edges.top, used.border_top),
+            right: paint_border_side(edges.right, if last { used.border_right } else { 0.0 }),
+            bottom: paint_border_side(edges.bottom, used.border_bottom),
+            left: paint_border_side(edges.left, if first { used.border_left } else { 0.0 }),
+        },
+    };
+    if border.has_visible_side() {
+        primitives.push(PaintPrimitive::Border(border));
+    }
 }
 
 fn outline_primitive_from_layout(
@@ -846,7 +869,7 @@ fn outline_primitive_from_layout(
     source: PaintSource,
     border_rect: Rectangle,
 ) -> Option<PaintOutline> {
-    if layout.is_anonymous() {
+    if !paints_box_decoration(layout) {
         return None;
     }
 
@@ -872,31 +895,6 @@ fn outline_primitive_from_layout(
     })
 }
 
-fn border_primitive_from_layout(
-    layout: &LayoutBox<'_, '_>,
-    source: PaintSource,
-    border_rect: Rectangle,
-) -> Option<PaintBorder> {
-    if layout.is_anonymous() {
-        return None;
-    }
-
-    let edges = layout.style.border_edges();
-    let used = layout.box_metrics();
-    let border = PaintBorder {
-        source,
-        rect: border_rect,
-        edges: PaintBorderEdges {
-            top: paint_border_side(edges.top, used.border_top),
-            right: paint_border_side(edges.right, used.border_right),
-            bottom: paint_border_side(edges.bottom, used.border_bottom),
-            left: paint_border_side(edges.left, used.border_left),
-        },
-    };
-
-    border.has_visible_side().then_some(border)
-}
-
 impl PaintBorder {
     /// Resolve all four edges before narrowing. A translated start plus a
     /// rounded extent can disagree with the background and overflow clip.
@@ -905,8 +903,6 @@ impl PaintBorder {
         layout: &LayoutBox<'_, '_>,
         offset: Offset,
     ) -> [(PlacedRect, PaintBorderSide); 4] {
-        use layout::InlineFormattingParticipation::{InlineContainer, TextRun};
-
         let PaintBorderEdges {
             mut top,
             mut right,
@@ -915,7 +911,6 @@ impl PaintBorder {
         } = self.edges;
         let rect = self.rect;
         let image = layout.image_box_edges_at(rect, offset.origin);
-        let mut trailing_end = None;
         let (start, inner_start, inner_end, end) = if let Some(edges) = image {
             let edges = edges.translated(offset.parts);
             (
@@ -925,33 +920,14 @@ impl PaintBorder {
                 edges.border_end(0.),
             )
         } else {
-            let inset_x = right.width.min(rect.width);
-            let inset_y = bottom.width.min(rect.height);
-            let participation = layout.inline_formatting_participation();
-            let flattened = matches!(participation, InlineContainer | TextRun)
-                && !super::image_placement::box_placed(layout);
-            if flattened {
-                // The host places the run. Its provisional box can have zero
-                // height, but generated strips keep their full thickness.
-                // A trailing strip starts at max(extent - thickness, 0),
-                // so its far edge is at max(extent, thickness).
-                trailing_end = Some(offset.end(Rectangle {
-                    width: rect.width.max(right.width),
-                    height: rect.height.max(bottom.width),
-                    ..rect
-                }));
-            } else {
-                // Bound all four strips to the final box, including controls
-                // and inline containers placed as flex items.
-                left.width = left.width.min(rect.width);
-                top.width = top.width.min(rect.height);
-                right.width = inset_x;
-                bottom.width = inset_y;
-            }
+            left.width = left.width.min(rect.width);
+            top.width = top.width.min(rect.height);
+            right.width = right.width.min(rect.width);
+            bottom.width = bottom.width.min(rect.height);
             (
                 offset.start(rect),
                 offset.plus([left.width, top.width]).start(rect),
-                offset.plus([-inset_x, -inset_y]).end(rect),
+                offset.plus([-right.width, -bottom.width]).end(rect),
                 offset.end(rect),
             )
         };
@@ -959,17 +935,13 @@ impl PaintBorder {
         let [inner_left, inner_top] = inner_start;
         let [inner_right, inner_bottom] = inner_end;
         let [far_x, far_y] = end;
-        let [right_end, bottom_end] = trailing_end.unwrap_or(end);
         let top_strip = PlacedRect::new(start, [rect.width, top.width], [far_x, inner_top]);
-        let right_strip = PlacedRect::new(
-            [inner_right, y],
-            [right.width, rect.height],
-            [right_end, far_y],
-        );
+        let right_strip =
+            PlacedRect::new([inner_right, y], [right.width, rect.height], [far_x, far_y]);
         let bottom_strip = PlacedRect::new(
             [x, inner_bottom],
             [rect.width, bottom.width],
-            [far_x, bottom_end],
+            [far_x, far_y],
         );
         let left_strip = PlacedRect::new(start, [left.width, rect.height], [inner_left, far_y]);
         [
@@ -1117,17 +1089,7 @@ fn append_inline_primitives(
         return;
     }
 
-    match layout.node.node {
-        html::Node::Element { .. } => {
-            if layout.style.display() == Display::Inline && !layout.has_absolute_placement() {
-                return;
-            }
-        }
-        html::Node::Document { .. } => return,
-        _ => return,
-    }
-
-    for line in layout_inline_content_for_paint(measurer, layout.visual_content_rect(), layout) {
+    for line in layout_inline_paint_fragments(measurer, layout) {
         for fragment in line.fragments {
             let fragment_rect = fragment.paint_rect.rect();
             let baseline = fragment.paint_baseline();
@@ -1159,7 +1121,13 @@ fn append_inline_primitives(
                         primitives.push(PaintPrimitive::TextDecoration(primitive));
                     }
                 }
-                InlineFragment::Container { .. } => {}
+                InlineFragment::Container {
+                    layout,
+                    first,
+                    last,
+                } => {
+                    append_box_decoration(layout, fragment_rect, [first, last], primitives);
+                }
                 InlineFragment::Box { style, layout, .. } => {
                     // A direct flex item is already placed by the flex algorithm.
                     if layout.is_some_and(|b| {

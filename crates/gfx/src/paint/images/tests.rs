@@ -638,7 +638,7 @@ fn ak8_control_box_phases_surround_one_clipped_checkbox_beside_an_image() {
 }
 
 #[test]
-fn ak8_flattened_span_keeps_its_border_strips_after_the_inline_image() {
+fn al9_span_paints_its_slice_borders_before_the_inline_image() {
     let image = element(4, "img", &[("width", "24px"), ("height", "24px")], vec![]);
     let span = element(
         3,
@@ -655,42 +655,42 @@ fn ak8_flattened_span_keeps_its_border_strips_after_the_inline_image() {
         vec![image],
     );
     let frame = draw(vec![span], READY, Rect::EVERYTHING);
-    ordered(&frame.order, &["kind=img", "primitive border"]);
-    // AA8 appends explicit endpoints before the color if they disagree
-    // with the nominal rectangle. Both strips must agree on both axes.
+    ordered(&frame.order, &["primitive border", "kind=img"]);
     ordered(
         &frame.operations,
         &[
-            "replaced-kind=img",
             "detail=border-top source=(box=2 node=3 anonymous=false)",
-            "rect=x=0.00 y=0.00 w=500.00 h=2.00 color=rgba(17,34,51,255)",
+            "rect=x=4.00 y=13.20 w=536.00 h=2.00",
             "detail=border-right source=(box=2 node=3 anonymous=false)",
-            "rect=x=0.00 y=0.00 w=512.00 h=0.00 color=rgba(68,85,102,255)",
+            "rect=x=28.00 y=13.20 w=512.00 h=18.00",
+            "replaced-kind=img",
         ],
     );
     let (raster, clip) = mesh(&frame);
     assert_eq!(raster.calc_bounds(), clip);
     assert_eq!(clip.size(), Vec2::splat(24.));
-    let [image, top, right] = frame.shapes.as_slice() else {
-        panic!("expected one image followed by two span strips");
+    let [top, right, image] = frame.shapes.as_slice() else {
+        panic!("expected two span strips followed by one image");
     };
     assert!(matches!(&image.shape, Shape::Mesh(m) if m.texture_id == TEXTURE));
-    let start = Pos2::new(10., 20.);
-    for (strip, end, color) in [
-        (top, Pos2::new(510., 22.), Color32::from_rgb(17, 34, 51)),
-        (right, Pos2::new(522., 20.), Color32::from_rgb(68, 85, 102)),
+    for (strip, x, end, height, color) in [
+        (top, 14., 550., 2., Color32::from_rgb(17, 34, 51)),
+        (right, 38., 550., 18., Color32::from_rgb(68, 85, 102)),
     ] {
         let Shape::Rect(r) = &strip.shape else {
             panic!("expected a border strip");
         };
         assert_eq!(r.fill, color);
-        assert_eq!(r.rect, Rect::from_min_max(start, end));
+        assert_eq!(
+            r.rect,
+            Rect::from_min_max(Pos2::new(x, 33.2), Pos2::new(end, 33.2 + height))
+        );
         assert_eq!(strip.clip_rect, Rect::EVERYTHING);
     }
 }
 
 #[test]
-fn ak8_flattened_text_keeps_its_bottom_border_after_the_anonymous_run() {
+fn al9_text_in_anonymous_block_does_not_duplicate_the_host_border() {
     let sibling = element(
         5,
         "div",
@@ -719,27 +719,20 @@ fn ak8_flattened_text_keeps_its_bottom_border_after_the_anonymous_run() {
             "rect=x=0.00 y=60.00 w=120.00 h=2.00 color=rgba(64,80,96,255)",
             "kind=begin-clip",
             "kind=draw-text source=(box=3 node=3 anonymous=true)",
-            "detail=border-bottom source=(box=4 node=4 anonymous=false)",
-            "rect=x=0.00 y=0.00 w=500.00 h=2.00 color=rgba(64,80,96,255)",
             "kind=end-clip",
         ],
     );
-    let [parent, text, child] = frame.shapes.as_slice() else {
-        panic!("expected one text run between two bottom borders");
+    let [border, text] = frame.shapes.as_slice() else {
+        panic!("expected the host border followed by one text run");
     };
     assert!(matches!(&text.shape, Shape::Text(t) if t.galley.text() == "AA8"));
     let rect = |x, y, w, h| Rect::from_min_size(Pos2::new(x, y), Vec2::new(w, h));
-    for (strip, expected) in [
-        (parent, rect(10., 80., 120., 2.)),
-        (child, rect(10., 20., 500., 2.)),
-    ] {
-        let Shape::Rect(r) = &strip.shape else {
-            panic!("expected a bottom border");
-        };
-        assert_eq!(r.fill, Color32::from_rgb(64, 80, 96));
-        assert_eq!(r.rect, expected);
-    }
-    assert_eq!(child.clip_rect, rect(10., 20., 120., 62.));
+    let Shape::Rect(border) = &border.shape else {
+        panic!("expected a bottom border");
+    };
+    assert_eq!(border.fill, Color32::from_rgb(64, 80, 96));
+    assert_eq!(border.rect, rect(10., 80., 120., 2.));
+    assert_eq!(text.clip_rect, rect(10., 20., 120., 62.));
 }
 
 #[test]

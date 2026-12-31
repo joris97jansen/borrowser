@@ -601,7 +601,11 @@ fn al8_content_replay_preserves_metrics_without_allocating_nested_slices() {
     let mut child = text(43, &source);
     for id in (3..43).rev() {
         let style = if id == 12 {
-            vec![("font-size", "20px"), ("padding-left", "2px")]
+            vec![
+                ("font-size", "20px"),
+                ("padding-left", "2px"),
+                ("background-color", "red"),
+            ]
         } else if id == 42 {
             vec![("font-size", "10px")]
         } else {
@@ -615,13 +619,23 @@ fn al8_content_replay_preserves_metrics_without_allocating_nested_slices() {
     let owner = &output.root().children[0];
     let full = layout_inline_for_paint(&TestMeasurer, owner.rect, owner);
     let content = crate::inline::layout_inline_content_for_paint(&TestMeasurer, owner.rect, owner);
+    let paint = crate::inline::layout_inline_paint_fragments(&TestMeasurer, owner);
     assert_eq!(owner.rect.height, 32.0 * 24.0 + 8.0);
-    assert_eq!((full.len(), content.len()), (32, 32));
+    assert_eq!((full.len(), content.len(), paint.len()), (32, 32, 32));
 
-    for (full_line, content_line) in full.iter().zip(&content) {
+    for ((full_line, content_line), paint_line) in full.iter().zip(&content).zip(&paint) {
         assert_eq!(full_line.fragments.len(), 41);
         assert_eq!(full_line.rect, content_line.rect);
         assert_eq!(full_line.baseline, content_line.baseline);
+        assert_eq!(full_line.rect, paint_line.rect);
+        assert_eq!(full_line.baseline, paint_line.baseline);
+        let [slice, paint_text] = paint_line.fragments.as_slice() else {
+            panic!("paint replay should emit only the decorated wrapper and text");
+        };
+        assert!(
+            matches!(slice.kind, InlineFragment::Container { layout, .. } if layout.node_id() == Id(12))
+        );
+        assert_eq!(slice.paint_rect, full_line.fragments[9].paint_rect);
         let [text] = content_line.fragments.as_slice() else {
             panic!("content replay should produce exactly one fragment per line");
         };
@@ -631,5 +645,6 @@ fn al8_content_replay_preserves_metrics_without_allocating_nested_slices() {
         assert_eq!(text.advance_rect, full_text.advance_rect);
         assert_eq!(text.paint_rect, full_text.paint_rect);
         assert_eq!(text.baseline, full_text.baseline);
+        assert_eq!(paint_text.paint_rect, text.paint_rect);
     }
 }

@@ -34,7 +34,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             return;
         }
 
-        if self.document.is_some() && self.output == LineOutput::All {
+        if self.placed_slices != 0 {
             self.finish_line_inlines();
         }
         let (y, baseline, width) = if let Some(flow) = &self.document {

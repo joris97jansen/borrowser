@@ -25,6 +25,7 @@ type Emit<'a, 's, 'd, 'f> = dyn FnMut(usize, Event<'a, 's, 'd>) + 'f;
 
 enum Unit<'a> {
     Run(&'a [P]),
+    InlineDecoration(&'a P, PaintSource),
     Atomic(usize),
 }
 
@@ -232,6 +233,15 @@ impl<'a, 's, 'd> Sequence<'a, 's, 'd> {
                         (owner, Unit::Atomic(owner))
                     }
                 }
+                P::Background(super::PaintBackground { source, .. })
+                | P::Border(super::PaintBorder { source, .. })
+                    if source.box_id != host =>
+                {
+                    if self.entries.get(source.box_id)?.node.source() != *source {
+                        return None;
+                    }
+                    (source.box_id, Unit::InlineDecoration(primitive, *source))
+                }
                 _ => continue,
             };
             let context = self.entries.get(owner)?.context;
@@ -321,10 +331,13 @@ impl<'a, 's, 'd> Sequence<'a, 's, 'd> {
             );
         }
         for primitive in entry.node.primitives() {
-            if matches!(
-                primitive,
-                P::Background(_) | P::Border(_) | P::ListMarker(_)
-            ) {
+            let own_decoration = match primitive {
+                P::Background(super::PaintBackground { source, .. })
+                | P::Border(super::PaintBorder { source, .. }) => *source == entry.node.source(),
+                P::ListMarker(_) => true,
+                _ => false,
+            };
+            if own_decoration {
                 emit(
                     depth,
                     Event::Draw {
@@ -354,6 +367,15 @@ impl<'a, 's, 'd> Sequence<'a, 's, 'd> {
         for unit in &entry.inline {
             match unit {
                 Unit::Atomic(target) => self.node(*target, depth + 1, true, emit),
+                Unit::InlineDecoration(primitive, source) => emit(
+                    depth,
+                    Event::Draw {
+                        primitive,
+                        layout: self.entries[source.box_id].layout,
+                        offset,
+                        clip: content_clip,
+                    },
+                ),
                 Unit::Run(run) => {
                     for primitive in *run {
                         emit(
