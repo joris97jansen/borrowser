@@ -38,6 +38,277 @@ fn rect(x: f32, y: f32, width: f32, height: f32) -> Rectangle {
 }
 
 #[test]
+fn an8_block_clear_selects_earlier_float_sides_before_laying_out_lines() {
+    for (clear, y, available) in [
+        ("none", 0.0, Some(rect(40.0, 4.0, 25.0, 12.0))),
+        ("left", 30.0, Some(rect(0.0, 34.0, 65.0, 12.0))),
+        ("right", 55.0, None),
+        ("both", 55.0, None),
+    ] {
+        let dom = doc(vec![host(vec![
+            element(
+                3,
+                "div",
+                vec![
+                    ("float", "left"),
+                    ("width", "30px"),
+                    ("height", "25px"),
+                    ("margin-bottom", "5px"),
+                ],
+                vec![],
+            ),
+            float(4, "left", "10px", "10px"),
+            float(5, "right", "35px", "55px"),
+            element(6, "div", vec![("clear", clear)], vec![text(7, "one")]),
+            float(8, "left", "20px", "100px"),
+        ])]);
+        let styled = css::build_style_tree(&dom, None);
+        let output = layout_document(LayoutPhaseInput::new(&styled, 100.0, &TestMeasurer, None));
+        let retained = RetainedLayoutArtifact::from_layout_output(
+            RetainedLayoutKeySeed {
+                identity_domain: 1,
+                layout_input_generation: 1,
+                layout_style_generation: 1,
+                text_measurement_generation: 0,
+                replaced_metadata_generation: 0,
+            }
+            .for_viewport_width(100.0),
+            &output,
+        );
+        let materialized = retained.materialize(&styled).unwrap();
+        let snapshot = output.to_advanced_flow_debug_snapshot();
+        assert_eq!(snapshot, materialized.to_advanced_flow_debug_snapshot());
+        if clear == "none" {
+            assert!(!snapshot.contains("clearance="));
+        } else {
+            assert!(snapshot.contains(&format!(
+                "clearance=(clear={clear} decision=applied amount={y:.2}px)"
+            )));
+        }
+        for layout in [&output, &materialized] {
+            let block = find(layout.root(), 6);
+            assert_eq!(block.flow_border_box(), Some(rect(0.0, y, 100.0, 20.0)));
+            let lines = layout_inline_paint_fragments(&TestMeasurer, block);
+            assert_eq!(lines[0].float_available, available, "{clear}");
+        }
+    }
+}
+
+#[test]
+fn an8_signed_clearance_breaks_sibling_collapse_only_when_needed() {
+    for (margin_top, border_y, amount) in [
+        ("8px", 45.0, Some(7.0)),
+        ("15px", 45.0, Some(0.0)),
+        ("30px", 45.0, Some(-15.0)),
+        ("35px", 45.0, None),
+        ("40px", 50.0, None),
+    ] {
+        let dom = doc(vec![host(vec![
+            element(
+                3,
+                "div",
+                vec![("height", "10px"), ("margin-bottom", "20px")],
+                vec![],
+            ),
+            float(4, "left", "30px", "15px"),
+            element(
+                5,
+                "div",
+                vec![
+                    ("clear", "left"),
+                    ("margin-top", margin_top),
+                    ("height", "5px"),
+                    ("margin-bottom", "10px"),
+                ],
+                vec![],
+            ),
+            element(
+                6,
+                "div",
+                vec![("height", "1px"), ("margin-top", "15px")],
+                vec![],
+            ),
+        ])]);
+        let styled = css::build_style_tree(&dom, None);
+        let output = layout_document(LayoutPhaseInput::new(&styled, 100.0, &TestMeasurer, None));
+        let block = find(output.root(), 5);
+        assert_eq!(block.rect.y, border_y);
+        assert_eq!(find(output.root(), 6).rect.y, border_y + 20.0);
+        assert_eq!(
+            block
+                .block_flow_placement()
+                .unwrap()
+                .margin_collapse()
+                .is_none(),
+            amount.is_some()
+        );
+        let expected = amount.map_or_else(
+            || "decision=not-needed amount=0.00px".to_owned(),
+            |amount| format!("decision=applied amount={amount:.2}px"),
+        );
+        assert!(output.to_advanced_flow_debug_snapshot().contains(&expected));
+    }
+}
+
+#[test]
+fn an8_empty_clearer_extends_its_parent_and_collapses_forward() {
+    let dom = doc(vec![host(vec![
+        element(
+            3,
+            "section",
+            vec![],
+            vec![
+                float(4, "left", "30px", "40px"),
+                element(
+                    5,
+                    "div",
+                    vec![
+                        ("clear", "both"),
+                        ("margin-top", "10px"),
+                        ("margin-bottom", "20px"),
+                    ],
+                    vec![],
+                ),
+            ],
+        ),
+        element(6, "div", vec![("height", "5px")], vec![]),
+        element(
+            7,
+            "section",
+            vec![],
+            vec![
+                float(8, "left", "30px", "40px"),
+                element(
+                    9,
+                    "div",
+                    vec![
+                        ("clear", "both"),
+                        ("margin-top", "10px"),
+                        ("margin-bottom", "20px"),
+                    ],
+                    vec![],
+                ),
+                element(
+                    10,
+                    "div",
+                    vec![("height", "5px"), ("margin-top", "25px")],
+                    vec![],
+                ),
+            ],
+        ),
+    ])]);
+    let styled = css::build_style_tree(&dom, None);
+    let output = layout_document(LayoutPhaseInput::new(&styled, 100.0, &TestMeasurer, None));
+    let root = output.root();
+    assert_eq!(find(root, 5).rect.y, 40.0);
+    assert_eq!(find(root, 3).rect.height, 50.0);
+    assert_eq!(find(root, 6).rect.y, 50.0);
+    let other_float = find(root, 8).rect.y;
+    assert_eq!(find(root, 9).rect.y, other_float + 40.0);
+    assert_eq!(find(root, 10).rect.y, other_float + 55.0);
+}
+
+#[test]
+fn an8_independent_block_avoids_outer_float_and_isolates_inner_clearance() {
+    for (width, clear, x, y) in [
+        ("30px", "none", 60.0, 0.0),
+        ("70px", "none", 0.0, 40.0),
+        ("30px", "left", 0.0, 40.0),
+    ] {
+        let dom = doc(vec![host(vec![
+            float(3, "left", "60px", "40px"),
+            element(
+                4,
+                "div",
+                vec![
+                    ("overflow", "hidden"),
+                    ("width", width),
+                    ("height", "20px"),
+                    ("clear", clear),
+                ],
+                vec![
+                    float(5, "right", "10px", "50px"),
+                    element(6, "div", vec![("clear", "left"), ("height", "3px")], vec![]),
+                    element(
+                        7,
+                        "div",
+                        vec![("clear", "right"), ("height", "3px")],
+                        vec![],
+                    ),
+                ],
+            ),
+            element(
+                8,
+                "div",
+                vec![("clear", "right"), ("height", "2px")],
+                vec![],
+            ),
+        ])]);
+        let styled = css::build_style_tree(&dom, None);
+        let output = layout_document(LayoutPhaseInput::new(&styled, 100.0, &TestMeasurer, None));
+        let root = output.root();
+        assert_eq!((find(root, 4).rect.x, find(root, 4).rect.y), (x, y));
+        assert_eq!(find(root, 6).rect.y, y);
+        assert_eq!(find(root, 7).rect.y, y + 50.0);
+        assert_eq!(find(root, 8).rect.y, y + 20.0);
+    }
+}
+
+#[test]
+fn an8_nested_block_shares_earlier_floats_on_the_requested_side() {
+    for (clear, parent_y, child_y) in [("left", 5.0, 40.0), ("right", 8.0, 8.0)] {
+        let dom = doc(vec![host(vec![
+            float(3, "left", "40px", "40px"),
+            element(
+                4,
+                "section",
+                vec![("margin-top", "5px")],
+                vec![element(
+                    5,
+                    "div",
+                    vec![("margin-top", "8px"), ("clear", clear), ("height", "3px")],
+                    vec![],
+                )],
+            ),
+        ])]);
+        let styled = css::build_style_tree(&dom, None);
+        let output = layout_document(LayoutPhaseInput::new(&styled, 100.0, &TestMeasurer, None));
+        assert_eq!(find(output.root(), 4).rect.y, parent_y);
+        assert_eq!(find(output.root(), 5).rect.y, child_y);
+    }
+}
+
+#[test]
+fn an8_clear_on_float_constrains_its_outer_top_and_inline_clear_is_ignored() {
+    let dom = doc(vec![host(vec![
+        float(3, "right", "30px", "40px"),
+        element(
+            4,
+            "div",
+            vec![
+                ("float", "left"),
+                ("clear", "right"),
+                ("width", "20px"),
+                ("height", "10px"),
+                ("margin-top", "5px"),
+            ],
+            vec![],
+        ),
+        element(5, "span", vec![("clear", "both")], vec![text(6, "one")]),
+    ])]);
+    let styled = css::build_style_tree(&dom, None);
+    let output = layout_document(LayoutPhaseInput::new(&styled, 100.0, &TestMeasurer, None));
+    let root = output.root();
+    assert_eq!(find(root, 4).rect.y, 45.0);
+    let inline_run = &find(root, 2).children[2];
+    let lines = layout_inline_paint_fragments(&TestMeasurer, inline_run);
+    assert_eq!(lines[0].float_available, Some(rect(0.0, 4.0, 70.0, 12.0)));
+    let snapshot = output.to_advanced_flow_debug_snapshot();
+    assert!(snapshot.contains("clearance=(clear=right decision=applied amount=40.00px)"));
+    assert!(snapshot.contains("clearance=(clear=both decision=ignored amount=0.00px)"));
+}
+
+#[test]
 fn an7_float_wraps_lines_inside_a_full_width_following_block() {
     for (side, expected_side, float_x, band_x) in [
         ("left", FloatSide::Left, 0.0, 55.0),

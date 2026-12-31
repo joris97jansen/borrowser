@@ -2,7 +2,24 @@
 
 use std::{fmt, sync::Arc};
 
+use css::Clear;
+
 use crate::{FloatSide, LayoutBox, Rectangle, SignedCssPx};
+
+/// Which vertical float boundary a box requested, and whether it needed to
+/// break adjoining margins or constrain the placement of another float.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Clearance {
+    NotNeeded,
+    Applied(SignedCssPx),
+}
+
+pub(crate) fn matches_clear(clear: Clear, side: FloatSide) -> bool {
+    matches!(
+        (clear, side),
+        (Clear::Both, _) | (Clear::Left, FloatSide::Left) | (Clear::Right, FloatSide::Right)
+    )
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct FloatArea {
@@ -111,6 +128,8 @@ impl InlineFloatAreas {
 #[derive(Default)]
 pub(crate) struct FloatContext {
     areas: Vec<FloatArea>,
+    left_bottom: Option<f64>,
+    right_bottom: Option<f64>,
 }
 
 pub(crate) struct FloatFit {
@@ -125,10 +144,28 @@ impl FloatContext {
     }
 
     pub(crate) fn max_bottom(&self) -> Option<f64> {
-        self.areas.iter().map(|area| area.block[1]).reduce(f64::max)
+        self.clear_bottom(Clear::Both)
+    }
+
+    pub(crate) fn clear_bottom(&self, clear: Clear) -> Option<f64> {
+        match clear {
+            Clear::None => None,
+            Clear::Left => self.left_bottom,
+            Clear::Right => self.right_bottom,
+            Clear::Both => self
+                .left_bottom
+                .into_iter()
+                .chain(self.right_bottom)
+                .reduce(f64::max),
+        }
     }
 
     pub(crate) fn push(&mut self, area: FloatArea) {
+        let bottom = match area.side {
+            FloatSide::Left => &mut self.left_bottom,
+            FloatSide::Right => &mut self.right_bottom,
+        };
+        *bottom = Some(bottom.map_or(area.block[1], |old| old.max(area.block[1])));
         self.areas.push(area);
     }
 

@@ -820,6 +820,31 @@ impl BlockFlowMarginCollapseCursor {
         }
     }
 
+    /// Insert clearance before the box's adjoining start group and end the
+    /// preceding group. A cleared empty box can still collapse forward.
+    pub(crate) fn clear_block(
+        &mut self,
+        start: CollapsedMargin,
+        float_bottom: f64,
+    ) -> (BlockFlowBlockPlacement, SignedCssPx) {
+        let previous_end = if self.adjoins_parent_start {
+            self.last_border_end
+        } else {
+            self.current_block_position()
+        };
+        let start = f64::from(start.value().get());
+        let margin_start = float_bottom - start;
+        let amount = SignedCssPx::saturating((margin_start - f64::from(previous_end.get())) as f32);
+        self.last_border_end = SignedCssPx::saturating(margin_start as f32);
+        self.pending = None;
+        self.adjoins_parent_start = false;
+        let placement = BlockFlowBlockPlacement {
+            border_block_start: SignedCssPx::saturating(float_bottom as f32),
+            margin_collapse: None,
+        };
+        (placement, amount)
+    }
+
     pub fn finish_in_flow_block(
         &mut self,
         border_block_start: SignedCssPx,
