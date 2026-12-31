@@ -49,7 +49,7 @@ pub(super) fn paint_input_text(
     let available_text_w =
         (layout.map_or(rect.width(), |lb| lb.rect.width) - pad_l - pad_r).max(0.0);
 
-    let line_h = measurer.line_height(style);
+    let line_h = layout::used_line_height(measurer, style);
     let inner_h = (rect.height() - pad_t - pad_b).max(0.0);
     let caret_h = line_h.min(inner_h).max(1.0);
     let extra_y = (inner_h - caret_h).max(0.0) * 0.5;
@@ -294,7 +294,7 @@ pub(super) fn paint_textarea(
             .as_slice()
     };
 
-    let text_h = textarea_text_height(lines, measurer.line_height(style));
+    let text_h = textarea_text_height(lines, layout::used_line_height(measurer, style));
     let scroll_max = if available_text_h > 0.0 {
         (text_h - available_text_h).max(0.0)
     } else {
@@ -356,7 +356,9 @@ pub(super) fn paint_textarea(
 
     if is_focused {
         if is_placeholder {
-            let caret_h = measurer.line_height(style).min(available_text_h).max(1.0);
+            let caret_h = layout::used_line_height(measurer, style)
+                .min(available_text_h)
+                .max(1.0);
             let caret_rect = Rect::from_min_size(
                 Pos2 {
                     x: inner_rect.min.x.round(),

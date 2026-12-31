@@ -177,7 +177,7 @@ fn build_style_tree_from_computed_entries<'a, 'b>(
 ) -> Result<StyledNode<'a>, ComputedStyleResolutionError> {
     match node {
         Node::Document { children, .. } => {
-            let base = parent_style.copied().unwrap_or_else(ComputedStyle::initial);
+            let base = parent_style.cloned().unwrap_or_else(ComputedStyle::initial);
 
             let mut styled_children = Vec::new();
             for child in children {
@@ -248,7 +248,7 @@ fn build_style_tree_from_computed_entries<'a, 'b>(
                 });
             }
 
-            let computed = *entry.style();
+            let computed = entry.style().clone();
             let mut styled_children = Vec::new();
             for child in element.children() {
                 if matches!(child, Node::DocumentType { .. }) {
@@ -275,7 +275,7 @@ fn build_style_tree_from_computed_entries<'a, 'b>(
         | Node::Comment { .. }
         | Node::ProcessingInstruction { .. }
         | Node::DocumentType { .. } => {
-            let inherited = parent_style.copied().unwrap_or_else(ComputedStyle::initial);
+            let inherited = parent_style.cloned().unwrap_or_else(ComputedStyle::initial);
 
             Ok(StyledNode {
                 node,

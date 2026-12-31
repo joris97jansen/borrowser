@@ -47,6 +47,7 @@ enum Origin {
         bounded: bool,
     },
     Inherited(SelectorDomElementId),
+    ElementFontSize,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -135,12 +136,19 @@ impl ViewportObservations {
                         axis,
                         bounded,
                     }
+                } else if entry
+                    .winner()
+                    .and_then(|winner| winner.value.parsed())
+                    .is_some_and(|value| value.value().uses_element_font_size())
+                {
+                    Origin::ElementFontSize
                 } else {
                     Origin::Inherited(parent.ok_or(std::fmt::Error)?)
                 };
                 use crate::{Length::Px, LengthPercentage::Length};
                 let pixels = match style.get(property).value() {
                     ComputedValue::Length(Px(px))
+                    | ComputedValue::LineHeight(crate::values::LineHeight::Length(Px(px)))
                     | ComputedValue::LengthPercentageOrAuto(Some(Length(Px(px))))
                     | ComputedValue::LengthPercentageOrNone(Some(Length(Px(px)))) => px,
                     _ => return Err(std::fmt::Error),
@@ -252,6 +260,7 @@ impl ComputedDocumentStyle {
                     "value={coefficient:?}{} basis={axis}px bounded={bounded} ",
                     unit.suffix()
                 )?,
+                Origin::ElementFontSize => write!(out, "source=element-font-size ")?,
                 Origin::Inherited(parent) => write!(out, "inherited-from={} ", parent.get())?,
             }
             writeln!(

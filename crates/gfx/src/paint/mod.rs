@@ -449,6 +449,140 @@ mod tests {
     }
 
     #[test]
+    fn am2_authored_line_height_reaches_layout_and_paint() {
+        let measurer = TestMeasurer;
+        let mut normal_underline_offset = None;
+        for (line_height, expected) in [
+            ("normal", 24.),
+            ("1.5", 30.),
+            ("150%", 30.),
+            ("100px", 100.),
+            ("0", 0.),
+        ] {
+            let dom = Node::Document {
+                id: Id(1),
+                doctype: None,
+                children: vec![styled_element(
+                    2,
+                    "div",
+                    &format!(
+                        "display:block;font-size:20px;line-height:{line_height};text-decoration-line:underline"
+                    ),
+                    vec![Node::Text {
+                        id: Id(3),
+                        text: "Test".to_owned(),
+                    }],
+                )],
+            };
+            let computed = crate::text_measurer::compute_screen_styles(&dom);
+            let styled = css::build_style_tree_from_computed_styles(&dom, &computed).unwrap();
+            let layout =
+                layout::layout_document(LayoutPhaseInput::new(&styled, 100., &measurer, None));
+            let block = find_layout_by_direct_node_id(layout.root(), Id(2)).unwrap();
+            let lines = layout::inline::layout_inline_paint_fragments(&measurer, block);
+            assert_eq!(lines.len(), 1);
+            assert_eq!(lines[0].rect.height, expected, "line-height: {line_height}");
+
+            let artifact =
+                PaintArtifact::from_phase_input(PaintPhaseInput::new(&layout), &measurer);
+            let primitives = artifact
+                .tree()
+                .node_for_source(PaintSource::from_layout(block))
+                .unwrap()
+                .primitives();
+            let painted_text = primitives
+                .iter()
+                .find_map(|primitive| match primitive {
+                    PaintPrimitive::Text(text) => Some(text),
+                    _ => None,
+                })
+                .expect("text still paints at the authored line height");
+            assert_eq!(painted_text.text, "Test");
+            assert_eq!(painted_text.font_size_px, 20.);
+            assert_eq!(painted_text.rect.height, 24.);
+            let underline = primitives
+                .iter()
+                .find_map(|primitive| match primitive {
+                    PaintPrimitive::TextDecoration(underline) => Some(underline),
+                    _ => None,
+                })
+                .expect("underline paints regardless of leading");
+            let offset = underline.rect.y - painted_text.rect.y;
+            let reference = *normal_underline_offset.get_or_insert(offset);
+            assert!(
+                (offset - reference).abs() < 0.001,
+                "line-height: {line_height}"
+            );
+        }
+    }
+
+    #[test]
+    fn am2_authored_lines_overflow_a_definite_block_height() {
+        let measurer = TestMeasurer;
+        for (overflow, clipped) in [("visible", false), ("hidden", true)] {
+            let dom = Node::Document {
+                id: Id(1),
+                doctype: None,
+                children: vec![styled_element(
+                    2,
+                    "div",
+                    &format!(
+                        "display:block;width:100px;height:24px;overflow:{overflow};font-size:10px;line-height:24px"
+                    ),
+                    vec![
+                        Node::Text {
+                            id: Id(3),
+                            text: "First".to_owned(),
+                        },
+                        styled_element(4, "br", "", vec![]),
+                        Node::Text {
+                            id: Id(5),
+                            text: "Second".to_owned(),
+                        },
+                    ],
+                )],
+            };
+            let computed = crate::text_measurer::compute_screen_styles(&dom);
+            let styled = css::build_style_tree_from_computed_styles(&dom, &computed).unwrap();
+            let layout =
+                layout::layout_document(LayoutPhaseInput::new(&styled, 100., &measurer, None));
+            let block = find_layout_by_direct_node_id(layout.root(), Id(2)).unwrap();
+            let content = block.visual_content_rect();
+            assert_eq!(content.height, 24.);
+
+            let artifact =
+                PaintArtifact::from_phase_input(PaintPhaseInput::new(&layout), &measurer);
+            let primitives = artifact
+                .tree()
+                .node_for_source(PaintSource::from_layout(block))
+                .unwrap()
+                .primitives();
+            let runs: Vec<_> = primitives
+                .iter()
+                .filter_map(|primitive| match primitive {
+                    PaintPrimitive::Text(text) => Some(text),
+                    _ => None,
+                })
+                .collect();
+            let [first, second] = runs.as_slice() else {
+                panic!("both lines reach Paint");
+            };
+            assert_eq!(
+                (first.text.as_str(), second.text.as_str()),
+                ("First", "Second")
+            );
+            assert_eq!(second.rect.y - first.rect.y, 24.);
+            assert!(second.rect.y >= content.y + content.height);
+            assert_eq!(
+                primitives
+                    .iter()
+                    .any(|primitive| matches!(primitive, PaintPrimitive::Clip(_))),
+                clipped,
+            );
+        }
+    }
+
+    #[test]
     fn viewport_zero_advance_preserves_strut_and_utf8_progress_without_masking_invalid_widths() {
         use layout::inline::layout_textarea_value_for_paint;
 

@@ -269,6 +269,60 @@ fn supported_property_metadata_matches_current_subset_contract() {
             InitialStyleValue::AutoKeyword,
             CascadePropertyLengthSignPolicy::AllowNegative,
         ),
+        (
+            CascadePropertyId::FontFamily,
+            CascadeInheritance::Inherited,
+            InitialStyleValue::FontFamilyDefault,
+            CascadePropertyLengthSignPolicy::NotLength,
+        ),
+        (
+            CascadePropertyId::FontStyle,
+            CascadeInheritance::Inherited,
+            InitialStyleValue::FontStyleNormal,
+            CascadePropertyLengthSignPolicy::NotLength,
+        ),
+        (
+            CascadePropertyId::FontWeight,
+            CascadeInheritance::Inherited,
+            InitialStyleValue::FontWeightNormal,
+            CascadePropertyLengthSignPolicy::NotLength,
+        ),
+        (
+            CascadePropertyId::LineHeight,
+            CascadeInheritance::Inherited,
+            InitialStyleValue::LineHeightNormal,
+            CascadePropertyLengthSignPolicy::NonNegative,
+        ),
+        (
+            CascadePropertyId::OverflowWrap,
+            CascadeInheritance::Inherited,
+            InitialStyleValue::OverflowWrapNormal,
+            CascadePropertyLengthSignPolicy::NotLength,
+        ),
+        (
+            CascadePropertyId::TextAlign,
+            CascadeInheritance::Inherited,
+            InitialStyleValue::TextAlignStart,
+            CascadePropertyLengthSignPolicy::NotLength,
+        ),
+        (
+            CascadePropertyId::TextTransform,
+            CascadeInheritance::Inherited,
+            InitialStyleValue::TextTransformNone,
+            CascadePropertyLengthSignPolicy::NotLength,
+        ),
+        (
+            CascadePropertyId::WhiteSpace,
+            CascadeInheritance::Inherited,
+            InitialStyleValue::WhiteSpaceNormal,
+            CascadePropertyLengthSignPolicy::NotLength,
+        ),
+        (
+            CascadePropertyId::WordBreak,
+            CascadeInheritance::Inherited,
+            InitialStyleValue::WordBreakNormal,
+            CascadePropertyLengthSignPolicy::NotLength,
+        ),
     ];
 
     assert_eq!(CascadePropertyId::ALL.len(), expected.len());

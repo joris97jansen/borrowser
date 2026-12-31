@@ -110,6 +110,85 @@ fn synthesized_value_for_property(
                     .to_string()
             }
         }
+        PropertySpecifiedValueKind::FontFamily => {
+            let cases: &[&str] = if valid_bias {
+                &["serif", "Acme Sans, monospace", "\"serif\", serif"]
+            } else {
+                &["serif,", "serif, inherit", "\"Acme\" Sans", "12"]
+            };
+            cursor.choose_str(cases).to_string()
+        }
+        PropertySpecifiedValueKind::FontStyle => {
+            let cases: &[&str] = if valid_bias {
+                &["normal", "italic", "oblique"]
+            } else {
+                &["500", "italic oblique", "wavy"]
+            };
+            cursor.choose_str(cases).to_string()
+        }
+        PropertySpecifiedValueKind::FontWeight => {
+            let cases: &[&str] = if valid_bias {
+                &["normal", "bold", "525.5", "1000"]
+            } else {
+                &["0", "1001", "500px", "bold 700"]
+            };
+            cursor.choose_str(cases).to_string()
+        }
+        PropertySpecifiedValueKind::LineHeight => {
+            let cases: &[&str] = if valid_bias {
+                &["normal", "0", "1.5", "150%", "24px"]
+            } else {
+                &["-1", "-5%", "1e90", "20px 2"]
+            };
+            cursor.choose_str(cases).to_string()
+        }
+        PropertySpecifiedValueKind::OverflowWrap => {
+            let cases: &[&str] = if valid_bias {
+                &["normal", "anywhere", "break-word"]
+            } else {
+                &["break-all", "normal anywhere"]
+            };
+            cursor.choose_str(cases).to_string()
+        }
+        PropertySpecifiedValueKind::TextAlign => {
+            let cases: &[&str] = if valid_bias {
+                &["start", "end", "right", "center", "justify"]
+            } else {
+                &["top", "center right"]
+            };
+            cursor.choose_str(cases).to_string()
+        }
+        PropertySpecifiedValueKind::TextTransform => {
+            let cases: &[&str] = if valid_bias {
+                &["none", "capitalize", "uppercase", "lowercase"]
+            } else {
+                &["capitalize lowercase", "24px"]
+            };
+            cursor.choose_str(cases).to_string()
+        }
+        PropertySpecifiedValueKind::WhiteSpace => {
+            let cases: &[&str] = if valid_bias {
+                &[
+                    "normal",
+                    "nowrap",
+                    "pre",
+                    "pre-wrap",
+                    "pre-line",
+                    "break-spaces",
+                ]
+            } else {
+                &["wrap-pre", "pre nowrap"]
+            };
+            cursor.choose_str(cases).to_string()
+        }
+        PropertySpecifiedValueKind::WordBreak => {
+            let cases: &[&str] = if valid_bias {
+                &["normal", "break-all", "keep-all", "break-word"]
+            } else {
+                &["anywhere", "12px"]
+            };
+            cursor.choose_str(cases).to_string()
+        }
         PropertySpecifiedValueKind::Color => {
             if valid_bias {
                 cursor.choose_str(&COLOR_VALUES[..4]).to_string()

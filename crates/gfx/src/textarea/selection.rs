@@ -56,7 +56,11 @@ pub(crate) fn paint_textarea_selection(
         let x1 = textarea_x_for_index_in_line(line, value, b, measurer, style);
 
         let y = inner_origin.y + line.rect.y - scroll_y;
-        let h = line.rect.height.max(measurer.line_height(style)).max(1.0);
+        let h = line
+            .rect
+            .height
+            .max(layout::used_line_height(measurer, style))
+            .max(1.0);
 
         let rect = Rect::from_min_max(
             Pos2 {

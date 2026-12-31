@@ -207,8 +207,8 @@ fn write_specified_value(
     value: &crate::specified::SpecifiedValue,
 ) -> fmt::Result {
     use crate::specified::{
-        SpecifiedLengthPercentageOrAuto, SpecifiedLengthPercentageOrNone, SpecifiedValue,
-        SpecifiedZIndexValue,
+        SpecifiedFontWeight, SpecifiedLengthPercentageOrAuto, SpecifiedLengthPercentageOrNone,
+        SpecifiedLineHeight, SpecifiedValue, SpecifiedZIndexValue,
     };
     use crate::values::CssColorSyntax;
 
@@ -216,6 +216,25 @@ fn write_specified_value(
         SpecifiedValue::BorderStyle(value) => writer.write_str(value.to_css_text()),
         SpecifiedValue::OutlineStyle(value) => writer.write_str(value.to_css_text()),
         SpecifiedValue::TextDecorationLine(value) => writer.write_str(value.to_css_text()),
+        SpecifiedValue::FontFamily { families, .. } => families.write_css_text(writer),
+        SpecifiedValue::FontWeight(value) => match value {
+            SpecifiedFontWeight::Normal { .. } => writer.write_str("normal"),
+            SpecifiedFontWeight::Bold { .. } => writer.write_str("bold"),
+            SpecifiedFontWeight::Number(value) => writer.write_str(value.repr()),
+        },
+        SpecifiedValue::LineHeight(value) => match value {
+            SpecifiedLineHeight::Normal { .. } => writer.write_str("normal"),
+            SpecifiedLineHeight::Number(value) => writer.write_str(value.repr()),
+            SpecifiedLineHeight::LengthPercentage(value) => {
+                write_length_percentage(writer, value.value())
+            }
+        },
+        SpecifiedValue::FontStyle { keyword, .. } => writer.write_str(keyword.as_css_keyword()),
+        SpecifiedValue::OverflowWrap { keyword, .. } => writer.write_str(keyword.as_css_keyword()),
+        SpecifiedValue::TextAlign { keyword, .. } => writer.write_str(keyword.as_css_keyword()),
+        SpecifiedValue::TextTransform { keyword, .. } => writer.write_str(keyword.as_css_keyword()),
+        SpecifiedValue::WhiteSpace { keyword, .. } => writer.write_str(keyword.as_css_keyword()),
+        SpecifiedValue::WordBreak { keyword, .. } => writer.write_str(keyword.as_css_keyword()),
         SpecifiedValue::Color(value) => match value.syntax() {
             CssColorSyntax::Keyword(keyword) => writer.write_str(keyword.as_css_keyword()),
             CssColorSyntax::Hex(hex) => {

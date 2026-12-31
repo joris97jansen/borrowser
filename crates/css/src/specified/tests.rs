@@ -526,6 +526,18 @@ fn supported_property_metadata_matches_emitted_specified_value_kinds() {
         (PropertyId::Left, "left: -25%"),
         (PropertyId::Right, "right: auto"),
         (PropertyId::Top, "top: 0"),
+        (
+            PropertyId::FontFamily,
+            "font-family: Sample Font, monospace",
+        ),
+        (PropertyId::FontStyle, "font-style: italic"),
+        (PropertyId::FontWeight, "font-weight: 612.5"),
+        (PropertyId::LineHeight, "line-height: 1.5"),
+        (PropertyId::OverflowWrap, "overflow-wrap: anywhere"),
+        (PropertyId::TextAlign, "text-align: center"),
+        (PropertyId::TextTransform, "text-transform: uppercase"),
+        (PropertyId::WhiteSpace, "white-space: pre-wrap"),
+        (PropertyId::WordBreak, "word-break: keep-all"),
     ];
 
     for property in property_registry().ids() {

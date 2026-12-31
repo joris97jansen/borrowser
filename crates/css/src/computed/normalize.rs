@@ -105,7 +105,9 @@ fn normalize_css_length(
         )
     })?;
     let scaled = length.numeric_value() * (f64::from(axis) / 100.0);
-    if !scaled.is_finite() || scaled.abs() > f64::from(f32::MAX) {
+    if !scaled.is_finite()
+        || (property != PropertyId::LineHeight && scaled.abs() > f64::from(f32::MAX))
+    {
         return Err(ComputedValueNormalizationError::new(
             property,
             ComputedValueNormalizationErrorKind::LengthOutOfRange,
@@ -124,6 +126,24 @@ pub(super) fn viewport_limit(property: PropertyId) -> f64 {
     } else {
         16_777_216.0
     }
+}
+
+pub(super) fn normalize_line_height(
+    value: &SpecifiedLengthPercentage,
+    basis: crate::values::ViewportBasis,
+    Length::Px(font_px): Length,
+) -> Result<Length, ComputedValueNormalizationError> {
+    let property = PropertyId::LineHeight;
+    let px = match value.value() {
+        CssLengthPercentageValue::Length(length) => {
+            let Length::Px(px) = normalize_css_length(property, length, basis)?;
+            f64::from(px)
+        }
+        CssLengthPercentageValue::Percentage(percentage) => {
+            percentage.numeric_value() * (f64::from(font_px) / 100.0)
+        }
+    };
+    Ok(Length::Px(px.min(viewport_limit(property)) as f32))
 }
 
 pub(super) fn normalize_length_percentage_or_auto(

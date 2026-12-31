@@ -6,7 +6,6 @@ use crate::textarea::{
 };
 use crate::util::input_text_padding;
 use input_core::InputStore;
-use layout::TextMeasurer;
 
 pub(super) struct TextareaDragParams<'a> {
     pub(super) input_id: html::internal::Id,
@@ -43,7 +42,7 @@ pub(super) fn place_caret_from_pointer_hit<S: InputStore + ?Sized>(
 
         let y_in_viewport = (hit.local_pos.1 - pad_t).max(0.0);
         let y_in_text = y_in_viewport + scroll_y;
-        let line_h = measurer.line_height(style);
+        let line_h = layout::used_line_height(measurer, style);
         let line_idx = textarea_line_index_from_y(lines, y_in_text, line_h);
         let x_in_viewport = (hit.local_pos.0 - pad_l).max(0.0);
         textarea_caret_for_x_in_lines(lines, value, line_idx, x_in_viewport)
@@ -93,7 +92,7 @@ pub(super) fn drag_selection<S: InputStore + ?Sized>(
 
         let y_in_viewport = (local_y - pad_t).max(0.0);
         let y_in_text = y_in_viewport + scroll_y;
-        let line_h = measurer.line_height(style);
+        let line_h = layout::used_line_height(measurer, style);
         let line_idx = textarea_line_index_from_y(lines, y_in_text, line_h);
         let x_in_viewport = (local_x - pad_l).max(0.0);
         textarea_caret_for_x_in_lines(lines, value, line_idx, x_in_viewport)

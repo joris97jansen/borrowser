@@ -52,6 +52,8 @@ fn layout_for_paint<'style_tree, 'dom>(
     block: &'style_tree LayoutBox<'style_tree, 'dom>,
     output: LineOutput,
 ) -> Vec<LineBox<'style_tree, 'dom>> {
+    // A definite height limits atomic placement, while the overflow
+    // policy clips positioned text and ordinary inline slices in Paint.
     let natural = block
         .used_content_size
         .is_some_and(|size| size.block().is_natural_block_size());

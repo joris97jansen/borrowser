@@ -263,7 +263,7 @@ fn al7_image_wraps_as_an_atomic_item_and_sets_line_ascent() {
 }
 
 #[test]
-fn al7_definite_height_limits_paint_after_constructing_lines() {
+fn al7_definite_height_limits_atomic_placement_after_constructing_lines() {
     let dom = doc(vec![element(
         2,
         "div",
@@ -282,7 +282,15 @@ fn al7_definite_height_limits_paint_after_constructing_lines() {
     let output = layout_document(LayoutPhaseInput::new(&styled, 320.0, &TestMeasurer, None));
     let owner = &output.root().children[0];
     assert_eq!(owner.rect.height, 28.0);
-    assert!(layout_inline_for_paint(&TestMeasurer, owner.rect, owner).is_empty());
+    let lines = layout_inline_for_paint(&TestMeasurer, owner.rect, owner);
+    let [line] = lines.as_slice() else {
+        panic!("text after the unplaced atomic remains in flow");
+    };
+    let [fragment] = line.fragments.as_slice() else {
+        panic!("only the text line projects");
+    };
+    assert!(matches!(&fragment.kind, InlineFragment::Text { text, .. } if text == "text"));
+    assert!(line.rect.y > owner.rect.y + owner.rect.height);
     let snapshot = output.to_inline_lines_debug_snapshot(&TestMeasurer);
     assert!(snapshot.contains("width=38.00 lines=2\n"));
     assert!(
@@ -556,7 +564,7 @@ fn al8_uses_measured_line_height_and_falls_back_to_baseline_for_authored_alignme
     let layout_with = |authored| {
         let mut style = vec![("font-size", "20px")];
         if let Some(alignment) = authored {
-            style.extend([("vertical-align", alignment), ("line-height", "100px")]);
+            style.push(("vertical-align", alignment));
         }
         let dom = doc(vec![block(
             "80px",

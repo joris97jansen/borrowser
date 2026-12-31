@@ -3,7 +3,7 @@ use css::{ComputedStyle, Length, TextDecorationLine};
 use crate::Rectangle;
 
 use super::super::breaker::break_word_prefix_end;
-use super::super::metrics::compute_text_metrics;
+use super::super::metrics::{FragmentMetrics, compute_text_metrics, compute_text_paint_metrics};
 use super::super::tokens::{InlineContext, InlineToken};
 use super::super::types::{
     AdvanceRect, InlineAction, InlineFragment, InlineTextDecoration, LineFragment, PaintRect,
@@ -19,9 +19,8 @@ struct TextFragmentSpec<'style_tree> {
     action: Option<InlineAction>,
     source_range: Option<(usize, usize)>,
     width: f32,
-    height: f32,
-    ascent: f32,
-    descent: f32,
+    line_metrics: FragmentMetrics,
+    paint_metrics: FragmentMetrics,
 }
 
 impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
@@ -36,19 +35,19 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             InlineToken::Space { style, ctx, .. } => (String::from(" "), style, ctx),
             _ => unreachable!("only document text tokens have text metrics"),
         };
-        let metrics = compute_text_metrics(self.measurer, style);
+        let line_metrics = compute_text_metrics(self.measurer, style);
+        let paint_metrics = compute_text_paint_metrics(self.measurer, style, line_metrics);
         self.text_fragment(TextFragmentSpec {
             width: measure_nonzero(self.measurer, &text, style),
             container: ctx.container,
             source: ctx.text_source,
             text,
             style,
-            decoration: text_decoration_for_fragment(style, &ctx, metrics.descent),
+            decoration: text_decoration_for_fragment(style, &ctx, paint_metrics.descent),
             action: ctx.to_action(),
             source_range: None,
-            height: metrics.height(),
-            ascent: metrics.ascent,
-            descent: metrics.descent,
+            line_metrics,
+            paint_metrics,
         })
     }
 
@@ -76,9 +75,10 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             }
         }
 
-        let metrics = compute_text_metrics(self.measurer, style);
+        let line_metrics = compute_text_metrics(self.measurer, style);
+        let paint_metrics = compute_text_paint_metrics(self.measurer, style, line_metrics);
         let action = ctx.to_action();
-        let decoration = text_decoration_for_fragment(style, &ctx, metrics.descent);
+        let decoration = text_decoration_for_fragment(style, &ctx, paint_metrics.descent);
 
         self.push_text_fragment(TextFragmentSpec {
             container: ctx.container,
@@ -89,9 +89,8 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             action,
             source_range,
             width: space_width,
-            height: metrics.height(),
-            ascent: metrics.ascent,
-            descent: metrics.descent,
+            line_metrics,
+            paint_metrics,
         });
     }
 
@@ -102,12 +101,10 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
         ctx: InlineContext,
         source_range: Option<(usize, usize)>,
     ) {
-        let metrics = compute_text_metrics(self.measurer, style);
-        let ascent = metrics.ascent;
-        let descent = metrics.descent;
-        let height = metrics.height();
+        let line_metrics = compute_text_metrics(self.measurer, style);
+        let paint_metrics = compute_text_paint_metrics(self.measurer, style, line_metrics);
         let action = ctx.to_action();
-        let decoration = text_decoration_for_fragment(style, &ctx, descent);
+        let decoration = text_decoration_for_fragment(style, &ctx, paint_metrics.descent);
 
         let mut remaining_text = text;
         let mut remaining_source_start = source_range.map(|(start, _)| start);
@@ -139,9 +136,8 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
                     action: action.clone(),
                     source_range: source,
                     width: word_width,
-                    height,
-                    ascent,
-                    descent,
+                    line_metrics,
+                    paint_metrics,
                 });
                 break;
             }
@@ -166,9 +162,8 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
                     action: action.clone(),
                     source_range: source,
                     width: word_width,
-                    height,
-                    ascent,
-                    descent,
+                    line_metrics,
+                    paint_metrics,
                 });
                 break;
             }
@@ -193,9 +188,8 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
                 action: action.clone(),
                 source_range: prefix_source,
                 width: prefix_width,
-                height,
-                ascent,
-                descent,
+                line_metrics,
+                paint_metrics,
             });
 
             if let Some((_, end)) = prefix_source {
@@ -216,11 +210,11 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
         &self,
         spec: TextFragmentSpec<'style_tree>,
     ) -> LineFragment<'style_tree, 'dom> {
-        let rect = Rectangle {
+        let advance = Rectangle {
             x: self.cursor_x,
             y: self.cursor_y,
             width: spec.width,
-            height: spec.height,
+            height: spec.line_metrics.height(),
         };
 
         LineFragment {
@@ -232,11 +226,15 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
                 decoration: spec.decoration,
                 action: spec.action,
             },
-            advance_rect: AdvanceRect::new(rect),
-            paint_rect: PaintRect::new(rect),
+            advance_rect: AdvanceRect::new(advance),
+            paint_rect: PaintRect::new(Rectangle {
+                y: advance.y + (spec.line_metrics.ascent - spec.paint_metrics.ascent),
+                height: spec.paint_metrics.height(),
+                ..advance
+            }),
             source_range: spec.source_range,
-            ascent: spec.ascent,
-            descent: spec.descent,
+            ascent: spec.line_metrics.ascent,
+            descent: spec.line_metrics.descent,
             baseline: 0.0,
         }
     }

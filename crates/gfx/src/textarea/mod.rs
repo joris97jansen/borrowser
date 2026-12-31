@@ -71,6 +71,7 @@ impl TextareaState {
             c.input_id == input_id
                 && c.available_text_w == available_text_w
                 && c.font_px == font_px
+                && c.line_height == style.line_height()
                 && c.measurement == measurement
                 && c.value_rev == value_rev
         });
@@ -84,6 +85,7 @@ impl TextareaState {
                 input_id,
                 available_text_w,
                 font_px,
+                line_height: style.line_height(),
                 measurement,
                 value_rev,
                 lines,
@@ -117,7 +119,7 @@ pub(crate) fn sync_textarea_scroll_for_caret<S: InputStore + ?Sized>(
 
         let caret = clamp_to_char_boundary(value, caret);
         let (_cx, caret_y, caret_h) = textarea_caret_geometry(lines, value, caret, measurer, style);
-        let text_h = cache::textarea_text_height(lines, measurer.line_height(style));
+        let text_h = cache::textarea_text_height(lines, layout::used_line_height(measurer, style));
 
         (caret_y, caret_h, text_h)
     };
@@ -186,6 +188,33 @@ mod tests {
             state.set_preferred_x(Some(47.));
             let _ = ctx.end_pass();
         }
+    }
+
+    #[test]
+    fn am2_textarea_rebuilds_cached_line_geometry_when_line_height_changes() {
+        let ctx = egui::Context::default();
+        ctx.begin_pass(egui::RawInput::default());
+        let measurer = EguiTextMeasurer::for_frame(&ctx);
+        let id = Id(2);
+        let mut values = crate::input::InputValueStore::new();
+        values.set(id, "first\nsecond".into());
+        let mut state = TextareaState::default();
+        let base = ComputedStyle::initial();
+        for height in [20., 30., 20.] {
+            let style = base
+                .with_property(
+                    css::PropertyId::LineHeight,
+                    css::ComputedValue::LineHeight(css::values::LineHeight::Length(Length::Px(
+                        height,
+                    ))),
+                )
+                .unwrap();
+            let lines = state.ensure_layout_cache(values.inner(), id, 100., &measurer, &style);
+            assert_eq!(lines.len(), 2);
+            assert_eq!(lines[0].rect.height, height);
+            assert_eq!(lines[1].rect.y - lines[0].rect.y, height);
+        }
+        let _ = ctx.end_pass();
     }
 
     #[test]

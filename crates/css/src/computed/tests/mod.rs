@@ -114,3 +114,5 @@ mod style_tree;
 
 // Compatibility bridge coverage.
 mod legacy;
+
+mod typography;

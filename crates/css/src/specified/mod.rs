@@ -20,6 +20,7 @@ mod placement;
 mod position;
 mod shorthand;
 mod text_decoration;
+mod typography;
 mod value;
 mod z_index;
 
@@ -33,6 +34,7 @@ pub use shorthand::{
     ExpandedLonghandDeclaration, ShorthandExpansion, ShorthandExpansionError,
     ShorthandExpansionErrorKind, expand_shorthand_declaration, shorthand_expansion_debug_snapshot,
 };
+pub use typography::{SpecifiedFontWeight, SpecifiedLineHeight};
 pub use value::{
     SpecifiedBorderStyle, SpecifiedBorderStyleKeyword, SpecifiedColor, SpecifiedColorKeyword,
     SpecifiedColorSyntax, SpecifiedDeclarationValue, SpecifiedDisplay, SpecifiedDisplayKeyword,

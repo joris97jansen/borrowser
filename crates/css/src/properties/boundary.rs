@@ -35,6 +35,9 @@ pub enum SpecifiedToComputedConversionRule {
     LengthPercentageOrAutoPreservingPercentages,
     LengthPercentageOrNonePreservingPercentages,
     ZIndexAutoOrInteger,
+    FontFamilyList,
+    FontWeightToNumber,
+    LineHeightToNumberOrCssPx,
 }
 
 impl SpecifiedToComputedConversionRule {
@@ -50,6 +53,9 @@ impl SpecifiedToComputedConversionRule {
                 "length-percentage-or-none-preserving-percentages"
             }
             Self::ZIndexAutoOrInteger => "z-index-auto-or-integer",
+            Self::FontFamilyList => "font-family-list",
+            Self::FontWeightToNumber => "font-weight-to-number",
+            Self::LineHeightToNumberOrCssPx => "line-height-to-number-or-css-px",
         }
     }
 }
@@ -168,7 +174,24 @@ fn specified_to_computed_conversion_rule(
         | (
             PropertySpecifiedValueKind::BreakInsideKeyword,
             PropertyComputedValueKind::BreakInsideKeyword,
-        ) => SpecifiedToComputedConversionRule::KeywordToComputedEnum,
+        )
+        | (PropertySpecifiedValueKind::FontStyle, PropertyComputedValueKind::FontStyle)
+        | (PropertySpecifiedValueKind::WhiteSpace, PropertyComputedValueKind::WhiteSpace)
+        | (PropertySpecifiedValueKind::OverflowWrap, PropertyComputedValueKind::OverflowWrap)
+        | (PropertySpecifiedValueKind::WordBreak, PropertyComputedValueKind::WordBreak)
+        | (PropertySpecifiedValueKind::TextAlign, PropertyComputedValueKind::TextAlign)
+        | (PropertySpecifiedValueKind::TextTransform, PropertyComputedValueKind::TextTransform) => {
+            SpecifiedToComputedConversionRule::KeywordToComputedEnum
+        }
+        (PropertySpecifiedValueKind::FontFamily, PropertyComputedValueKind::FontFamily) => {
+            SpecifiedToComputedConversionRule::FontFamilyList
+        }
+        (PropertySpecifiedValueKind::FontWeight, PropertyComputedValueKind::FontWeight) => {
+            SpecifiedToComputedConversionRule::FontWeightToNumber
+        }
+        (PropertySpecifiedValueKind::LineHeight, PropertyComputedValueKind::LineHeight) => {
+            SpecifiedToComputedConversionRule::LineHeightToNumberOrCssPx
+        }
         (PropertySpecifiedValueKind::ZIndex, PropertyComputedValueKind::ZIndex) => {
             SpecifiedToComputedConversionRule::ZIndexAutoOrInteger
         }

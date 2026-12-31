@@ -71,7 +71,9 @@ edges and positive margins once, following
 Inline images wrap atomically with a bottom-edge baseline and line strut.
 Automatic image-containing flow measures and replays without a synthetic
 bottom clip, including nested inline blocks. A 10 × 1,000,001 image contributes
-its final line and moves following siblings. Explicit height clips remain.
+its final line and moves following siblings. A definite height still limits line
+admission for atomic fragments. Text and ordinary inline slices keep their
+positions on lines that overflow that height.
 Measurement and replay track remaining line width and cumulative height
 relative to the content box. A fixed-size accumulator sums finite binary32
 advances and strut metrics in units of 2^-149 CSS px. Wrapping rounds the

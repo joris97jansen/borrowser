@@ -8,10 +8,8 @@ use crate::{
 use html::Node;
 
 use super::{
-    builder::ComputedStyleBuilder,
-    style::ComputedStyle,
-    style_tree::StyledNode,
-    value::{ComputedValue, normalize_specified_value},
+    builder::ComputedStyleBuilder, style::ComputedStyle, style_tree::StyledNode,
+    value::ComputedValue,
 };
 
 /// Compute the final, inherited style for an element, given:
@@ -36,8 +34,21 @@ pub fn compute_style(
     let mut result = legacy_base_computed_style(parent);
     let mut has_valid_color_decl = false;
 
-    for (name, value) in specified {
-        let Some((property, value)) = legacy_computed_declaration(name, value) else {
+    // A percentage line height uses the element's final font size regardless of
+    // declaration order. The legacy bridge uses the same computation as cascade.
+    let is_font_size = |name: &str| name.trim().eq_ignore_ascii_case("font-size");
+    for (name, value) in specified.iter().filter(|(name, _)| is_font_size(name)) {
+        if let Some((property, value, _)) =
+            legacy_computed_declaration(name, value, result.font_size())
+        {
+            result = replace_computed_property(result, property, value);
+        }
+    }
+
+    for (name, value) in specified.iter().filter(|(name, _)| !is_font_size(name)) {
+        let Some((property, value, uses_font_size)) =
+            legacy_computed_declaration(name, value, result.font_size())
+        else {
             continue;
         };
 
@@ -45,6 +56,9 @@ pub fn compute_style(
             has_valid_color_decl = true;
         }
         result = replace_computed_property(result, property, value);
+        if uses_font_size && result.depends_on_viewport(PropertyId::FontSize) {
+            result.viewport_mask |= 1u64 << property.as_index();
+        }
     }
 
     let mut result = apply_legacy_ua_defaults(tag_name, result, has_valid_color_decl);
@@ -61,7 +75,7 @@ fn legacy_base_computed_style(parent: Option<&ComputedStyle>) -> ComputedStyle {
                 if parent.depends_on_viewport(property) {
                     builder.mark_viewport(property);
                 }
-                parent.get(property).value()
+                parent.get(property).into_value()
             }
             _ => ComputedValue::from_initial(property),
         };
@@ -80,13 +94,23 @@ fn legacy_base_computed_style(parent: Option<&ComputedStyle>) -> ComputedStyle {
     })
 }
 
-fn legacy_computed_declaration(name: &str, value: &str) -> Option<(PropertyId, ComputedValue)> {
+fn legacy_computed_declaration(
+    name: &str,
+    value: &str,
+    font_size: Length,
+) -> Option<(PropertyId, ComputedValue, bool)> {
     let name = name.trim().to_ascii_lowercase();
     let property = property_registry().lookup_id(&name)?;
     let declaration_value = legacy_declaration_value(property, value)?;
     let specified = parse_specified_value(property, &declaration_value).ok()?;
-    let computed = normalize_specified_value(&specified).ok()?;
-    Some((property, computed))
+    let computed =
+        ComputedValue::from_specified_with_context(&specified, Default::default(), Some(font_size))
+            .ok()?;
+    Some((
+        property,
+        computed,
+        specified.value().uses_element_font_size(),
+    ))
 }
 
 fn legacy_declaration_value(property: PropertyId, value: &str) -> Option<model::DeclarationValue> {
@@ -218,7 +242,7 @@ pub fn build_style_tree<'a>(
 ) -> StyledNode<'a> {
     match root {
         Node::Document { children, .. } => {
-            let base = parent_style.copied().unwrap_or_else(ComputedStyle::initial);
+            let base = parent_style.cloned().unwrap_or_else(ComputedStyle::initial);
 
             let mut styled_children = Vec::new();
             for child in children {
@@ -247,8 +271,8 @@ pub fn build_style_tree<'a>(
             // temporary HTML/UA default-display bridge.
             let has_display_decl = style.iter().any(|(name, value)| {
                 matches!(
-                    legacy_computed_declaration(name, value),
-                    Some((PropertyId::Display, _))
+                    legacy_computed_declaration(name, value, Length::Px(0.0)),
+                    Some((PropertyId::Display, _, _))
                 )
             });
 
@@ -287,7 +311,7 @@ pub fn build_style_tree<'a>(
         | Node::ProcessingInstruction { .. }
         | Node::DocumentType { .. } => {
             // Inherit everything from parent
-            let inherited = parent_style.copied().unwrap_or_else(ComputedStyle::initial);
+            let inherited = parent_style.cloned().unwrap_or_else(ComputedStyle::initial);
 
             StyledNode {
                 node: root,

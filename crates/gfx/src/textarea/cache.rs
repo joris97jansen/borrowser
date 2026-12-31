@@ -27,6 +27,7 @@ pub struct TextareaLayoutCache {
     pub input_id: Id,
     pub available_text_w: f32,
     pub font_px: f32,
+    pub(crate) line_height: css::values::LineHeight,
     pub(crate) measurement: crate::text_measurer::FontMeasurement,
     pub value_rev: u64,
     pub lines: Vec<TextareaCachedLine>,

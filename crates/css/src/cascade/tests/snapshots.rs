@@ -60,6 +60,15 @@ fn resolved_document_style_debug_snapshot_is_stable() {
             "    left: initial(auto)\n",
             "    right: initial(auto)\n",
             "    top: initial(auto)\n",
+            "    font-family: initial(sans-serif)\n",
+            "    font-style: initial(normal)\n",
+            "    font-weight: initial(normal)\n",
+            "    line-height: initial(normal)\n",
+            "    overflow-wrap: initial(normal)\n",
+            "    text-align: initial(start)\n",
+            "    text-transform: initial(none)\n",
+            "    white-space: initial(normal)\n",
+            "    word-break: initial(normal)\n",
         )
     );
 }
@@ -139,6 +148,15 @@ fn document_style_resolution_debug_snapshot_covers_override_inheritance_and_defa
             "    left: initial(auto)\n",
             "    right: initial(auto)\n",
             "    top: initial(auto)\n",
+            "    font-family: initial(sans-serif)\n",
+            "    font-style: initial(normal)\n",
+            "    font-weight: initial(normal)\n",
+            "    line-height: initial(normal)\n",
+            "    overflow-wrap: initial(normal)\n",
+            "    text-align: initial(start)\n",
+            "    text-transform: initial(none)\n",
+            "    white-space: initial(normal)\n",
+            "    word-break: initial(normal)\n",
             "element[1]: selector-id=2 namespace=html name=\"div\"\n",
             "  inheritance-parent: selector-id=1\n",
             "  cascade-evaluation\n",
@@ -200,6 +218,15 @@ fn document_style_resolution_debug_snapshot_covers_override_inheritance_and_defa
             "    left: initial(auto)\n",
             "    right: initial(auto)\n",
             "    top: initial(auto)\n",
+            "    font-family: inherited\n",
+            "    font-style: inherited\n",
+            "    font-weight: inherited\n",
+            "    line-height: inherited\n",
+            "    overflow-wrap: inherited\n",
+            "    text-align: inherited\n",
+            "    text-transform: inherited\n",
+            "    white-space: inherited\n",
+            "    word-break: inherited\n",
         )
     );
 }

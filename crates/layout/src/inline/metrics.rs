@@ -51,9 +51,26 @@ pub(super) fn compute_text_metrics(
     measurer: &dyn TextMeasurer,
     style: &ComputedStyle,
 ) -> FragmentMetrics {
-    let line_height = measurer.line_height(style);
+    let line_height = crate::used_line_height(measurer, style);
     let font_px = resolve_font_size_px(style.font_size());
     compute_font_metrics_from(font_px, line_height)
+}
+
+pub(super) fn compute_text_paint_metrics(
+    measurer: &dyn TextMeasurer,
+    style: &ComputedStyle,
+    line_metrics: FragmentMetrics,
+) -> FragmentMetrics {
+    if style.line_height() == css::values::LineHeight::Normal {
+        return line_metrics;
+    }
+
+    // An authored line height changes the space around glyphs. The current
+    // backend approximation for the glyph box stays anchored to the baseline.
+    compute_font_metrics_from(
+        resolve_font_size_px(style.font_size()),
+        measurer.line_height(style),
+    )
 }
 
 pub(super) fn compute_strut_metrics(
@@ -65,18 +82,21 @@ pub(super) fn compute_strut_metrics(
     // even if the line contains only replaced content. This matches how browser
     // engines use a "strut" for line box construction.
     let mut strut_font_px = resolve_font_size_px(block_style.font_size());
-    let mut base_line_height = measurer.line_height(block_style);
+    let mut base_line_height = crate::used_line_height(measurer, block_style);
 
     // Clamp for extreme cases: keep at least one line visible.
-    if let Some(available_height) = available_height.filter(|h| *h > 0.0 && *h < base_line_height) {
+    if block_style.line_height() == css::values::LineHeight::Normal
+        && let Some(available_height) =
+            available_height.filter(|h| *h > 0.0 && *h < base_line_height)
+    {
         strut_font_px = (available_height / 1.2).max(8.0);
-        let fake_style = (*block_style)
+        let fake_style = block_style
             .with_property(
                 PropertyId::FontSize,
                 ComputedValue::Length(Length::Px(strut_font_px)),
             )
             .unwrap_or_else(|error| panic!("failed to build strut style: {error}"));
-        base_line_height = measurer.line_height(&fake_style);
+        base_line_height = crate::used_line_height(measurer, &fake_style);
     }
 
     let metrics = compute_font_metrics_from(strut_font_px, base_line_height);

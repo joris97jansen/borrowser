@@ -34,7 +34,8 @@ impl ComputedStyle {
             // Even equal font pixels can select a different actual backend size.
             let measurement_changed = property == PropertyId::FontSize
                 && self.depends_on_viewport(property) != previous.depends_on_viewport(property);
-            if !measurement_changed && self.get(property).value() == previous.get(property).value()
+            if !measurement_changed
+                && self.get(property).into_value() == previous.get(property).into_value()
             {
                 continue;
             }

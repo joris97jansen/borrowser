@@ -1216,6 +1216,38 @@ fn ak8_nested_negative_image_uses_wrapped_inline_block_anchor_and_clip() {
 }
 
 #[test]
+fn am2_zero_line_height_preserves_image_fallback_text() {
+    fn fallback_labels(line_height: &str, state: ImageState) -> Vec<String> {
+        let image = html::internal::node_element_from_parts(
+            Id(3),
+            html::internal::html_name("img"),
+            vec![html::internal::unqualified_attribute("alt", "Preview")],
+            vec![
+                ("display".into(), "block".into()),
+                ("width".into(), "100px".into()),
+                ("height".into(), "100px".into()),
+                ("line-height".into(), line_height.into()),
+            ],
+            vec![],
+        );
+        draw(vec![image], state, Rect::EVERYTHING)
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                Shape::Text(text) => Some(text.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    for state in [ImageState::Missing, ImageState::Loading] {
+        let normal = fallback_labels("normal", state);
+        assert!(!normal.is_empty());
+        assert_eq!(fallback_labels("0", state), normal);
+    }
+}
+
+#[test]
 fn ak8_fallback_bounds_preview_before_whitespace_and_multibyte_wrapping() {
     for (prefix, width, visible) in [
         (" ".repeat(8192), "60px", false),

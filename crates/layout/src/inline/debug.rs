@@ -10,7 +10,7 @@ use super::engine::layout_document_debug_lines;
 use super::{InlineFragment, LineEnd};
 
 impl LayoutPhaseOutput<'_, '_> {
-    /// Internal evidence for document lines before the paint height limit.
+    /// Internal evidence for document lines before atomic paint placement.
     /// Replay uses the caller's layout measurer and omits document text.
     pub fn to_inline_lines_debug_snapshot(&self, measurer: &dyn TextMeasurer) -> String {
         let mut out = String::from("version: 2\nlayout-inline-lines\n");

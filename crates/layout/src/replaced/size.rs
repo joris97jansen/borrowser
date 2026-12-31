@@ -353,7 +353,7 @@ mod tests {
             (ComputedStyle::initial(), (1.5, 0.5)),
             (width, (90., 30.)),
             (height, (75., 25.)),
-            (both, (90., 25.)),
+            (both.clone(), (90., 25.)),
             (style_with(PropertyId::Width, pixels(0.)), (0., 0.)),
         ] {
             assert_eq!(compute_replaced_size(&style, intrinsic, None), expected);
@@ -432,7 +432,7 @@ mod tests {
     fn ak7_crossed_width_constraints_and_percentage_bases() {
         let percentage = LengthPercentage::Percentage(css::Percentage::from_percent(50.).unwrap());
         let half = ComputedValue::LengthPercentageOrAuto(Some(percentage));
-        let style = style_with(PropertyId::Width, half)
+        let style = style_with(PropertyId::Width, half.clone())
             .with_property(PropertyId::Height, half)
             .unwrap()
             .with_property(

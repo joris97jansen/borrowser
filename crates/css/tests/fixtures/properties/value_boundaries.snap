@@ -1,6 +1,6 @@
 version: 1
 property-value-boundaries
-properties: 44
+properties: 53
 property[0]: BackgroundColor (background-color)
   specified-value: color
   computed-value: absolute-color
@@ -265,3 +265,57 @@ property[43]: Top (top)
   inheritance: not-inherited
   initial: auto
   conversion: length-percentage-or-auto-preserving-percentages
+property[44]: FontFamily (font-family)
+  specified-value: font-family
+  computed-value: font-family
+  inheritance: inherited
+  initial: sans-serif
+  conversion: font-family-list
+property[45]: FontStyle (font-style)
+  specified-value: font-style
+  computed-value: font-style
+  inheritance: inherited
+  initial: normal
+  conversion: keyword-to-computed-enum
+property[46]: FontWeight (font-weight)
+  specified-value: font-weight
+  computed-value: font-weight
+  inheritance: inherited
+  initial: normal
+  conversion: font-weight-to-number
+property[47]: LineHeight (line-height)
+  specified-value: line-height
+  computed-value: line-height
+  inheritance: inherited
+  initial: normal
+  conversion: line-height-to-number-or-css-px
+property[48]: OverflowWrap (overflow-wrap)
+  specified-value: overflow-wrap
+  computed-value: overflow-wrap
+  inheritance: inherited
+  initial: normal
+  conversion: keyword-to-computed-enum
+property[49]: TextAlign (text-align)
+  specified-value: text-align
+  computed-value: text-align
+  inheritance: inherited
+  initial: start
+  conversion: keyword-to-computed-enum
+property[50]: TextTransform (text-transform)
+  specified-value: text-transform
+  computed-value: text-transform
+  inheritance: inherited
+  initial: none
+  conversion: keyword-to-computed-enum
+property[51]: WhiteSpace (white-space)
+  specified-value: white-space
+  computed-value: white-space
+  inheritance: inherited
+  initial: normal
+  conversion: keyword-to-computed-enum
+property[52]: WordBreak (word-break)
+  specified-value: word-break
+  computed-value: word-break
+  inheritance: inherited
+  initial: normal
+  conversion: keyword-to-computed-enum

@@ -1,3 +1,10 @@
+mod typography;
+
+pub use typography::{
+    FontFamily, FontFamilyList, FontStyle, FontWeight, GenericFontFamily, LineHeight, OverflowWrap,
+    TextAlign, TextTransform, WhiteSpace, WordBreak,
+};
+
 use crate::syntax::{CssNumericKind, CssSpan};
 
 /// CSS identifier or keyword value after model-layer token extraction.

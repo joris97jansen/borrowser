@@ -7,7 +7,7 @@ for static HTML and CSS. Given a line of text, the engine should be able to
 explain which styles applied, which face supplied the metrics, where the line
 could break, why it ended where it did and what Paint drew.
 
-AM1 defines the contract only. The current pipeline below describes the
+AM1 defines the architecture. The current pipeline below describes the
 implemented subset. AM aims to add representative font and text properties,
 deterministic font selection and measurement, segmentation for supported
 scripts, whitespace handling, Unicode-aware break opportunities, more precise
@@ -78,7 +78,7 @@ containing a span with the text “Hello” and no declarations of its own.
    [EguiTextMeasurer](../../crates/gfx/src/text_measurer.rs).
    It measures proportional egui text without wrapping, estimates space width
    using a nonbreaking space and fallbacks, caches that width by rounded font
-   size and returns 1.2 times the size for line height. Layout approximates
+   size and returns 1.2 times the size for normal line height. Layout approximates
    [ascent and descent](../../crates/layout/src/inline/metrics.rs) from an
    80/20 split of the font size and accounts for leading. These heuristics
    expose neither a matched face nor font-table metrics.
@@ -146,7 +146,8 @@ line breaking and UAX #29 §3 for grapheme boundaries.
 CSS determines what inherits. For example, under CSS 2.2 §10.8.1 a 20px
 parent with unitless `line-height: 1.5` passes the multiplier to a 10px
 child, giving 15px. With `150%` the child inherits the computed 30px length.
-This illustrates future property semantics. Layout combines used line height,
+These forms are implemented by [AM2](../css/am2-typography-property-foundation.md).
+Layout combines used line height,
 font metrics, the block's minimum line contribution and participating boxes
 to determine the line box and baseline (CSS 2.2 §§9.4.2 and 10.8).
 Layout passes positioned fragments and resolved decoration metadata to
@@ -161,7 +162,7 @@ Browser/runtime preserves independent dirty reasons in [page state](../../crates
 | Change or failure | Required consequence |
 | --- | --- |
 | Only the supported underline changes | Recompute paint. Clean, compatible geometry can be reused after Layout reattaches current styles. A pending viewport or text change still requires layout. |
-| Font size or DOM text changes | Recompute affected layout and downstream paint. Text directly affects geometry even when selector matching needs no update. |
+| Computed font inputs, line-height, wrapping, alignment, transform, or DOM text change | Recompute affected layout and downstream paint. Text directly affects geometry even when selector matching needs no update. |
 | Unknown style impact, incompatible layout key or failed materialization | Conservatively relayout and rebuild dependent paint. Never paint stale fragments. |
 | Future provider or measurement changes | Invalidate dependent geometry and paint when metrics can change. Invalidate affected paint even if only visual inputs change. The existing measurement generation reserves a key component. It does not implement font-change notifications. |
 
@@ -232,6 +233,6 @@ against evidence at the owning boundary.
 The [AG5 projections](../conformance/ag5-phase-comparison-projections.md)
 cover selected computed values including absolute font size, limited block
 geometry and a guarded canvas sample. [Projection tests](../../crates/conformance/src/projection/tests.rs)
-mark line-height unsupported. The [AG8 suites](../conformance/ag8-deterministic-reporting-and-suites.md)
+currently exclude line-height from the comparison projection. The [AG8 suites](../conformance/ag8-deterministic-reporting-and-suites.md)
 cannot establish wrapping, shaping or glyph rendering parity. Broader claims
 require dedicated deterministic fixtures and observations.

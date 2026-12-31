@@ -6,7 +6,7 @@ use super::{
     },
 };
 
-pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; 44] = [
+pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; 53] = [
     PropertyRegistration::new(
         PropertyId::BackgroundColor,
         "background-color",
@@ -455,9 +455,99 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; 44] = [
         )
         .with_length_sign(PropertyLengthSignPolicy::AllowNegative),
     ),
+    PropertyRegistration::new(
+        PropertyId::FontFamily,
+        "font-family",
+        PropertyMetadata::inherited(
+            InitialStyleValue::FontFamilyDefault,
+            PropertySpecifiedValueKind::FontFamily,
+            PropertyComputedValueKind::FontFamily,
+            PropertyInvalidationImpact::inherited_text_metrics_layout_paint(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::FontStyle,
+        "font-style",
+        PropertyMetadata::inherited(
+            InitialStyleValue::FontStyleNormal,
+            PropertySpecifiedValueKind::FontStyle,
+            PropertyComputedValueKind::FontStyle,
+            PropertyInvalidationImpact::inherited_text_metrics_layout_paint(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::FontWeight,
+        "font-weight",
+        PropertyMetadata::inherited(
+            InitialStyleValue::FontWeightNormal,
+            PropertySpecifiedValueKind::FontWeight,
+            PropertyComputedValueKind::FontWeight,
+            PropertyInvalidationImpact::inherited_text_metrics_layout_paint(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::LineHeight,
+        "line-height",
+        PropertyMetadata::inherited(
+            InitialStyleValue::LineHeightNormal,
+            PropertySpecifiedValueKind::LineHeight,
+            PropertyComputedValueKind::LineHeight,
+            PropertyInvalidationImpact::inherited_text_metrics_layout_paint(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::OverflowWrap,
+        "overflow-wrap",
+        PropertyMetadata::inherited(
+            InitialStyleValue::OverflowWrapNormal,
+            PropertySpecifiedValueKind::OverflowWrap,
+            PropertyComputedValueKind::OverflowWrap,
+            PropertyInvalidationImpact::inherited_layout_paint(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::TextAlign,
+        "text-align",
+        PropertyMetadata::inherited(
+            InitialStyleValue::TextAlignStart,
+            PropertySpecifiedValueKind::TextAlign,
+            PropertyComputedValueKind::TextAlign,
+            PropertyInvalidationImpact::inherited_layout_paint(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::TextTransform,
+        "text-transform",
+        PropertyMetadata::inherited(
+            InitialStyleValue::TextTransformNone,
+            PropertySpecifiedValueKind::TextTransform,
+            PropertyComputedValueKind::TextTransform,
+            PropertyInvalidationImpact::inherited_text_metrics_layout_paint(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::WhiteSpace,
+        "white-space",
+        PropertyMetadata::inherited(
+            InitialStyleValue::WhiteSpaceNormal,
+            PropertySpecifiedValueKind::WhiteSpace,
+            PropertyComputedValueKind::WhiteSpace,
+            PropertyInvalidationImpact::inherited_layout_paint(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::WordBreak,
+        "word-break",
+        PropertyMetadata::inherited(
+            InitialStyleValue::WordBreakNormal,
+            PropertySpecifiedValueKind::WordBreak,
+            PropertyComputedValueKind::WordBreak,
+            PropertyInvalidationImpact::inherited_layout_paint(),
+        ),
+    ),
 ];
 
-pub(super) const PROPERTY_LOOKUP_BY_NAME: [PropertyNameLookupEntry; 44] = [
+pub(super) const PROPERTY_LOOKUP_BY_NAME: [PropertyNameLookupEntry; 53] = [
     PropertyNameLookupEntry::new("background-color", PropertyId::BackgroundColor),
     PropertyNameLookupEntry::new("border-bottom-color", PropertyId::BorderBottomColor),
     PropertyNameLookupEntry::new("border-bottom-style", PropertyId::BorderBottomStyle),
@@ -479,9 +569,13 @@ pub(super) const PROPERTY_LOOKUP_BY_NAME: [PropertyNameLookupEntry; 44] = [
     PropertyNameLookupEntry::new("color", PropertyId::Color),
     PropertyNameLookupEntry::new("display", PropertyId::Display),
     PropertyNameLookupEntry::new("float", PropertyId::Float),
+    PropertyNameLookupEntry::new("font-family", PropertyId::FontFamily),
     PropertyNameLookupEntry::new("font-size", PropertyId::FontSize),
+    PropertyNameLookupEntry::new("font-style", PropertyId::FontStyle),
+    PropertyNameLookupEntry::new("font-weight", PropertyId::FontWeight),
     PropertyNameLookupEntry::new("height", PropertyId::Height),
     PropertyNameLookupEntry::new("left", PropertyId::Left),
+    PropertyNameLookupEntry::new("line-height", PropertyId::LineHeight),
     PropertyNameLookupEntry::new("margin-bottom", PropertyId::MarginBottom),
     PropertyNameLookupEntry::new("margin-left", PropertyId::MarginLeft),
     PropertyNameLookupEntry::new("margin-right", PropertyId::MarginRight),
@@ -492,14 +586,19 @@ pub(super) const PROPERTY_LOOKUP_BY_NAME: [PropertyNameLookupEntry; 44] = [
     PropertyNameLookupEntry::new("outline-style", PropertyId::OutlineStyle),
     PropertyNameLookupEntry::new("outline-width", PropertyId::OutlineWidth),
     PropertyNameLookupEntry::new("overflow", PropertyId::Overflow),
+    PropertyNameLookupEntry::new("overflow-wrap", PropertyId::OverflowWrap),
     PropertyNameLookupEntry::new("padding-bottom", PropertyId::PaddingBottom),
     PropertyNameLookupEntry::new("padding-left", PropertyId::PaddingLeft),
     PropertyNameLookupEntry::new("padding-right", PropertyId::PaddingRight),
     PropertyNameLookupEntry::new("padding-top", PropertyId::PaddingTop),
     PropertyNameLookupEntry::new("position", PropertyId::Position),
     PropertyNameLookupEntry::new("right", PropertyId::Right),
+    PropertyNameLookupEntry::new("text-align", PropertyId::TextAlign),
     PropertyNameLookupEntry::new("text-decoration-line", PropertyId::TextDecorationLine),
+    PropertyNameLookupEntry::new("text-transform", PropertyId::TextTransform),
     PropertyNameLookupEntry::new("top", PropertyId::Top),
+    PropertyNameLookupEntry::new("white-space", PropertyId::WhiteSpace),
     PropertyNameLookupEntry::new("width", PropertyId::Width),
+    PropertyNameLookupEntry::new("word-break", PropertyId::WordBreak),
     PropertyNameLookupEntry::new("z-index", PropertyId::ZIndex),
 ];
