@@ -1,5 +1,7 @@
 use crate::{LayoutBox, Rectangle, ReplacedKind};
-use css::{ComputedStyle, TextDecorationLine, values::VerticalAlign};
+use css::{ComputedStyle, values::VerticalAlign};
+
+use super::InlineTextDecorations;
 use html::internal::Id;
 use std::sync::Arc;
 
@@ -45,20 +47,6 @@ pub struct InlineAction {
     pub href: Option<Arc<str>>,
 }
 
-/// Layout-owned text decoration metadata for one inline text fragment.
-///
-/// The geometry is finalized by paint from the fragment rectangle and
-/// baseline. Thickness and offset are deterministic CSS-px values derived
-/// from inline metrics when the text fragment is created.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct InlineTextDecoration {
-    pub line: TextDecorationLine,
-    pub color: (u8, u8, u8, u8),
-    pub font_size_px: f32,
-    pub thickness: f32,
-    pub underline_offset: f32,
-}
-
 /// The logical content carried by a placed line fragment.
 pub enum InlineFragment<'style_tree, 'dom> {
     Text {
@@ -68,7 +56,7 @@ pub enum InlineFragment<'style_tree, 'dom> {
         source: Option<crate::BoxId>,
         text: String,
         style: &'style_tree ComputedStyle,
-        decoration: Option<InlineTextDecoration>,
+        decorations: InlineTextDecorations,
         action: Option<InlineAction>,
     },
     /// One slice of a non-replaced inline box, ordered before its descendants.

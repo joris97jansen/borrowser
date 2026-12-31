@@ -1,10 +1,12 @@
 //! Lower normalized inline items to the existing line engine's input.
 
-use css::{ComputedStyle, TextDecorationLine};
+use css::ComputedStyle;
 use html::{Node, internal::Id};
 use std::sync::Arc;
 
-use crate::{LayoutBox, ReplacedKind};
+use crate::{LayoutBox, ReplacedKind, TextMeasurer};
+
+use super::InlineTextDecorations;
 
 use super::breaks::{BreakAt, SoftBreak, prepare};
 use super::get_attr;
@@ -20,7 +22,7 @@ pub(super) struct InlineContext {
     pub(super) link_target: Option<Id>,
     /// Cloned per token; keep this cheap (shared string).
     pub(super) link_href: Option<Arc<str>>,
-    pub(super) text_decoration_line: Option<TextDecorationLine>,
+    pub(super) decorations: InlineTextDecorations,
 }
 
 impl InlineContext {
@@ -34,7 +36,7 @@ impl InlineContext {
             self.link_target = Some(layout.node_id());
             self.link_href = get_attr(layout.node.node, "href").map(Arc::from);
         }
-        self.with_style_decoration(layout.style)
+        self
     }
 
     #[inline(always)]
@@ -45,19 +47,6 @@ impl InlineContext {
             kind: InlineActionKind::Link,
             href: self.link_href.clone(),
         })
-    }
-
-    #[inline(always)]
-    pub(super) fn active_text_decoration_line(&self) -> Option<TextDecorationLine> {
-        self.text_decoration_line
-    }
-
-    #[inline(always)]
-    pub(super) fn with_style_decoration(mut self, style: &ComputedStyle) -> Self {
-        if matches!(style.text_decoration_line(), TextDecorationLine::Underline) {
-            self.text_decoration_line = Some(TextDecorationLine::Underline);
-        }
-        self
     }
 }
 
@@ -121,17 +110,18 @@ pub(super) enum InlineToken<'style_tree, 'dom> {
 
 pub(super) fn collect_inline_tokens_for_block_layout<'style_tree, 'dom>(
     block: &'style_tree LayoutBox<'style_tree, 'dom>,
+    decoration_measurer: Option<&dyn TextMeasurer>,
 ) -> Vec<InlineToken<'style_tree, 'dom>> {
     let Some(context) = InlineFormattingContext::collect(block) else {
         return Vec::new();
     };
-    let mut contexts = vec![
-        InlineContext {
-            container: Some(context.owner.box_id()),
-            ..InlineContext::default()
-        }
-        .with_style_decoration(context.owner.style),
-    ];
+    let mut contexts = vec![InlineContext {
+        container: Some(context.owner.box_id()),
+        decorations: decoration_measurer.map_or_else(Default::default, |measurer| {
+            InlineTextDecorations::default().with_origin(context.owner, measurer)
+        }),
+        ..InlineContext::default()
+    }];
     let mut tokens = Vec::new();
 
     for prepared in prepare(context.items, context.owner.style.white_space()) {
@@ -143,6 +133,9 @@ pub(super) fn collect_inline_tokens_for_block_layout<'style_tree, 'dom>(
             InlineItemKind::BoxStart => {
                 let mut next = ctx.clone().for_box(source);
                 next.container = Some(source.box_id());
+                if let Some(measurer) = decoration_measurer {
+                    next.decorations = next.decorations.with_origin(source, measurer);
+                }
                 contexts.push(next);
                 tokens.push(InlineToken::Start(source));
             }

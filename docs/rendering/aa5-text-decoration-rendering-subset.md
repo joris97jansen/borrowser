@@ -1,7 +1,7 @@
 # AA5: Text Decoration Rendering Subset
 
 Last updated: 2026-06-11
-Status: implemented supported underline subset for Milestone AA issue 5
+Status: historical AA5 contract. See [AM9](am9-text-decoration.md) for the current text decoration model.
 
 This document defines Borrowser's first text decoration rendering subset. It
 extends the AA1 paint ordering contract and AA2 paint primitive model without

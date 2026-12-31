@@ -214,7 +214,11 @@ fn write_specified_value(
         SpecifiedValue::AdvancedLayout { value, .. } => value.write_specified_css_text(writer),
         SpecifiedValue::BorderStyle(value) => writer.write_str(value.to_css_text()),
         SpecifiedValue::OutlineStyle(value) => writer.write_str(value.to_css_text()),
-        SpecifiedValue::TextDecorationLine(value) => writer.write_str(value.to_css_text()),
+        SpecifiedValue::TextDecorationLine { .. }
+        | SpecifiedValue::TextDecorationColor { .. }
+        | SpecifiedValue::TextDecorationStyle { .. }
+        | SpecifiedValue::TextDecorationThickness(_)
+        | SpecifiedValue::TextUnderlinePosition { .. } => value.write_decoration_css_text(writer),
         SpecifiedValue::FontFamily { families, .. } => families.write_css_text(writer),
         SpecifiedValue::FontWeight(value) => match value {
             SpecifiedFontWeight::Normal { .. } => writer.write_str("normal"),

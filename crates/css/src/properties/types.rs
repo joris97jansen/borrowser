@@ -94,10 +94,15 @@ pub enum PropertyId {
     ColumnRuleStyle,
     ColumnRuleColor,
     VerticalAlign,
+    TextDecorationColor,
+    TextDecorationStyle,
+    TextDecorationThickness,
+    TextUnderlineOffset,
+    TextUnderlinePosition,
 }
 
 impl PropertyId {
-    pub const ALL: [Self; 87] = [
+    pub const ALL: [Self; 92] = [
         Self::BackgroundColor,
         Self::BorderBottomColor,
         Self::BorderBottomStyle,
@@ -185,6 +190,11 @@ impl PropertyId {
         Self::ColumnRuleStyle,
         Self::ColumnRuleColor,
         Self::VerticalAlign,
+        Self::TextDecorationColor,
+        Self::TextDecorationStyle,
+        Self::TextDecorationThickness,
+        Self::TextUnderlineOffset,
+        Self::TextUnderlinePosition,
     ];
 
     pub const fn as_index(self) -> usize {
@@ -276,6 +286,11 @@ impl PropertyId {
             Self::ColumnRuleStyle => 84,
             Self::ColumnRuleColor => 85,
             Self::VerticalAlign => 86,
+            Self::TextDecorationColor => 87,
+            Self::TextDecorationStyle => 88,
+            Self::TextDecorationThickness => 89,
+            Self::TextUnderlineOffset => 90,
+            Self::TextUnderlinePosition => 91,
         }
     }
 
@@ -369,10 +384,16 @@ const fn default_length_sign_policy(
 ) -> PropertyLengthSignPolicy {
     match specified_value {
         PropertySpecifiedValueKind::AdvancedLayout(_) => PropertyLengthSignPolicy::NotLength,
+        PropertySpecifiedValueKind::TextDecorationThickness => {
+            PropertyLengthSignPolicy::NonNegative
+        }
         PropertySpecifiedValueKind::Color
         | PropertySpecifiedValueKind::BorderStyleKeyword
         | PropertySpecifiedValueKind::OutlineStyleKeyword
         | PropertySpecifiedValueKind::TextDecorationLineKeyword
+        | PropertySpecifiedValueKind::TextDecorationColor
+        | PropertySpecifiedValueKind::TextDecorationStyle
+        | PropertySpecifiedValueKind::TextUnderlinePosition
         | PropertySpecifiedValueKind::DisplayKeyword
         | PropertySpecifiedValueKind::OverflowKeyword
         | PropertySpecifiedValueKind::PositionKeyword
@@ -426,6 +447,10 @@ pub enum PropertySpecifiedValueKind {
     BorderStyleKeyword,
     OutlineStyleKeyword,
     TextDecorationLineKeyword,
+    TextDecorationColor,
+    TextDecorationStyle,
+    TextDecorationThickness,
+    TextUnderlinePosition,
     FontFamily,
     FontStyle,
     FontWeight,
@@ -457,6 +482,10 @@ impl PropertySpecifiedValueKind {
             Self::BorderStyleKeyword => "border-style-keyword",
             Self::OutlineStyleKeyword => "outline-style-keyword",
             Self::TextDecorationLineKeyword => "text-decoration-line-keyword",
+            Self::TextDecorationColor => "text-decoration-color",
+            Self::TextDecorationStyle => "text-decoration-style",
+            Self::TextDecorationThickness => "text-decoration-thickness",
+            Self::TextUnderlinePosition => "text-underline-position",
             Self::FontFamily => "font-family",
             Self::FontStyle => "font-style",
             Self::FontWeight => "font-weight",
@@ -495,6 +524,10 @@ pub enum PropertyComputedValueKind {
     BorderStyleKeyword,
     OutlineStyleKeyword,
     TextDecorationLineKeyword,
+    TextDecorationColor,
+    TextDecorationStyle,
+    TextDecorationThickness,
+    TextUnderlinePosition,
     FontFamily,
     FontStyle,
     FontWeight,
@@ -526,6 +559,10 @@ impl PropertyComputedValueKind {
             Self::BorderStyleKeyword => "border-style-keyword",
             Self::OutlineStyleKeyword => "outline-style-keyword",
             Self::TextDecorationLineKeyword => "text-decoration-line-keyword",
+            Self::TextDecorationColor => "text-decoration-color",
+            Self::TextDecorationStyle => "text-decoration-style",
+            Self::TextDecorationThickness => "text-decoration-thickness",
+            Self::TextUnderlinePosition => "text-underline-position",
             Self::FontFamily => "font-family",
             Self::FontStyle => "font-style",
             Self::FontWeight => "font-weight",
@@ -819,6 +856,10 @@ pub enum InitialStyleValue {
     OverflowVisible,
     PositionStatic,
     TextDecorationLineNone,
+    CurrentColor,
+    TextDecorationStyleSolid,
+    TextDecorationThicknessAuto,
+    TextUnderlinePositionAuto,
     ZIndexAuto,
     FloatNone,
     ClearNone,
@@ -852,6 +893,10 @@ impl InitialStyleValue {
             Self::OverflowVisible => "visible",
             Self::PositionStatic => "static",
             Self::TextDecorationLineNone => "none",
+            Self::CurrentColor => "currentcolor",
+            Self::TextDecorationStyleSolid => "solid",
+            Self::TextDecorationThicknessAuto => "auto",
+            Self::TextUnderlinePositionAuto => "auto",
             Self::ZIndexAuto => "auto",
             Self::FloatNone => "none",
             Self::ClearNone => "none",

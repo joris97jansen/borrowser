@@ -930,6 +930,11 @@ fn computed_document_style_snapshot_is_deterministic() {
             "  column-rule-style: none\n",
             "  column-rule-color: currentcolor\n",
             "  vertical-align: baseline\n",
+            "  text-decoration-color: currentcolor\n",
+            "  text-decoration-style: solid\n",
+            "  text-decoration-thickness: auto\n",
+            "  text-underline-offset: auto\n",
+            "  text-underline-position: auto\n",
             "element[1]: selector-id=2 namespace=html name=\"span\"\n",
             "  background-color: rgba(0, 0, 0, 0)\n",
             "  border-bottom-color: rgba(0, 0, 0, 0)\n",
@@ -1018,6 +1023,11 @@ fn computed_document_style_snapshot_is_deterministic() {
             "  column-rule-style: none\n",
             "  column-rule-color: currentcolor\n",
             "  vertical-align: baseline\n",
+            "  text-decoration-color: currentcolor\n",
+            "  text-decoration-style: solid\n",
+            "  text-decoration-thickness: auto\n",
+            "  text-underline-offset: auto\n",
+            "  text-underline-position: auto\n",
         )
     );
 }

@@ -1,6 +1,6 @@
 version: 1
 property-coverage
-properties: 87
+properties: 92
 property[0]: background-color
   supported: yes
   inherited-by-default: not-inherited
@@ -696,4 +696,44 @@ property[86]: vertical-align
   specified-value: vertical-align
   computed-value: vertical-align
   invalidation-impact: layout+paint
+  shorthand-membership: none
+property[87]: text-decoration-color
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: currentcolor
+  specified-value: text-decoration-color
+  computed-value: text-decoration-color
+  invalidation-impact: paint
+  shorthand-membership: none
+property[88]: text-decoration-style
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: solid
+  specified-value: text-decoration-style
+  computed-value: text-decoration-style
+  invalidation-impact: paint
+  shorthand-membership: none
+property[89]: text-decoration-thickness
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: auto
+  specified-value: text-decoration-thickness
+  computed-value: text-decoration-thickness
+  invalidation-impact: paint
+  shorthand-membership: none
+property[90]: text-underline-offset
+  supported: yes
+  inherited-by-default: inherited
+  initial: auto
+  specified-value: length-percentage-or-auto
+  computed-value: length-percentage-or-auto
+  invalidation-impact: inherited-style+paint
+  shorthand-membership: none
+property[91]: text-underline-position
+  supported: yes
+  inherited-by-default: inherited
+  initial: auto
+  specified-value: text-underline-position
+  computed-value: text-underline-position
+  invalidation-impact: inherited-style+paint
   shorthand-membership: none

@@ -24,7 +24,7 @@ pub(super) enum Event<'a, 's, 'd> {
 type Emit<'a, 's, 'd, 'f> = dyn FnMut(usize, Event<'a, 's, 'd>) + 'f;
 
 enum Unit<'a> {
-    Run(&'a [P]),
+    Primitive(&'a P),
     InlineDecoration(&'a P, PaintSource),
     Atomic(usize),
 }
@@ -202,19 +202,11 @@ impl<'a, 's, 'd> Sequence<'a, 's, 'd> {
 
     fn route(&mut self, host: usize, primitives: &'a [P]) -> Option<()> {
         let host_context = self.entries[host].context;
-        for (index, primitive) in primitives.iter().enumerate() {
+        for primitive in primitives {
             let (owner, unit) = match primitive {
-                P::Text(text) => {
-                    let end = index
-                        + 1
-                        + usize::from(matches!(
-                            primitives.get(index + 1),
-                            Some(P::TextDecoration(_))
-                        ));
-                    (
-                        text.container.unwrap_or(host),
-                        Unit::Run(&primitives[index..end]),
-                    )
+                P::Text(text) => (text.container.unwrap_or(host), Unit::Primitive(primitive)),
+                P::TextDecoration(stroke) => {
+                    (stroke.container.unwrap_or(host), Unit::Primitive(primitive))
                 }
                 P::InlineBox(super::PaintInlineBox { source, .. })
                 | P::Replaced(super::PaintReplaced { source, .. }) => {
@@ -222,7 +214,7 @@ impl<'a, 's, 'd> Sequence<'a, 's, 'd> {
                     let owner = source.box_id;
                     if owner == host {
                         // Box-owned image. There is no parent fragment.
-                        (host, Unit::Run(std::slice::from_ref(primitive)))
+                        (host, Unit::Primitive(primitive))
                     } else {
                         let target = self.entries.get_mut(owner)?;
                         if owner < host || target.node.source() != source || target.marker.is_some()
@@ -376,19 +368,15 @@ impl<'a, 's, 'd> Sequence<'a, 's, 'd> {
                         clip: content_clip,
                     },
                 ),
-                Unit::Run(run) => {
-                    for primitive in *run {
-                        emit(
-                            depth,
-                            Event::Draw {
-                                primitive,
-                                layout,
-                                offset,
-                                clip: content_clip,
-                            },
-                        );
-                    }
-                }
+                Unit::Primitive(primitive) => emit(
+                    depth,
+                    Event::Draw {
+                        primitive,
+                        layout,
+                        offset,
+                        clip: content_clip,
+                    },
+                ),
             }
         }
         for child in entry.node.children() {

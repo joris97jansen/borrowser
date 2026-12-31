@@ -8,7 +8,8 @@ use crate::{
     property_registry,
     values::{
         BorderStyle, BreakBetween, BreakInside, Clear, Display, Float, Length, LengthPercentage,
-        OutlineStyle, Overflow, Position, TextDecorationLine, ZIndex,
+        OutlineStyle, Overflow, Position, TextDecorationColor, TextDecorationLines,
+        TextDecorationStyle, TextDecorationThickness, TextUnderlinePosition, ZIndex,
     },
     values::{
         FontFamilyList, FontStyle, FontWeight, LineHeight, OverflowWrap, TextAlign, TextTransform,
@@ -213,7 +214,12 @@ pub struct ComputedStyle {
     pub(super) z_index: ZIndex,
 
     /// CSS `text-decoration-line` keyword for the supported underline subset.
-    pub(super) text_decoration_line: TextDecorationLine,
+    pub(super) text_decoration_line: TextDecorationLines,
+    pub(super) text_decoration_color: TextDecorationColor,
+    pub(super) text_decoration_style: TextDecorationStyle,
+    pub(super) text_decoration_thickness: TextDecorationThickness,
+    pub(super) text_underline_position: TextUnderlinePosition,
+    pub(super) text_underline_offset: Option<LengthPercentage>,
 
     /// Optional width property. Not inherited. `None` represents `auto`.
     pub(super) width: Option<LengthPercentage>,
@@ -444,9 +450,33 @@ impl ComputedStyle {
         self.z_index
     }
 
-    /// Returns the computed `text-decoration-line` keyword.
-    pub fn text_decoration_line(&self) -> TextDecorationLine {
+    /// Returns the computed `text-decoration-line` keyword set.
+    pub fn text_decoration_line(&self) -> TextDecorationLines {
         self.text_decoration_line
+    }
+
+    /// The used color of lines originating here, including `currentcolor`.
+    pub fn text_decoration_color(&self) -> (u8, u8, u8, u8) {
+        match self.text_decoration_color {
+            TextDecorationColor::CurrentColor => self.color(),
+            TextDecorationColor::Rgba(color) => color,
+        }
+    }
+
+    pub fn text_decoration_style(&self) -> TextDecorationStyle {
+        self.text_decoration_style
+    }
+
+    pub fn text_decoration_thickness(&self) -> TextDecorationThickness {
+        self.text_decoration_thickness
+    }
+
+    pub fn text_underline_offset(&self) -> Option<LengthPercentage> {
+        self.text_underline_offset
+    }
+
+    pub fn text_underline_position(&self) -> TextUnderlinePosition {
+        self.text_underline_position
     }
 
     /// Returns the computed `width`; `None` represents `auto`.
@@ -594,6 +624,21 @@ impl ComputedStyle {
             }
             PropertyId::TextDecorationLine => {
                 ComputedValue::TextDecorationLine(self.text_decoration_line)
+            }
+            PropertyId::TextDecorationColor => {
+                ComputedValue::TextDecorationColor(self.text_decoration_color)
+            }
+            PropertyId::TextDecorationStyle => {
+                ComputedValue::TextDecorationStyle(self.text_decoration_style)
+            }
+            PropertyId::TextDecorationThickness => {
+                ComputedValue::TextDecorationThickness(self.text_decoration_thickness)
+            }
+            PropertyId::TextUnderlinePosition => {
+                ComputedValue::TextUnderlinePosition(self.text_underline_position)
+            }
+            PropertyId::TextUnderlineOffset => {
+                ComputedValue::LengthPercentageOrAuto(self.text_underline_offset)
             }
             PropertyId::Width => ComputedValue::LengthPercentageOrAuto(self.width),
             PropertyId::ColumnRuleWidth

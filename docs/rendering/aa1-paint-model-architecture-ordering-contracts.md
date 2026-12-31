@@ -91,7 +91,7 @@ current frame's visual output for the supported subset:
 - outlines for the AA4 supported subset
 - list markers
 - inline text fragments
-- text decoration for the AA5 supported underline subset
+- text decoration for the [AM9 subset](am9-text-decoration.md)
 - inline-block subtree painting at inline fragment positions
 - replaced fragments and form-control visuals
 - image/fallback visuals
@@ -162,9 +162,9 @@ preorder. The supported order inside each visited box is:
 6. paint child subtrees in layout child order
 7. paint the outline for the AA4 supported subset
 
-Inline content is ordered by the layout inline fragment sequence. For the AA5
-supported subset, decorated text fragments emit text first and then a
-text-decoration primitive. Inline-block and replaced fragments are painted at
+Inline content is ordered by the layout inline fragment sequence. For the
+[AM9 subset](am9-text-decoration.md), underlines and overlines precede each
+text primitive, and line-throughs follow it. Inline-block and replaced fragments are painted at
 their inline fragment positions; the later recursive child walk skips those
 boxes in the outer subtree so they are not emitted twice.
 

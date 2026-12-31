@@ -57,7 +57,7 @@ deterministic, documented paint model for the current supported subset:
 - physical solid rectangular borders for the AA3 supported longhand subset;
 - rectangular paint-only outlines for the AA4 supported longhand subset;
 - list markers exposed by layout;
-- underline-only text decoration for the AA5 supported text-fragment subset;
+- underline, overline and line-through for the [AM9 text-fragment subset](am9-text-decoration.md);
 - inline text, inline boxes, replaced fragments, images, and current
   text-control visuals;
 - layout-owned overflow clipping applied to contents and descendants;
@@ -167,8 +167,8 @@ For each paintable layout box, the supported AA order is:
 7. box outline.
 
 Inline formatting content follows layout-owned inline fragment order. For the
-AA5 supported text-decoration subset, decorated text fragments emit text first
-and then text decoration. Inline-block and replaced fragments paint at their
+[AM9 subset](am9-text-decoration.md), underline and overline paint before text,
+and line-through paints afterward. Inline-block and replaced fragments paint at their
 inline fragment positions, and the outer child walk avoids emitting them twice.
 
 This order is the supported Borrowser AA subset. It is not full CSS painting
@@ -262,7 +262,7 @@ The AA paint model deliberately excludes:
 - scrollbars and scroll offset painting;
 - border radius, border images, and unsupported border styles;
 - outline offset, unsupported outline styles, and rounded outline geometry;
-- text decoration beyond the AA5 underline-only text-fragment subset;
+- text decoration beyond the [AM9 subset](am9-text-decoration.md);
 - advanced background images, repeat, positioning, sizing, attachment, and
   multiple backgrounds;
 - pixel-perfect, screenshot, raster, or platform-dependent visual regression

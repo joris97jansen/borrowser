@@ -158,9 +158,9 @@ pub use specified::{
     SpecifiedLengthPercentageOrNone, SpecifiedLengthUnit, SpecifiedOutlineStyle,
     SpecifiedOutlineStyleKeyword, SpecifiedOverflow, SpecifiedOverflowKeyword, SpecifiedPercentage,
     SpecifiedPosition, SpecifiedPositionKeyword, SpecifiedPropertyValue,
-    SpecifiedTextDecorationLine, SpecifiedTextDecorationLineKeyword, SpecifiedValue,
-    SpecifiedValueLimits, SpecifiedValueParseError, SpecifiedValueParseErrorKind, SpecifiedZIndex,
-    SpecifiedZIndexValue, expand_shorthand_declaration, parse_specified_declaration_value,
+    SpecifiedTextDecorationThickness, SpecifiedValue, SpecifiedValueLimits,
+    SpecifiedValueParseError, SpecifiedValueParseErrorKind, SpecifiedZIndex, SpecifiedZIndexValue,
+    expand_shorthand_declaration, parse_specified_declaration_value,
     parse_specified_declaration_value_with_limits, parse_specified_value,
     parse_specified_value_with_limits, shorthand_expansion_debug_snapshot,
 };
@@ -218,6 +218,7 @@ pub use values::{
     CssFunctionValue, CssHexColor, CssIntegerValue, CssKeywordValue, CssLengthPercentageValue,
     CssLengthUnit, CssLengthValue, CssNumberScalar, CssNumberValue, CssPercentageValue,
     CssStringValue, CssUrlValue, CssWideKeyword, CssWideKeywordValue, Display, Float, Length,
-    LengthPercentage, OutlineStyle, Overflow, Percentage, Position, TextDecorationLine, ZIndex,
-    parse_color, parse_length,
+    LengthPercentage, OutlineStyle, Overflow, Percentage, Position, TextDecorationColor,
+    TextDecorationLine, TextDecorationLines, TextDecorationStyle, TextDecorationThickness,
+    TextUnderlinePosition, ZIndex, parse_color, parse_length,
 };

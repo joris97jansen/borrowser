@@ -1,11 +1,15 @@
 use crate::values::{AdvancedLayoutValueKind, ComputedAdvancedLayoutValue};
 use crate::{
     InitialStyleValue, PropertyComputedValueKind, PropertyId,
-    specified::{SpecifiedFontWeight, SpecifiedLineHeight, SpecifiedPropertyValue, SpecifiedValue},
+    specified::{
+        SpecifiedFontWeight, SpecifiedLineHeight, SpecifiedPropertyValue,
+        SpecifiedTextDecorationThickness, SpecifiedValue,
+    },
     values::{
         BorderStyle, BreakBetween, BreakInside, Clear, Display, Float, FontFamilyList, FontStyle,
         FontWeight, Length, LengthPercentage, LineHeight, OutlineStyle, Overflow, OverflowWrap,
-        Position, TextAlign, TextDecorationLine, TextTransform, VerticalAlign, WhiteSpace,
+        Position, TextAlign, TextDecorationColor, TextDecorationLines, TextDecorationStyle,
+        TextDecorationThickness, TextTransform, TextUnderlinePosition, VerticalAlign, WhiteSpace,
         WordBreak, ZIndex,
     },
 };
@@ -13,10 +17,9 @@ use crate::{
 use super::{
     format::format_length,
     normalize::{
-        normalize_border_style, normalize_color, normalize_length,
+        normalize_border_style, normalize_color, normalize_length, normalize_length_percentage,
         normalize_length_percentage_or_auto, normalize_length_percentage_or_none,
-        normalize_line_height, normalize_outline_style, normalize_text_decoration_line,
-        normalize_z_index,
+        normalize_line_height, normalize_outline_style, normalize_z_index,
     },
 };
 
@@ -26,7 +29,11 @@ pub enum ComputedValue {
     AdvancedLayout(ComputedAdvancedLayoutValue),
     BorderStyle(BorderStyle),
     OutlineStyle(OutlineStyle),
-    TextDecorationLine(TextDecorationLine),
+    TextDecorationLine(TextDecorationLines),
+    TextDecorationColor(TextDecorationColor),
+    TextDecorationStyle(TextDecorationStyle),
+    TextDecorationThickness(TextDecorationThickness),
+    TextUnderlinePosition(TextUnderlinePosition),
     FontFamily(FontFamilyList),
     FontStyle(FontStyle),
     FontWeight(FontWeight),
@@ -59,6 +66,10 @@ impl ComputedValue {
             Self::BorderStyle(_) => ComputedValueDiscriminant::BorderStyle,
             Self::OutlineStyle(_) => ComputedValueDiscriminant::OutlineStyle,
             Self::TextDecorationLine(_) => ComputedValueDiscriminant::TextDecorationLine,
+            Self::TextDecorationColor(_) => ComputedValueDiscriminant::TextDecorationColor,
+            Self::TextDecorationStyle(_) => ComputedValueDiscriminant::TextDecorationStyle,
+            Self::TextDecorationThickness(_) => ComputedValueDiscriminant::TextDecorationThickness,
+            Self::TextUnderlinePosition(_) => ComputedValueDiscriminant::TextUnderlinePosition,
             Self::FontFamily(_) => ComputedValueDiscriminant::FontFamily,
             Self::FontStyle(_) => ComputedValueDiscriminant::FontStyle,
             Self::FontWeight(_) => ComputedValueDiscriminant::FontWeight,
@@ -91,7 +102,19 @@ impl ComputedValue {
             InitialStyleValue::BorderStyleNone => Self::BorderStyle(BorderStyle::None),
             InitialStyleValue::OutlineStyleNone => Self::OutlineStyle(OutlineStyle::None),
             InitialStyleValue::TextDecorationLineNone => {
-                Self::TextDecorationLine(TextDecorationLine::None)
+                Self::TextDecorationLine(TextDecorationLines::NONE)
+            }
+            InitialStyleValue::CurrentColor => {
+                Self::TextDecorationColor(TextDecorationColor::CurrentColor)
+            }
+            InitialStyleValue::TextDecorationStyleSolid => {
+                Self::TextDecorationStyle(TextDecorationStyle::Solid)
+            }
+            InitialStyleValue::TextDecorationThicknessAuto => {
+                Self::TextDecorationThickness(TextDecorationThickness::Auto)
+            }
+            InitialStyleValue::TextUnderlinePositionAuto => {
+                Self::TextUnderlinePosition(TextUnderlinePosition::Auto)
             }
             InitialStyleValue::ColorBlack => Self::Color((0, 0, 0, 255)),
             InitialStyleValue::TransparentColor => Self::Color((0, 0, 0, 0)),
@@ -152,9 +175,33 @@ impl ComputedValue {
             SpecifiedValue::OutlineStyle(outline_style) => {
                 Self::OutlineStyle(normalize_outline_style(outline_style.keyword()))
             }
-            SpecifiedValue::TextDecorationLine(text_decoration_line) => Self::TextDecorationLine(
-                normalize_text_decoration_line(text_decoration_line.keyword()),
+            SpecifiedValue::TextDecorationLine { lines, .. } => Self::TextDecorationLine(*lines),
+            SpecifiedValue::TextDecorationColor { color, .. } => Self::TextDecorationColor(
+                color
+                    .as_ref()
+                    .map_or(TextDecorationColor::CurrentColor, |color| {
+                        TextDecorationColor::Rgba(normalize_color(color))
+                    }),
             ),
+            SpecifiedValue::TextDecorationStyle { keyword, .. } => {
+                Self::TextDecorationStyle(*keyword)
+            }
+            SpecifiedValue::TextDecorationThickness(thickness) => {
+                Self::TextDecorationThickness(match thickness {
+                    SpecifiedTextDecorationThickness::Auto { .. } => TextDecorationThickness::Auto,
+                    SpecifiedTextDecorationThickness::FromFont { .. } => {
+                        TextDecorationThickness::FromFont
+                    }
+                    SpecifiedTextDecorationThickness::LengthPercentage(value) => {
+                        TextDecorationThickness::LengthPercentage(normalize_length_percentage(
+                            property, value, basis,
+                        )?)
+                    }
+                })
+            }
+            SpecifiedValue::TextUnderlinePosition { keyword, .. } => {
+                Self::TextUnderlinePosition(*keyword)
+            }
             SpecifiedValue::FontFamily { families, .. } => Self::FontFamily(families.clone()),
             SpecifiedValue::FontWeight(value) => Self::FontWeight(match value {
                 SpecifiedFontWeight::Normal { .. } => FontWeight::NORMAL,
@@ -254,7 +301,26 @@ impl ComputedValue {
             }
             Self::BorderStyle(style) => border_style_keyword(style).to_string(),
             Self::OutlineStyle(style) => outline_style_keyword(style).to_string(),
-            Self::TextDecorationLine(line) => text_decoration_line_keyword(line).to_string(),
+            Self::TextDecorationLine(lines) => {
+                let mut out = String::new();
+                lines.write_css_text(&mut out).expect("write to string");
+                out
+            }
+            Self::TextDecorationColor(TextDecorationColor::CurrentColor) => {
+                "currentcolor".to_owned()
+            }
+            Self::TextDecorationColor(TextDecorationColor::Rgba(color)) => {
+                Self::Color(color).to_debug_label()
+            }
+            Self::TextDecorationStyle(style) => style.as_css_keyword().to_owned(),
+            Self::TextDecorationThickness(TextDecorationThickness::Auto) => "auto".to_owned(),
+            Self::TextDecorationThickness(TextDecorationThickness::FromFont) => {
+                "from-font".to_owned()
+            }
+            Self::TextDecorationThickness(TextDecorationThickness::LengthPercentage(value)) => {
+                format_length_percentage(value)
+            }
+            Self::TextUnderlinePosition(position) => position.as_css_keyword().to_owned(),
             Self::FontFamily(ref families) => families.to_css_text(),
             Self::FontWeight(weight) => weight.number().to_string(),
             Self::LineHeight(LineHeight::Normal) => "normal".to_owned(),
@@ -349,6 +415,10 @@ pub enum ComputedValueDiscriminant {
     BorderStyle,
     OutlineStyle,
     TextDecorationLine,
+    TextDecorationColor,
+    TextDecorationStyle,
+    TextDecorationThickness,
+    TextUnderlinePosition,
     FontFamily,
     FontStyle,
     FontWeight,
@@ -380,6 +450,10 @@ impl ComputedValueDiscriminant {
             Self::BorderStyle => "border-style",
             Self::OutlineStyle => "outline-style",
             Self::TextDecorationLine => "text-decoration-line",
+            Self::TextDecorationColor => "text-decoration-color",
+            Self::TextDecorationStyle => "text-decoration-style",
+            Self::TextDecorationThickness => "text-decoration-thickness",
+            Self::TextUnderlinePosition => "text-underline-position",
             Self::FontFamily => "font-family",
             Self::FontStyle => "font-style",
             Self::FontWeight => "font-weight",
@@ -425,6 +499,18 @@ pub(super) fn computed_value_discriminant(
         PropertyComputedValueKind::TextDecorationLineKeyword => {
             ComputedValueDiscriminant::TextDecorationLine
         }
+        PropertyComputedValueKind::TextDecorationColor => {
+            ComputedValueDiscriminant::TextDecorationColor
+        }
+        PropertyComputedValueKind::TextDecorationStyle => {
+            ComputedValueDiscriminant::TextDecorationStyle
+        }
+        PropertyComputedValueKind::TextDecorationThickness => {
+            ComputedValueDiscriminant::TextDecorationThickness
+        }
+        PropertyComputedValueKind::TextUnderlinePosition => {
+            ComputedValueDiscriminant::TextUnderlinePosition
+        }
         PropertyComputedValueKind::FontFamily => ComputedValueDiscriminant::FontFamily,
         PropertyComputedValueKind::FontStyle => ComputedValueDiscriminant::FontStyle,
         PropertyComputedValueKind::FontWeight => ComputedValueDiscriminant::FontWeight,
@@ -465,13 +551,6 @@ fn outline_style_keyword(style: OutlineStyle) -> &'static str {
     match style {
         OutlineStyle::None => "none",
         OutlineStyle::Solid => "solid",
-    }
-}
-
-fn text_decoration_line_keyword(line: TextDecorationLine) -> &'static str {
-    match line {
-        TextDecorationLine::None => "none",
-        TextDecorationLine::Underline => "underline",
     }
 }
 

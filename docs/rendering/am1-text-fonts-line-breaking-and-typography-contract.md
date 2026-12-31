@@ -69,8 +69,8 @@ containing a span with the text “Hello” and no declarations of its own.
 2. The [styled tree](../../crates/css/src/computed/style_tree.rs) pairs the
    text node with the parent style. Layout's [inline context](../../crates/layout/src/inline/tokens.rs)
    carries the block's underline through the span. Descendant `none` leaves
-   it active. AA5 decorates text fragments only, excluding atomic inline and
-   replaced fragments. CSS Text Decoration 3 §2 distinguishes propagation
+   it active. [AM9](am9-text-decoration.md) decorates text fragments,
+   excluding atomic inline and replaced fragments. CSS Text Decoration 3 §2 distinguishes propagation
    through boxes from inheritance.
 3. Layout's frame-local [TextMeasurer](../../crates/layout/src/text.rs)
    takes computed style and returns widths and line heights in CSS pixels.
@@ -85,9 +85,9 @@ containing a span with the text “Hello” and no declarations of its own.
    measured advances and font-table metrics through Layout's text input.
 4. Layout [aligns fragments](../../crates/layout/src/inline/engine/line.rs)
    to the line baseline and keeps advance and paint rectangles distinct.
-   It supplies fragment color, thickness and offset for the underline.
-   Paint uses the paint rectangle's top plus ascent and baseline shift,
-   then adds the underline offset. The rectangle supplies the horizontal span.
+   It carries the originating box's color, thickness and font-derived offset
+   on each fragment. Paint places the underline relative to the final fragment
+   baseline. The paint rectangle supplies the horizontal span.
 
 [Height refinement](../../crates/layout/src/inline/refine.rs) builds temporary
 lines. Neither `LayoutPhaseOutput` nor retained layout boxes store those lines
@@ -98,10 +98,8 @@ for fresh placements. The semantic text primitive carries source, rectangle,
 string, color and font size. Immediate drawing separately uses an egui
 proportional font at the fragment's top left.
 
-Both Paint paths follow [AA5 paint order](aa5-text-decoration-rendering-subset.md#paint-order)
-for a visible underline. Text comes first, then the underline. CSS 2.2
-Appendix E.2 places underlines before text. This ordering difference remains
-a limitation of the current subset.
+Both Paint paths follow [AM9 paint order](am9-text-decoration.md#paint-and-inspection).
+Underline and overline precede the text. Line-through follows it.
 
 ### Whitespace and narrow lines
 

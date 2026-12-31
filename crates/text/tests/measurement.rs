@@ -87,6 +87,7 @@ fn extracts_metrics_and_scales_measurement_with_computed_font_size() {
             cap_height: 14.4,
             underline_position: -2.2,
             underline_thickness: 1.2,
+            underline_from_font: true,
         }
     );
     let smaller = measure_text(&fonts, &size(10.0), "AB");

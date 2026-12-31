@@ -410,7 +410,11 @@ fn property_computed_kind_label(kind: PropertyComputedValueKind) -> &'static str
         }
         PropertyComputedValueKind::FontStyle => kind.as_debug_label(),
         PropertyComputedValueKind::FontWeight => kind.as_debug_label(),
-        PropertyComputedValueKind::LineHeight => kind.as_debug_label(),
+        PropertyComputedValueKind::LineHeight
+        | PropertyComputedValueKind::TextDecorationColor
+        | PropertyComputedValueKind::TextDecorationStyle
+        | PropertyComputedValueKind::TextDecorationThickness
+        | PropertyComputedValueKind::TextUnderlinePosition => kind.as_debug_label(),
         PropertyComputedValueKind::OverflowWrap => kind.as_debug_label(),
         PropertyComputedValueKind::TextAlign => kind.as_debug_label(),
         PropertyComputedValueKind::VerticalAlign => kind.as_debug_label(),

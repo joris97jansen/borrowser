@@ -16,15 +16,6 @@ const POSITION_VALUES: &[&str] = &[
     "static", "relative", "absolute", "fixed", "sticky", "center",
 ];
 
-const TEXT_DECORATION_LINE_VALUES: &[&str] = &[
-    "none",
-    "underline",
-    "overline",
-    "line-through",
-    "blink",
-    "bogus",
-];
-
 const COLOR_VALUES: &[&str] = &[
     "red",
     "#112233",
@@ -141,15 +132,44 @@ fn synthesized_value_for_property(
             }
         }
         PropertySpecifiedValueKind::TextDecorationLineKeyword => {
-            if valid_bias {
-                cursor
-                    .choose_str(&TEXT_DECORATION_LINE_VALUES[..2])
-                    .to_string()
+            let cases: &[&str] = if valid_bias {
+                &["none", "underline", "blink", "overline line-through"]
             } else {
-                cursor
-                    .choose_str(&TEXT_DECORATION_LINE_VALUES[2..])
-                    .to_string()
-            }
+                &["none underline", "underline underline", "unknown"]
+            };
+            cursor.choose_str(cases).to_string()
+        }
+        PropertySpecifiedValueKind::TextDecorationColor => {
+            let cases: &[&str] = if valid_bias {
+                &["currentcolor", "red", "#0f0"]
+            } else {
+                &["invalid", "2px"]
+            };
+            cursor.choose_str(cases).to_string()
+        }
+        PropertySpecifiedValueKind::TextDecorationStyle => {
+            let cases: &[&str] = if valid_bias {
+                &["solid", "double"]
+            } else {
+                &["none", "invalid"]
+            };
+            cursor.choose_str(cases).to_string()
+        }
+        PropertySpecifiedValueKind::TextDecorationThickness => {
+            let cases: &[&str] = if valid_bias {
+                &["auto", "from-font", "2px", "10%"]
+            } else {
+                &["-2px", "-10%", "none"]
+            };
+            cursor.choose_str(cases).to_string()
+        }
+        PropertySpecifiedValueKind::TextUnderlinePosition => {
+            let cases: &[&str] = if valid_bias {
+                &["auto", "from-font", "under"]
+            } else {
+                &["left", "under auto"]
+            };
+            cursor.choose_str(cases).to_string()
         }
         PropertySpecifiedValueKind::FontFamily => {
             let cases: &[&str] = if valid_bias {

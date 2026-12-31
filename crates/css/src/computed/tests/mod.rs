@@ -19,7 +19,7 @@ use crate::{
     try_compute_document_styles_for_invalidation_plan_with_limits as try_compute_document_styles_for_invalidation_plan_with_limits_with_environment,
     values::{
         BorderStyle, Display, Length, LengthPercentage, OutlineStyle, Overflow, Percentage,
-        Position, TextDecorationLine, ZIndex,
+        Position, TextDecorationLines, ZIndex,
     },
 };
 use crate::{StyleChangeFacts, classify_style_invalidation};

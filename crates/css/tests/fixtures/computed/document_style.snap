@@ -88,6 +88,11 @@ element[0]: selector-id=1 namespace=html name="main"
   column-rule-style: none
   column-rule-color: currentcolor
   vertical-align: baseline
+  text-decoration-color: currentcolor
+  text-decoration-style: solid
+  text-decoration-thickness: auto
+  text-underline-offset: auto
+  text-underline-position: auto
 element[1]: selector-id=2 namespace=html name="span"
   background-color: rgba(0, 255, 0, 255)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -176,6 +181,11 @@ element[1]: selector-id=2 namespace=html name="span"
   column-rule-style: none
   column-rule-color: currentcolor
   vertical-align: baseline
+  text-decoration-color: currentcolor
+  text-decoration-style: solid
+  text-decoration-thickness: auto
+  text-underline-offset: auto
+  text-underline-position: auto
 element[2]: selector-id=3 namespace=html name="button"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -264,3 +274,8 @@ element[2]: selector-id=3 namespace=html name="button"
   column-rule-style: none
   column-rule-color: currentcolor
   vertical-align: baseline
+  text-decoration-color: currentcolor
+  text-decoration-style: solid
+  text-decoration-thickness: auto
+  text-underline-offset: auto
+  text-underline-position: auto

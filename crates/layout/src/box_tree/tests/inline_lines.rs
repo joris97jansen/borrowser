@@ -25,8 +25,7 @@ fn line_text(line: &LineBox<'_, '_>) -> String {
         .collect()
 }
 
-#[test]
-fn am4_selected_face_advances_and_metrics_drive_inline_lines() {
+fn fixture_font_catalog() -> ::text::fonts::FontCatalog {
     use ::text::fonts::{FontCatalog, FontFace, FontFaceData, FontFaceId};
     use css::values::{FontStyle, FontWeight, GenericFontFamily};
 
@@ -35,7 +34,7 @@ fn am4_selected_face_advances_and_metrics_drive_inline_lines() {
         0,
     )
     .unwrap();
-    let fonts = FontCatalog::with_face_data(
+    FontCatalog::with_face_data(
         [(
             FontFace {
                 id: FontFaceId(1),
@@ -47,7 +46,12 @@ fn am4_selected_face_advances_and_metrics_drive_inline_lines() {
         )],
         [(GenericFontFamily::SansSerif, "Test Metrics".into())],
     )
-    .unwrap();
+    .unwrap()
+}
+
+#[test]
+fn am4_selected_face_advances_and_metrics_drive_inline_lines() {
+    let fonts = fixture_font_catalog();
     let measurer = crate::FontTextMeasurer::new(&fonts);
     for (width, content, expected, advance) in [
         ("34px", "AA AA", &["AA AA"][..], 26.0),
@@ -151,14 +155,14 @@ fn al7_wraps_at_spaces_and_preserves_nested_inline_ownership() {
         "  line=0 x=4.00 y=4.00 w=15.00 h=12.00 baseline=13.00 ascent=9.00 descent=3.00 end=soft-wrap align-offset=0.00\n",
         "    inline box=b2 first=true last=false advance=(x=4.00 y=4.00 w=15.00 h=12.00) paint=(x=4.00 y=5.00 w=15.00 h=10.00) baseline=13.00 vertical-align=baseline ascent=9.00 descent=3.00 line-height=normal used=12.00 font-ascent=8.00 font-descent=2.00 leading=2.00\n",
         "    inline box=b3 first=true last=false advance=(x=4.00 y=4.00 w=15.00 h=12.00) paint=(x=4.00 y=5.00 w=15.00 h=10.00) baseline=13.00 vertical-align=baseline ascent=9.00 descent=3.00 line-height=normal used=12.00 font-ascent=8.00 font-descent=2.00 leading=2.00\n",
-        "    text box=b4 container=b3 bytes=3 advance=(x=4.00 y=4.00 w=15.00 h=12.00) paint=(x=4.00 y=4.00 w=15.00 h=12.00) baseline=13.00 vertical-align=baseline ascent=9.00 descent=3.00 line-height=normal used=12.00 font-ascent=8.00 font-descent=2.00 leading=2.00\n",
+        "    text box=b4 container=b3 bytes=3 decoration=underline origin=b2 style=solid rgba=0,0,238,255 offset=1.00 thickness=1.00 advance=(x=4.00 y=4.00 w=15.00 h=12.00) paint=(x=4.00 y=4.00 w=15.00 h=12.00) baseline=13.00 vertical-align=baseline ascent=9.00 descent=3.00 line-height=normal used=12.00 font-ascent=8.00 font-descent=2.00 leading=2.00\n",
         "  line=1 x=4.00 y=16.00 w=15.00 h=12.00 baseline=25.00 ascent=9.00 descent=3.00 end=soft-wrap align-offset=0.00\n",
         "    inline box=b2 first=false last=false advance=(x=4.00 y=16.00 w=15.00 h=12.00) paint=(x=4.00 y=17.00 w=15.00 h=10.00) baseline=25.00 vertical-align=baseline ascent=9.00 descent=3.00 line-height=normal used=12.00 font-ascent=8.00 font-descent=2.00 leading=2.00\n",
         "    inline box=b3 first=false last=true advance=(x=4.00 y=16.00 w=15.00 h=12.00) paint=(x=4.00 y=17.00 w=15.00 h=10.00) baseline=25.00 vertical-align=baseline ascent=9.00 descent=3.00 line-height=normal used=12.00 font-ascent=8.00 font-descent=2.00 leading=2.00\n",
-        "    text box=b4 container=b3 bytes=3 advance=(x=4.00 y=16.00 w=15.00 h=12.00) paint=(x=4.00 y=16.00 w=15.00 h=12.00) baseline=25.00 vertical-align=baseline ascent=9.00 descent=3.00 line-height=normal used=12.00 font-ascent=8.00 font-descent=2.00 leading=2.00\n",
+        "    text box=b4 container=b3 bytes=3 decoration=underline origin=b2 style=solid rgba=0,0,238,255 offset=1.00 thickness=1.00 advance=(x=4.00 y=16.00 w=15.00 h=12.00) paint=(x=4.00 y=16.00 w=15.00 h=12.00) baseline=25.00 vertical-align=baseline ascent=9.00 descent=3.00 line-height=normal used=12.00 font-ascent=8.00 font-descent=2.00 leading=2.00\n",
         "  line=2 x=4.00 y=28.00 w=40.00 h=12.00 baseline=37.00 ascent=9.00 descent=3.00 end=soft-wrap align-offset=0.00\n",
         "    inline box=b2 first=false last=true advance=(x=4.00 y=28.00 w=40.00 h=12.00) paint=(x=4.00 y=29.00 w=40.00 h=10.00) baseline=37.00 vertical-align=baseline ascent=9.00 descent=3.00 line-height=normal used=12.00 font-ascent=8.00 font-descent=2.00 leading=2.00\n",
-        "    text box=b5 container=b2 bytes=8 advance=(x=4.00 y=28.00 w=40.00 h=12.00) paint=(x=4.00 y=28.00 w=40.00 h=12.00) baseline=37.00 vertical-align=baseline ascent=9.00 descent=3.00 line-height=normal used=12.00 font-ascent=8.00 font-descent=2.00 leading=2.00\n",
+        "    text box=b5 container=b2 bytes=8 decoration=underline origin=b2 style=solid rgba=0,0,238,255 offset=1.00 thickness=1.00 advance=(x=4.00 y=28.00 w=40.00 h=12.00) paint=(x=4.00 y=28.00 w=40.00 h=12.00) baseline=37.00 vertical-align=baseline ascent=9.00 descent=3.00 line-height=normal used=12.00 font-ascent=8.00 font-descent=2.00 leading=2.00\n",
         "  line=3 x=4.00 y=40.00 w=5.00 h=12.00 baseline=49.00 ascent=9.00 descent=3.00 end=end-of-content align-offset=0.00\n",
         "    text box=b6 container=b1 bytes=1 advance=(x=4.00 y=40.00 w=5.00 h=12.00) paint=(x=4.00 y=40.00 w=5.00 h=12.00) baseline=49.00 vertical-align=baseline ascent=9.00 descent=3.00 line-height=normal used=12.00 font-ascent=8.00 font-descent=2.00 leading=2.00\n",
     );
@@ -176,11 +180,8 @@ fn al7_wraps_at_spaces_and_preserves_nested_inline_ownership() {
         );
         for line in &lines[..3] {
             assert!(matches!(
-                line.fragments.last().unwrap().kind,
-                InlineFragment::Text {
-                    decoration: Some(_),
-                    ..
-                }
+                &line.fragments.last().unwrap().kind,
+                InlineFragment::Text { decorations, .. } if decorations.iter().count() == 1
             ));
         }
         let hit = crate::hit_test(owner, (5.0, 17.0), &TestMeasurer).unwrap();
@@ -1491,4 +1492,77 @@ fn am8_atomic_vertical_align_uses_margin_edges_and_minimizes_line_height() {
     let snapshot = output.to_inline_lines_debug_snapshot(&TestMeasurer);
     assert!(snapshot.contains("baseline=30.00 vertical-align=top"));
     assert!(snapshot.contains("baseline=30.00 vertical-align=bottom"));
+}
+
+#[test]
+fn am9_decoration_geometry_uses_the_origin_font() {
+    use css::TextDecorationLine::{LineThrough, Overline, Underline};
+
+    let fonts = fixture_font_catalog();
+    let font_measurer = crate::FontTextMeasurer::new(&fonts);
+    for (position, offset, measurer, expected_underline, expected_thickness, expected_overline) in [
+        (
+            "from-font",
+            "auto",
+            &font_measurer as &dyn crate::TextMeasurer,
+            2.2,
+            1.2,
+            -15.0,
+        ),
+        ("from-font", "-5%", &font_measurer, 1.2, 1.2, -15.0),
+        ("auto", "-2px", &font_measurer, -2.0, 1.2, -15.0),
+        ("under", "1px", &font_measurer, 5.0, 1.2, -15.0),
+        ("from-font", "auto", &TestMeasurer, 2.0, 1.0, -16.0),
+        ("from-font", "0px", &TestMeasurer, 0.0, 1.0, -16.0),
+        ("from-font", "-2px", &TestMeasurer, -2.0, 1.0, -16.0),
+    ] {
+        let dom = doc(vec![element(
+            2,
+            "div",
+            vec![
+                ("font-size", "20px"),
+                ("color", "red"),
+                ("text-decoration-line", "underline overline line-through"),
+                ("text-decoration-thickness", "from-font"),
+                ("text-underline-position", position),
+                ("text-underline-offset", offset),
+            ],
+            vec![element(
+                3,
+                "span",
+                vec![
+                    ("font-size", "30px"),
+                    ("color", "blue"),
+                    ("text-decoration-line", "none"),
+                    ("text-decoration-thickness", "7px"),
+                    ("text-underline-offset", "9px"),
+                ],
+                vec![text(4, "A")],
+            )],
+        )]);
+        let styled = css::build_style_tree(&dom, None);
+        let output = layout_document(LayoutPhaseInput::new(&styled, 320.0, measurer, None));
+        let owner = &output.root().children[0];
+        let lines = layout_inline_for_paint(measurer, owner.rect, owner);
+        let fragment = lines[0].fragments.last().unwrap();
+        let InlineFragment::Text { decorations, .. } = &fragment.kind else {
+            panic!("expected inline text");
+        };
+        let sources: Vec<_> = decorations.iter().collect();
+        let [decoration] = sources.as_slice() else {
+            panic!("expected one decorating origin");
+        };
+        assert_eq!(decoration.origin, owner.box_id());
+        assert_eq!(decoration.color, (255, 0, 0, 255));
+        assert_eq!(decoration.thickness, expected_thickness);
+        assert_eq!(
+            decoration.stroke_offsets(Underline).collect::<Vec<_>>(),
+            [expected_underline]
+        );
+        assert_eq!(
+            decoration.stroke_offsets(Overline).collect::<Vec<_>>(),
+            [expected_overline]
+        );
+        assert!(decoration.stroke_offsets(LineThrough).next().unwrap() < 0.0);
+    }
 }

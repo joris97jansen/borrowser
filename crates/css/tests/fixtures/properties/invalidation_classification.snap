@@ -1,6 +1,6 @@
 version: 1
 property-invalidation-classification
-properties: 87
+properties: 92
 property[0]: background-color
   css-impact: paint
   computed-style-projection: paint-only
@@ -1305,4 +1305,79 @@ property[86]: vertical-align
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: true
+  runtime-requires-paint: true
+property[87]: text-decoration-color
+  css-impact: paint
+  computed-style-projection: paint-only
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: false
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: false
+  runtime-requires-paint: true
+property[88]: text-decoration-style
+  css-impact: paint
+  computed-style-projection: paint-only
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: false
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: false
+  runtime-requires-paint: true
+property[89]: text-decoration-thickness
+  css-impact: paint
+  computed-style-projection: paint-only
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: false
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: false
+  runtime-requires-paint: true
+property[90]: text-underline-offset
+  css-impact: inherited-style+paint
+  computed-style-projection: paint-only
+  affects-inherited-style: true
+  affects-box-tree: false
+  affects-layout: false
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: false
+  runtime-requires-paint: true
+property[91]: text-underline-position
+  css-impact: inherited-style+paint
+  computed-style-projection: paint-only
+  affects-inherited-style: true
+  affects-box-tree: false
+  affects-layout: false
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: false
   runtime-requires-paint: true

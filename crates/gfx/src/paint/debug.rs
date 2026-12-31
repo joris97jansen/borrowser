@@ -7,7 +7,7 @@ use super::image_placement::{Offset, PlacedClip, PlacedRect};
 use super::{
     PaintBorder, PaintBorderSide, PaintClipScope, PaintColor, PaintInlineBox, PaintInput,
     PaintListMarker, PaintListMarkerKind, PaintOutline, PaintPrimitive, PaintReplaced,
-    PaintReplacedKind, PaintSource, PaintText, PaintTextDecoration, PaintTextDecorationLine,
+    PaintReplacedKind, PaintSource, PaintText, PaintTextDecoration,
 };
 
 /// Stable paint-owned operation snapshot for visual regression tests.
@@ -60,6 +60,9 @@ impl<'a, 'layout, 'style_tree, 'dom> PaintOperationDebugWriter<'a, 'layout, 'sty
         .expect("write paint operation snapshot");
         use super::sequence::{Event, walk};
         let input = self.input;
+        if input.tree().text_decorations_truncated {
+            self.out.push_str("text-decoration-strokes: truncated\n");
+        }
         if walk(
             input.layout().root(),
             input.artifact(),
@@ -238,10 +241,12 @@ impl<'a, 'layout, 'style_tree, 'dom> PaintOperationDebugWriter<'a, 'layout, 'sty
         self.write_operation_prefix(PaintOrderPhase::InlineFormattingContent, "fill-rect");
         writeln!(
             &mut self.out,
-            " detail=text-decoration source={} rect={} line={} color={} thickness={:.2}",
+            " detail=text-decoration source={} rect={} line={} origin=box#{} style={} color={} thickness={:.2}",
             source_debug_label(decoration.source),
             rectangle_debug_label(decoration.placed_rect(offset)),
-            text_decoration_line_debug_label(decoration.line),
+            decoration.line.as_css_keyword(),
+            decoration.origin.index(),
+            decoration.style.as_css_keyword(),
             color_debug_label(decoration.color),
             decoration.thickness
         )
@@ -340,12 +345,6 @@ fn list_marker_kind_debug_label(kind: PaintListMarkerKind) -> String {
 fn clip_scope_debug_label(scope: PaintClipScope) -> &'static str {
     match scope {
         PaintClipScope::ContentsAndDescendants => "contents-and-descendants",
-    }
-}
-
-fn text_decoration_line_debug_label(line: PaintTextDecorationLine) -> &'static str {
-    match line {
-        PaintTextDecorationLine::Underline => "underline",
     }
 }
 
@@ -499,10 +498,10 @@ mod tests {
                 "  strut text-align=start line-height=normal used=24.00 font-ascent=16.00 font-descent=4.00 leading=4.00\n",
                 "  line=0 x=4.00 y=6.00 w=65.00 h=24.00 baseline=24.00 ascent=18.00 descent=6.00 end=soft-wrap align-offset=0.00\n",
                 "    inline box=b3 first=true last=false advance=(x=4.00 y=6.00 w=65.00 h=24.00) paint=(x=4.00 y=8.00 w=65.00 h=20.00) baseline=24.00 vertical-align=baseline ascent=18.00 descent=6.00 line-height=normal used=24.00 font-ascent=16.00 font-descent=4.00 leading=4.00\n",
-                "    text box=b4 container=b3 bytes=8 advance=(x=5.00 y=6.00 w=64.00 h=24.00) paint=(x=5.00 y=6.00 w=64.00 h=24.00) baseline=24.00 vertical-align=baseline ascent=18.00 descent=6.00 line-height=normal used=24.00 font-ascent=16.00 font-descent=4.00 leading=4.00\n",
+                "    text box=b4 container=b3 bytes=8 decoration=underline origin=b2 style=solid rgba=170,187,204,255 offset=2.00 thickness=1.00 advance=(x=5.00 y=6.00 w=64.00 h=24.00) paint=(x=5.00 y=6.00 w=64.00 h=24.00) baseline=24.00 vertical-align=baseline ascent=18.00 descent=6.00 line-height=normal used=24.00 font-ascent=16.00 font-descent=4.00 leading=4.00\n",
                 "  line=1 x=4.00 y=30.00 w=66.00 h=24.00 baseline=48.00 ascent=18.00 descent=6.00 end=end-of-content align-offset=0.00\n",
                 "    inline box=b3 first=false last=true advance=(x=4.00 y=30.00 w=66.00 h=24.00) paint=(x=4.00 y=32.00 w=66.00 h=20.00) baseline=48.00 vertical-align=baseline ascent=18.00 descent=6.00 line-height=normal used=24.00 font-ascent=16.00 font-descent=4.00 leading=4.00\n",
-                "    text box=b4 container=b3 bytes=8 advance=(x=4.00 y=30.00 w=64.00 h=24.00) paint=(x=4.00 y=30.00 w=64.00 h=24.00) baseline=48.00 vertical-align=baseline ascent=18.00 descent=6.00 line-height=normal used=24.00 font-ascent=16.00 font-descent=4.00 leading=4.00\n",
+                "    text box=b4 container=b3 bytes=8 decoration=underline origin=b2 style=solid rgba=170,187,204,255 offset=2.00 thickness=1.00 advance=(x=4.00 y=30.00 w=64.00 h=24.00) paint=(x=4.00 y=30.00 w=64.00 h=24.00) baseline=48.00 vertical-align=baseline ascent=18.00 descent=6.00 line-height=normal used=24.00 font-ascent=16.00 font-descent=4.00 leading=4.00\n",
             )
         );
         let snapshot = super::super::PaintPhaseInput::new(&layout)
@@ -519,12 +518,12 @@ mod tests {
             "op[2]: phase=overflow-clip-for-contents-and-descendants kind=begin-clip source=(box=1 node=2 anonymous=false) rect=x=7.00 y=11.00 w=120.00 h=62.00 scope=contents-and-descendants\n",
             "op[3]: phase=box-background kind=fill-rect detail=background source=(box=3 node=3 anonymous=false) rect=x=11.00 y=19.00 w=65.00 h=20.00 color=rgba(32,48,64,255)\n",
             "op[4]: phase=box-border kind=fill-rect detail=border-left source=(box=3 node=3 anonymous=false) rect=x=11.00 y=19.00 w=1.00 h=20.00 color=rgba(0,0,0,255)\n",
-            "op[5]: phase=inline-formatting-content kind=draw-text source=(box=2 node=2 anonymous=true) rect=x=12.00 y=17.00 w=64.00 h=24.00 color=rgba(170,187,204,255) font-size=20.00 text=\"AAAAAAAA\"\n",
-            "op[6]: phase=inline-formatting-content kind=fill-rect detail=text-decoration source=(box=2 node=2 anonymous=true) rect=x=12.00 y=37.10 w=64.00 h=1.25 line=underline color=rgba(170,187,204,255) thickness=1.25\n",
+            "op[5]: phase=inline-formatting-content kind=fill-rect detail=text-decoration source=(box=2 node=2 anonymous=true) rect=x=12.00 y=37.00 w=64.00 h=1.00 line=underline origin=box#2 style=solid color=rgba(170,187,204,255) thickness=1.00\n",
+            "op[6]: phase=inline-formatting-content kind=draw-text source=(box=2 node=2 anonymous=true) rect=x=12.00 y=17.00 w=64.00 h=24.00 color=rgba(170,187,204,255) font-size=20.00 text=\"AAAAAAAA\"\n",
             "op[7]: phase=box-background kind=fill-rect detail=background source=(box=3 node=3 anonymous=false) rect=x=11.00 y=43.00 w=66.00 h=20.00 color=rgba(32,48,64,255)\n",
             "op[8]: phase=box-border kind=fill-rect detail=border-right source=(box=3 node=3 anonymous=false) rect=x=75.00 y=43.00 w=2.00 h=20.00 color=rgba(0,0,0,255)\n",
-            "op[9]: phase=inline-formatting-content kind=draw-text source=(box=2 node=2 anonymous=true) rect=x=11.00 y=41.00 w=64.00 h=24.00 color=rgba(170,187,204,255) font-size=20.00 text=\"BBBBBBBB\"\n",
-            "op[10]: phase=inline-formatting-content kind=fill-rect detail=text-decoration source=(box=2 node=2 anonymous=true) rect=x=11.00 y=61.10 w=64.00 h=1.25 line=underline color=rgba(170,187,204,255) thickness=1.25\n",
+            "op[9]: phase=inline-formatting-content kind=fill-rect detail=text-decoration source=(box=2 node=2 anonymous=true) rect=x=11.00 y=61.00 w=64.00 h=1.00 line=underline origin=box#2 style=solid color=rgba(170,187,204,255) thickness=1.00\n",
+            "op[10]: phase=inline-formatting-content kind=draw-text source=(box=2 node=2 anonymous=true) rect=x=11.00 y=41.00 w=64.00 h=24.00 color=rgba(170,187,204,255) font-size=20.00 text=\"BBBBBBBB\"\n",
             "op[11]: phase=box-background kind=fill-rect detail=background source=(box=5 node=4 anonymous=false) rect=x=7.00 y=69.00 w=40.00 h=20.00 color=rgba(112,128,144,255)\n",
             "op[12]: phase=overflow-clip-for-contents-and-descendants kind=end-clip source=(box=1 node=2 anonymous=false) rect=x=7.00 y=11.00 w=120.00 h=62.00 scope=contents-and-descendants\n",
             "op[13]: phase=box-outline kind=fill-rect detail=outline-top source=(box=1 node=2 anonymous=false) rect=x=4.00 y=8.00 w=126.00 h=3.00 color=rgba(160,176,192,255)\n",

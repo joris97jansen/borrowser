@@ -1,8 +1,9 @@
 use std::fmt::Write;
 
-use css::{Display, Length, TextDecorationLine};
+pub use css::TextDecorationLine as PaintTextDecorationLine;
+use css::{Display, Length, TextDecorationStyle};
 use html::internal::Id;
-use layout::inline::{InlineFragment, layout_inline_paint_fragments};
+use layout::inline::{InlineFragment, InlineTextDecorations, layout_inline_paint_fragments};
 use layout::{
     BoxFragmentGeometry, LayoutBox, LayoutPhaseOutput, ListMarker, Rectangle, ReplacedKind,
     TextMeasurer,
@@ -294,6 +295,14 @@ impl<'layout, 'style_tree, 'dom> PaintInput<'layout, 'style_tree, 'dom> {
     }
 }
 
+// Bound the decoration amplification from nested origins across one paint artifact.
+const MAX_TEXT_DECORATION_STROKES: usize = 65_536;
+
+struct DecorationBudget {
+    remaining: usize,
+    truncated: bool,
+}
+
 /// Paint-owned semantic artifact derived from layout output for immediate
 /// painting.
 ///
@@ -313,7 +322,11 @@ impl PaintArtifact {
         measurer: &dyn TextMeasurer,
     ) -> Self {
         Self {
-            tree: PaintTree::from_layout(input.layout_root(), measurer),
+            tree: PaintTree::from_layout(
+                input.layout_root(),
+                measurer,
+                MAX_TEXT_DECORATION_STROKES,
+            ),
             stacking_contexts: StackingContextTree::from_layout(input.layout_root()),
         }
     }
@@ -340,6 +353,7 @@ impl PaintArtifact {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PaintTree {
     root: PaintNode,
+    pub(super) text_decorations_truncated: bool,
 }
 
 impl PaintTree {
@@ -351,14 +365,27 @@ impl PaintTree {
         self.root.node_for_source(source)
     }
 
-    fn from_layout(layout: &LayoutBox<'_, '_>, measurer: &dyn TextMeasurer) -> Self {
+    fn from_layout(
+        layout: &LayoutBox<'_, '_>,
+        measurer: &dyn TextMeasurer,
+        decoration_limit: usize,
+    ) -> Self {
+        let mut budget = DecorationBudget {
+            remaining: decoration_limit,
+            truncated: false,
+        };
+        let root = PaintNode::from_layout(layout, measurer, &mut budget);
         Self {
-            root: PaintNode::from_layout(layout, measurer),
+            root,
+            text_decorations_truncated: budget.truncated,
         }
     }
 
     fn append_debug_snapshot(&self, out: &mut String) -> std::fmt::Result {
         writeln!(out, "paint-tree")?;
+        if self.text_decorations_truncated {
+            writeln!(out, "text-decoration-strokes: truncated")?;
+        }
         self.root.append_debug_snapshot(out, 0)
     }
 }
@@ -398,12 +425,22 @@ impl PaintNode {
             .find_map(|child| child.node_for_source(source))
     }
 
-    fn from_layout(layout: &LayoutBox<'_, '_>, measurer: &dyn TextMeasurer) -> Self {
+    fn from_layout(
+        layout: &LayoutBox<'_, '_>,
+        measurer: &dyn TextMeasurer,
+        decoration_budget: &mut DecorationBudget,
+    ) -> Self {
         let source = PaintSource::from_layout(layout);
         let mut primitives = Vec::new();
         let mut post_primitives = Vec::new();
         if let Some(geometry) = layout.local_fragment_geometry() {
-            append_box_primitives(layout, geometry, measurer, &mut primitives);
+            append_box_primitives(
+                layout,
+                geometry,
+                measurer,
+                &mut primitives,
+                decoration_budget,
+            );
             if let Some(outline) =
                 outline_primitive_from_layout(layout, source, geometry.border_rect)
             {
@@ -414,7 +451,7 @@ impl PaintNode {
         let children = layout
             .children
             .iter()
-            .map(|child| PaintNode::from_layout(child, measurer))
+            .map(|child| PaintNode::from_layout(child, measurer, decoration_budget))
             .collect();
 
         Self {
@@ -557,9 +594,11 @@ impl PaintPrimitive {
                 text.text
             ),
             Self::TextDecoration(decoration) => format!(
-                "text-decoration rect={} line={} color={} thickness={:.2}",
+                "text-decoration rect={} line={} origin=box#{} style={} color={} thickness={:.2}",
                 rectangle_debug_label(decoration.rect),
-                decoration.line.to_debug_label(),
+                decoration.line.as_css_keyword(),
+                decoration.origin.index(),
+                decoration.style.as_css_keyword(),
                 decoration.color.to_debug_label(),
                 decoration.thickness
             ),
@@ -709,8 +748,11 @@ pub struct PaintTextDecoration {
     // Keep the nominal document rectangle for the raw tree. Translation
     // can bring the baseline into a range where the offset is visible.
     baseline: f32,
-    underline_offset: f32,
+    baseline_offset: f32,
+    pub(super) container: Option<usize>,
     pub source: PaintSource,
+    pub origin: layout::BoxId,
+    pub style: TextDecorationStyle,
     pub rect: Rectangle,
     pub line: PaintTextDecorationLine,
     pub color: PaintColor,
@@ -723,20 +765,7 @@ impl PaintTextDecoration {
             y: self.baseline,
             ..self.rect
         };
-        offset.plus([0., self.underline_offset]).place(anchor)
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PaintTextDecorationLine {
-    Underline,
-}
-
-impl PaintTextDecorationLine {
-    fn to_debug_label(self) -> &'static str {
-        match self {
-            Self::Underline => "underline",
-        }
+        offset.plus([0., self.baseline_offset]).place(anchor)
     }
 }
 
@@ -804,6 +833,7 @@ fn append_box_primitives(
     geometry: BoxFragmentGeometry,
     measurer: &dyn TextMeasurer,
     primitives: &mut Vec<PaintPrimitive>,
+    decoration_budget: &mut DecorationBudget,
 ) {
     let BoxFragmentGeometry {
         border_rect,
@@ -833,7 +863,7 @@ fn append_box_primitives(
             }));
         }
     } else {
-        append_inline_primitives(layout, measurer, primitives);
+        append_inline_primitives(layout, measurer, primitives, decoration_budget);
     }
 }
 
@@ -1085,6 +1115,7 @@ fn append_inline_primitives(
     layout: &LayoutBox<'_, '_>,
     measurer: &dyn TextMeasurer,
     primitives: &mut Vec<PaintPrimitive>,
+    decoration_budget: &mut DecorationBudget,
 ) {
     if layout.replaced.is_some() {
         return;
@@ -1099,28 +1130,32 @@ fn append_inline_primitives(
                     container,
                     text,
                     style,
-                    decoration,
+                    decorations,
                     ..
                 } => {
-                    primitives.push(PaintPrimitive::Text(PaintText {
+                    let text = PaintText {
                         container: container.map(layout::BoxId::index),
                         source: PaintSource::from_layout(layout),
-                        rect: fragment.paint_rect.rect(),
+                        rect: fragment_rect,
                         text,
                         color: PaintColor::from_rgba(style.color()),
                         font_size_px: font_size_px(style.font_size()),
                         viewport_font: style.depends_on_viewport(css::PropertyId::FontSize),
-                    }));
-                    if let Some(decoration) = decoration
-                        && let Some(primitive) = text_decoration_primitive_from_fragment(
-                            layout,
-                            fragment_rect,
-                            baseline,
-                            decoration,
-                        )
+                    };
+                    if decoration_budget.truncated
+                        || decorations.is_empty()
+                        || fragment_rect.width <= 0.0
                     {
-                        primitives.push(PaintPrimitive::TextDecoration(primitive));
+                        primitives.push(PaintPrimitive::Text(text));
+                        continue;
                     }
+                    append_decorated_text(
+                        primitives,
+                        text,
+                        baseline,
+                        &decorations,
+                        decoration_budget,
+                    );
                 }
                 InlineFragment::Container {
                     layout,
@@ -1162,36 +1197,75 @@ fn append_inline_primitives(
     }
 }
 
-fn text_decoration_primitive_from_fragment(
-    layout: &LayoutBox<'_, '_>,
-    text_rect: Rectangle,
+fn append_decorated_text(
+    primitives: &mut Vec<PaintPrimitive>,
+    text: PaintText,
     baseline: f32,
-    decoration: layout::inline::InlineTextDecoration,
-) -> Option<PaintTextDecoration> {
-    if !matches!(decoration.line, TextDecorationLine::Underline) {
-        return None;
+    decorations: &InlineTextDecorations,
+    budget: &mut DecorationBudget,
+) {
+    let start = primitives.len();
+    let limit = start.saturating_add(budget.remaining);
+    let mut text_index = start;
+    for line in [
+        PaintTextDecorationLine::Underline,
+        PaintTextDecorationLine::Overline,
+        PaintTextDecorationLine::LineThrough,
+    ] {
+        if line == PaintTextDecorationLine::LineThrough {
+            text_index = primitives.len();
+        }
+        if !append_decoration_strokes(primitives, &text, baseline, decorations, line, limit) {
+            // Keep each fragment's strokes together when the artifact reaches its limit.
+            primitives.truncate(start);
+            budget.truncated = true;
+            primitives.push(PaintPrimitive::Text(text));
+            return;
+        }
     }
+    budget.remaining -= primitives.len() - start;
+    primitives.insert(text_index, PaintPrimitive::Text(text));
+}
 
-    if text_rect.width <= 0.0 || decoration.thickness <= 0.0 || decoration.color.3 == 0 {
-        return None;
+fn append_decoration_strokes(
+    primitives: &mut Vec<PaintPrimitive>,
+    text: &PaintText,
+    baseline: f32,
+    decorations: &InlineTextDecorations,
+    line: PaintTextDecorationLine,
+    limit: usize,
+) -> bool {
+    let start = primitives.len();
+    for decoration in decorations.iter() {
+        let color = PaintColor::from_rgba(decoration.color);
+        if !color.is_visible() {
+            continue;
+        }
+        for baseline_offset in decoration.stroke_offsets(line) {
+            if primitives.len() == limit || primitives.try_reserve(1).is_err() {
+                return false;
+            }
+            primitives.push(PaintPrimitive::TextDecoration(PaintTextDecoration {
+                baseline,
+                baseline_offset,
+                container: text.container,
+                source: text.source,
+                origin: decoration.origin,
+                rect: Rectangle {
+                    y: baseline + baseline_offset,
+                    height: decoration.thickness,
+                    ..text.rect
+                },
+                line,
+                color,
+                style: decoration.style,
+                thickness: decoration.thickness,
+            }));
+        }
     }
-
-    let rect = Rectangle {
-        x: text_rect.x,
-        y: baseline + decoration.underline_offset,
-        width: text_rect.width,
-        height: decoration.thickness,
-    };
-
-    Some(PaintTextDecoration {
-        baseline,
-        underline_offset: decoration.underline_offset,
-        source: PaintSource::from_layout(layout),
-        rect,
-        line: PaintTextDecorationLine::Underline,
-        color: PaintColor::from_rgba(decoration.color),
-        thickness: decoration.thickness,
-    })
+    // Draw outer origins first so a nested origin can overlay its own stroke.
+    primitives[start..].reverse();
+    true
 }
 
 impl PaintReplacedKind {
@@ -1261,7 +1335,7 @@ mod tests {
         StackingContextId, StackingContextSource, StackingLayerKind, StackingOrderSlot,
     };
     use super::*;
-    use css::{ComputedStyle, Length, TextDecorationLine};
+    use css::{ComputedStyle, Length, TextDecorationLines};
     use html::{Node, internal::Id};
     use layout::LayoutPhaseInput;
 
@@ -2308,7 +2382,7 @@ mod tests {
     }
 
     #[test]
-    fn paint_tree_emits_text_decoration_after_decorated_text_fragments() {
+    fn paint_tree_emits_underline_before_decorated_text_fragments() {
         let dom = Node::Document {
             id: Id(1),
             doctype: None,
@@ -2338,7 +2412,7 @@ mod tests {
 
         assert_eq!(
             primitive_kinds(node),
-            vec![PaintPrimitiveKind::Text, PaintPrimitiveKind::TextDecoration,]
+            vec![PaintPrimitiveKind::TextDecoration, PaintPrimitiveKind::Text,]
         );
         assert_eq!(
             node.primitives()
@@ -2351,7 +2425,7 @@ mod tests {
             ]
         );
         assert!(matches!(
-            &node.primitives()[0],
+            &node.primitives()[1],
             PaintPrimitive::Text(PaintText { text, .. }) if text == "Hello"
         ));
 
@@ -2366,16 +2440,90 @@ mod tests {
 
         assert_eq!(decoration.line, PaintTextDecorationLine::Underline);
         assert_eq!(decoration.color, PaintColor::from_rgba((255, 0, 0, 255)));
-        assert_eq!(decoration.thickness, 1.25);
+        assert_eq!(decoration.thickness, 1.0);
         assert_eq!(
             decoration.rect,
             Rectangle {
                 x: 4.0,
-                y: 24.1,
+                y: 24.0,
                 width: 40.0,
-                height: 1.25,
+                height: 1.0,
             }
         );
+    }
+
+    #[test]
+    fn am9_decoration_budget_preserves_text_and_complete_stroke_groups() {
+        let element = |id, name, declarations: &[(&str, &str)], children| {
+            html::internal::node_element_from_parts(
+                Id(id),
+                html::internal::html_name(name),
+                Vec::new(),
+                declarations
+                    .iter()
+                    .map(|(name, value)| ((*name).into(), (*value).into()))
+                    .collect(),
+                children,
+            )
+        };
+        let text = |id, value: &str| Node::Text {
+            id: Id(id),
+            text: value.into(),
+        };
+        let underline = [("display", "block"), ("text-decoration-line", "underline")];
+        let dom = Node::Document {
+            id: Id(1),
+            doctype: None,
+            children: vec![
+                element(2, "div", &underline, vec![text(3, "first")]),
+                element(
+                    4,
+                    "div",
+                    &[
+                        ("display", "block"),
+                        ("text-decoration-line", "underline"),
+                        ("text-decoration-style", "double"),
+                    ],
+                    vec![element(
+                        5,
+                        "span",
+                        &[("text-decoration-line", "overline line-through")],
+                        vec![text(6, "nested")],
+                    )],
+                ),
+                element(7, "div", &underline, vec![text(8, "last")]),
+            ],
+        };
+        let styled = build_style_tree(&dom);
+        let layout = build_layout_for(&styled);
+
+        for (limit, expected) in [(2, [1, 0, 0]), (5, [1, 4, 0]), (6, [1, 4, 1])] {
+            let tree = PaintTree::from_layout(layout.root(), &TestMeasurer, limit);
+            for (index, (id, label)) in [(2, "first"), (4, "nested"), (7, "last")]
+                .into_iter()
+                .enumerate()
+            {
+                let node = non_anonymous_node_by_source_id(tree.root(), Id(id)).unwrap();
+                assert_eq!(
+                    node.primitives()
+                        .iter()
+                        .filter(|primitive| matches!(primitive, PaintPrimitive::TextDecoration(_)))
+                        .count(),
+                    expected[index],
+                    "{label} at stroke limit {limit}",
+                );
+                assert!(node.primitives().iter().any(|primitive| matches!(
+                    primitive,
+                    PaintPrimitive::Text(text) if text.text == label
+                )));
+            }
+            let mut debug = String::new();
+            tree.append_debug_snapshot(&mut debug).unwrap();
+            assert_eq!(
+                debug.contains("text-decoration-strokes: truncated"),
+                limit < 6
+            );
+        }
     }
 
     #[test]
@@ -2454,8 +2602,8 @@ mod tests {
         let node = first_node_with_primitive(input.tree().root(), PaintPrimitiveKind::Text)
             .expect("inline text paint node");
         let [
-            PaintPrimitive::Text(text),
             PaintPrimitive::TextDecoration(underline),
+            PaintPrimitive::Text(text),
         ] = node.primitives()
         else {
             panic!("expected text and its underline");
@@ -2475,7 +2623,7 @@ mod tests {
             .expect("span styled node");
         assert_eq!(
             span.style.text_decoration_line(),
-            TextDecorationLine::None,
+            TextDecorationLines::NONE,
             "underline propagation must not rely on inherited computed style"
         );
     }

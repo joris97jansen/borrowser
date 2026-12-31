@@ -174,10 +174,13 @@ fn am2_cascade_inherits_typed_typography_and_resets_noninherited_decoration() {
         em.font_families(),
         [FontFamily::Generic(GenericFontFamily::SansSerif)]
     );
-    assert_eq!(span.text_decoration_line(), crate::TextDecorationLine::None);
+    assert_eq!(
+        span.text_decoration_line(),
+        crate::TextDecorationLines::NONE
+    );
     assert_eq!(
         em.text_decoration_line(),
-        crate::TextDecorationLine::Underline
+        crate::TextDecorationLines::UNDERLINE
     );
 
     let document = compute("main { font-size: 20px; line-height: 1.5 } span { font-size: 10px }");
@@ -263,4 +266,104 @@ fn am8_vertical_align_defaults_to_baseline_and_allows_explicit_inheritance() {
             VerticalAlign::Top
         ]
     );
+}
+
+#[test]
+fn am9_decoration_longhands_cascade_and_serialize() {
+    let document = compute(
+        "main {
+            color: red;
+            text-decoration-line: BLINK line-through /* gap */ overline underline;
+            text-decoration-color: #123;
+            text-decoration-style: double;
+            text-decoration-thickness: 12.5%;
+            text-underline-position: from-font;
+            text-underline-offset: -12.5%;
+        }
+        span { color: blue; text-decoration-color: CURRENTCOLOR; text-decoration-line: underline }
+        em { text-decoration-color: inherit; text-decoration-style: double; text-decoration-style: wavy }",
+    );
+    let main = document.entries()[0].style();
+    let span = document.entries()[1].style();
+    let em = document.entries()[2].style();
+    for (property, authored, default) in [
+        (
+            PropertyId::TextDecorationLine,
+            "underline overline line-through blink",
+            "none",
+        ),
+        (
+            PropertyId::TextDecorationColor,
+            "rgba(17, 34, 51, 255)",
+            "currentcolor",
+        ),
+        (PropertyId::TextDecorationStyle, "double", "solid"),
+        (PropertyId::TextDecorationThickness, "12.5%", "auto"),
+        (PropertyId::TextUnderlinePosition, "from-font", "from-font"),
+        (PropertyId::TextUnderlineOffset, "-12.5%", "-12.5%"),
+    ] {
+        assert_eq!(
+            main.get(property).value().to_debug_label(),
+            authored,
+            "{property:?}"
+        );
+        if property != PropertyId::TextDecorationLine {
+            assert_eq!(
+                span.get(property).value().to_debug_label(),
+                default,
+                "{property:?}"
+            );
+        } else {
+            assert_eq!(em.get(property).value().to_debug_label(), default);
+            assert_eq!(span.get(property).value().to_debug_label(), "underline");
+        }
+    }
+    assert_eq!(span.text_decoration_color(), (0, 0, 255, 255));
+    assert_eq!(em.text_decoration_color(), (17, 34, 51, 255));
+    assert_eq!(
+        em.text_decoration_style(),
+        crate::TextDecorationStyle::Double
+    );
+}
+
+#[test]
+fn am9_decoration_rejects_unsupported_and_invalid_values() {
+    for (property, authored) in [
+        (PropertyId::TextDecorationLine, "none overline"),
+        (PropertyId::TextDecorationLine, "blink blink"),
+        (PropertyId::TextDecorationLine, "spelling-error"),
+        (PropertyId::TextDecorationColor, "url(paint)"),
+        (PropertyId::TextDecorationStyle, "dashed"),
+        (PropertyId::TextDecorationThickness, "-1px"),
+        (PropertyId::TextDecorationThickness, "-1%"),
+        (PropertyId::TextDecorationThickness, "2"),
+        (PropertyId::TextUnderlinePosition, "under left"),
+        (PropertyId::TextUnderlineOffset, "from-font"),
+    ] {
+        let parsed = stylesheet(&format!("div {{ {}: {authored} }}", property.name()));
+        let Rule::Style(rule) = &parsed.stylesheet.rules[0] else {
+            panic!("style rule");
+        };
+        assert!(
+            parse_specified_value(property, &rule.declarations.declarations[0].value).is_err(),
+            "{}: {authored}",
+            property.name()
+        );
+    }
+
+    let previous = compute("");
+    for declaration in [
+        "text-decoration-style: double",
+        "text-decoration-color: red",
+        "text-decoration-thickness: from-font",
+        "text-underline-position: under",
+        "text-underline-offset: -2px",
+    ] {
+        let current = compute(&format!("main {{ {declaration} }}"));
+        assert_eq!(
+            current.invalidation_impact_against(&previous),
+            ComputedDocumentStyleInvalidationImpact::PaintOnly,
+            "{declaration}",
+        );
+    }
 }

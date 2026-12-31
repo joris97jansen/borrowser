@@ -403,7 +403,7 @@ fn ak8_positioned_mixed_runs_share_one_slot_and_keep_fragment_order() {
                         if t.galley.text() == "x" {
                             positions.push(t.pos.x);
                             assert!(
-                                matches!(&frame.shapes[index+1].shape, Shape::Rect(r) if r.fill == Color32::from_rgb(16,32,48))
+                                matches!(&frame.shapes[index-1].shape, Shape::Rect(r) if r.fill == Color32::from_rgb(16,32,48))
                             );
                         }
                     }
@@ -459,22 +459,22 @@ fn ak8_positioned_mixed_runs_share_one_slot_and_keep_fragment_order() {
             ordered(
                 &frame.operations,
                 &[
-                    "text=\"x\"",
                     "detail=text-decoration",
+                    "text=\"x\"",
                     "replaced-kind=img",
-                    "text=\"x\"",
                     "detail=text-decoration",
+                    "text=\"x\"",
                     "replaced-kind=input-checkbox",
                 ],
             );
             ordered(
                 &frame.order,
                 &[
-                    "text=\"x\"",
                     "primitive text-decoration",
+                    "text=\"x\"",
                     "kind=img",
-                    "text=\"x\"",
                     "primitive text-decoration",
+                    "text=\"x\"",
                     "kind=input-checkbox",
                 ],
             );
@@ -2390,17 +2390,20 @@ fn ak8_scrolled_underline_keeps_the_offset_from_its_fragment_baseline() {
         .iter()
         .position(|s| matches!(&s.shape, Shape::Text(t) if t.galley.text() == "run"))
         .unwrap();
-    let Shape::Rect(line) = &frame.shapes[index + 1].shape else {
-        panic!("underline must immediately follow the text");
+    let Shape::Rect(line) = &frame.shapes[index - 1].shape else {
+        panic!("underline must immediately precede the text");
     };
-    // The document baseline rounds to 2^26 + 16. The AA5 offset is
-    // 0.35 times the 6px descent and survives projection into the viewport.
+    // The document baseline rounds to 2^26 + 16. The 2px fallback font
+    // underline offset survives projection into the viewport.
     assert_eq!(line.fill, Color32::from_rgb(0x10, 0x20, 0x30));
-    assert_eq!(line.rect.top(), 274.1);
-    assert_eq!(line.rect.height(), 1.25);
+    assert_eq!(line.rect.top(), 274.0);
+    assert_eq!(line.rect.height(), 1.0);
     let mut ops = frame.operations.lines();
-    let text = ops.find(|op| op.contains("text=\"run\"")).unwrap();
-    let underline = ops.next().unwrap();
+    let underline = ops
+        .find(|op| op.contains("detail=text-decoration"))
+        .unwrap();
+    let text = ops.next().unwrap();
+    assert!(text.contains("text=\"run\""));
     assert!(underline.contains("detail=text-decoration"));
     assert!(underline.contains(" y=67108880.00 "));
     let source = text.split_once("source=").unwrap().1;
@@ -2611,4 +2614,105 @@ fn aq5_placeholder_status_has_its_own_physical_budget() {
             }
         }
     }
+}
+
+#[test]
+fn am9_frame_replays_decorations_with_positioned_runs_and_line_breaks() {
+    let block = element(
+        3,
+        "div",
+        &[
+            ("display", "block"),
+            ("color", "#a00000"),
+            ("font-size", "20px"),
+            ("text-align", "right"),
+            ("text-decoration-line", "underline"),
+            ("text-decoration-thickness", "10%"),
+        ],
+        vec![
+            text(4, "A "),
+            element(
+                5,
+                "span",
+                &[
+                    ("position", "relative"),
+                    ("left", "9px"),
+                    ("z-index", "2"),
+                    ("color", "#0000a0"),
+                    (
+                        "text-decoration-line",
+                        "underline overline line-through blink",
+                    ),
+                    ("text-decoration-style", "double"),
+                    ("text-decoration-color", "#008000"),
+                    ("text-decoration-thickness", "3px"),
+                ],
+                vec![text(6, "B"), element(7, "br", &[], vec![]), text(8, "C")],
+            ),
+            element(9, "img", &[("width", "20px"), ("height", "10px")], vec![]),
+            element(
+                10,
+                "span",
+                &[("display", "inline-block")],
+                vec![text(11, "E")],
+            ),
+            text(12, "D"),
+        ],
+    );
+    let frame = draw(vec![block], READY, Rect::EVERYTHING);
+    let red = Color32::from_rgb(0xa0, 0, 0);
+    let green = Color32::from_rgb(0, 0x80, 0);
+    let strokes: Vec<_> = frame
+        .shapes
+        .iter()
+        .filter_map(|item| match &item.shape {
+            Shape::Rect(stroke) if [red, green].contains(&stroke.fill) => Some(stroke),
+            _ => None,
+        })
+        .collect();
+    // A, the internal space, both positioned text fragments, and D.
+    assert_eq!(
+        strokes.iter().filter(|stroke| stroke.fill == red).count(),
+        5
+    );
+    assert_eq!(
+        strokes.iter().filter(|stroke| stroke.fill == green).count(),
+        12
+    );
+    let mut run_tops = Vec::new();
+    for letter in ["B", "C"] {
+        let (index, run) = frame
+            .shapes
+            .iter()
+            .enumerate()
+            .find_map(|(index, item)| match &item.shape {
+                Shape::Text(run) if run.galley.text() == letter => Some((index, run)),
+                _ => None,
+            })
+            .expect("positioned run");
+        run_tops.push(run.pos.y);
+        for (index, color, thickness) in [
+            (index - 5, red, 2.0),
+            (index - 4, green, 3.0),
+            (index - 3, green, 3.0),
+            (index - 2, green, 3.0),
+            (index - 1, green, 3.0),
+            (index + 1, green, 3.0),
+            (index + 2, green, 3.0),
+        ] {
+            let Shape::Rect(stroke) = &frame.shapes[index].shape else {
+                panic!("stroke must replay in the positioned text slot");
+            };
+            assert_eq!(stroke.fill, color);
+            assert_eq!(stroke.rect.left(), run.pos.x);
+            assert_eq!(stroke.rect.height(), thickness);
+        }
+    }
+    assert!(run_tops[1] > run_tops[0]);
+    assert!(frame.operations.contains("line=overline origin=box#"));
+    assert!(frame.operations.contains("line=line-through origin=box#"));
+    assert_eq!(
+        frame.operations.matches("detail=text-decoration").count(),
+        strokes.len()
+    );
 }

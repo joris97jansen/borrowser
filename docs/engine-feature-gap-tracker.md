@@ -365,18 +365,19 @@ Major missing families remain:
   - unsupported text CSS includes the expanded `white-space` grammar and its
     component longhands, `text-align: match-parent`, `text-align-last`, `text-justify`,
     language-sensitive and combined transforms, and phrase-based breaking
-  - supported text-decoration subset: `text-decoration-line: none` and
-    `text-decoration-line: underline`
-  - full CSS Text Decoration beyond the AA5 underline subset is missing; see
-    `docs/rendering/aa5-text-decoration-rendering-subset.md`
-  - missing text-decoration follow-ups include `text-decoration` shorthand,
-    `text-decoration-color`, `text-decoration-style`,
-    `text-decoration-thickness`, `text-underline-offset`,
-    `text-underline-position`, overline, line-through, blink, skip-ink, real
-    font-metric/table-based underline positioning, full propagation and
-    cancellation semantics, nested inline behavior beyond AA5, atomic
-    inline/replaced behavior, bidi/ruby/vertical-writing-mode behavior, and UA
-    stylesheet link underline behavior
+  - AM9 supports underline, overline and line-through with independent inline
+    decoration origins, solid and double strokes, color, thickness, horizontal
+    underline position and offset, and font-table or deterministic fallback
+    metrics. Paint bounds stroke expansion for deeply nested origins. See
+    [the AM9 contract](rendering/am9-text-decoration.md).
+  - remaining text decoration gaps include the shorthand, dotted, dashed and
+    wavy strokes, font-relative units other than percentages, device-pixel
+    thickness floors, decoration skip controls including skip-ink, spans
+    across inline box edges, full line-edge spacing and descendant-ink
+    adjustment, propagation beyond one inline formatting context, blink
+    animation, spelling/grammar markers, bidi/ruby/vertical writing modes,
+    decoration inside native text controls, and UA stylesheet link underline
+    behavior
 - backgrounds: images, repeat, position, size, attachment, multiple backgrounds
 - box effects: shadows, opacity, transforms, filters
 - layout: complete float and clearance compatibility, grid, table layout,
