@@ -4,7 +4,7 @@ use crate::{
     PropertyId, property_registry,
     values::{
         BorderStyle, BreakBetween, Display, Length, LengthPercentage, OutlineStyle, Overflow,
-        Position, TextDecorationLine, ZIndex,
+        Position, ZIndex,
     },
 };
 
@@ -144,6 +144,32 @@ impl ComputedStyleBuilder {
             unreachable!("word-break must have its registered computed value kind");
         };
 
+        let ComputedValue::TextDecorationLine(text_decoration_line) =
+            self.entries[&PropertyId::TextDecorationLine]
+        else {
+            unreachable!("text-decoration-line must have its registered computed value kind");
+        };
+        let ComputedValue::TextDecorationColor(text_decoration_color) =
+            self.entries[&PropertyId::TextDecorationColor]
+        else {
+            unreachable!("text-decoration-color must have its registered computed value kind");
+        };
+        let ComputedValue::TextDecorationStyle(text_decoration_style) =
+            self.entries[&PropertyId::TextDecorationStyle]
+        else {
+            unreachable!("text-decoration-style must have its registered computed value kind");
+        };
+        let ComputedValue::TextDecorationThickness(text_decoration_thickness) =
+            self.entries[&PropertyId::TextDecorationThickness]
+        else {
+            unreachable!("text-decoration-thickness must have its registered computed value kind");
+        };
+        let ComputedValue::TextUnderlinePosition(text_underline_position) =
+            self.entries[&PropertyId::TextUnderlinePosition]
+        else {
+            unreachable!("text-underline-position must have its registered computed value kind");
+        };
+
         let mut style = ComputedStyle {
             advanced_layout: None,
             viewport_mask: self.viewport_mask,
@@ -196,9 +222,14 @@ impl ComputedStyleBuilder {
             break_after: expect_break_between(&self.entries, PropertyId::BreakAfter),
             break_inside,
             z_index: expect_z_index(&self.entries, PropertyId::ZIndex),
-            text_decoration_line: expect_text_decoration_line(
+            text_decoration_line,
+            text_decoration_color,
+            text_decoration_style,
+            text_decoration_thickness,
+            text_underline_position,
+            text_underline_offset: expect_length_percentage_or_auto(
                 &self.entries,
-                PropertyId::TextDecorationLine,
+                PropertyId::TextUnderlineOffset,
             ),
             width: expect_length_percentage_or_auto(&self.entries, PropertyId::Width),
             height: expect_length_percentage_or_auto(&self.entries, PropertyId::Height),
@@ -362,24 +393,6 @@ fn expect_z_index(entries: &BTreeMap<PropertyId, ComputedValue>, property: Prope
         Some(ComputedValue::ZIndex(z_index)) => z_index,
         Some(other) => unreachable!(
             "property '{}' expected z-index computed value, got {:?}",
-            property.name(),
-            other.discriminant()
-        ),
-        None => unreachable!(
-            "property '{}' missing after completeness check",
-            property.name()
-        ),
-    }
-}
-
-fn expect_text_decoration_line(
-    entries: &BTreeMap<PropertyId, ComputedValue>,
-    property: PropertyId,
-) -> TextDecorationLine {
-    match entries.get(&property).cloned() {
-        Some(ComputedValue::TextDecorationLine(line)) => line,
-        Some(other) => unreachable!(
-            "property '{}' expected text-decoration-line computed value, got {:?}",
             property.name(),
             other.discriminant()
         ),

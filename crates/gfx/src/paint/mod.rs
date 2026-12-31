@@ -397,7 +397,7 @@ mod tests {
                 let InlineFragment::Text {
                     text,
                     style,
-                    decoration,
+                    decorations,
                     ..
                 } = &fragment.kind
                 else {
@@ -407,7 +407,7 @@ mod tests {
                 let paint = fragment.paint_rect.rect();
                 if style.depends_on_viewport(css::PropertyId::FontSize) {
                     assert_eq!(style.font_size(), Length::Px(0.));
-                    assert!(decoration.is_some());
+                    assert!(decorations.iter().next().is_some());
                     assert_eq!((advance.width, paint.width), (0., 0.));
                     suppressed.push(text.as_str());
                 } else {

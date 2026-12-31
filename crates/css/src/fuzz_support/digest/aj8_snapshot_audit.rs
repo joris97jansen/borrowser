@@ -211,7 +211,10 @@ fn aq5_labels_preserve_promoted_values_behavior() {
     );
     let render = || render_historical_values(bytes);
     let audit = Reconstruct::start();
-    assert_eq!(render(), PRE_AQ5);
+    // AM9 changes the generated line keyword cases, while the length
+    // reconstruction and historical counters remain the same.
+    let with_decoration_values = PRE_AQ5.replace("10794484564431606556", "8628652280494560047");
+    assert_eq!(render(), with_decoration_values);
     audit.verify();
     drop(audit);
     let current = render();
@@ -266,7 +269,10 @@ fn aj8_snapshot_grammar_migration_preserves_reviewed_promoted_fuzz_behaviors() {
                 1,
                 "immutable AJ8 baseline changed"
             );
-            expected.replacen(old_digest, corrected_digest, 1)
+            expected
+                .replacen(old_digest, corrected_digest, 1)
+                // AM9 line keyword coverage changes this audited value stream.
+                .replace("10470308515281452222", "9686390448064905666")
         } else {
             expected.to_string()
         };

@@ -167,6 +167,11 @@ fn resolve_cascade_style_marks_inherited_properties_only_when_parent_is_present(
             "  column-rule-style: initial(none)\n",
             "  column-rule-color: initial(currentcolor)\n",
             "  vertical-align: initial(baseline)\n",
+            "  text-decoration-color: initial(currentcolor)\n",
+            "  text-decoration-style: initial(solid)\n",
+            "  text-decoration-thickness: initial(auto)\n",
+            "  text-underline-offset: inherited\n",
+            "  text-underline-position: inherited\n",
         )
     );
 }
@@ -359,6 +364,11 @@ fn resolve_initial_style_materializes_total_canonical_initial_style() {
             "  column-rule-style: initial(none)\n",
             "  column-rule-color: initial(currentcolor)\n",
             "  vertical-align: initial(baseline)\n",
+            "  text-decoration-color: initial(currentcolor)\n",
+            "  text-decoration-style: initial(solid)\n",
+            "  text-decoration-thickness: initial(auto)\n",
+            "  text-underline-offset: initial(auto)\n",
+            "  text-underline-position: initial(auto)\n",
         )
     );
 }
@@ -936,6 +946,11 @@ fn resolved_style_builder_is_deterministic_and_property_sorted() {
             "  column-rule-style: initial(none)\n",
             "  column-rule-color: initial(currentcolor)\n",
             "  vertical-align: initial(baseline)\n",
+            "  text-decoration-color: initial(currentcolor)\n",
+            "  text-decoration-style: initial(solid)\n",
+            "  text-decoration-thickness: initial(auto)\n",
+            "  text-underline-offset: initial(auto)\n",
+            "  text-underline-position: initial(auto)\n",
         )
     );
 }

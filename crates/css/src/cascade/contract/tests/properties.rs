@@ -329,6 +329,36 @@ fn supported_property_metadata_matches_current_subset_contract() {
             InitialStyleValue::VerticalAlignBaseline,
             CascadePropertyLengthSignPolicy::NotLength,
         ),
+        (
+            CascadePropertyId::TextDecorationColor,
+            CascadeInheritance::NotInherited,
+            InitialStyleValue::CurrentColor,
+            CascadePropertyLengthSignPolicy::NotLength,
+        ),
+        (
+            CascadePropertyId::TextDecorationStyle,
+            CascadeInheritance::NotInherited,
+            InitialStyleValue::TextDecorationStyleSolid,
+            CascadePropertyLengthSignPolicy::NotLength,
+        ),
+        (
+            CascadePropertyId::TextDecorationThickness,
+            CascadeInheritance::NotInherited,
+            InitialStyleValue::TextDecorationThicknessAuto,
+            CascadePropertyLengthSignPolicy::NonNegative,
+        ),
+        (
+            CascadePropertyId::TextUnderlineOffset,
+            CascadeInheritance::Inherited,
+            InitialStyleValue::AutoKeyword,
+            CascadePropertyLengthSignPolicy::AllowNegative,
+        ),
+        (
+            CascadePropertyId::TextUnderlinePosition,
+            CascadeInheritance::Inherited,
+            InitialStyleValue::TextUnderlinePositionAuto,
+            CascadePropertyLengthSignPolicy::NotLength,
+        ),
     ];
 
     let simple = CascadePropertyId::ALL

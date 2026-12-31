@@ -1,6 +1,6 @@
 version: 1
 property-value-parsing
-properties: 87
+properties: 92
 property[0]: background-color
   property: background-color
   specified-contract: color
@@ -784,3 +784,48 @@ property[86]: vertical-align
   specified: top
   computed-kind: vertical-align
   computed: top
+property[87]: text-decoration-color
+  property: text-decoration-color
+  specified-contract: text-decoration-color
+  computed-contract: text-decoration-color
+  conversion: color-to-rgba-or-currentcolor
+  specified-kind: text-decoration-color
+  specified: #123
+  computed-kind: text-decoration-color
+  computed: rgba(17, 34, 51, 255)
+property[88]: text-decoration-style
+  property: text-decoration-style
+  specified-contract: text-decoration-style
+  computed-contract: text-decoration-style
+  conversion: keyword-to-computed-enum
+  specified-kind: text-decoration-style
+  specified: double
+  computed-kind: text-decoration-style
+  computed: double
+property[89]: text-decoration-thickness
+  property: text-decoration-thickness
+  specified-contract: text-decoration-thickness
+  computed-contract: text-decoration-thickness
+  conversion: decoration-thickness-preserving-percentages
+  specified-kind: text-decoration-thickness
+  specified: 2px
+  computed-kind: text-decoration-thickness
+  computed: 2px
+property[90]: text-underline-offset
+  property: text-underline-offset
+  specified-contract: length-percentage-or-auto
+  computed-contract: length-percentage-or-auto
+  conversion: length-percentage-or-auto-preserving-percentages
+  specified-kind: length-percentage-or-auto
+  specified: -10%
+  computed-kind: length-percentage-or-auto
+  computed: -10%
+property[91]: text-underline-position
+  property: text-underline-position
+  specified-contract: text-underline-position
+  computed-contract: text-underline-position
+  conversion: keyword-to-computed-enum
+  specified-kind: text-underline-position
+  specified: from-font
+  computed-kind: text-underline-position
+  computed: from-font

@@ -40,6 +40,8 @@ pub struct FontMetrics {
     pub cap_height: f32,
     pub underline_position: f32,
     pub underline_thickness: f32,
+    /// Whether the underline metrics came from the selected font.
+    pub underline_from_font: bool,
 }
 
 impl FontMetrics {
@@ -56,6 +58,7 @@ impl FontMetrics {
             cap_height: size * 0.7,
             underline_position: size * -0.1,
             underline_thickness: size * 0.05,
+            underline_from_font: false,
         }
     }
 
@@ -138,6 +141,7 @@ fn scaled_metrics(data: Option<&FontFaceData>, em_size: f32) -> FontMetrics {
     if let Some(underline) = metrics.underline {
         result.underline_position = map(underline.position);
         result.underline_thickness = map(underline.thickness);
+        result.underline_from_font = true;
     }
     result
 }
@@ -328,6 +332,7 @@ pub fn text_measurement_debug_snapshot(
         cap_height,
         underline_position,
         underline_thickness,
+        ..
     } = run.metrics;
     writeln!(
         out,

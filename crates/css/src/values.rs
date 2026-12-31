@@ -720,11 +720,11 @@ pub enum OutlineStyle {
 }
 
 /// CSS `text-decoration-line` value for the current supported text decoration subset.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TextDecorationLine {
-    None,
-    Underline,
-}
+mod text_decoration;
+pub use text_decoration::{
+    TextDecorationColor, TextDecorationLine, TextDecorationLines, TextDecorationStyle,
+    TextDecorationThickness, TextUnderlinePosition,
+};
 
 /// CSS `overflow` keyword for the current supported single-axis shorthand.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

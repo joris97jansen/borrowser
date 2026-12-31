@@ -1,9 +1,11 @@
 use super::advanced_layout::SpecifiedAdvancedLayoutValue;
+use super::text_decoration::SpecifiedTextDecorationThickness;
 use super::typography::{SpecifiedFontWeight, SpecifiedLineHeight};
 use crate::values::{
     FontFamilyList, FontStyle, OverflowWrap, TextAlign, TextTransform, VerticalAlign, WhiteSpace,
     WordBreak,
 };
+use crate::values::{TextDecorationLines, TextDecorationStyle, TextUnderlinePosition};
 
 use crate::{
     model::DeclarationValue,
@@ -126,7 +128,23 @@ pub enum SpecifiedValue {
     },
     BorderStyle(SpecifiedBorderStyle),
     OutlineStyle(SpecifiedOutlineStyle),
-    TextDecorationLine(SpecifiedTextDecorationLine),
+    TextDecorationLine {
+        lines: TextDecorationLines,
+        span: CssSpan,
+    },
+    TextDecorationColor {
+        color: Option<SpecifiedColor>,
+        span: CssSpan,
+    },
+    TextDecorationStyle {
+        keyword: TextDecorationStyle,
+        span: CssSpan,
+    },
+    TextDecorationThickness(SpecifiedTextDecorationThickness),
+    TextUnderlinePosition {
+        keyword: TextUnderlinePosition,
+        span: CssSpan,
+    },
     FontFamily {
         families: FontFamilyList,
         span: CssSpan,
@@ -193,7 +211,10 @@ impl SpecifiedValue {
         let length = match self {
             Self::AdvancedLayout { value, .. } => return value.viewport_length(),
             Self::Length(length) => length.value(),
-            Self::LineHeight(SpecifiedLineHeight::LengthPercentage(value)) => {
+            Self::LineHeight(SpecifiedLineHeight::LengthPercentage(value))
+            | Self::TextDecorationThickness(SpecifiedTextDecorationThickness::LengthPercentage(
+                value,
+            )) => {
                 let CssLengthPercentageValue::Length(length) = value.value() else {
                     return None;
                 };
@@ -230,7 +251,13 @@ impl SpecifiedValue {
             }
             Self::BorderStyle(_) => PropertySpecifiedValueKind::BorderStyleKeyword,
             Self::OutlineStyle(_) => PropertySpecifiedValueKind::OutlineStyleKeyword,
-            Self::TextDecorationLine(_) => PropertySpecifiedValueKind::TextDecorationLineKeyword,
+            Self::TextDecorationLine { .. } => {
+                PropertySpecifiedValueKind::TextDecorationLineKeyword
+            }
+            Self::TextDecorationColor { .. } => PropertySpecifiedValueKind::TextDecorationColor,
+            Self::TextDecorationStyle { .. } => PropertySpecifiedValueKind::TextDecorationStyle,
+            Self::TextDecorationThickness(_) => PropertySpecifiedValueKind::TextDecorationThickness,
+            Self::TextUnderlinePosition { .. } => PropertySpecifiedValueKind::TextUnderlinePosition,
             Self::FontFamily { .. } => PropertySpecifiedValueKind::FontFamily,
             Self::FontWeight(_) => PropertySpecifiedValueKind::FontWeight,
             Self::LineHeight(_) => PropertySpecifiedValueKind::LineHeight,
@@ -261,7 +288,11 @@ impl SpecifiedValue {
             Self::AdvancedLayout { span, .. } => *span,
             Self::BorderStyle(border_style) => border_style.span(),
             Self::OutlineStyle(outline_style) => outline_style.span(),
-            Self::TextDecorationLine(text_decoration_line) => text_decoration_line.span(),
+            Self::TextDecorationLine { span, .. }
+            | Self::TextDecorationColor { span, .. }
+            | Self::TextDecorationStyle { span, .. }
+            | Self::TextUnderlinePosition { span, .. } => *span,
+            Self::TextDecorationThickness(value) => value.span(),
             Self::Color(color) => color.span(),
             Self::Display(display) => display.span(),
             Self::Overflow(overflow) => overflow.span(),
@@ -298,8 +329,15 @@ impl SpecifiedValue {
             }
             Self::BorderStyle(border_style) => border_style.to_css_text().to_string(),
             Self::OutlineStyle(outline_style) => outline_style.to_css_text().to_string(),
-            Self::TextDecorationLine(text_decoration_line) => {
-                text_decoration_line.to_css_text().to_string()
+            Self::TextDecorationLine { .. }
+            | Self::TextDecorationColor { .. }
+            | Self::TextDecorationStyle { .. }
+            | Self::TextDecorationThickness(_)
+            | Self::TextUnderlinePosition { .. } => {
+                let mut out = String::new();
+                self.write_decoration_css_text(&mut out)
+                    .expect("write to string");
+                out
             }
             Self::FontFamily { families, .. } => families.to_css_text(),
             Self::FontWeight(value) => value.to_css_text(),
@@ -349,18 +387,6 @@ pub struct SpecifiedOutlineStyle {
 pub enum SpecifiedOutlineStyleKeyword {
     None,
     Solid,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SpecifiedTextDecorationLine {
-    pub(super) span: CssSpan,
-    pub(super) keyword: SpecifiedTextDecorationLineKeyword,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SpecifiedTextDecorationLineKeyword {
-    None,
-    Underline,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

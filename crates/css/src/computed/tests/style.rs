@@ -132,6 +132,11 @@ fn computed_style_initial_snapshot_is_total_and_canonical() {
             "  column-rule-style: none\n",
             "  column-rule-color: currentcolor\n",
             "  vertical-align: baseline\n",
+            "  text-decoration-color: currentcolor\n",
+            "  text-decoration-style: solid\n",
+            "  text-decoration-thickness: auto\n",
+            "  text-underline-offset: auto\n",
+            "  text-underline-position: auto\n",
         )
     );
 }
@@ -308,7 +313,7 @@ fn computed_style_accessors_match_property_entries() {
     builder
         .record(
             PropertyId::TextDecorationLine,
-            ComputedValue::TextDecorationLine(TextDecorationLine::Underline),
+            ComputedValue::TextDecorationLine(TextDecorationLines::UNDERLINE),
         )
         .expect("text-decoration-line");
     builder
@@ -398,7 +403,7 @@ fn computed_style_accessors_match_property_entries() {
         style.get(PropertyId::TextDecorationLine).value(),
         ComputedValue::TextDecorationLine(style.text_decoration_line())
     );
-    assert_eq!(style.text_decoration_line(), TextDecorationLine::Underline);
+    assert_eq!(style.text_decoration_line(), TextDecorationLines::UNDERLINE);
     assert_eq!(
         style.get(PropertyId::Width).value(),
         ComputedValue::LengthPercentageOrAuto(style.width())
@@ -589,7 +594,7 @@ fn computed_style_get_round_trips_all_builder_supported_properties_losslessly() 
         ),
         (
             PropertyId::TextDecorationLine,
-            ComputedValue::TextDecorationLine(TextDecorationLine::Underline),
+            ComputedValue::TextDecorationLine(TextDecorationLines::UNDERLINE),
         ),
         (PropertyId::Width, length_percentage_or_auto_px(30.0)),
         (
@@ -813,6 +818,41 @@ fn computed_style_get_round_trips_all_builder_supported_properties_losslessly() 
         (
             PropertyId::VerticalAlign,
             normalized_value(PropertyId::VerticalAlign, "vertical-align: bottom"),
+        ),
+        (
+            PropertyId::TextDecorationColor,
+            normalized_value(
+                PropertyId::TextDecorationColor,
+                "text-decoration-color: #123",
+            ),
+        ),
+        (
+            PropertyId::TextDecorationStyle,
+            normalized_value(
+                PropertyId::TextDecorationStyle,
+                "text-decoration-style: double",
+            ),
+        ),
+        (
+            PropertyId::TextDecorationThickness,
+            normalized_value(
+                PropertyId::TextDecorationThickness,
+                "text-decoration-thickness: 2px",
+            ),
+        ),
+        (
+            PropertyId::TextUnderlineOffset,
+            normalized_value(
+                PropertyId::TextUnderlineOffset,
+                "text-underline-offset: -10%",
+            ),
+        ),
+        (
+            PropertyId::TextUnderlinePosition,
+            normalized_value(
+                PropertyId::TextUnderlinePosition,
+                "text-underline-position: from-font",
+            ),
         ),
     ]);
     let mut builder = ComputedStyleBuilder::new();

@@ -2,9 +2,9 @@ use super::{
     SpecifiedBorderStyleKeyword, SpecifiedColorKeyword, SpecifiedColorSyntax,
     SpecifiedDisplayKeyword, SpecifiedLengthPercentageOrAuto, SpecifiedLengthUnit,
     SpecifiedOutlineStyleKeyword, SpecifiedOverflowKeyword, SpecifiedPositionKeyword,
-    SpecifiedTextDecorationLineKeyword, SpecifiedValue, SpecifiedValueLimits,
-    SpecifiedValueParseErrorKind, SpecifiedZIndexValue, expand_shorthand_declaration,
-    parse_specified_declaration_value, parse_specified_value, parse_specified_value_with_limits,
+    SpecifiedValue, SpecifiedValueLimits, SpecifiedValueParseErrorKind, SpecifiedZIndexValue,
+    expand_shorthand_declaration, parse_specified_declaration_value, parse_specified_value,
+    parse_specified_value_with_limits,
 };
 use crate::{
     CssLengthPercentageValue, CssWideKeyword, ParseOptions, PropertyId, PropertySpecifiedValueKind,
@@ -157,14 +157,10 @@ fn parses_representative_property_aware_specified_values() {
         PropertyId::TextDecorationLine,
         "text-decoration-line: UNDERLINE",
     );
-    let SpecifiedValue::TextDecorationLine(text_decoration_line) = text_decoration_line.value()
-    else {
+    let SpecifiedValue::TextDecorationLine { lines, .. } = text_decoration_line.value() else {
         panic!("expected text-decoration-line");
     };
-    assert_eq!(
-        text_decoration_line.keyword(),
-        SpecifiedTextDecorationLineKeyword::Underline
-    );
+    assert_eq!(*lines, crate::TextDecorationLines::UNDERLINE);
     assert_eq!(text_decoration_line.to_css_text(), "underline");
 }
 
@@ -414,14 +410,14 @@ fn rejects_values_that_do_not_match_the_property_specified_shape() {
     assert_eq!(
         parse_error(
             PropertyId::TextDecorationLine,
-            "text-decoration-line: overline"
+            "text-decoration-line: spelling-error"
         ),
         SpecifiedValueParseErrorKind::UnsupportedKeyword
     );
     assert_eq!(
         parse_error(
             PropertyId::TextDecorationLine,
-            "text-decoration-line: underline overline"
+            "text-decoration-line: underline underline"
         ),
         SpecifiedValueParseErrorKind::UnexpectedComponentCount
     );
@@ -590,6 +586,26 @@ fn supported_property_metadata_matches_emitted_specified_value_kinds() {
             "column-rule-color: currentcolor",
         ),
         (PropertyId::VerticalAlign, "vertical-align: top"),
+        (
+            PropertyId::TextDecorationColor,
+            "text-decoration-color: #123",
+        ),
+        (
+            PropertyId::TextDecorationStyle,
+            "text-decoration-style: double",
+        ),
+        (
+            PropertyId::TextDecorationThickness,
+            "text-decoration-thickness: 2px",
+        ),
+        (
+            PropertyId::TextUnderlineOffset,
+            "text-underline-offset: -10%",
+        ),
+        (
+            PropertyId::TextUnderlinePosition,
+            "text-underline-position: from-font",
+        ),
     ];
 
     for property in property_registry().ids() {

@@ -31,6 +31,8 @@ pub struct PropertyValueBoundary {
 pub enum SpecifiedToComputedConversionRule {
     AdvancedLayoutValues,
     ColorToRgba,
+    DecorationColor,
+    DecorationThickness,
     KeywordToComputedEnum,
     LengthToCssPx,
     LengthPercentageOrAutoPreservingPercentages,
@@ -46,6 +48,8 @@ impl SpecifiedToComputedConversionRule {
         match self {
             Self::AdvancedLayoutValues => "normalize-advanced-layout-components",
             Self::ColorToRgba => "color-to-rgba",
+            Self::DecorationColor => "color-to-rgba-or-currentcolor",
+            Self::DecorationThickness => "decoration-thickness-preserving-percentages",
             Self::KeywordToComputedEnum => "keyword-to-computed-enum",
             Self::LengthToCssPx => "length-to-css-px",
             Self::LengthPercentageOrAutoPreservingPercentages => {
@@ -151,6 +155,14 @@ fn specified_to_computed_conversion_rule(
             SpecifiedToComputedConversionRule::ColorToRgba
         }
         (
+            PropertySpecifiedValueKind::TextDecorationColor,
+            PropertyComputedValueKind::TextDecorationColor,
+        ) => SpecifiedToComputedConversionRule::DecorationColor,
+        (
+            PropertySpecifiedValueKind::TextDecorationThickness,
+            PropertyComputedValueKind::TextDecorationThickness,
+        ) => SpecifiedToComputedConversionRule::DecorationThickness,
+        (
             PropertySpecifiedValueKind::BorderStyleKeyword,
             PropertyComputedValueKind::BorderStyleKeyword,
         )
@@ -161,6 +173,14 @@ fn specified_to_computed_conversion_rule(
         | (
             PropertySpecifiedValueKind::TextDecorationLineKeyword,
             PropertyComputedValueKind::TextDecorationLineKeyword,
+        )
+        | (
+            PropertySpecifiedValueKind::TextDecorationStyle,
+            PropertyComputedValueKind::TextDecorationStyle,
+        )
+        | (
+            PropertySpecifiedValueKind::TextUnderlinePosition,
+            PropertyComputedValueKind::TextUnderlinePosition,
         )
         | (PropertySpecifiedValueKind::DisplayKeyword, PropertyComputedValueKind::DisplayKeyword)
         | (

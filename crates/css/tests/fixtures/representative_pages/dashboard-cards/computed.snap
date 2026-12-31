@@ -94,6 +94,11 @@ element[0]: selector-id=1 namespace=html name="html"
   column-rule-style: none
   column-rule-color: currentcolor
   vertical-align: baseline
+  text-decoration-color: currentcolor
+  text-decoration-style: solid
+  text-decoration-thickness: auto
+  text-underline-offset: auto
+  text-underline-position: auto
 element[1]: selector-id=2 namespace=html name="head"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -182,6 +187,11 @@ element[1]: selector-id=2 namespace=html name="head"
   column-rule-style: none
   column-rule-color: currentcolor
   vertical-align: baseline
+  text-decoration-color: currentcolor
+  text-decoration-style: solid
+  text-decoration-thickness: auto
+  text-underline-offset: auto
+  text-underline-position: auto
 element[2]: selector-id=3 namespace=html name="title"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -270,6 +280,11 @@ element[2]: selector-id=3 namespace=html name="title"
   column-rule-style: none
   column-rule-color: currentcolor
   vertical-align: baseline
+  text-decoration-color: currentcolor
+  text-decoration-style: solid
+  text-decoration-thickness: auto
+  text-underline-offset: auto
+  text-underline-position: auto
 element[3]: selector-id=4 namespace=html name="body"
   background-color: rgba(245, 247, 251, 255)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -358,6 +373,11 @@ element[3]: selector-id=4 namespace=html name="body"
   column-rule-style: none
   column-rule-color: currentcolor
   vertical-align: baseline
+  text-decoration-color: currentcolor
+  text-decoration-style: solid
+  text-decoration-thickness: auto
+  text-underline-offset: auto
+  text-underline-position: auto
 element[4]: selector-id=5 namespace=html name="main"
   background-color: rgba(245, 247, 251, 255)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -446,6 +466,11 @@ element[4]: selector-id=5 namespace=html name="main"
   column-rule-style: none
   column-rule-color: currentcolor
   vertical-align: baseline
+  text-decoration-color: currentcolor
+  text-decoration-style: solid
+  text-decoration-thickness: auto
+  text-underline-offset: auto
+  text-underline-position: auto
 element[5]: selector-id=6 namespace=html name="section"
   background-color: rgba(255, 255, 255, 255)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -534,6 +559,11 @@ element[5]: selector-id=6 namespace=html name="section"
   column-rule-style: none
   column-rule-color: currentcolor
   vertical-align: baseline
+  text-decoration-color: currentcolor
+  text-decoration-style: solid
+  text-decoration-thickness: auto
+  text-underline-offset: auto
+  text-underline-position: auto
 element[6]: selector-id=7 namespace=html name="h2"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -622,6 +652,11 @@ element[6]: selector-id=7 namespace=html name="h2"
   column-rule-style: none
   column-rule-color: currentcolor
   vertical-align: baseline
+  text-decoration-color: currentcolor
+  text-decoration-style: solid
+  text-decoration-thickness: auto
+  text-underline-offset: auto
+  text-underline-position: auto
 element[7]: selector-id=8 namespace=html name="p"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -710,6 +745,11 @@ element[7]: selector-id=8 namespace=html name="p"
   column-rule-style: none
   column-rule-color: currentcolor
   vertical-align: baseline
+  text-decoration-color: currentcolor
+  text-decoration-style: solid
+  text-decoration-thickness: auto
+  text-underline-offset: auto
+  text-underline-position: auto
 element[8]: selector-id=9 namespace=html name="section"
   background-color: rgba(255, 255, 255, 255)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -798,6 +838,11 @@ element[8]: selector-id=9 namespace=html name="section"
   column-rule-style: none
   column-rule-color: currentcolor
   vertical-align: baseline
+  text-decoration-color: currentcolor
+  text-decoration-style: solid
+  text-decoration-thickness: auto
+  text-underline-offset: auto
+  text-underline-position: auto
 element[9]: selector-id=10 namespace=html name="h2"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -886,6 +931,11 @@ element[9]: selector-id=10 namespace=html name="h2"
   column-rule-style: none
   column-rule-color: currentcolor
   vertical-align: baseline
+  text-decoration-color: currentcolor
+  text-decoration-style: solid
+  text-decoration-thickness: auto
+  text-underline-offset: auto
+  text-underline-position: auto
 element[10]: selector-id=11 namespace=html name="p"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -974,6 +1024,11 @@ element[10]: selector-id=11 namespace=html name="p"
   column-rule-style: none
   column-rule-color: currentcolor
   vertical-align: baseline
+  text-decoration-color: currentcolor
+  text-decoration-style: solid
+  text-decoration-thickness: auto
+  text-underline-offset: auto
+  text-underline-position: auto
 element[11]: selector-id=12 namespace=html name="section"
   background-color: rgba(255, 255, 238, 255)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -1062,6 +1117,11 @@ element[11]: selector-id=12 namespace=html name="section"
   column-rule-style: none
   column-rule-color: currentcolor
   vertical-align: baseline
+  text-decoration-color: currentcolor
+  text-decoration-style: solid
+  text-decoration-thickness: auto
+  text-underline-offset: auto
+  text-underline-position: auto
 element[12]: selector-id=13 namespace=html name="h2"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -1150,6 +1210,11 @@ element[12]: selector-id=13 namespace=html name="h2"
   column-rule-style: none
   column-rule-color: currentcolor
   vertical-align: baseline
+  text-decoration-color: currentcolor
+  text-decoration-style: solid
+  text-decoration-thickness: auto
+  text-underline-offset: auto
+  text-underline-position: auto
 element[13]: selector-id=14 namespace=html name="p"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -1238,6 +1303,11 @@ element[13]: selector-id=14 namespace=html name="p"
   column-rule-style: none
   column-rule-color: currentcolor
   vertical-align: baseline
+  text-decoration-color: currentcolor
+  text-decoration-style: solid
+  text-decoration-thickness: auto
+  text-underline-offset: auto
+  text-underline-position: auto
 element[14]: selector-id=15 namespace=html name="section"
   background-color: rgba(255, 255, 255, 255)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -1326,6 +1396,11 @@ element[14]: selector-id=15 namespace=html name="section"
   column-rule-style: none
   column-rule-color: currentcolor
   vertical-align: baseline
+  text-decoration-color: currentcolor
+  text-decoration-style: solid
+  text-decoration-thickness: auto
+  text-underline-offset: auto
+  text-underline-position: auto
 element[15]: selector-id=16 namespace=html name="h2"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -1414,6 +1489,11 @@ element[15]: selector-id=16 namespace=html name="h2"
   column-rule-style: none
   column-rule-color: currentcolor
   vertical-align: baseline
+  text-decoration-color: currentcolor
+  text-decoration-style: solid
+  text-decoration-thickness: auto
+  text-underline-offset: auto
+  text-underline-position: auto
 element[16]: selector-id=17 namespace=html name="ul"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -1502,6 +1582,11 @@ element[16]: selector-id=17 namespace=html name="ul"
   column-rule-style: none
   column-rule-color: currentcolor
   vertical-align: baseline
+  text-decoration-color: currentcolor
+  text-decoration-style: solid
+  text-decoration-thickness: auto
+  text-underline-offset: auto
+  text-underline-position: auto
 element[17]: selector-id=18 namespace=html name="li"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -1590,6 +1675,11 @@ element[17]: selector-id=18 namespace=html name="li"
   column-rule-style: none
   column-rule-color: currentcolor
   vertical-align: baseline
+  text-decoration-color: currentcolor
+  text-decoration-style: solid
+  text-decoration-thickness: auto
+  text-underline-offset: auto
+  text-underline-position: auto
 element[18]: selector-id=19 namespace=html name="li"
   background-color: rgba(0, 0, 0, 0)
   border-bottom-color: rgba(0, 0, 0, 0)
@@ -1678,4 +1768,9 @@ element[18]: selector-id=19 namespace=html name="li"
   column-rule-style: none
   column-rule-color: currentcolor
   vertical-align: baseline
+  text-decoration-color: currentcolor
+  text-decoration-style: solid
+  text-decoration-thickness: auto
+  text-underline-offset: auto
+  text-underline-position: auto
 

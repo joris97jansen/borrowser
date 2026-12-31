@@ -15,7 +15,7 @@ use super::{
     overflow::parse_overflow,
     placement::parse_placement_keyword,
     position::parse_position,
-    text_decoration::parse_text_decoration_line,
+    text_decoration::{parse_decoration_component, parse_text_decoration_line},
     typography::{
         parse_font_family, parse_font_weight, parse_line_height, parse_typography_keyword,
     },
@@ -81,6 +81,8 @@ fn parse_property_components(
             value: std::sync::Arc::new(parse_advanced_layout(property, advanced, &components)?),
             span: value.span(),
         }
+    } else if kind == PropertySpecifiedValueKind::TextDecorationLineKeyword {
+        parse_text_decoration_line(property, value)?
     } else if kind == PropertySpecifiedValueKind::DisplayKeyword {
         SpecifiedValue::Display(parse_display(property, value)?)
     } else if kind == PropertySpecifiedValueKind::FontFamily {
@@ -111,10 +113,14 @@ fn parse_specified_value_component(
         PropertySpecifiedValueKind::OutlineStyleKeyword => {
             SpecifiedValue::OutlineStyle(parse_outline_style(property, component)?)
         }
-        PropertySpecifiedValueKind::TextDecorationLineKeyword => {
-            SpecifiedValue::TextDecorationLine(parse_text_decoration_line(property, component)?)
+        PropertySpecifiedValueKind::TextDecorationColor
+        | PropertySpecifiedValueKind::TextDecorationStyle
+        | PropertySpecifiedValueKind::TextDecorationThickness
+        | PropertySpecifiedValueKind::TextUnderlinePosition => {
+            parse_decoration_component(property, component)?
         }
-        PropertySpecifiedValueKind::FontFamily
+        PropertySpecifiedValueKind::TextDecorationLineKeyword
+        | PropertySpecifiedValueKind::FontFamily
         | PropertySpecifiedValueKind::AdvancedLayout(_)
         | PropertySpecifiedValueKind::DisplayKeyword => unreachable!("parsed as a component list"),
         PropertySpecifiedValueKind::FontWeight => {
@@ -204,6 +210,7 @@ fn sole_non_trivia_component<'a>(
             PropertySpecifiedValueKind::FontFamily
                 | PropertySpecifiedValueKind::AdvancedLayout(_)
                 | PropertySpecifiedValueKind::DisplayKeyword
+                | PropertySpecifiedValueKind::TextDecorationLineKeyword
         ) {
             return Ok(None);
         }

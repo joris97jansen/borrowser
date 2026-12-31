@@ -517,6 +517,51 @@ fn property_registry_entries_are_total_canonical_and_metadata_backed() {
             PropertyLengthSignPolicy::NotLength,
             PropertyInvalidationImpact::layout_and_paint(),
         ),
+        (
+            PropertyId::TextDecorationColor,
+            PropertyInheritance::NotInherited,
+            InitialStyleValue::CurrentColor,
+            PropertySpecifiedValueKind::TextDecorationColor,
+            PropertyComputedValueKind::TextDecorationColor,
+            PropertyLengthSignPolicy::NotLength,
+            PropertyInvalidationImpact::paint_only(),
+        ),
+        (
+            PropertyId::TextDecorationStyle,
+            PropertyInheritance::NotInherited,
+            InitialStyleValue::TextDecorationStyleSolid,
+            PropertySpecifiedValueKind::TextDecorationStyle,
+            PropertyComputedValueKind::TextDecorationStyle,
+            PropertyLengthSignPolicy::NotLength,
+            PropertyInvalidationImpact::paint_only(),
+        ),
+        (
+            PropertyId::TextDecorationThickness,
+            PropertyInheritance::NotInherited,
+            InitialStyleValue::TextDecorationThicknessAuto,
+            PropertySpecifiedValueKind::TextDecorationThickness,
+            PropertyComputedValueKind::TextDecorationThickness,
+            PropertyLengthSignPolicy::NonNegative,
+            PropertyInvalidationImpact::paint_only(),
+        ),
+        (
+            PropertyId::TextUnderlineOffset,
+            PropertyInheritance::Inherited,
+            InitialStyleValue::AutoKeyword,
+            PropertySpecifiedValueKind::LengthPercentageOrAuto,
+            PropertyComputedValueKind::LengthPercentageOrAuto,
+            PropertyLengthSignPolicy::AllowNegative,
+            PropertyInvalidationImpact::inherited_paint(),
+        ),
+        (
+            PropertyId::TextUnderlinePosition,
+            PropertyInheritance::Inherited,
+            InitialStyleValue::TextUnderlinePositionAuto,
+            PropertySpecifiedValueKind::TextUnderlinePosition,
+            PropertyComputedValueKind::TextUnderlinePosition,
+            PropertyLengthSignPolicy::NotLength,
+            PropertyInvalidationImpact::inherited_paint(),
+        ),
     ];
 
     let registry = property_registry();
@@ -697,6 +742,9 @@ fn property_registry_invalidation_impact_is_explicit_for_every_supported_longhan
         PropertyId::OutlineStyle,
         PropertyId::OutlineWidth,
         PropertyId::TextDecorationLine,
+        PropertyId::TextDecorationColor,
+        PropertyId::TextDecorationStyle,
+        PropertyId::TextDecorationThickness,
     ];
     let layout_and_paint = [
         PropertyId::BorderBottomStyle,
@@ -750,6 +798,12 @@ fn property_registry_invalidation_impact_is_explicit_for_every_supported_longhan
         PropertyId::WordBreak,
     ];
 
+    let inherited_paint = [
+        PropertyId::Color,
+        PropertyId::TextUnderlineOffset,
+        PropertyId::TextUnderlinePosition,
+    ];
+
     assert_eq!(
         paint_only.len()
             + layout_and_paint.len()
@@ -757,7 +811,8 @@ fn property_registry_invalidation_impact_is_explicit_for_every_supported_longhan
             + fragmentation.len()
             + inherited_metrics.len()
             + inherited_layout.len()
-            + 5,
+            + inherited_paint.len()
+            + 4,
         property_registry()
             .entries()
             .iter()
@@ -778,10 +833,12 @@ fn property_registry_invalidation_impact_is_explicit_for_every_supported_longhan
         );
     }
 
-    assert_eq!(
-        PropertyId::Color.metadata().invalidation_impact,
-        PropertyInvalidationImpact::inherited_paint()
-    );
+    for property in inherited_paint {
+        assert_eq!(
+            property.metadata().invalidation_impact,
+            PropertyInvalidationImpact::inherited_paint()
+        );
+    }
     assert_eq!(
         PropertyId::Display.metadata().invalidation_impact,
         PropertyInvalidationImpact::box_tree_layout_paint().with_intrinsic_size()
@@ -1083,25 +1140,9 @@ fn supported_shorthand_outputs_are_registered_impact_backed_longhands() {
 }
 
 #[test]
-fn unsupported_text_decoration_properties_are_not_registered_for_cascade_or_computed_style() {
-    let registry = property_registry();
-    let unsupported_text_decoration_properties = [
-        "text-decoration",
-        "text-decoration-color",
-        "text-decoration-style",
-        "text-decoration-thickness",
-    ];
-
-    for name in unsupported_text_decoration_properties {
-        assert_eq!(PropertyId::from_name(name), None, "{name}");
-        assert_eq!(registry.lookup(name), None, "{name}");
-        assert!(
-            PropertyId::ALL
-                .iter()
-                .all(|property| property.name() != name),
-            "{name}"
-        );
-    }
+fn text_decoration_shorthand_remains_unsupported() {
+    assert_eq!(PropertyId::from_name("text-decoration"), None);
+    assert_eq!(ShorthandId::from_name("text-decoration"), None);
 }
 
 #[test]

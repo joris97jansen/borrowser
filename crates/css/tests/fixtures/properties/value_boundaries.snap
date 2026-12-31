@@ -1,6 +1,6 @@
 version: 1
 property-value-boundaries
-properties: 87
+properties: 92
 property[0]: BackgroundColor (background-color)
   specified-value: color
   computed-value: absolute-color
@@ -522,4 +522,34 @@ property[86]: VerticalAlign (vertical-align)
   computed-value: vertical-align
   inheritance: not-inherited
   initial: baseline
+  conversion: keyword-to-computed-enum
+property[87]: TextDecorationColor (text-decoration-color)
+  specified-value: text-decoration-color
+  computed-value: text-decoration-color
+  inheritance: not-inherited
+  initial: currentcolor
+  conversion: color-to-rgba-or-currentcolor
+property[88]: TextDecorationStyle (text-decoration-style)
+  specified-value: text-decoration-style
+  computed-value: text-decoration-style
+  inheritance: not-inherited
+  initial: solid
+  conversion: keyword-to-computed-enum
+property[89]: TextDecorationThickness (text-decoration-thickness)
+  specified-value: text-decoration-thickness
+  computed-value: text-decoration-thickness
+  inheritance: not-inherited
+  initial: auto
+  conversion: decoration-thickness-preserving-percentages
+property[90]: TextUnderlineOffset (text-underline-offset)
+  specified-value: length-percentage-or-auto
+  computed-value: length-percentage-or-auto
+  inheritance: inherited
+  initial: auto
+  conversion: length-percentage-or-auto-preserving-percentages
+property[91]: TextUnderlinePosition (text-underline-position)
+  specified-value: text-underline-position
+  computed-value: text-underline-position
+  inheritance: inherited
+  initial: auto
   conversion: keyword-to-computed-enum

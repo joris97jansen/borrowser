@@ -63,7 +63,8 @@ Inline formatting content is ordered by the layout-owned inline fragment
 sequence. For the current supported subset:
 
 - text fragments paint as text primitives;
-- decorated text fragments paint text first, then text decoration;
+- decorated text fragments paint underline and overline before text and
+  line-through after text;
 - inline boxes paint at their inline fragment position;
 - replaced fragments, images, and text controls paint as current supported
   inline paint items at their inline fragment position.
@@ -75,7 +76,7 @@ than the current immediate fragment paint path already exposes.
 
 [AK8](../platform/ak8-image-painting.md) resolves the enclosing generated
 container for flattened text, including collapsed spaces and split runs.
-The underline stays adjacent to its run. Atomic fragments use their own
+The [decoration strokes](am9-text-decoration.md) stay with their run. Atomic fragments use their own
 generated box. A shared walk groups the runs in line order for their AB4
 context source before even the first negative slot executes. The formatting
 host remains the structural text label. Inline blocks place their entire

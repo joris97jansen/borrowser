@@ -137,6 +137,7 @@ fn append_lines(
                     container,
                     source,
                     text,
+                    decorations,
                     ..
                 } => {
                     let container = box_id_debug_label(container.expect("document text owner"));
@@ -145,7 +146,27 @@ fn append_lines(
                         out,
                         "    text box={source} container={container} bytes={}",
                         text.len()
-                    )
+                    ).expect("write snapshot");
+                    for decoration in decorations.iter() {
+                        for line in [
+                            css::TextDecorationLine::Underline,
+                            css::TextDecorationLine::Overline,
+                            css::TextDecorationLine::LineThrough,
+                        ] {
+                            for offset in decoration.stroke_offsets(line) {
+                                let (r, g, b, a) = decoration.color;
+                                write!(
+                                    out,
+                                    " decoration={} origin={} style={} rgba={r},{g},{b},{a} offset={offset:.2} thickness={:.2}",
+                                    line.as_css_keyword(),
+                                    box_id_debug_label(decoration.origin),
+                                    decoration.style.as_css_keyword(),
+                                    decoration.thickness,
+                                ).expect("write snapshot");
+                            }
+                        }
+                    }
+                    Ok(())
                 }
                 InlineFragment::Container {
                     layout,

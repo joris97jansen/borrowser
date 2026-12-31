@@ -1,15 +1,14 @@
 use ::text::runs::TextRun;
-use css::{ComputedStyle, Length, TextDecorationLine};
+use css::ComputedStyle;
 
 use crate::Rectangle;
 
+use super::super::InlineTextDecorations;
 use super::super::breaker::break_word_prefix_end;
 use super::super::breaks::visible_text;
 use super::super::metrics::{FragmentMetrics, compute_text_metrics, compute_text_paint_metrics};
 use super::super::tokens::{InlineContext, InlineToken};
-use super::super::types::{
-    AdvanceRect, InlineAction, InlineFragment, InlineTextDecoration, LineFragment, PaintRect,
-};
+use super::super::types::{AdvanceRect, InlineAction, InlineFragment, LineFragment, PaintRect};
 use super::state::{InlineLayoutEngine, measure_inline_advance, normalize_inline_advance};
 
 struct TextFragmentSpec<'style_tree> {
@@ -17,7 +16,7 @@ struct TextFragmentSpec<'style_tree> {
     source: Option<crate::BoxId>,
     text: String,
     style: &'style_tree ComputedStyle,
-    decoration: Option<InlineTextDecoration>,
+    decorations: InlineTextDecorations,
     action: Option<InlineAction>,
     source_range: Option<(usize, usize)>,
     width: f32,
@@ -70,14 +69,15 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
         let width = self.document_text_width(&text, style);
         let line_metrics = compute_text_metrics(self.measurer, style);
         let paint_metrics = compute_text_paint_metrics(self.measurer, style, line_metrics);
+        let action = ctx.to_action();
         Some(self.text_fragment(TextFragmentSpec {
             width,
             container: ctx.container,
             source: ctx.text_source,
             text,
             style,
-            decoration: text_decoration_for_fragment(style, &ctx, paint_metrics.descent()),
-            action: ctx.to_action(),
+            decorations: ctx.decorations,
+            action,
             source_range: None,
             line_metrics,
             paint_metrics,
@@ -111,14 +111,13 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
         let line_metrics = compute_text_metrics(self.measurer, style);
         let paint_metrics = compute_text_paint_metrics(self.measurer, style, line_metrics);
         let action = ctx.to_action();
-        let decoration = text_decoration_for_fragment(style, &ctx, paint_metrics.descent());
 
         self.push_text_fragment(TextFragmentSpec {
             container: ctx.container,
             source: ctx.text_source,
             text: " ".to_string(),
             style,
-            decoration,
+            decorations: ctx.decorations,
             action,
             source_range,
             width: space_width,
@@ -137,7 +136,6 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
         let line_metrics = compute_text_metrics(self.measurer, style);
         let paint_metrics = compute_text_paint_metrics(self.measurer, style, line_metrics);
         let action = ctx.to_action();
-        let decoration = text_decoration_for_fragment(style, &ctx, paint_metrics.descent());
 
         let mut remaining_text = text;
         let mut remaining_source_start = source_range.map(|(start, _)| start);
@@ -165,7 +163,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
                     source: ctx.text_source,
                     text: remaining_text,
                     style,
-                    decoration,
+                    decorations: ctx.decorations.clone(),
                     action: action.clone(),
                     source_range: source,
                     width: word_width,
@@ -191,7 +189,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
                     source: ctx.text_source,
                     text: remaining_text,
                     style,
-                    decoration,
+                    decorations: ctx.decorations.clone(),
                     action: action.clone(),
                     source_range: source,
                     width: word_width,
@@ -217,7 +215,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
                 source: ctx.text_source,
                 text: prefix_text,
                 style,
-                decoration,
+                decorations: ctx.decorations.clone(),
                 action: action.clone(),
                 source_range: prefix_source,
                 width: prefix_width,
@@ -256,7 +254,7 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
                 source: spec.source,
                 text: spec.text,
                 style: spec.style,
-                decoration: spec.decoration,
+                decorations: spec.decorations,
                 action: spec.action,
             },
             advance_rect: AdvanceRect::new(advance),
@@ -271,38 +269,6 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             baseline: 0.0,
         }
     }
-}
-
-fn text_decoration_for_fragment(
-    style: &ComputedStyle,
-    ctx: &InlineContext,
-    descent: f32,
-) -> Option<InlineTextDecoration> {
-    let active = matches!(style.text_decoration_line(), TextDecorationLine::Underline)
-        || matches!(
-            ctx.active_text_decoration_line(),
-            Some(TextDecorationLine::Underline)
-        );
-    if !active {
-        return None;
-    }
-
-    let Length::Px(font_size_px) = style.font_size();
-    Some(InlineTextDecoration {
-        line: TextDecorationLine::Underline,
-        color: style.color(),
-        font_size_px,
-        thickness: underline_thickness(font_size_px),
-        underline_offset: underline_offset(descent),
-    })
-}
-
-fn underline_thickness(font_size_px: f32) -> f32 {
-    (font_size_px * 0.0625).max(1.0)
-}
-
-fn underline_offset(descent: f32) -> f32 {
-    (descent * 0.35).max(1.0)
 }
 
 fn text_source_range(

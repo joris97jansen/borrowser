@@ -133,7 +133,7 @@ pub enum PaintPrimitiveContractSource {
     LayoutReplacedMetadata,
     ComputedBorderModel,
     ComputedOutlineModel,
-    ComputedTextDecorationModel,
+    LayoutTextDecorations,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -353,7 +353,7 @@ static PAINT_PRIMITIVE_CONTRACTS: [PaintPrimitiveContract; 9] = [
     PaintPrimitiveContract {
         primitive: PaintPrimitiveContractKind::TextDecoration,
         owner: PaintContractOwner::Paint,
-        source: PaintPrimitiveContractSource::ComputedTextDecorationModel,
+        source: PaintPrimitiveContractSource::LayoutTextDecorations,
         backend_specific: false,
     },
     PaintPrimitiveContract {
@@ -628,7 +628,7 @@ mod tests {
                 PaintPrimitiveContract {
                     primitive: PaintPrimitiveContractKind::TextDecoration,
                     owner: PaintContractOwner::Paint,
-                    source: PaintPrimitiveContractSource::ComputedTextDecorationModel,
+                    source: PaintPrimitiveContractSource::LayoutTextDecorations,
                     backend_specific: false,
                 },
                 PaintPrimitiveContract {

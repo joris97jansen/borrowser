@@ -1,6 +1,6 @@
 version: 1
 property-registry-metadata
-properties: 87
+properties: 92
 property[0]: background-color
   inheritance: not-inherited
   initial: transparent
@@ -697,3 +697,43 @@ property[86]: vertical-align
   invalid-value-policy: reject-declaration
   length-sign: not-length
   invalidation-impact: layout+paint
+property[87]: text-decoration-color
+  inheritance: not-inherited
+  initial: currentcolor
+  specified-value: text-decoration-color
+  computed-value: text-decoration-color
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: paint
+property[88]: text-decoration-style
+  inheritance: not-inherited
+  initial: solid
+  specified-value: text-decoration-style
+  computed-value: text-decoration-style
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: paint
+property[89]: text-decoration-thickness
+  inheritance: not-inherited
+  initial: auto
+  specified-value: text-decoration-thickness
+  computed-value: text-decoration-thickness
+  invalid-value-policy: reject-declaration
+  length-sign: non-negative
+  invalidation-impact: paint
+property[90]: text-underline-offset
+  inheritance: inherited
+  initial: auto
+  specified-value: length-percentage-or-auto
+  computed-value: length-percentage-or-auto
+  invalid-value-policy: reject-declaration
+  length-sign: allow-negative
+  invalidation-impact: inherited-style+paint
+property[91]: text-underline-position
+  inheritance: inherited
+  initial: auto
+  specified-value: text-underline-position
+  computed-value: text-underline-position
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: inherited-style+paint

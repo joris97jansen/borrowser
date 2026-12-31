@@ -553,7 +553,7 @@ fn layout_inline_content(
     };
     let line_floats = floats.exclusions_for_inline(block_rect);
     node.line_floats = line_floats.for_replay();
-    let tokens = collect_inline_tokens_for_block_layout(node);
+    let tokens = collect_inline_tokens_for_block_layout(node, None);
     if tokens.is_empty() {
         return 0.0;
     }

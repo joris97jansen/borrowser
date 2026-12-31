@@ -896,6 +896,57 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; PropertyId::
             PropertyInvalidationImpact::layout_and_paint(),
         ),
     ),
+    PropertyRegistration::new(
+        PropertyId::TextDecorationColor,
+        "text-decoration-color",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::CurrentColor,
+            PropertySpecifiedValueKind::TextDecorationColor,
+            PropertyComputedValueKind::TextDecorationColor,
+            PropertyInvalidationImpact::paint_only(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::TextDecorationStyle,
+        "text-decoration-style",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::TextDecorationStyleSolid,
+            PropertySpecifiedValueKind::TextDecorationStyle,
+            PropertyComputedValueKind::TextDecorationStyle,
+            PropertyInvalidationImpact::paint_only(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::TextDecorationThickness,
+        "text-decoration-thickness",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::TextDecorationThicknessAuto,
+            PropertySpecifiedValueKind::TextDecorationThickness,
+            PropertyComputedValueKind::TextDecorationThickness,
+            PropertyInvalidationImpact::paint_only(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::TextUnderlineOffset,
+        "text-underline-offset",
+        PropertyMetadata::inherited(
+            InitialStyleValue::AutoKeyword,
+            PropertySpecifiedValueKind::LengthPercentageOrAuto,
+            PropertyComputedValueKind::LengthPercentageOrAuto,
+            PropertyInvalidationImpact::inherited_paint(),
+        )
+        .with_length_sign(PropertyLengthSignPolicy::AllowNegative),
+    ),
+    PropertyRegistration::new(
+        PropertyId::TextUnderlinePosition,
+        "text-underline-position",
+        PropertyMetadata::inherited(
+            InitialStyleValue::TextUnderlinePositionAuto,
+            PropertySpecifiedValueKind::TextUnderlinePosition,
+            PropertyComputedValueKind::TextUnderlinePosition,
+            PropertyInvalidationImpact::inherited_paint(),
+        ),
+    ),
 ];
 
 pub(super) const PROPERTY_LOOKUP_BY_NAME: [PropertyNameLookupEntry; PropertyId::ALL.len()] = [
@@ -978,8 +1029,16 @@ pub(super) const PROPERTY_LOOKUP_BY_NAME: [PropertyNameLookupEntry; PropertyId::
     PropertyNameLookupEntry::new("row-gap", PropertyId::RowGap),
     PropertyNameLookupEntry::new("table-layout", PropertyId::TableLayout),
     PropertyNameLookupEntry::new("text-align", PropertyId::TextAlign),
+    PropertyNameLookupEntry::new("text-decoration-color", PropertyId::TextDecorationColor),
     PropertyNameLookupEntry::new("text-decoration-line", PropertyId::TextDecorationLine),
+    PropertyNameLookupEntry::new("text-decoration-style", PropertyId::TextDecorationStyle),
+    PropertyNameLookupEntry::new(
+        "text-decoration-thickness",
+        PropertyId::TextDecorationThickness,
+    ),
     PropertyNameLookupEntry::new("text-transform", PropertyId::TextTransform),
+    PropertyNameLookupEntry::new("text-underline-offset", PropertyId::TextUnderlineOffset),
+    PropertyNameLookupEntry::new("text-underline-position", PropertyId::TextUnderlinePosition),
     PropertyNameLookupEntry::new("top", PropertyId::Top),
     PropertyNameLookupEntry::new("vertical-align", PropertyId::VerticalAlign),
     PropertyNameLookupEntry::new("white-space", PropertyId::WhiteSpace),

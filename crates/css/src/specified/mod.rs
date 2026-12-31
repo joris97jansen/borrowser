@@ -22,6 +22,7 @@ mod placement;
 mod position;
 mod shorthand;
 mod text_decoration;
+pub use text_decoration::SpecifiedTextDecorationThickness;
 mod typography;
 mod value;
 mod z_index;
@@ -44,8 +45,7 @@ pub use value::{
     SpecifiedHexColor, SpecifiedLength, SpecifiedLengthPercentage, SpecifiedLengthPercentageOrAuto,
     SpecifiedLengthPercentageOrNone, SpecifiedLengthUnit, SpecifiedOutlineStyle,
     SpecifiedOutlineStyleKeyword, SpecifiedOverflow, SpecifiedOverflowKeyword, SpecifiedPercentage,
-    SpecifiedPosition, SpecifiedPositionKeyword, SpecifiedPropertyValue,
-    SpecifiedTextDecorationLine, SpecifiedTextDecorationLineKeyword, SpecifiedValue,
+    SpecifiedPosition, SpecifiedPositionKeyword, SpecifiedPropertyValue, SpecifiedValue,
     SpecifiedZIndex, SpecifiedZIndexValue,
 };
 

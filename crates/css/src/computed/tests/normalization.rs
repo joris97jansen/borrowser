@@ -68,11 +68,11 @@ fn computed_value_normalizes_text_decoration_line_keywords_to_runtime_enum() {
             PropertyId::TextDecorationLine,
             "text-decoration-line: underline"
         ),
-        ComputedValue::TextDecorationLine(TextDecorationLine::Underline)
+        ComputedValue::TextDecorationLine(TextDecorationLines::UNDERLINE)
     );
     assert_eq!(
         normalized_value(PropertyId::TextDecorationLine, "text-decoration-line: none"),
-        ComputedValue::TextDecorationLine(TextDecorationLine::None)
+        ComputedValue::TextDecorationLine(TextDecorationLines::NONE)
     );
 }
 
@@ -217,7 +217,7 @@ fn computed_value_normalization_preserves_ad5_representative_boundaries() {
             "text-decoration-line: underline",
             PropertyComputedValueKind::TextDecorationLineKeyword,
             SpecifiedToComputedConversionRule::KeywordToComputedEnum,
-            ComputedValue::TextDecorationLine(TextDecorationLine::Underline),
+            ComputedValue::TextDecorationLine(TextDecorationLines::UNDERLINE),
         ),
         (
             PropertyId::ZIndex,
@@ -365,6 +365,26 @@ fn computed_value_normalization_matches_property_metadata_for_supported_subset()
             "column-rule-color: currentcolor",
         ),
         (PropertyId::VerticalAlign, "vertical-align: top"),
+        (
+            PropertyId::TextDecorationColor,
+            "text-decoration-color: #123",
+        ),
+        (
+            PropertyId::TextDecorationStyle,
+            "text-decoration-style: double",
+        ),
+        (
+            PropertyId::TextDecorationThickness,
+            "text-decoration-thickness: 2px",
+        ),
+        (
+            PropertyId::TextUnderlineOffset,
+            "text-underline-offset: -10%",
+        ),
+        (
+            PropertyId::TextUnderlinePosition,
+            "text-underline-position: from-font",
+        ),
     ];
 
     for property in property_registry().ids() {

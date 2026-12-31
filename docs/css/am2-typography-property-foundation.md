@@ -52,9 +52,9 @@ this subset and includes system-font syntax. Other deferred inputs include
 relative weight, keyword and font-relative sizes, oblique angles, font-relative
 line-height units, generic font functions, the expanded `white-space` grammar,
 `text-align: match-parent`, phrase-based breaking and compound transforms.
-`text-decoration-color`, `text-decoration-style`, `text-decoration-thickness`
-and additional decoration lines remain [AM9](https://github.com/joris97jansen/borrowser/issues/1170)
-work. The [feature gap tracker](../engine-feature-gap-tracker.md) records
+[AM9](../rendering/am9-text-decoration.md) extends the AM2 decoration inputs
+with more line types and the color, style, thickness, position and offset
+longhands. The [feature gap tracker](../engine-feature-gap-tracker.md) records
 the remaining typography behavior.
 
 Value processing follows [CSS Fonts 4 §2](https://www.w3.org/TR/css-fonts-4/#basic-font-props),

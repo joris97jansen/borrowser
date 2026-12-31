@@ -91,7 +91,7 @@ pub(in crate::inline) fn layout_document_break_trace(
     rect: Rectangle,
     block: &LayoutBox<'_, '_>,
 ) -> String {
-    let tokens = collect_inline_tokens_for_block_layout(block);
+    let tokens = collect_inline_tokens_for_block_layout(block, None);
     let mut engine = document_engine(measurer, rect, block, None, LineOutput::All);
     engine.break_trace = Some(String::new());
     engine
@@ -107,7 +107,7 @@ fn layout_document_lines<'style_tree, 'dom>(
     height: Option<f32>,
     output: LineOutput,
 ) -> Vec<LineBox<'style_tree, 'dom>> {
-    let tokens = collect_inline_tokens_for_block_layout(block);
+    let tokens = collect_inline_tokens_for_block_layout(block, Some(measurer));
     if tokens.is_empty() {
         return Vec::new();
     }

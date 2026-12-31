@@ -953,6 +953,75 @@ mod tests {
     }
 
     #[test]
+    fn am9_restyled_decoration_repaints_on_retained_layout() {
+        use gfx::paint::{
+            PaintColor, PaintNode, PaintPrimitive, PaintTextDecoration, PaintTextDecorationLine,
+        };
+
+        fn underline(node: &PaintNode) -> Option<PaintTextDecoration> {
+            node.primitives()
+                .iter()
+                .find_map(|primitive| match primitive {
+                    PaintPrimitive::TextDecoration(stroke) => Some(*stroke),
+                    _ => None,
+                })
+                .or_else(|| node.children().iter().find_map(underline))
+        }
+
+        let mut page = page_for_frame(concat!(
+            "<!doctype html><style>",
+            "#sample {text-decoration-line: underline; text-decoration-color: red; text-decoration-thickness: 2px}",
+            "@media (color:8) {#sample {text-decoration-color: green; text-decoration-thickness: 4px}}",
+            "span {color: blue; text-decoration-line: none}",
+            "</style><div id=sample><span>Sample</span></div>",
+        ));
+        let ctx = Context::default();
+        let mut input = DocumentInputState::new();
+        let mut pending = PendingRenderWork::default();
+        let screen = screen_environment(
+            egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(640.0, 480.0)),
+            1.0,
+        )
+        .unwrap();
+        pending.push(page.update_environment(screen).unwrap().unwrap());
+
+        let mut old_rect = None;
+        for (color, thickness) in [((255, 0, 0, 255), 2.0), ((0, 128, 0, 255), 4.0)] {
+            if old_rect.is_some() {
+                assert_eq!(
+                    page.update_environment(RenderingEnvironment {
+                        color_bits: Some(8),
+                        ..screen
+                    }),
+                    Ok(None),
+                );
+            }
+            let frame = execute_supplied_frame(&ctx, &mut page, &pending, &mut input, |_, _| {});
+            let paint = frame.retained_paint_result.as_ref().unwrap();
+            let stroke = underline(paint.artifact.tree().root()).unwrap();
+            assert_eq!(stroke.line, PaintTextDecorationLine::Underline);
+            assert_eq!(stroke.color, PaintColor::from_rgba(color));
+            assert_eq!(stroke.rect.height, thickness);
+            if let Some(rect) = old_rect {
+                assert_eq!(rect, (stroke.rect.x, stroke.rect.y, stroke.rect.width));
+                assert_eq!(
+                    frame.retained_layout_result.as_ref().unwrap().action,
+                    layout::RetainedLayoutFrameAction::Reused
+                );
+                assert_eq!(
+                    paint.action,
+                    crate::rendering::RetainedPaintFrameAction::Recomputed
+                );
+            }
+            old_rect = Some((stroke.rect.x, stroke.rect.y, stroke.rect.width));
+            assert_eq!(
+                record_frame(&mut page, &mut pending, frame).status,
+                PageFrameStatus::Rendered
+            );
+        }
+    }
+
+    #[test]
     fn aq2_incomplete_or_inconsistent_results_cannot_commit_either_phase() {
         let mut page = page_for_frame("<!doctype html><p>test</p>");
         let ctx = Context::default();
