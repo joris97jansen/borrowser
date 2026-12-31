@@ -7,7 +7,7 @@ use crate::debug::{
 use crate::{LayoutBox, LayoutPhaseOutput, TextMeasurer};
 
 use super::engine::layout_document_debug_lines;
-use super::{InlineFragment, LineEnd};
+use super::{InlineFragment, LineBox, LineEnd};
 
 impl LayoutPhaseOutput<'_, '_> {
     /// Internal evidence for document lines before atomic paint placement.
@@ -35,78 +35,81 @@ fn append_inline_lines(out: &mut String, owner: &LayoutBox<'_, '_>, measurer: &d
             lines.len(),
         )
         .expect("write snapshot");
-        for (index, line) in lines.into_iter().enumerate() {
-            let end = match line.end {
-                LineEnd::SoftWrap => "soft-wrap",
-                LineEnd::ForcedBreak => "forced-break",
-                LineEnd::EndOfContent => "end-of-content",
-            };
-            write!(
-                out,
-                "  line={index} {} baseline={:.2} ascent={:.2} descent={:.2} end={end}",
-                rectangle_debug_label(line.rect),
-                line.baseline,
-                line.ascent,
-                line.descent,
-            )
-            .expect("write snapshot");
-            if let Some(band) = line.float_available {
-                write!(out, " available=({})", rectangle_debug_label(band))
-                    .expect("write snapshot");
-            }
-            out.push('\n');
-            for fragment in line.fragments {
-                match fragment.kind {
-                    InlineFragment::Text {
-                        container,
-                        source,
-                        text,
-                        ..
-                    } => {
-                        let container = box_id_debug_label(container.expect("document text owner"));
-                        let source = box_id_debug_label(source.expect("document text source"));
-                        write!(
-                            out,
-                            "    text box={source} container={container} bytes={}",
-                            text.len()
-                        )
-                    }
-                    InlineFragment::Container {
-                        layout,
-                        first,
-                        last,
-                    } => write!(
-                        out,
-                        "    inline box={} first={first} last={last}",
-                        box_id_debug_label(layout.box_id()),
-                    ),
-                    InlineFragment::Box { layout, .. } => {
-                        let id = layout.expect("document atomic source").box_id();
-                        write!(out, "    atomic box={}", box_id_debug_label(id))
-                    }
-                    InlineFragment::Replaced { kind, layout, .. } => {
-                        let id = layout.expect("document replaced source").box_id();
-                        write!(
-                            out,
-                            "    replaced box={} kind={}",
-                            box_id_debug_label(id),
-                            replaced_kind_debug_label(Some(kind)),
-                        )
-                    }
-                }
-                .expect("write snapshot");
-                writeln!(
-                    out,
-                    " advance=({}) paint=({}) baseline={:.2}",
-                    rectangle_debug_label(fragment.advance_rect.rect()),
-                    rectangle_debug_label(fragment.paint_rect.rect()),
-                    fragment.baseline,
-                )
-                .expect("write snapshot");
-            }
-        }
+        append_lines_debug(out, &lines);
     }
     for child in &owner.children {
         append_inline_lines(out, child, measurer);
+    }
+}
+
+pub(crate) fn append_lines_debug(out: &mut String, lines: &[LineBox<'_, '_>]) {
+    for (index, line) in lines.iter().enumerate() {
+        let end = match line.end {
+            LineEnd::SoftWrap => "soft-wrap",
+            LineEnd::ForcedBreak => "forced-break",
+            LineEnd::EndOfContent => "end-of-content",
+        };
+        write!(
+            out,
+            "  line={index} {} baseline={:.2} ascent={:.2} descent={:.2} end={end}",
+            rectangle_debug_label(line.rect),
+            line.baseline,
+            line.ascent,
+            line.descent,
+        )
+        .expect("write snapshot");
+        if let Some(band) = line.float_available {
+            write!(out, " available=({})", rectangle_debug_label(band)).expect("write snapshot");
+        }
+        out.push('\n');
+        for fragment in &line.fragments {
+            match &fragment.kind {
+                InlineFragment::Text {
+                    container,
+                    source,
+                    text,
+                    ..
+                } => {
+                    let container = box_id_debug_label(container.expect("document text owner"));
+                    let source = box_id_debug_label(source.expect("document text source"));
+                    write!(
+                        out,
+                        "    text box={source} container={container} bytes={}",
+                        text.len()
+                    )
+                }
+                InlineFragment::Container {
+                    layout,
+                    first,
+                    last,
+                } => write!(
+                    out,
+                    "    inline box={} first={first} last={last}",
+                    box_id_debug_label(layout.box_id()),
+                ),
+                InlineFragment::Box { layout, .. } => {
+                    let id = layout.expect("document atomic source").box_id();
+                    write!(out, "    atomic box={}", box_id_debug_label(id))
+                }
+                InlineFragment::Replaced { kind, layout, .. } => {
+                    let id = layout.expect("document replaced source").box_id();
+                    write!(
+                        out,
+                        "    replaced box={} kind={}",
+                        box_id_debug_label(id),
+                        replaced_kind_debug_label(Some(*kind)),
+                    )
+                }
+            }
+            .expect("write snapshot");
+            writeln!(
+                out,
+                " advance=({}) paint=({}) baseline={:.2}",
+                rectangle_debug_label(fragment.advance_rect.rect()),
+                rectangle_debug_label(fragment.paint_rect.rect()),
+                fragment.baseline,
+            )
+            .expect("write snapshot");
+        }
     }
 }

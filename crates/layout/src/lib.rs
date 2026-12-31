@@ -75,6 +75,7 @@ mod document;
 mod flex;
 mod float;
 mod flow;
+mod fragmentation;
 mod geometry;
 mod layout_box;
 mod margin_collapse;
@@ -111,6 +112,10 @@ pub use flow::{
     MarginCollapseBoundary, MarginCollapseCase, MarginCollapseDecision, OutOfFlowKind,
     OutOfFlowLayoutParticipant, OverflowClip, OverflowKeyword, OverflowPolicy,
     PositionedContainingBlockStrategy, PositioningScheme, advanced_flow_contract_debug_snapshot,
+};
+pub use fragmentation::{
+    BoxFragment, BreakControls, BreakOpportunity, FragmentationContext, FragmentationOutput,
+    InlineFragments,
 };
 pub use geometry::{BlockBoxGeometry, Rectangle, content_height, content_x_and_width, content_y};
 pub use hit_test::{HitKind, hit_test};

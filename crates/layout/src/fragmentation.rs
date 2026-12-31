@@ -1,0 +1,209 @@
+//! Physical fragment output and candidate break boundaries for continuous layout.
+
+use std::collections::HashSet;
+
+use css::{BreakBetween, BreakInside};
+
+use crate::inline::{InlineFragment, LineBox, layout_document_fragments};
+use crate::{
+    BlockFormattingParticipation, BoxId, BoxSource, FlexFormattingParticipation, LayoutBox,
+    LayoutPhaseOutput, OverflowClip, Rectangle, TextMeasurer,
+};
+
+/// Continuous flow has no fragmentainers. The viewport still supplies the
+/// initial containing block and does not limit the flow's block extent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FragmentationContext {
+    Continuous,
+}
+
+/// Layout's applicable computed break controls, before propagation or resolution.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BreakControls {
+    pub before: BreakBetween,
+    pub after: BreakBetween,
+    pub inside: BreakInside,
+}
+
+/// A candidate boundary in continuous block-and-inline flow. Eligibility and
+/// forced-break precedence are determined only by a future fragmented context.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BreakOpportunity {
+    BetweenBlocks { previous: BoxId, next: BoxId },
+    BetweenLines { owner: BoxId, next_line: usize },
+}
+
+/// A physical border-box placement. The same generated box can own several
+/// fragments, for example when an inline container spans several lines.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BoxFragment {
+    pub source: BoxId,
+    /// The enclosing line-placed atomic box whose prelayout coordinates apply.
+    /// The atomic's line fragment supplies the placement anchor. Otherwise
+    /// the rectangle is in document layout coordinates.
+    pub coordinate_space: Option<BoxId>,
+    pub border_rect: Rectangle,
+    /// This fragment's own contents clip, with ancestor clips separate.
+    pub overflow_clip: Option<OverflowClip>,
+    pub break_controls: Option<BreakControls>,
+}
+
+/// The original inline engine output grouped by formatting host, in line order.
+pub struct InlineFragments<'layout, 'dom> {
+    pub owner: BoxId,
+    /// Uses the same coordinate-space convention as a box fragment.
+    pub coordinate_space: Option<BoxId>,
+    pub lines: Vec<LineBox<'layout, 'dom>>,
+}
+
+/// Physical box fragments and the original line fragments they accompany.
+/// Text runs are represented by their line fragments and source IDs.
+pub struct FragmentationOutput<'layout, 'dom> {
+    pub context: FragmentationContext,
+    pub box_fragments: Vec<BoxFragment>,
+    pub inline_fragments: Vec<InlineFragments<'layout, 'dom>>,
+    pub break_opportunities: Vec<BreakOpportunity>,
+}
+
+impl<'dom> LayoutPhaseOutput<'_, 'dom> {
+    /// Project fragments from final box geometry and replay the existing line
+    /// engine on demand, using the same measurer as the layout pass.
+    pub fn fragments(&self, measurer: &dyn TextMeasurer) -> FragmentationOutput<'_, 'dom> {
+        let mut output = FragmentationOutput {
+            context: FragmentationContext::Continuous,
+            box_fragments: Vec::new(),
+            inline_fragments: Vec::new(),
+            break_opportunities: Vec::new(),
+        };
+        output.collect(self.root(), measurer, None, true, &mut HashSet::new());
+        output
+    }
+}
+
+impl<'layout, 'dom> FragmentationOutput<'layout, 'dom> {
+    fn collect(
+        &mut self,
+        layout: &'layout LayoutBox<'layout, 'dom>,
+        measurer: &dyn TextMeasurer,
+        coordinate_space: Option<BoxId>,
+        in_break_flow: bool,
+        placed_atomics: &mut HashSet<BoxId>,
+    ) {
+        let Some(border_rect) = layout.border_box() else {
+            return;
+        };
+        let source = layout.box_id();
+        let line_placed = coordinate_space == Some(source);
+        if !line_placed
+            && layout.used_content_size.is_some()
+            && !matches!(layout.source, BoxSource::EmptyRoot)
+        {
+            self.box_fragments.push(BoxFragment {
+                source,
+                coordinate_space,
+                border_rect,
+                overflow_clip: layout.overflow_clip_at(border_rect),
+                break_controls: break_controls(layout),
+            });
+        }
+
+        if layout.replaced.is_some() {
+            return;
+        }
+
+        let in_break_flow = in_break_flow
+            && !line_placed
+            && layout.flow_participation().contributes_to_parent_flow();
+        let lines = layout_document_fragments(measurer, layout);
+        for fragment in lines.iter().flat_map(|line| &line.fragments) {
+            let layout = match &fragment.kind {
+                InlineFragment::Container { layout, .. } => *layout,
+                InlineFragment::Box {
+                    layout: Some(layout),
+                    ..
+                }
+                | InlineFragment::Replaced {
+                    layout: Some(layout),
+                    ..
+                } if uses_line_placement(layout) => {
+                    placed_atomics.insert(layout.box_id());
+                    *layout
+                }
+                _ => continue,
+            };
+            let border_rect = fragment.paint_rect.rect();
+            self.box_fragments.push(BoxFragment {
+                source: layout.box_id(),
+                coordinate_space,
+                border_rect,
+                overflow_clip: layout.overflow_clip_at(border_rect),
+                break_controls: None,
+            });
+        }
+
+        if in_break_flow {
+            self.break_opportunities
+                .extend(
+                    (1..lines.len()).map(|next_line| BreakOpportunity::BetweenLines {
+                        owner: source,
+                        next_line,
+                    }),
+                );
+        }
+        if !lines.is_empty() {
+            self.inline_fragments.push(InlineFragments {
+                owner: source,
+                coordinate_space,
+                lines,
+            });
+        }
+
+        let mut previous = None;
+        for child in &layout.children {
+            if in_break_flow && child.flow_participation().out_of_flow_kind().is_none() {
+                let next = child
+                    .block_flow_placement()
+                    .filter(|_| child.flow_participation().contributes_to_parent_flow())
+                    .map(|_| child.box_id());
+                if let (Some(previous), Some(next)) = (previous, next) {
+                    self.break_opportunities
+                        .push(BreakOpportunity::BetweenBlocks { previous, next });
+                }
+                previous = next;
+            }
+            let child_space = if uses_line_placement(child) {
+                // A pre-sized atomic may have been omitted by line placement.
+                if !placed_atomics.remove(&child.box_id()) {
+                    continue;
+                }
+                Some(child.box_id())
+            } else {
+                coordinate_space
+            };
+            self.collect(child, measurer, child_space, in_break_flow, placed_atomics);
+        }
+    }
+}
+
+fn uses_line_placement(layout: &LayoutBox<'_, '_>) -> bool {
+    layout.is_line_placed_atomic()
+        && !layout.has_absolute_placement()
+        && !layout.has_float_placement()
+}
+
+fn break_controls(layout: &LayoutBox<'_, '_>) -> Option<BreakControls> {
+    if layout.is_anonymous()
+        || layout.flow_participation().out_of_flow_kind().is_some()
+        || !(matches!(
+            layout.block_formatting_participation(),
+            BlockFormattingParticipation::BlockLevel
+        ) || layout.flex_formatting_participation() == FlexFormattingParticipation::FlexItem)
+    {
+        return None;
+    }
+    Some(BreakControls {
+        before: layout.style.break_before(),
+        after: layout.style.break_after(),
+        inside: layout.style.break_inside(),
+    })
+}

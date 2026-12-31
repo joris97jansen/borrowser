@@ -428,11 +428,15 @@ impl<'style_tree, 'dom> LayoutBox<'style_tree, 'dom> {
     }
 
     pub fn overflow_clip(&self) -> Option<OverflowClip> {
+        self.overflow_clip_at(self.border_box()?)
+    }
+
+    pub(crate) fn overflow_clip_at(&self, border_box: Rectangle) -> Option<OverflowClip> {
         if !self.overflow_effects_apply() {
             return None;
         }
 
-        OverflowClip::from_policy_and_border_box(self.overflow_policy(), self.border_box()?)
+        OverflowClip::from_policy_and_border_box(self.overflow_policy(), border_box)
     }
 
     fn overflow_effects_apply(&self) -> bool {
