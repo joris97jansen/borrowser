@@ -13,15 +13,15 @@ Use this file to answer: "what major browser/CSS features are still missing?"
 [AO1](rendering/ao1-advanced-layout-formatting-system-contracts.md) defines
 the ownership and extension points for Flexbox, Grid, Tables and Multi-Column.
 Milestone AO targets static foundations for the four systems. The current
-Flexbox subset is documented below. Grid, table layout, Multi-Column and
-broader Flexbox behavior are pending implementation in AO.
+Flexbox and Grid subsets are documented below. Table layout, Multi-Column
+and broader Flexbox and Grid behavior are pending implementation in AO.
 
 [AO2](css/ao2-advanced-layout-properties.md) supplies typed Flexbox, Grid,
 table and Multi-Column properties through the CSS registry and computed
 style. The scoped value gaps include Grid line-name definitions,
 automatic repeats, functional flex-basis sizing and additional length and
-color functions. Grid and table roles use the documented display fallback
-while their AO formatting algorithms are pending.
+color functions. Table roles use the documented display fallback while
+table formatting is pending.
 
 Deferred beyond AO are subgrid, masonry, full table compatibility, complete
 fragmentation and paged media, CSS regions, container queries, CSS containment,
@@ -52,6 +52,21 @@ Missing:
 
 The Z-series Flexbox documents describe the original subset. The AO3 and
 AO4 contracts describe current participation and geometry.
+
+### Grid
+
+[AO5](rendering/ao5-grid-placement.md) generates block and inline Grid
+contexts and places direct generated in-flow items into logical areas.
+It expands numeric explicit templates, supports sparse row and column
+auto-placement, creates implicit tracks on either side, and exposes the
+results in a retained Layout snapshot.
+
+Missing:
+
+- named line definitions and named line and area placement, dense packing, and automatic repeats
+- track and item sizing, intrinsic contributions, gap resolution and alignment
+- grid-area containing blocks for positioned children, order-modified painting and fragmentation
+- item generation for `display: contents` and generated pseudo-elements
 
 ## CSS Property Coverage
 

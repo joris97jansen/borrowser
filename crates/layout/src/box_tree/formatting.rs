@@ -12,6 +12,8 @@ pub enum FormattingContextKind {
     Block,
     /// An independent flex formatting scope.
     Flex,
+    /// An independent grid formatting scope.
+    Grid,
 }
 
 /// How a generated box participates in the current block-flow model.
@@ -70,6 +72,7 @@ pub(super) fn principal_establishes_containing_block(
         | DisplayBoxBehavior::DocumentElement
         | DisplayBoxBehavior::Block
         | DisplayBoxBehavior::FlexContainer
+        | DisplayBoxBehavior::GridContainer
         | DisplayBoxBehavior::InlineBlock
         | DisplayBoxBehavior::ListItem
         | DisplayBoxBehavior::Anonymous => true,
@@ -86,6 +89,7 @@ pub(super) fn principal_establishes_formatting_context(
 ) -> Option<FormattingContextKind> {
     match principal.behavior() {
         DisplayBoxBehavior::FlexContainer => Some(FormattingContextKind::Flex),
+        DisplayBoxBehavior::GridContainer => Some(FormattingContextKind::Grid),
         DisplayBoxBehavior::DocumentRoot
         | DisplayBoxBehavior::DocumentElement
         | DisplayBoxBehavior::InlineBlock => Some(FormattingContextKind::Block),
@@ -123,6 +127,7 @@ pub(super) fn principal_block_formatting_participation(
         DisplayBoxBehavior::DocumentElement
         | DisplayBoxBehavior::Block
         | DisplayBoxBehavior::FlexContainer
+        | DisplayBoxBehavior::GridContainer
         | DisplayBoxBehavior::ListItem
         | DisplayBoxBehavior::Anonymous => BlockFormattingParticipation::BlockLevel,
         DisplayBoxBehavior::Inline | DisplayBoxBehavior::TextRun => {
@@ -151,6 +156,7 @@ pub(super) fn principal_inline_formatting_participation(
         | DisplayBoxBehavior::DocumentElement
         | DisplayBoxBehavior::Block
         | DisplayBoxBehavior::FlexContainer
+        | DisplayBoxBehavior::GridContainer
         | DisplayBoxBehavior::ListItem
         | DisplayBoxBehavior::Anonymous
         | DisplayBoxBehavior::Marker => InlineFormattingParticipation::None,

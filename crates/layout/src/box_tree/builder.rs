@@ -9,8 +9,8 @@ use css::{Display, StyledNode};
 use html::Node;
 
 use super::display::{
-    AnonymousBoxKind, BoxGenerationRole, DisplayBoxBehavior, DisplayBoxGeneration, ParentFlow,
-    PrincipalBox, display_box_generation,
+    AnonymousBoxKind, BoxGenerationRole, ChildBoxRules, DisplayBoxBehavior, DisplayBoxGeneration,
+    ParentFlow, PrincipalBox, display_box_generation,
 };
 use super::formatting::{
     BlockFormattingParticipation, FlexFormattingParticipation, FormattingContextKind,
@@ -56,10 +56,10 @@ enum InlineRun {
 fn generated_children<'style_tree, 'dom>(
     styled: &'style_tree StyledNode<'dom>,
     parent_role: BoxGenerationRole,
-    parent_accepts_floats: bool,
+    child_rules: ChildBoxRules,
 ) -> impl Iterator<Item = (&'style_tree StyledNode<'dom>, PrincipalBox)> + Clone {
     styled.children.iter().filter_map(move |child| {
-        match display_box_generation(child, Some(parent_role), parent_accepts_floats) {
+        match display_box_generation(child, Some(parent_role), child_rules) {
             DisplayBoxGeneration::GeneratePrincipalBox(principal) => Some((child, principal)),
             DisplayBoxGeneration::SuppressSubtree(_) => None,
         }
@@ -112,7 +112,7 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
         styled: &'style_tree StyledNode<'dom>,
         replaced_info: Option<&dyn ReplacedElementInfoProvider>,
     ) -> BoxId {
-        match display_box_generation(styled, None, false) {
+        match display_box_generation(styled, None, ChildBoxRules::Normal) {
             DisplayBoxGeneration::GeneratePrincipalBox(principal) => {
                 self.build_styled_subtree(styled, None, principal, replaced_info, false)
             }
@@ -151,13 +151,23 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
         preserve_button_label_text: bool,
     ) {
         let parent = self.node(parent_id);
-        let flex_container =
-            parent.establishes_formatting_context() == Some(FormattingContextKind::Flex);
+        let context = parent.establishes_formatting_context();
+        let wraps_text_as_items = matches!(
+            context,
+            Some(FormattingContextKind::Flex | FormattingContextKind::Grid)
+        );
         let supports_wrapping = supports_anonymous_block_children(parent);
         let elide_collapsible_text = supports_wrapping && !preserve_button_label_text;
         let inline_block = parent.display_behavior() == DisplayBoxBehavior::InlineBlock;
         let supports_floats = supports_wrapping || inline_block;
-        let mut children = generated_children(styled, parent.role(), supports_floats);
+        let child_rules = if context == Some(FormattingContextKind::Grid) {
+            ChildBoxRules::GridItems
+        } else if supports_floats {
+            ChildBoxRules::AllowFloats
+        } else {
+            ChildBoxRules::Normal
+        };
+        let mut children = generated_children(styled, parent.role(), child_rules);
         let has_float = inline_block
             && children
                 .clone()
@@ -185,10 +195,18 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
                 continue;
             }
 
-            let target_parent = if flex_container {
+            let target_parent = if wraps_text_as_items {
                 if principal.role() != BoxGenerationRole::TextRun {
                     run = InlineRun::Closed;
-                    parent_id
+                    if context == Some(FormattingContextKind::Grid)
+                        && matches!(flow, ParentFlow::Inline)
+                    {
+                        // Keep inline-only projections (such as native controls)
+                        // inside a block outer box in the Grid context.
+                        self.push_anonymous_block_box(parent_id, styled, AnonymousBoxKind::GridItem)
+                    } else {
+                        parent_id
+                    }
                 } else {
                     if matches!(run, InlineRun::Closed) {
                         // Each generated text sequence gets a single anonymous
@@ -202,7 +220,11 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
                         run = if omit {
                             InlineRun::Omitted
                         } else {
-                            InlineRun::Open(self.push_anonymous_block_box(parent_id, styled))
+                            InlineRun::Open(self.push_anonymous_block_box(
+                                parent_id,
+                                styled,
+                                AnonymousBoxKind::Block,
+                            ))
                         };
                     }
                     match run {
@@ -238,7 +260,11 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
                             run = if omit {
                                 InlineRun::Omitted
                             } else {
-                                InlineRun::Open(self.push_anonymous_block_box(parent_id, styled))
+                                InlineRun::Open(self.push_anonymous_block_box(
+                                    parent_id,
+                                    styled,
+                                    AnonymousBoxKind::Block,
+                                ))
                             };
                         }
                         match run {
@@ -365,6 +391,7 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
         &mut self,
         parent: BoxId,
         parent_styled: &'style_tree StyledNode<'dom>,
+        kind: AnonymousBoxKind,
     ) -> BoxId {
         let id = BoxId(self.nodes.len());
         let containing_block = self.containing_block_for_child(Some(parent));
@@ -379,11 +406,11 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
             id,
             parent: Some(parent),
             children: Vec::new(),
-            role: BoxGenerationRole::Anonymous(AnonymousBoxKind::Block),
+            role: BoxGenerationRole::Anonymous(kind),
             kind: BoxKind::Block,
             source: BoxSource::Anonymous {
                 parent: parent_styled,
-                kind: AnonymousBoxKind::Block,
+                kind,
             },
             style: &parent_styled.style,
             display: Display::Block,

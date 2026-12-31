@@ -77,6 +77,7 @@ mod float;
 mod flow;
 mod fragmentation;
 mod geometry;
+mod grid;
 mod layout_box;
 mod margin_collapse;
 mod phase;

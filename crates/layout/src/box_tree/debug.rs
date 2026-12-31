@@ -115,6 +115,7 @@ fn optional_formatting_context_kind_debug_label(
     match kind {
         Some(FormattingContextKind::Block) => "block",
         Some(FormattingContextKind::Flex) => "flex",
+        Some(FormattingContextKind::Grid) => "grid",
         None => "none",
     }
 }
@@ -187,6 +188,7 @@ fn role_debug_label(role: BoxGenerationRole) -> &'static str {
         BoxGenerationRole::TextRun => "text-run",
         BoxGenerationRole::Anonymous(AnonymousBoxKind::Block) => "anonymous-block",
         BoxGenerationRole::Anonymous(AnonymousBoxKind::Inline) => "anonymous-inline",
+        BoxGenerationRole::Anonymous(AnonymousBoxKind::GridItem) => "anonymous-grid-item",
         BoxGenerationRole::Marker => "marker",
     }
 }
@@ -204,6 +206,7 @@ fn display_behavior_debug_label(behavior: DisplayBoxBehavior) -> &'static str {
         DisplayBoxBehavior::InlineBlock => "inline-block",
         DisplayBoxBehavior::ListItem => "list-item",
         DisplayBoxBehavior::FlexContainer => "flex-container",
+        DisplayBoxBehavior::GridContainer => "grid-container",
         DisplayBoxBehavior::TextRun => "text-run",
         DisplayBoxBehavior::ReplacedInline => "replaced-inline",
         DisplayBoxBehavior::Anonymous => "anonymous",

@@ -1,6 +1,6 @@
 use std::fmt::Write;
 
-use css::values::ComputedAdvancedLayoutValue;
+use css::values::{ComputedAdvancedLayoutValue, GridTrackListItem, GridTracks};
 use css::{ComputedValue, PropertyId, StyledNode};
 use html::Node;
 
@@ -11,6 +11,7 @@ use crate::{
     InlineFormattingParticipation, LayoutBox, LayoutPhaseInput, LayoutPhaseOutput, ListMarker,
     PositionedContainingBlockId, PositioningScheme, Rectangle, ReplacedKind,
     flex::input::FlexFormattingContext,
+    grid::{PlacementPhase, TrackAxis},
     replaced::intrinsic::IntrinsicSize,
     sizing::{available_size_debug_label, used_content_size_debug_label},
 };
@@ -287,6 +288,12 @@ impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
         .expect("write snapshot");
         let mut next_container_index = 0;
         append_layout_flex_snapshot(&mut out, self.root(), &mut next_container_index);
+        out
+    }
+    /// Internal evidence of Grid track definitions and logical item placement.
+    pub fn to_grid_debug_snapshot(&self) -> String {
+        let mut out = String::from("version: 1\nlayout-grid\n");
+        append_layout_grid_snapshot(&mut out, self.root(), &mut 0);
         out
     }
 }
@@ -572,15 +579,15 @@ fn append_layout_flex_snapshot(
             box_id_debug_label(layout.box_id()),
             layout_box_source_debug_label(layout.source),
             node_debug_label(layout.node.node),
-            flex_value_label(ComputedAdvancedLayoutValue::FlexDirection(context.direction)),
-            flex_value_label(ComputedAdvancedLayoutValue::FlexWrap(context.wrap)),
-            flex_value_label(ComputedAdvancedLayoutValue::Gap(context.item_gap)),
-            flex_value_label(ComputedAdvancedLayoutValue::Gap(context.line_gap)),
+            advanced_layout_value_label(ComputedAdvancedLayoutValue::FlexDirection(context.direction)),
+            advanced_layout_value_label(ComputedAdvancedLayoutValue::FlexWrap(context.wrap)),
+            advanced_layout_value_label(ComputedAdvancedLayoutValue::Gap(context.item_gap)),
+            advanced_layout_value_label(ComputedAdvancedLayoutValue::Gap(context.line_gap)),
             retained_flex_container_main_axis_debug_label(layout.flex_container_main_axis),
             retained_flex_container_cross_axis_debug_label(layout.flex_container_cross_axis),
             context.items.len(),
-            flex_value_label(ComputedAdvancedLayoutValue::ContentAlignment(context.justify)),
-            flex_value_label(ComputedAdvancedLayoutValue::ContentAlignment(context.align_content)),
+            advanced_layout_value_label(ComputedAdvancedLayoutValue::ContentAlignment(context.justify)),
+            advanced_layout_value_label(ComputedAdvancedLayoutValue::ContentAlignment(context.align_content)),
         )
         .expect("write snapshot");
 
@@ -596,12 +603,12 @@ fn append_layout_flex_snapshot(
                 input.order,
                 input.grow,
                 input.shrink,
-                flex_value_label(ComputedAdvancedLayoutValue::FlexBasis(input.basis)),
+                advanced_layout_value_label(ComputedAdvancedLayoutValue::FlexBasis(input.basis)),
                 ComputedValue::LengthPercentageOrAuto(input.min_inline).to_debug_label(),
                 ComputedValue::LengthPercentageOrNone(input.max_inline).to_debug_label(),
                 retained_flex_item_main_axis_debug_label(item.flex_item_main_axis),
                 retained_flex_item_cross_axis_debug_label(item.flex_item_cross_axis),
-                flex_value_label(ComputedAdvancedLayoutValue::ItemAlignment(input.alignment)),
+                advanced_layout_value_label(ComputedAdvancedLayoutValue::ItemAlignment(input.alignment)),
                 rectangle_debug_label(item.rect),
             )
             .expect("write snapshot");
@@ -622,8 +629,91 @@ fn append_layout_flex_snapshot(
     }
 }
 
-fn flex_value_label(value: ComputedAdvancedLayoutValue) -> String {
+fn advanced_layout_value_label(value: ComputedAdvancedLayoutValue) -> String {
     ComputedValue::AdvancedLayout(value).to_debug_label()
+}
+
+fn append_layout_grid_snapshot(
+    out: &mut String,
+    layout: &LayoutBox<'_, '_>,
+    next_container_index: &mut usize,
+) {
+    if let Some(grid) = &layout.grid {
+        let container_index = *next_container_index;
+        *next_container_index += 1;
+        let outer = if layout.kind == BoxKind::InlineBlock {
+            "inline"
+        } else {
+            "block"
+        };
+        writeln!(
+            out,
+            "container[{container_index}]: box-id={} node={} outer={outer} auto-flow={} packing=sparse items={}",
+            box_id_debug_label(layout.box_id()),
+            node_debug_label(layout.node.node),
+            advanced_layout_value_label(ComputedAdvancedLayoutValue::GridAutoFlow(grid.auto_flow)),
+            grid.items.len(),
+        )
+        .expect("write snapshot");
+        append_grid_axis_snapshot(out, "rows", &grid.rows);
+        append_grid_axis_snapshot(out, "columns", &grid.columns);
+
+        for (index, item) in grid.items.iter().enumerate() {
+            let child = &layout.children[item.source_index];
+            let source = crate::grid::item_source(child);
+            let phase = match item.placement {
+                PlacementPhase::Explicit => "explicit",
+                PlacementPhase::LockedFlowAxis => "locked-flow-axis",
+                PlacementPhase::LockedCrossAxis => "locked-cross-axis",
+                PlacementPhase::Automatic => "automatic",
+            };
+            writeln!(
+                out,
+                "  item[{index}]: box-id={} source={} node={} source-index={} order={} rows={}..{} columns={}..{} placement={phase}",
+                box_id_debug_label(child.box_id()),
+                layout_box_source_debug_label(source.source),
+                node_debug_label(source.node.node),
+                item.source_index,
+                item.order,
+                item.rows.start,
+                item.rows.end,
+                item.columns.start,
+                item.columns.end,
+            )
+            .expect("write snapshot");
+        }
+    }
+    for child in &layout.children {
+        append_layout_grid_snapshot(out, child, next_container_index);
+    }
+}
+
+fn append_grid_axis_snapshot(out: &mut String, name: &str, axis: &TrackAxis) {
+    let tracks_label = |tracks: &[_]| {
+        let tracks = if tracks.is_empty() {
+            GridTracks::None
+        } else {
+            GridTracks::List(
+                tracks
+                    .iter()
+                    .cloned()
+                    .map(GridTrackListItem::Track)
+                    .collect(),
+            )
+        };
+        advanced_layout_value_label(ComputedAdvancedLayoutValue::GridTracks(tracks))
+    };
+    let explicit_end = axis.explicit.len();
+    writeln!(
+        out,
+        "  {name}: explicit=0..{explicit_end} tracks={} implicit-before={} implicit-after={} auto-tracks={} gap={}",
+        tracks_label(&axis.explicit),
+        -axis.bounds.start,
+        axis.bounds.end as usize - explicit_end,
+        tracks_label(&axis.automatic),
+        advanced_layout_value_label(ComputedAdvancedLayoutValue::Gap(axis.gap)),
+    )
+    .expect("write snapshot");
 }
 
 fn append_layout_sizing_snapshot(
@@ -780,6 +870,7 @@ fn optional_formatting_context_kind_debug_label(
     match kind {
         Some(FormattingContextKind::Block) => "block",
         Some(FormattingContextKind::Flex) => "flex",
+        Some(FormattingContextKind::Grid) => "grid",
         None => "none",
     }
 }
@@ -904,6 +995,7 @@ fn anonymous_box_kind_debug_label(kind: AnonymousBoxKind) -> &'static str {
     match kind {
         AnonymousBoxKind::Block => "anonymous-block",
         AnonymousBoxKind::Inline => "anonymous-inline",
+        AnonymousBoxKind::GridItem => "anonymous-grid-item",
     }
 }
 
@@ -939,6 +1031,7 @@ pub(crate) fn box_kind_debug_label(kind: BoxKind) -> &'static str {
 fn flex_display_behavior_debug_label(layout: &LayoutBox<'_, '_>) -> &'static str {
     match layout.display_behavior() {
         DisplayBoxBehavior::FlexContainer => " behavior=flex-container",
+        DisplayBoxBehavior::GridContainer => " behavior=grid-container",
         _ => "",
     }
 }

@@ -580,7 +580,10 @@ fn prelayout_inline_blocks(
             (BoxKind::InlineBlock, AtomicInline)
                 if !through_wrapper
                     || child.contains_image
-                    || child.display_behavior() == DisplayBoxBehavior::FlexContainer =>
+                    || matches!(
+                        child.display_behavior(),
+                        DisplayBoxBehavior::FlexContainer | DisplayBoxBehavior::GridContainer
+                    ) =>
             {
                 // This atomic box owns its descendants. Its parent line will
                 // place the measured box at the final baseline.

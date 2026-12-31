@@ -29,6 +29,8 @@ pub enum BoxGenerationRole {
 pub enum AnonymousBoxKind {
     Block,
     Inline,
+    /// Block outer box for an item whose content uses an inline-only projection.
+    GridItem,
 }
 
 /// Decision produced by display-to-box generation.
@@ -123,16 +125,25 @@ pub enum DisplayBoxBehavior {
     InlineBlock,
     ListItem,
     FlexContainer,
+    GridContainer,
     TextRun,
     ReplacedInline,
     Anonymous,
     Marker,
 }
 
+/// The outer box rules that apply to direct children of the generated parent.
+#[derive(Clone, Copy)]
+pub(super) enum ChildBoxRules {
+    Normal,
+    AllowFloats,
+    GridItems,
+}
+
 pub(super) fn display_box_generation(
     styled: &StyledNode<'_>,
     parent_role: Option<BoxGenerationRole>,
-    parent_accepts_floats: bool,
+    child_rules: ChildBoxRules,
 ) -> DisplayBoxGeneration {
     if let Node::Element { element } = styled.node
         && element.namespace() != ElementNamespace::Html
@@ -177,7 +188,7 @@ pub(super) fn display_box_generation(
     DisplayBoxGeneration::GeneratePrincipalBox(principal_box_for_styled_node(
         styled,
         role,
-        parent_accepts_floats,
+        child_rules,
     ))
 }
 
@@ -206,7 +217,7 @@ fn box_generation_role(
 fn principal_box_for_styled_node(
     styled: &StyledNode<'_>,
     role: BoxGenerationRole,
-    parent_accepts_floats: bool,
+    child_rules: ChildBoxRules,
 ) -> PrincipalBox {
     let replaced_kind = classify_replaced_kind(styled.node);
     let style = &styled.style;
@@ -223,7 +234,7 @@ fn principal_box_for_styled_node(
         Float::Left => Some(FloatSide::Left),
         Float::Right => Some(FloatSide::Right),
     };
-    let flow_participation = if parent_accepts_floats
+    let flow_participation = if matches!(child_rules, ChildBoxRules::AllowFloats)
         && role == BoxGenerationRole::OrdinaryElement
         && !positioning_scheme.is_absolutely_positioned()
         && supports_box_placement
@@ -234,12 +245,19 @@ fn principal_box_for_styled_node(
         positioning_scheme.flow_participation()
     };
     let blockify = supports_box_placement
-        && (positioning_scheme.is_absolutely_positioned()
+        && (matches!(child_rules, ChildBoxRules::GridItems)
+            || positioning_scheme.is_absolutely_positioned()
             || matches!(flow_participation, FlowParticipation::Float(_)));
     let (kind, behavior) = match role {
         BoxGenerationRole::DocumentRoot => (BoxKind::Block, DisplayBoxBehavior::DocumentRoot),
         BoxGenerationRole::DocumentElement if style.display() == Display::Flex => {
             (BoxKind::Block, DisplayBoxBehavior::FlexContainer)
+        }
+        BoxGenerationRole::DocumentElement
+            if matches!(style.display(), Display::Grid | Display::InlineGrid)
+                && replaced_kind.is_none() =>
+        {
+            (BoxKind::Block, DisplayBoxBehavior::GridContainer)
         }
         BoxGenerationRole::DocumentElement => (BoxKind::Block, DisplayBoxBehavior::DocumentElement),
         BoxGenerationRole::TextRun => (BoxKind::Block, DisplayBoxBehavior::TextRun),
@@ -271,11 +289,20 @@ fn principal_box_for_styled_node(
                     Display::InlineFlex => {
                         (BoxKind::InlineBlock, DisplayBoxBehavior::FlexContainer)
                     }
-                    // Grid and table keep their normal-flow fallback for now.
-                    Display::InlineGrid | Display::InlineTable => {
+                    Display::Grid | Display::InlineGrid if replaced_kind.is_none() => {
+                        let kind = if style.display() == Display::InlineGrid && !blockify {
+                            BoxKind::InlineBlock
+                        } else {
+                            BoxKind::Block
+                        };
+                        (kind, DisplayBoxBehavior::GridContainer)
+                    }
+                    Display::InlineGrid if !blockify => {
                         (BoxKind::InlineBlock, DisplayBoxBehavior::InlineBlock)
                     }
+                    Display::InlineTable => (BoxKind::InlineBlock, DisplayBoxBehavior::InlineBlock),
                     Display::Grid
+                    | Display::InlineGrid
                     | Display::Table
                     | Display::TableRowGroup
                     | Display::TableHeaderGroup
