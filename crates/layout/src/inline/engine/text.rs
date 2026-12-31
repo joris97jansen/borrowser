@@ -32,6 +32,9 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
         let (text, style, ctx) = match token {
             InlineToken::Word {
                 text, style, ctx, ..
+            }
+            | InlineToken::PreservedSpace {
+                text, style, ctx, ..
             } => (text, style, ctx),
             InlineToken::Space { style, ctx, .. } => (String::from(" "), style, ctx),
             _ => unreachable!("only document text tokens have text metrics"),

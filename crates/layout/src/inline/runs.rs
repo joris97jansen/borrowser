@@ -2,11 +2,33 @@
 
 use std::ops::Range;
 
+use css::values::WhiteSpace;
+
+use super::whitespace::allows_wrap;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum PreservedSpace {
+    NoWrap,
+    PreWrap,
+    BreakSpaces,
+}
+
+impl PreservedSpace {
+    pub(super) fn from_white_space(mode: WhiteSpace) -> Self {
+        match mode {
+            WhiteSpace::PreWrap => Self::PreWrap,
+            WhiteSpace::BreakSpaces => Self::BreakSpaces,
+            _ => Self::NoWrap,
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum RunItem {
-    Start,
+    Start(bool),
     End,
-    Space,
+    Space { wraps: bool },
+    Preserved(PreservedSpace),
     Word,
     Atomic,
     ForcedBreak,
@@ -20,21 +42,39 @@ pub(super) struct Run {
     pub(super) forced: bool,
 }
 
-pub(super) fn document_runs(items: &[RunItem]) -> Vec<Run> {
+pub(super) fn document_runs(items: &[RunItem], owner_mode: WhiteSpace) -> Vec<Run> {
     use RunItem::*;
 
     let mut runs: Vec<Run> = Vec::new();
     let mut previous = None;
     let mut end = 0;
+    let mut wraps = vec![allows_wrap(owner_mode)];
+    let mut common = 0;
     for (index, &item) in items.iter().enumerate() {
-        if !matches!(item, Word | Atomic | ForcedBreak) {
-            continue;
+        match item {
+            Start(wrap) => {
+                wraps.push(wrap);
+                continue;
+            }
+            End => {
+                wraps.pop();
+                common = common.min(wraps.len() - 1);
+                continue;
+            }
+            Space { .. } => continue,
+            _ => {}
         }
+
         let gap = &items[end..index];
+        let soft_break = gap.contains(&Space { wraps: true })
+            || matches!(previous, Some(Preserved(PreservedSpace::BreakSpaces)))
+            || (previous == Some(Preserved(PreservedSpace::PreWrap))
+                && !matches!(item, Preserved(_)))
+            || ((previous == Some(Atomic) || item == Atomic) && wraps[common]);
         // A forced break terminates the current run. Reserve any immediately
         // following closing edges when testing that run against the line width.
-        let extends_run = (previous == Some(Word) && item == Word && !gap.contains(&Space))
-            || (item == ForcedBreak && matches!(previous, Some(Word | Atomic)));
+        let extends_run = matches!(previous, Some(Word | Atomic | Preserved(_)))
+            && (item == ForcedBreak || !soft_break);
         if extends_run {
             let run = runs.last_mut().expect("previous run");
             run.content.end = index + 1;
@@ -46,6 +86,7 @@ pub(super) fn document_runs(items: &[RunItem]) -> Vec<Run> {
                 forced: item == ForcedBreak,
             });
         }
+        common = wraps.len() - 1;
         previous = Some(item);
         end = index + 1;
     }
@@ -78,12 +119,15 @@ fn split_gap(gap: &[RunItem], previous: Option<RunItem>) -> usize {
     // Close boxes from the old word and keep openings with the new word.
     // Where several splits share the shallowest depth, prefer the one
     // nearest the collapsible space (or the start of the gap around atomics).
-    let preferred = gap.iter().position(|&item| item == Space).unwrap_or(0);
+    let preferred = gap
+        .iter()
+        .position(|item| matches!(item, Space { .. }))
+        .unwrap_or(0);
     let mut depth = 0isize;
     let mut best = (depth, preferred, 0);
     for (index, &item) in gap.iter().enumerate() {
         depth += match item {
-            Start => 1,
+            Start(_) => 1,
             End => -1,
             _ => 0,
         };

@@ -353,8 +353,12 @@ Major missing families remain:
     records source spans and separates shaping support from missing glyphs.
     Script and direction itemization, cluster shaping, emoji presentation,
     mark positioning and a face-matched glyph paint backend are deferred.
-  - whitespace processing and transform behavior, wrapping and line alignment
-    remain AM6–AM8 work
+  - [AM6 whitespace and case processing](rendering/am6-whitespace-and-text-transform.md)
+    applies the six computed whitespace modes to document text and performs
+    unconditional Unicode uppercase and lowercase mapping before measurement.
+    Position-dependent tab stops, `tab-size`, language-dependent segment
+    breaks, contextual case mapping and `capitalize` remain deferred.
+  - Unicode wrapping controls and line alignment remain AM7–AM8 work
   - unsupported text CSS includes the expanded `white-space` grammar and its
     component longhands, `text-align: match-parent`, `text-align-last`, `text-justify`,
     language-sensitive and combined transforms, and phrase-based breaking
@@ -462,7 +466,7 @@ Missing or incomplete:
 - writing modes and logical-axis remapping
 - CSS Grid, table layout, multi-column layout and broader Flexbox behavior
   tracked under [Advanced Layout Systems](#advanced-layout-systems)
-- authored whitespace and wrap modes, advanced Unicode line breaking,
+- language-dependent whitespace and advanced Unicode line breaking,
   hyphenation, bidi, shaping, font fallback, and authored `line-height` and
   `vertical-align`
 - full block-in-inline fix-up, `display: contents` and standalone `flow-root`
@@ -2587,9 +2591,10 @@ approximate baselines and break reasons come from the Layout line engine.
 The line snapshot records the same ordered geometry for fresh and materialized
 Layout output. Textarea retains its explicit breaks and editing ranges.
 
-Authored whitespace and wrap modes, language-dependent segment breaks,
-Unicode line breaking, hyphenation, bidi, vertical writing, ruby and advanced
-shaping remain deferred. Prelayout of inline blocks nested inside ordinary inline boxes still has the
+[AM6](rendering/am6-whitespace-and-text-transform.md) extends this pipeline
+with authored whitespace modes and text transformation. Language-dependent
+segment breaks, Unicode line breaking, hyphenation, bidi, vertical writing,
+ruby and advanced shaping remain deferred. Prelayout of inline blocks nested inside ordinary inline boxes still has the
 existing image-specific scope.
 
 

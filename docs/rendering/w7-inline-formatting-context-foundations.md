@@ -142,22 +142,11 @@ separate generated identity and inherited-style anchor.
   break. The synthetic textarea value source contributes a break with its byte
   range for a CRLF pair, lone CR, or lone LF.
 
-The document whitespace policy uses the existing normal-like collapse set of
-space, tab, LF, CR, and form feed. Layout drops leading and trailing runs and
-keeps one space between content, including across nested box boundaries. The
-first contributing text box supplies the space's style and source position.
-NBSP and other characters outside that set remain text. CSS currently has no
-computed `white-space` modes. Authored values therefore all use this same
-subset, including values that would preserve spaces or disable wrapping in a
-full implementation.
-
-This follows the inline participation and atomic box distinction in
-[CSS 2.2 §9.2.2 and §9.4.2](https://www.w3.org/TR/CSS22/visuren.html#inline-boxes)
-and the separation of whitespace collapsing from line-edge processing in
-[CSS Text Level 3 §4.1](https://www.w3.org/TR/css-text-3/#white-space-processing).
-Borrowser's collapse character set and context-edge handling are the current
-subset. Language-dependent segment break transformation belongs to later text
-work.
+Layout normalizes document text using computed `white-space` and
+`text-transform`. A collapsed space can span nested inline boundaries, with
+style and provenance from its first contributing separator. The supported
+modes, segment breaks and case mappings are defined in the
+[AM6 whitespace contract](am6-whitespace-and-text-transform.md).
 
 Intrinsic sizing reads the same document item sequence as the line-engine
 adapters used by height refinement and Paint's Layout entry point. The adapters
@@ -174,9 +163,9 @@ at each side, with a minimum of zero. The current `TextMeasurer` supplies
 styled text advances and line heights. Layout preserves each run's source,
 enclosing box, link scope and decoration as inline boxes split across lines.
 
-- Soft wraps occur at collapsed spaces and on either side of an atomic inline
-  box. A collapsed space is measured and kept only between items on the same
-  line. Ordinary inline box and text-node boundaries preserve styling within a
+- When computed style allows wrapping, soft wraps can occur at spaces or tabs
+  and on either side of an atomic inline box. A collapsed space is measured
+  and kept only between items on the same line. Ordinary inline box and text-node boundaries preserve styling within a
   word. Wrapping and intrinsic sizing account for inline edges on the side
   of the break that owns them. Both preserve small advances when large
   signed edges cancel. An unbreakable word overflows intact on an
@@ -296,8 +285,8 @@ Deferred inline work includes:
 - line box tree or fragment tree separation
 - bidi reordering
 - vertical writing modes
-- authored whitespace and wrap modes, advanced Unicode line breaking, hyphenation,
-  and advanced shaping
+- language-dependent segment breaks, advanced Unicode line breaking,
+  hyphenation, and advanced shaping
 - inline overflow and clipping behavior
 - ruby, text decoration propagation, or generated-content layout
 - retained inline formatting context identity across layout generations

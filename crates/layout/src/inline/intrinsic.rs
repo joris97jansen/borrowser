@@ -1,8 +1,7 @@
 use crate::replaced::length::Range as ImageRange;
 use crate::replaced::size::intrinsic_image;
-use crate::text::is_html_ascii_whitespace;
 use ::text::runs::TextRun;
-use css::{ComputedStyle, Length};
+use css::{ComputedStyle, Length, values::WhiteSpace};
 use html::Node;
 
 use crate::{
@@ -11,9 +10,10 @@ use crate::{
 };
 
 use super::geometry::InlineEdge;
-use super::items::{InlineFormattingContext, InlineItemKind};
-use super::progress::Progress;
-use super::runs::{RunItem, document_runs};
+use super::items::{InlineFormattingContext, InlineItem, InlineItemKind, collect_text};
+use super::progress::{FittingAdvance, Progress};
+use super::runs::{PreservedSpace, RunItem, document_runs};
+use super::whitespace::allows_wrap;
 use super::{button::button_label_from_layout, dom_attrs::get_attr};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -87,7 +87,11 @@ fn intrinsic_contributions_for_layout_box(
     node: &LayoutBox<'_, '_>,
 ) -> InlineContributions {
     match node.node.node {
-        Node::Text { text, .. } => text_intrinsic_contributions(measurer, text, node.style),
+        Node::Text { text, .. } => inline_intrinsic_contributions(
+            measurer,
+            collect_text(node, text),
+            node.style.white_space(),
+        ),
         Node::Comment { .. } | Node::ProcessingInstruction { .. } | Node::DocumentType { .. } => {
             InlineContributions::ZERO
         }
@@ -101,10 +105,16 @@ fn intrinsic_contributions_for_layout_box(
                 return replaced_intrinsic_contributions(measurer, node);
             }
 
-            let inline = InlineFormattingContext::collect(node)
-                .map_or(InlineContributions::ZERO, |context| {
-                    inline_formatting_context_intrinsic_contributions(measurer, context)
-                });
+            let inline = InlineFormattingContext::collect(node).map_or(
+                InlineContributions::ZERO,
+                |context| {
+                    inline_intrinsic_contributions(
+                        measurer,
+                        context.items,
+                        context.owner.style.white_space(),
+                    )
+                },
+            );
 
             let block_children = node
                 .children
@@ -122,54 +132,54 @@ fn intrinsic_contributions_for_layout_box(
     }
 }
 
-fn inline_formatting_context_intrinsic_contributions(
+fn inline_intrinsic_contributions(
     measurer: &dyn TextMeasurer,
-    context: InlineFormattingContext<'_, '_>,
+    items: Vec<InlineItem<'_, '_>>,
+    owner_mode: WhiteSpace,
 ) -> InlineContributions {
     let mut kinds = Vec::new();
     let mut advances = Vec::new();
-    for item in context.items {
+    for item in items {
         let source = item.source;
+        let style = source.style;
         let (kind, advance) = match item.kind {
-            InlineItemKind::Text { run, .. } => {
-                let width = non_negative_run_measure(measurer, run);
+            InlineItemKind::Text {
+                text, preserved, ..
+            } => {
+                let mode = PreservedSpace::from_white_space(style.white_space());
+                let width = non_negative_run_measure(measurer, TextRun { text: &text, style });
                 (
-                    RunItem::Word,
-                    IntrinsicAdvance::Size {
-                        min: width,
-                        max: width,
+                    if preserved {
+                        RunItem::Preserved(mode)
+                    } else {
+                        RunItem::Word
+                    },
+                    IntrinsicAdvance::Text {
+                        width,
+                        hangs: preserved && mode == PreservedSpace::PreWrap,
                     },
                 )
             }
-            InlineItemKind::Space { .. } => (
-                RunItem::Space,
-                IntrinsicAdvance::Size {
-                    min: 0.0,
-                    max: non_negative_run_measure(
-                        measurer,
-                        TextRun {
-                            text: " ",
-                            style: source.style,
-                        },
-                    ),
-                },
+            InlineItemKind::Space { wraps, .. } => (
+                RunItem::Space { wraps },
+                IntrinsicAdvance::Collapsible(non_negative_run_measure(
+                    measurer,
+                    TextRun { text: " ", style },
+                )),
             ),
             InlineItemKind::AtomicInline | InlineItemKind::Replaced(_) => {
                 let contribution = outer_intrinsic_contribution(measurer, source);
                 (
                     RunItem::Atomic,
-                    IntrinsicAdvance::Size {
+                    IntrinsicAdvance::Atomic {
                         min: contribution.min_content.get(),
                         max: contribution.max_content.get(),
                     },
                 )
             }
-            InlineItemKind::ForcedBreak => (
-                RunItem::ForcedBreak,
-                IntrinsicAdvance::Size { min: 0.0, max: 0.0 },
-            ),
+            InlineItemKind::ForcedBreak(_) => (RunItem::ForcedBreak, IntrinsicAdvance::Break),
             InlineItemKind::BoxStart => (
-                RunItem::Start,
+                RunItem::Start(allows_wrap(style.white_space())),
                 IntrinsicAdvance::Edge(InlineEdge::start(source.box_metrics())),
             ),
             InlineItemKind::BoxEnd => (
@@ -182,7 +192,7 @@ fn inline_formatting_context_intrinsic_contributions(
         advances.push(advance);
     }
 
-    let runs = document_runs(&kinds);
+    let runs = document_runs(&kinds, owner_mode);
     let mut min_content = 0.0f32;
     let mut max_content = 0.0f32;
     let mut line_start = 0;
@@ -190,9 +200,34 @@ fn inline_formatting_context_intrinsic_contributions(
         let end = runs
             .get(index + 1)
             .map_or(advances.len(), |next| next.split);
-        min_content = min_content.max(sum_advances(&advances[run.split..end], |min, _| min));
+        let extent = advances[run.split..end].iter().enumerate().fold(
+            FittingAdvance::new(Progress::default()),
+            |extent, (offset, advance)| {
+                let in_content = run.content.contains(&(run.split + offset));
+                match *advance {
+                    IntrinsicAdvance::Edge(edge) => extent.edge(edge),
+                    IntrinsicAdvance::Text { width, hangs } => extent.text(width, hangs),
+                    IntrinsicAdvance::Atomic { min, .. } => extent.text(min, false),
+                    IntrinsicAdvance::Collapsible(width) if in_content => extent.text(width, false),
+                    _ => extent,
+                }
+            },
+        );
+        min_content = min_content.max(extent.fitting.px());
         if run.forced || index + 1 == runs.len() {
-            max_content = max_content.max(sum_advances(&advances[line_start..end], |_, max| max));
+            let width =
+                advances[line_start..end]
+                    .iter()
+                    .fold(Progress::default(), |total, advance| match *advance {
+                        IntrinsicAdvance::Edge(edge) => {
+                            edge.widths().into_iter().fold(total, Progress::plus)
+                        }
+                        IntrinsicAdvance::Text { width, .. }
+                        | IntrinsicAdvance::Collapsible(width) => total.plus(width),
+                        IntrinsicAdvance::Atomic { max, .. } => total.plus(max),
+                        IntrinsicAdvance::Break => total,
+                    });
+            max_content = max_content.max(width.px());
             line_start = end;
         }
     }
@@ -205,72 +240,10 @@ fn inline_formatting_context_intrinsic_contributions(
 
 enum IntrinsicAdvance {
     Edge(InlineEdge),
-    Size { min: f32, max: f32 },
-}
-
-fn sum_advances(advances: &[IntrinsicAdvance], size: impl Fn(f32, f32) -> f32) -> f32 {
-    advances
-        .iter()
-        .fold(Progress::default(), |total, advance| match *advance {
-            IntrinsicAdvance::Edge(edge) => edge.widths().into_iter().fold(total, Progress::plus),
-            IntrinsicAdvance::Size { min, max } => total.plus(size(min, max)),
-        })
-        .px()
-}
-
-#[derive(Default)]
-struct InlineContributionCollector {
-    max_content: f32,
-    min_content: f32,
-    line: f32,
-    word: f32,
-}
-
-impl InlineContributionCollector {
-    fn push_run(&mut self, measurer: &dyn TextMeasurer, text: &str, style: &ComputedStyle) {
-        let width = non_negative_run_measure(measurer, TextRun { text, style });
-        self.line += width;
-        self.word += width;
-        self.min_content = self.min_content.max(self.word);
-    }
-
-    fn push_space(&mut self, measurer: &dyn TextMeasurer, style: &ComputedStyle) {
-        self.line += non_negative_run_measure(measurer, TextRun { text: " ", style });
-        self.word = 0.0;
-    }
-
-    fn finish_line(&mut self) {
-        self.max_content = self.max_content.max(self.line);
-        self.line = 0.0;
-        self.word = 0.0;
-    }
-
-    fn finish(mut self) -> InlineContributions {
-        self.finish_line();
-        InlineContributions::new(
-            CssPx::saturating(self.min_content),
-            CssPx::saturating(self.max_content.max(self.min_content)),
-        )
-    }
-}
-
-fn text_intrinsic_contributions(
-    measurer: &dyn TextMeasurer,
-    text: &str,
-    style: &ComputedStyle,
-) -> InlineContributions {
-    let mut collector = InlineContributionCollector::default();
-    let mut runs = text
-        .split(is_html_ascii_whitespace)
-        .filter(|run| !run.is_empty())
-        .peekable();
-    while let Some(run) = runs.next() {
-        collector.push_run(measurer, run, style);
-        if runs.peek().is_some() {
-            collector.push_space(measurer, style);
-        }
-    }
-    collector.finish()
+    Text { width: f32, hangs: bool },
+    Collapsible(f32),
+    Atomic { min: f32, max: f32 },
+    Break,
 }
 
 fn outer_intrinsic_contribution(

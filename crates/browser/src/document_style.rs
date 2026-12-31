@@ -46,6 +46,10 @@ li {
     display: list-item;
 }
 
+pre {
+    white-space: pre;
+}
+
 input, button, textarea {
     display: inline-block;
 }
