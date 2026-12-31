@@ -15,6 +15,7 @@ mod runs;
 mod textarea;
 mod tokens;
 mod types;
+mod whitespace;
 
 #[cfg(test)]
 mod tests;
@@ -34,3 +35,4 @@ pub use types::{
     AdvanceRect, InlineAction, InlineActionKind, InlineFragment, InlineTextDecoration, LineBox,
     LineFragment, PaintRect,
 };
+pub(crate) use whitespace::text_can_be_elided;

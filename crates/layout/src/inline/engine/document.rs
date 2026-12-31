@@ -5,10 +5,11 @@ use crate::{LayoutBox, Rectangle};
 
 use super::super::geometry::InlineEdge;
 use super::super::metrics::{FragmentMetrics, compute_text_metrics};
-use super::super::progress::Progress;
-use super::super::runs::{RunItem, document_runs};
+use super::super::progress::{FittingAdvance, Progress};
+use super::super::runs::{PreservedSpace, RunItem, document_runs};
 use super::super::tokens::InlineToken;
 use super::super::types::{AdvanceRect, InlineFragment, LineFragment, PaintRect};
+use super::super::whitespace::allows_wrap;
 use super::state::{DocumentFlow, InlineLayoutEngine, LineOutput};
 
 struct SliceStart {
@@ -35,20 +36,24 @@ fn paints_inline_slice(layout: &LayoutBox<'_, '_>) -> bool {
 enum Piece<'layout, 'dom> {
     Fragment(LineFragment<'layout, 'dom>),
     Space(LineFragment<'layout, 'dom>),
+    HangingSpace(LineFragment<'layout, 'dom>),
     Start(&'layout LayoutBox<'layout, 'dom>),
     End(&'layout LayoutBox<'layout, 'dom>),
     Break(Option<(usize, usize)>),
 }
 
 impl Piece<'_, '_> {
-    fn widths(&self) -> [f32; 3] {
-        match self {
-            Self::Fragment(fragment) | Self::Space(fragment) => {
-                [fragment.advance_rect.rect().width, 0.0, 0.0]
+    fn fit_advance(extent: FittingAdvance, piece: &Self) -> FittingAdvance {
+        match piece {
+            Self::Fragment(fragment) | Self::Space(fragment) | Self::HangingSpace(fragment) => {
+                extent.text(
+                    fragment.advance_rect.rect().width,
+                    matches!(piece, Self::HangingSpace(_)),
+                )
             }
-            Self::Start(layout) => InlineEdge::start(layout.box_metrics()).widths(),
-            Self::End(layout) => InlineEdge::end(layout.box_metrics()).widths(),
-            Self::Break(_) => [0.0; 3],
+            Self::Start(layout) => extent.edge(InlineEdge::start(layout.box_metrics())),
+            Self::End(layout) => extent.edge(InlineEdge::end(layout.box_metrics())),
+            Self::Break(_) => extent,
         }
     }
 }
@@ -71,13 +76,6 @@ impl DocumentFlow {
         fragment.advance_rect = AdvanceRect::new(advance);
         fragment.paint_rect = PaintRect::new(paint);
     }
-
-    fn fits(&self, padding: f32, widths: impl Iterator<Item = f32>) -> bool {
-        let extent = widths.fold(self.inline.plus(2.0 * padding), |extent, width| {
-            extent.plus(width)
-        });
-        !extent.exceeds(self.inline_size.max(2.0 * padding))
-    }
 }
 
 impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
@@ -87,15 +85,17 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
         let kinds: Vec<_> = tokens
             .iter()
             .map(|token| match token {
-                Start(_) => RunItem::Start,
+                Start(layout) => RunItem::Start(allows_wrap(layout.style.white_space())),
                 End(_) => RunItem::End,
                 Word { .. } => RunItem::Word,
-                Space { .. } => RunItem::Space,
+                Space { wraps, .. } => RunItem::Space { wraps: *wraps },
+                PreservedSpace { mode, .. } => RunItem::Preserved(*mode),
                 Box { .. } | Replaced { .. } => RunItem::Atomic,
                 HardBreak { .. } => RunItem::ForcedBreak,
             })
             .collect();
-        let runs = document_runs(&kinds);
+        let flow = self.document.as_ref().expect("document flow");
+        let runs = document_runs(&kinds, flow.white_space);
         let mut runs = runs.iter().peekable();
         let mut tokens = tokens.into_iter();
         let mut consumed = 0;
@@ -121,26 +121,31 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
             consumed = run.content.end;
             let reserved = runs.peek().map_or(0, |next| next.split - consumed);
 
-            let closing_widths = || {
+            let closing_edges = || {
                 tokens.as_slice()[..reserved]
                     .iter()
-                    .flat_map(|token| match token {
-                        Start(layout) => InlineEdge::start(layout.box_metrics()).widths(),
-                        End(layout) => InlineEdge::end(layout.box_metrics()).widths(),
-                        Space { .. } => [0.0; 3],
+                    .filter_map(|token| match token {
+                        Start(layout) => Some(InlineEdge::start(layout.box_metrics())),
+                        End(layout) => Some(InlineEdge::end(layout.box_metrics())),
+                        Space { .. } => None,
                         _ => unreachable!("gap contains only boundaries and space"),
                     })
             };
+            let flow = self.document.as_ref().expect("document flow");
+            let padding = 2.0 * self.options.padding;
             let wraps = !self.is_first_in_line
                 && !run.content.is_empty()
                 && (self.float_band_changes(&gap, &content)
-                    || !self.document.as_ref().expect("document flow").fits(
-                        self.options.padding,
-                        gap.iter()
-                            .chain(&content)
-                            .flat_map(Piece::widths)
-                            .chain(closing_widths()),
-                    ));
+                    || closing_edges()
+                        .fold(
+                            gap.iter().chain(&content).fold(
+                                FittingAdvance::new(flow.inline.plus(padding)),
+                                Piece::fit_advance,
+                            ),
+                            FittingAdvance::edge,
+                        )
+                        .fitting
+                        .exceeds(flow.inline_size.max(padding)));
             let mut gap_pieces = gap.drain(..);
             if wraps {
                 for piece in gap_pieces.by_ref().take(split) {
@@ -153,7 +158,7 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
                 }
             }
             if self.is_first_in_line && !self.line_floats.is_empty() {
-                self.seek_float_band(gap_pieces.as_slice(), &content, closing_widths());
+                self.seek_float_band(gap_pieces.as_slice(), &content, closing_edges());
             }
             for piece in gap_pieces {
                 if !matches!(piece, Piece::Space(_)) || (!wraps && !self.is_first_in_line) {
@@ -196,7 +201,9 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
         }
         for piece in gap.iter().chain(content) {
             let metrics = match piece {
-                Piece::Fragment(fragment) | Piece::Space(fragment) => FragmentMetrics {
+                Piece::Fragment(fragment)
+                | Piece::Space(fragment)
+                | Piece::HangingSpace(fragment) => FragmentMetrics {
                     ascent: fragment.ascent,
                     descent: fragment.descent,
                 },
@@ -236,19 +243,21 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
         &mut self,
         gap: &[Piece<'layout, 'dom>],
         content: &[Piece<'layout, 'dom>],
-        closing_widths: impl Iterator<Item = f32>,
+        closing_edges: impl Iterator<Item = InlineEdge>,
     ) {
         let height = self.prospective_height(gap, content);
-        let width = gap
-            .iter()
-            .filter(|piece| !matches!(piece, Piece::Space(_)))
-            .chain(content)
-            .flat_map(Piece::widths)
-            .chain(closing_widths)
+        let width = closing_edges
             .fold(
-                Progress::default().plus(2.0 * self.options.padding),
-                Progress::plus,
-            );
+                gap.iter()
+                    .filter(|piece| !matches!(piece, Piece::Space(_)))
+                    .chain(content)
+                    .fold(
+                        FittingAdvance::new(Progress::default().plus(2.0 * self.options.padding)),
+                        Piece::fit_advance,
+                    ),
+                FittingAdvance::edge,
+            )
+            .fitting;
         let original_top = self.document.as_ref().expect("document flow").top.px();
         let mut top = f64::from(original_top);
         let band = loop {
@@ -277,7 +286,13 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
 
     fn piece(&self, token: InlineToken<'layout, 'dom>) -> Piece<'layout, 'dom> {
         match token {
-            InlineToken::Word { .. } => Piece::Fragment(self.document_text_fragment(token)),
+            InlineToken::PreservedSpace {
+                mode: PreservedSpace::PreWrap,
+                ..
+            } => Piece::HangingSpace(self.document_text_fragment(token)),
+            InlineToken::Word { .. } | InlineToken::PreservedSpace { .. } => {
+                Piece::Fragment(self.document_text_fragment(token))
+            }
             InlineToken::Space { .. } => Piece::Space(self.document_text_fragment(token)),
             InlineToken::Start(layout) => Piece::Start(layout),
             InlineToken::End(layout) => Piece::End(layout),
@@ -302,7 +317,9 @@ impl<'layout, 'dom> InlineLayoutEngine<'_, 'layout, 'dom> {
 
     fn place_piece(&mut self, piece: Piece<'layout, 'dom>) {
         match piece {
-            Piece::Fragment(fragment) | Piece::Space(fragment) => self.push_fragment(fragment),
+            Piece::Fragment(fragment) | Piece::Space(fragment) | Piece::HangingSpace(fragment) => {
+                self.push_fragment(fragment);
+            }
             Piece::Start(layout) => self.open_inline(layout),
             Piece::End(layout) => self.close_inline(InlineEdge::end(layout.box_metrics())),
             Piece::Break(_) => unreachable!("breaks finish runs"),

@@ -703,3 +703,210 @@ fn al8_content_replay_preserves_metrics_without_allocating_nested_slices() {
         assert_eq!(paint_text.paint_rect, text.paint_rect);
     }
 }
+
+#[test]
+fn am6_white_space_modes_control_preservation_and_wrapping() {
+    for (mode, expected) in [
+        ("normal", &["ab", "cd e"][..]),
+        ("nowrap", &["ab cd e"]),
+        ("pre", &["  ab  cd ", " e  "]),
+        ("pre-wrap", &["  ab  ", "cd ", " e  "]),
+        ("pre-line", &["ab", "cd", "e"]),
+        ("break-spaces", &["  ", "ab  ", "cd ", " e  "]),
+    ] {
+        let dom = doc(vec![element(
+            2,
+            "div",
+            vec![
+                ("width", "28px"),
+                ("font-size", "10px"),
+                ("white-space", mode),
+            ],
+            vec![text(3, "  ab  cd \n e  ")],
+        )]);
+        let styled = css::build_style_tree(&dom, None);
+        let output = layout_document(LayoutPhaseInput::new(&styled, 320.0, &TestMeasurer, None));
+        let owner = &output.root().children[0];
+        let lines = layout_inline_for_paint(&TestMeasurer, owner.rect, owner);
+        assert_eq!(
+            lines.iter().map(line_text).collect::<Vec<_>>(),
+            expected,
+            "{mode}"
+        );
+        let forced_breaks = lines
+            .iter()
+            .filter(|line| line.end == LineEnd::ForcedBreak)
+            .count();
+        assert_eq!(
+            forced_breaks,
+            usize::from(!matches!(mode, "normal" | "nowrap")),
+            "{mode}"
+        );
+    }
+}
+
+#[test]
+fn am6_preserves_tabs_and_breaks_across_inline_and_block_boundaries() {
+    let dom = doc(vec![element(
+        2,
+        "div",
+        vec![("white-space", "pre"), ("font-size", "10px")],
+        vec![
+            text(3, " \t\n"),
+            element(4, "p", vec![], vec![text(5, "middle")]),
+            text(6, "\n"),
+            element(
+                7,
+                "span",
+                vec![],
+                vec![
+                    text(8, " x "),
+                    element(9, "br", vec![], vec![]),
+                    text(10, " y\r"),
+                ],
+            ),
+        ],
+    )]);
+    let styled = css::build_style_tree(&dom, None);
+    let output = layout_document(LayoutPhaseInput::new(&styled, 320.0, &TestMeasurer, None));
+    let host = &output.root().children[0];
+    let [before, _, after] = host.children.as_slice() else {
+        panic!("preserved whitespace needs an anonymous formatting context before the block");
+    };
+    assert!(before.is_anonymous() && after.is_anonymous());
+    let lines = layout_inline_for_paint(&TestMeasurer, before.rect, before);
+    assert_eq!(
+        lines.iter().map(line_text).collect::<Vec<_>>(),
+        ["         "]
+    );
+    assert_eq!(lines[0].rect.width, 45.0);
+    assert_eq!(lines[0].end, LineEnd::ForcedBreak);
+    let lines = layout_inline_for_paint(&TestMeasurer, after.rect, after);
+    assert_eq!(
+        lines.iter().map(line_text).collect::<Vec<_>>(),
+        ["", " x ", " y "]
+    );
+    assert_eq!(lines[0].end, LineEnd::ForcedBreak);
+    assert_eq!(lines[1].end, LineEnd::ForcedBreak);
+
+    let snapshot = output.to_inline_items_debug_snapshot();
+    assert!(snapshot.contains("normalization=carriage-return original=\"\\r\" processed=\" \""));
+    assert!(
+        snapshot.contains("normalization=expanded-tab original=\"\\t\" processed=\"        \"")
+    );
+    assert!(snapshot.contains("source-bytes=2..3 white-space=pre normalization=segment-break original=\"\\n\" processed=\"\\n\""));
+}
+
+#[test]
+fn am6_wrap_uses_whitespace_style_and_the_common_inline_ancestor_of_atomics() {
+    let wrapper = |mode| {
+        element(
+            3,
+            "span",
+            vec![("white-space", mode)],
+            vec![
+                text(4, "abc "),
+                element(
+                    5,
+                    "span",
+                    vec![("white-space", "normal")],
+                    vec![text(6, " \t")],
+                ),
+                text(7, "def"),
+                element(
+                    8,
+                    "img",
+                    vec![("width", "20px"), ("height", "10px")],
+                    vec![],
+                ),
+                text(9, "g"),
+            ],
+        )
+    };
+    let dom = doc(vec![block("28px", vec![wrapper("nowrap")])]);
+    let styled = css::build_style_tree(&dom, None);
+    let output = layout_document(LayoutPhaseInput::new(&styled, 320.0, &TestMeasurer, None));
+    let owner = &output.root().children[0];
+    let lines = layout_inline_for_paint(&TestMeasurer, owner.rect, owner);
+    assert_eq!(
+        lines.iter().map(line_text).collect::<Vec<_>>(),
+        ["abc", "defg"]
+    );
+    assert_eq!(lines[1].rect.width, 40.0);
+}
+
+#[test]
+fn am6_case_mapping_precedes_measurement_and_keeps_source_byte_ranges() {
+    let dom = doc(vec![element(
+        2,
+        "div",
+        vec![
+            ("width", "33px"),
+            ("font-size", "10px"),
+            ("text-transform", "uppercase"),
+        ],
+        vec![
+            text(3, "a ßﬃ "),
+            element(
+                4,
+                "span",
+                vec![("text-transform", "lowercase")],
+                vec![text(5, "İΣ")],
+            ),
+            element(
+                6,
+                "span",
+                vec![("text-transform", "capitalize")],
+                vec![text(7, " hello")],
+            ),
+        ],
+    )]);
+    let styled = css::build_style_tree(&dom, None);
+    let output = layout_document(LayoutPhaseInput::new(&styled, 320.0, &TestMeasurer, None));
+    let owner = &output.root().children[0];
+    let lines = layout_inline_for_paint(&TestMeasurer, owner.rect, owner);
+    assert_eq!(
+        lines.iter().map(line_text).collect::<Vec<_>>(),
+        ["A", "SSFFI", "i\u{307}σ", "hello"]
+    );
+    assert_eq!(lines[1].rect.width, 25.0);
+    let snapshot = output.to_inline_items_debug_snapshot();
+    assert!(snapshot.contains("text bytes=5 source-bytes=2..7 size=10px transform=uppercase"));
+    assert!(snapshot.contains("original=\"ßﬃ\" processed=\"SSFFI\""));
+    assert!(snapshot.contains("transform=capitalize(deferred)"));
+}
+
+#[test]
+fn am6_pre_wrap_hangs_before_an_inline_margin_and_counts_border_and_padding() {
+    for (edge_style, expected) in [
+        (vec![("margin-right", "5px")], &["A B  ", "C"][..]),
+        (vec![("padding-right", "5px")], &["A ", "B  ", "C"][..]),
+        (
+            vec![
+                ("border-right-width", "5px"),
+                ("border-right-style", "solid"),
+            ],
+            &["A ", "B  ", "C"][..],
+        ),
+    ] {
+        let dom = doc(vec![element(
+            2,
+            "div",
+            vec![
+                ("width", "28px"),
+                ("font-size", "10px"),
+                ("white-space", "pre-wrap"),
+            ],
+            vec![
+                text(3, "A "),
+                element(4, "span", edge_style, vec![text(5, "B  ")]),
+                text(6, "C"),
+            ],
+        )]);
+        let styled = css::build_style_tree(&dom, None);
+        let output = layout_document(LayoutPhaseInput::new(&styled, 320.0, &TestMeasurer, None));
+        let owner = &output.root().children[0];
+        let lines = layout_inline_for_paint(&TestMeasurer, owner.rect, owner);
+        assert_eq!(lines.iter().map(line_text).collect::<Vec<_>>(), expected);
+    }
+}

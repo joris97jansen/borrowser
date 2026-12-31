@@ -105,15 +105,11 @@ a limitation of the current subset.
 
 ### Whitespace and narrow lines
 
-In ordinary DOM flow, Layout collapses runs of ASCII space, tab, line feed,
-carriage return and form feed. Pending space keeps the first segment's style
-and context and stops at a block boundary. U+00A0 stays in the word even
-though the adapter also uses it to estimate ordinary space width.
-[Intrinsic sizing](../../crates/layout/src/inline/intrinsic.rs) and document
-line fitting use the same normalized inline items. Layout drops collapsed
-space at line edges, preserves unbreakable words across style boundaries and
-honors inline HTML `br` breaks. A word wider than an empty line overflows.
-[AL7 line construction](w7-inline-formatting-context-foundations.md#line-construction)
+Layout applies computed `white-space` and `text-transform` to ordinary DOM
+flow before measurement. Intrinsic sizing and line placement use the same
+normalized inline items. Layout drops collapsible space at line edges, keeps
+unbreakable text together across style boundaries and honors inline HTML
+`br` breaks. [AM6 whitespace and case processing](am6-whitespace-and-text-transform.md)
 
 The separate [textarea path](../../crates/layout/src/inline/textarea.rs)
 preserves hard breaks, records byte ranges and enables long-word splitting.

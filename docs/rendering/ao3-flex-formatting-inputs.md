@@ -21,9 +21,11 @@ children. Absolute and fixed children stay in the generated tree and use
 the existing positioning path. Floats on direct flex items do not change
 membership. A generated element box ends a text sequence. Contiguous
 generated text gets an anonymous block item with inherited typography
-and initial non-inherited item values. Whitespace-only sequences in the
-current text collapse subset generate no item. The wrapper anchors to
-the container and each text child keeps its original source identity.
+and initial non-inherited item values. Sequences made entirely of document
+whitespace generate no item. In other sequences, inline layout applies
+[AM6 whitespace and case processing](am6-whitespace-and-text-transform.md).
+The wrapper anchors to the container and each text child keeps its original
+source identity.
 
 ## Collection and gaps
 

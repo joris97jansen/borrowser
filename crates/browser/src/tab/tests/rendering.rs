@@ -156,6 +156,45 @@ fn al7_runtime_paints_wrapped_and_forced_lines_in_order() {
     }
 }
 
+#[test]
+fn am6_runtime_paints_normalized_text_on_fresh_and_retained_frames() {
+    let mut tab = aq5_settled_document(concat!(
+        "<!doctype html><style>pre { text-transform: uppercase; }</style>",
+        "<pre>  a\r\n  b<br><span style='text-transform: lowercase'>C</span></pre>",
+    ));
+    let ctx = Context::default();
+    let mut previous = None;
+    for _ in 0..2 {
+        let output = aq5_frame(&mut tab, &ctx, aq2_input(640.0, 480.0, 1.0));
+        let words: Vec<_> = output
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if !text.galley.text().trim().is_empty() => {
+                    Some((text.galley.text(), text.pos))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            words.iter().map(|(text, _)| *text).collect::<Vec<_>>(),
+            ["A", "B", "c"]
+        );
+        assert_eq!(words[0].1.x, words[1].1.x);
+        assert!(words[1].1.x > words[2].1.x);
+        assert!(words[0].1.y < words[1].1.y && words[1].1.y < words[2].1.y);
+        let positions: Vec<_> = words.into_iter().map(|(_, pos)| pos).collect();
+        if let Some(first_frame) = &previous {
+            assert_eq!(first_frame, &positions);
+            assert_eq!(
+                tab.last_render_trace.as_ref().unwrap().layout.kind,
+                RenderPhaseExecutionKind::MaterializedFromRetainedArtifacts,
+            );
+        }
+        previous = Some(positions);
+    }
+}
+
 fn aq2_input(width: f32, height: f32, scale: f32) -> egui::RawInput {
     let mut input = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(

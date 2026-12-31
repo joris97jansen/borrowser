@@ -468,3 +468,36 @@ fn ao3_auto_inline_flex_uses_text_items_and_gap_for_the_atomic_size() {
         atomic_rect.x + atomic_rect.width
     );
 }
+
+#[test]
+fn ao3_preformatted_flex_text_preserves_spaces_with_content() {
+    let dom = doc_with_body(vec![element(
+        2,
+        "section",
+        vec![
+            ("display", "inline-flex"),
+            ("white-space", "pre"),
+            ("text-transform", "uppercase"),
+            ("font-size", "20px"),
+            ("gap", "6px"),
+        ],
+        vec![
+            text(3, " \n "),
+            element(4, "span", vec![("width", "10px")], vec![]),
+            text(5, " ß "),
+        ],
+    )]);
+    let styled = computed_styles(&dom);
+    let output = layout_document(LayoutPhaseInput::new(&styled, 500.0, &TestMeasurer, None));
+    let container = find_layout_by_direct_node_id(output.root(), Id(2)).unwrap();
+
+    let [element, anonymous] = container.children.as_slice() else {
+        panic!("whitespace-only text should be omitted and text with content should form one item");
+    };
+    assert_eq!(element.direct_node_id(), Some(Id(4)));
+    assert!(anonymous.is_anonymous());
+    assert_eq!(anonymous.children[0].direct_node_id(), Some(Id(5)));
+    assert_eq!(anonymous.rect.width, 40.0);
+    assert_eq!(anonymous.rect.x - element.rect.x, 16.0);
+    assert_eq!(container.rect.width, 56.0);
+}

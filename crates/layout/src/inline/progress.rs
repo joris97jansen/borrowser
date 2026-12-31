@@ -1,5 +1,7 @@
 //! Exact local accumulation of finite CSS-pixel advances.
 
+use super::geometry::InlineEdge;
+
 // Every finite f32 is an integer multiple of 2^-149 px. Keep that integer
 // in signed base-2^32 digits, least significant first. A single input uses
 // at most 277 bits. Eleven digits also cover a 64-bit token count, ascent
@@ -81,5 +83,42 @@ impl Progress {
         }
         debug_assert_eq!(carry, 0);
         self
+    }
+}
+
+/// Keep preserved trailing whitespace in the placed advance while excluding
+/// it from fit and min-content calculations.
+pub(super) struct FittingAdvance {
+    full: Progress,
+    pub(super) fitting: Progress,
+}
+
+impl FittingAdvance {
+    pub(super) fn new(start: Progress) -> Self {
+        Self {
+            full: start,
+            fitting: start,
+        }
+    }
+
+    pub(super) fn text(self, width: f32, hangs: bool) -> Self {
+        let full = self.full.plus(width);
+        let fitting = if hangs { self.fitting } else { full };
+        Self { full, fitting }
+    }
+
+    pub(super) fn edge(self, edge: InlineEdge) -> Self {
+        if edge.margin == 0.0 && edge.border == 0.0 && edge.padding == 0.0 {
+            return self;
+        }
+        let full = edge.widths().into_iter().fold(self.full, Progress::plus);
+        // Border and padding interrupt hanging whitespace. A margin takes
+        // space in both advances while the whitespace can still hang.
+        let fitting = if edge.border != 0.0 || edge.padding != 0.0 {
+            full
+        } else {
+            self.fitting.plus(edge.margin)
+        };
+        Self { full, fitting }
     }
 }
