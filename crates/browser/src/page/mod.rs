@@ -31,7 +31,7 @@ use crate::rendering::{
     CssStyleInvalidationSource, IntrinsicRenderInvalidationSource, PendingRenderWork,
     RenderInvalidationRequest, RenderWorkPlan, RenderWorkPlanInput, RetainedPaintArtifactKeySeed,
     RetainedPaintFrameResult, render_css_style_invalidation_request,
-    render_intrinsic_invalidation_request,
+    render_dom_attribute_invalidation_request, render_intrinsic_invalidation_request,
 };
 use crate::tab::image_intrinsic::{ImageChanges, ImageInputs};
 use gfx::input::InputValueStore;
@@ -523,8 +523,8 @@ fn intrinsic_dom_mutation_requests(facts: &DomMutationFacts) -> Vec<RenderInvali
         ));
     }
     if facts.attributes().changed() {
-        requests.push(render_intrinsic_invalidation_request(
-            IntrinsicRenderInvalidationSource::DomAttributesChanged,
+        requests.push(render_dom_attribute_invalidation_request(
+            facts.table_spans_changed(),
         ));
     }
     if facts.text().changed() {

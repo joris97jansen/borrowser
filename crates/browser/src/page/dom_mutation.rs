@@ -1,9 +1,7 @@
 use std::{fmt::Write, num::NonZeroUsize};
 
 use css::{ChangedStyleNodeFacts, DomStyleChangeFacts, StyleChangeFacts};
-use html::{DomPatch, PatchKey, internal::Id};
-#[cfg(test)]
-use html::{ElementNamespace, ParserCreatedAttribute};
+use html::{DomPatch, ElementNamespace, ParserCreatedAttribute, PatchKey, internal::Id};
 
 use crate::dom_store::{
     DomMutationPrecisionFailure, ExactDomMutationDetails, ExactStoreAttributeMutation,
@@ -278,6 +276,44 @@ impl DomMutationFacts {
         })
     }
 
+    pub(super) fn table_spans_changed(&self) -> bool {
+        let ExactDomMutationDetails::Complete(mutations) = &self.exact_attributes else {
+            // With incomplete mutation evidence, a span may have been removed.
+            return self.attributes.changed();
+        };
+        fn value<'a>(attrs: &'a [ParserCreatedAttribute], attr: &str) -> Option<&'a str> {
+            attrs
+                .iter()
+                .find(|candidate| {
+                    candidate.namespace() == html::AttributeNamespace::None
+                        && candidate.local_name().eq_ignore_ascii_case(attr)
+                })
+                .map(ParserCreatedAttribute::value)
+        }
+        mutations.iter().any(|mutation| {
+            if mutation.element_namespace != ElementNamespace::Html {
+                return false;
+            }
+            let attrs: &[&str] = match mutation
+                .element_name
+                .as_ref()
+                .map(|name| name.local_name().as_str())
+            {
+                Some("td" | "th") => &["colspan", "rowspan"],
+                Some("col" | "colgroup") => &["span"],
+                Some(_) => return false,
+                None => &["colspan", "rowspan", "span"],
+            };
+            attrs.iter().any(|attr| {
+                mutation
+                    .before
+                    .as_deref()
+                    .and_then(|before| value(before, attr))
+                    != value(&mutation.after, attr)
+            })
+        })
+    }
+
     pub(crate) fn css_attribute_mutation_views(
         &self,
     ) -> Option<Vec<css::DomStyleAttributeMutation<'_>>> {
@@ -380,6 +416,7 @@ impl DomMutationFacts {
                 ExactStoreAttributeMutation {
                     node_id,
                     element_namespace,
+                    element_name: None,
                     before: Some(before),
                     after,
                 },

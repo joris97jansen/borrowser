@@ -85,6 +85,7 @@ mod relative;
 mod replaced_element;
 mod retained;
 mod sizing;
+mod table;
 mod text;
 
 pub mod hit_test;

@@ -51,13 +51,9 @@ style override changes an element into or out of a table role.
 
 ## Scope of the geometry
 
-AO7 uses the normal-flow geometry and paint path for the generated boxes. AO8
-will assign slots and spans, split wrapper and grid sizing inputs, apply
-fixed and auto sizing, and position captions and row groups. Table-specific
-alignment, paint layers, collapsed borders, fragmentation, and positioning
-references are outside AO7. The UA properties here cover display defaults.
-Presentational hints, collapsed visibility, and table-specific UA metrics
-remain deferred.
+[AO8](ao8-table-layout.md) consumes this tree to assign slots and spans,
+size the grid and position rows and captions. The UA properties established
+here cover display defaults.
 
 - [CSS 2.2 §§17.2.1 and 17.4](https://www.w3.org/TR/CSS22/tables.html#anonymous-boxes)
 - [CSS Display Level 3 §2.2, table display](https://www.w3.org/TR/2026/CRD-css-display-3-20260605/#valdef-display-table)

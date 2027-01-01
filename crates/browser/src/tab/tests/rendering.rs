@@ -2280,3 +2280,57 @@ fn ao6_grid_paints_aligned_items_and_replays_current_geometry() {
         before.paint_artifacts.stats.reuse_count + 1
     );
 }
+
+#[test]
+fn ao8_span_mutation_rebuilds_table_geometry_without_style_changes() {
+    use super::support::{element_id, publish_addressing_patches};
+    use html::{DomPatch, PatchKey};
+
+    let mut tab = tab_with_render_document(concat!(
+        "<!doctype html><style>body{margin:0}table{width:120px;table-layout:fixed}",
+        "td{height:20px}#cell{background-color:#8844aa}</style>",
+        "<table><tr><td id='cell'><td><td></table>",
+    ));
+    let ctx = Context::default();
+    let cell = element_id(tab.page.dom.as_deref().unwrap(), "cell");
+    let draw = |tab: &mut Tab| {
+        let frame = aq5_frame(tab, &ctx, aq2_input(640., 480., 1.));
+        let color = egui::Color32::from_rgb(136, 68, 170);
+        let fills: Vec<_> = frame
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Rect(rect) if rect.fill == color => Some(rect.rect.width()),
+                _ => None,
+            })
+            .collect();
+        let [width]: [_; 1] = fills.try_into().expect("single table cell fill");
+        width
+    };
+    assert_eq!(draw(&mut tab), 40.0);
+    let initial = tab.page.retained_render_state_debug_snapshot();
+    publish_addressing_patches(
+        &mut tab,
+        vec![DomPatch::SetAttributes {
+            key: PatchKey::from_id(cell),
+            attributes: vec![
+                html::internal::unqualified_attribute("id", "cell"),
+                html::internal::unqualified_attribute("colspan", "2"),
+            ],
+        }],
+    )
+    .unwrap();
+    assert_eq!(draw(&mut tab), 60.0);
+    let rebuilt = tab.page.retained_render_state_debug_snapshot();
+    assert_ne!(rebuilt.layout_artifacts.key, initial.layout_artifacts.key);
+    assert_eq!(draw(&mut tab), 60.0);
+    let replayed = tab.page.retained_render_state_debug_snapshot();
+    assert_eq!(
+        replayed.layout_artifacts.stats.reuse_count,
+        rebuilt.layout_artifacts.stats.reuse_count + 1
+    );
+    assert_eq!(
+        replayed.paint_artifacts.stats.reuse_count,
+        rebuilt.paint_artifacts.stats.reuse_count + 1
+    );
+}

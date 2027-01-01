@@ -892,7 +892,7 @@ fn append_box_primitives(
 
 fn paints_box_decoration(layout: &LayoutBox<'_, '_>) -> bool {
     use layout::InlineFormattingParticipation::{InlineContainer, TextRun};
-    !layout.is_anonymous()
+    layout.owns_box_decoration()
         && (!matches!(
             layout.inline_formatting_participation(),
             InlineContainer | TextRun

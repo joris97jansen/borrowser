@@ -95,6 +95,8 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
             let extent = flow.top.sum(metrics.height).plus(padding);
             self.measured_height = extent.px();
             if self.output == LineOutput::Height {
+                self.first_baseline
+                    .get_or_insert_with(|| flow.top.sum(metrics.ascent).px());
                 return;
             }
             let offset = flow.alignment_offset(padding, end);
