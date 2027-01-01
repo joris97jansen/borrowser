@@ -298,6 +298,13 @@ impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
         append_layout_grid_snapshot(&mut out, self.root(), &mut 0);
         out
     }
+
+    /// Internal evidence of table algorithms, used tracks and slot placement.
+    pub fn to_table_debug_snapshot(&self) -> String {
+        let mut out = String::from("version: 1\nlayout-table\n");
+        append_layout_table_snapshot(&mut out, self.root());
+        out
+    }
 }
 
 fn append_containing_block_snapshot(
@@ -655,6 +662,71 @@ fn append_layout_flex_snapshot(
 
 fn advanced_layout_value_label(value: ComputedAdvancedLayoutValue) -> String {
     ComputedValue::AdvancedLayout(value).to_debug_label()
+}
+
+fn append_layout_table_snapshot(out: &mut String, layout: &LayoutBox<'_, '_>) {
+    if let Some(table) = &layout.table_layout {
+        let (grid, captions) = crate::table::split_wrapper(&layout.children);
+        let [column_gap, row_gap] = table.spacing;
+        writeln!(
+            out,
+            "table: box-id={} source={} algorithm={} spacing=({column_gap:.2},{row_gap:.2}) wrapper={} grid={}",
+            box_id_debug_label(layout.box_id()),
+            layout_box_source_debug_label(layout.source),
+            advanced_layout_value_label(ComputedAdvancedLayoutValue::TableLayout(table.algorithm)),
+            rectangle_debug_label(layout.rect),
+            rectangle_debug_label(grid.rect),
+        )
+        .expect("write snapshot");
+        for (index, column) in table.columns.iter().enumerate() {
+            writeln!(
+                out,
+                "  column[{index}]: min={:.2} preferred={:.2} used={:.2}",
+                column.min, column.preferred, column.used,
+            )
+            .expect("write snapshot");
+        }
+        for (index, (height, row)) in table.rows.iter().zip(&table.slots.rows).enumerate() {
+            let layout = row.part.get(grid);
+            writeln!(
+                out,
+                "  row[{index}]: box-id={} height={height:.2} rect={}",
+                box_id_debug_label(layout.box_id()),
+                rectangle_debug_label(layout.rect),
+            )
+            .expect("write snapshot");
+            for cell in &row.cells {
+                let child = &layout.children[cell.child];
+                writeln!(
+                    out,
+                    "    cell: box-id={} source={} columns={}..{} rows={index}..{} inset={:.2} rect={}",
+                    box_id_debug_label(child.box_id()),
+                    layout_box_source_debug_label(child.source),
+                    cell.columns.start,
+                    cell.columns.end,
+                    cell.row_end,
+                    child.table_cell_inset,
+                    rectangle_debug_label(child.rect),
+                )
+                .expect("write snapshot");
+            }
+        }
+        for caption in captions {
+            writeln!(
+                out,
+                "  caption: box-id={} side={} rect={}",
+                box_id_debug_label(caption.box_id()),
+                advanced_layout_value_label(ComputedAdvancedLayoutValue::CaptionSide(
+                    crate::table::caption_side(caption)
+                )),
+                rectangle_debug_label(caption.rect),
+            )
+            .expect("write snapshot");
+        }
+    }
+    for child in &layout.children {
+        append_layout_table_snapshot(out, child);
+    }
 }
 
 fn append_layout_grid_snapshot(

@@ -4,7 +4,7 @@ use crate::flex::{
 };
 use crate::grid::sizing::{Contribution, SizingSpace, TrackItem, takes_content_minimum};
 use crate::replaced::length::Range as ImageRange;
-use crate::replaced::size::{flex_image_basis, flex_image_inputs, image_space, intrinsic_image};
+use crate::replaced::size::{flex_image_basis, image_space, intrinsic_image};
 use crate::sizing::axis_constraints;
 use ::text::runs::TextRun;
 use css::{
@@ -16,7 +16,7 @@ use html::Node;
 use crate::{
     AspectRatio, AvailableSize, BlockFormattingParticipation, BoxKind, CssPx, DisplayBoxBehavior,
     IntrinsicSizes, LayoutBox, ReplacedKind, SizeAxis, StyleMinimumSize, StylePreferredSize,
-    StyleSizeInputs, TextMeasurer,
+    TextMeasurer,
 };
 
 use super::breaks::{SoftBreak, prepare, visible_text};
@@ -79,7 +79,7 @@ pub(crate) fn intrinsic_sizes_for_layout_box(
         .expect("atomic image min and max contributions are equal");
         return (sizes, size.range);
     }
-    let sizes = match intrinsic_contributions_for_layout_box(measurer, node) {
+    let sizes = match intrinsic_contributions_for_layout_box(measurer, node, 0.0) {
         InlineContributions::ZERO => IntrinsicSizes::zero(),
         contributions => IntrinsicSizes::new(
             contributions.min_content,
@@ -93,15 +93,28 @@ pub(crate) fn intrinsic_sizes_for_layout_box(
     (sizes, ImageRange::default())
 }
 
+pub(super) fn intrinsic_table_part_widths(
+    measurer: &dyn TextMeasurer,
+    node: &LayoutBox<'_, '_>,
+) -> [CssPx; 2] {
+    // At its preferred width a cell or caption must have room for the line
+    // advances and the existing insets used by normal-flow line layout.
+    let widths =
+        intrinsic_contributions_for_layout_box(measurer, node, super::options::INLINE_PADDING);
+    [widths.min_content, widths.max_content]
+}
+
 fn intrinsic_contributions_for_layout_box(
     measurer: &dyn TextMeasurer,
     node: &LayoutBox<'_, '_>,
+    line_inset: f32,
 ) -> InlineContributions {
     match node.node.node {
         Node::Text { text, .. } => inline_intrinsic_contributions(
             measurer,
             collect_text(node, text),
             node.style.white_space(),
+            line_inset,
         ),
         Node::Comment { .. } | Node::ProcessingInstruction { .. } | Node::DocumentType { .. } => {
             InlineContributions::ZERO
@@ -114,6 +127,15 @@ fn intrinsic_contributions_for_layout_box(
             }
             if matches!(node.kind, BoxKind::ReplacedInline) {
                 return replaced_intrinsic_contributions(measurer, node);
+            }
+
+            if crate::table::grid_for_wrapper(node).is_some() {
+                let [min, max] = super::refine::table::intrinsic_table_widths(
+                    measurer,
+                    node,
+                    AvailableSize::Indefinite,
+                );
+                return InlineContributions::new(min, max);
             }
 
             if let Some(grid) = &node.grid {
@@ -142,10 +164,20 @@ fn intrinsic_contributions_for_layout_box(
             let inline = InlineFormattingContext::collect(node).map_or(
                 InlineContributions::ZERO,
                 |context| {
-                    inline_intrinsic_contributions(
+                    let widths = inline_intrinsic_contributions(
                         measurer,
                         context.items,
                         context.owner.style.white_space(),
+                        line_inset,
+                    );
+                    if widths == InlineContributions::ZERO {
+                        return widths;
+                    }
+                    let with_insets =
+                        |width: CssPx| CssPx::saturating(width.get() + 2.0 * line_inset);
+                    InlineContributions::new(
+                        with_insets(widths.min_content),
+                        with_insets(widths.max_content),
                     )
                 },
             );
@@ -158,7 +190,7 @@ fn intrinsic_contributions_for_layout_box(
                         && !participates_in_parent_inline_flow(child)
                 })
                 .fold(InlineContributions::ZERO, |acc, child| {
-                    acc.max_with(outer_intrinsic_contribution(measurer, child))
+                    acc.max_with(outer_intrinsic_contribution(measurer, child, line_inset))
                 });
 
             inline.max_with(block_children)
@@ -189,8 +221,25 @@ pub(super) fn grid_inline_contribution(
         StylePreferredSize::Length(size) => Some(size),
         _ => None,
     };
-    let min_content = outer(preferred.unwrap_or(intrinsic.min_content_inline_size()));
-    let max_content = outer(preferred.unwrap_or(intrinsic.max_content_inline_size()));
+    let min_content = intrinsic.min_content_inline_size();
+    let max_content = intrinsic.max_content_inline_size();
+    let (min_content, max_content) = if crate::table::grid_for_wrapper(child).is_some() {
+        // Table intrinsic sizing already incorporates the grid's constraints.
+        // Cell minima can expand a table beyond its preferred CSS width.
+        let min = css_px_max(
+            min_content,
+            preferred.map_or(CssPx::ZERO, |size| bounds.clamp(size)),
+        );
+        (
+            f64::from(min.get()) + edges,
+            f64::from(css_px_max(min, max_content).get()) + edges,
+        )
+    } else {
+        (
+            outer(preferred.unwrap_or(min_content)),
+            outer(preferred.unwrap_or(max_content)),
+        )
+    };
     let minimum = if preferred.is_some()
         || (takes_content_minimum
             && axis.min() == StyleMinimumSize::Auto
@@ -256,14 +305,7 @@ fn flex_item_intrinsic_border_widths(
     item: &LayoutBox<'_, '_>,
     row_item: Option<&FlexItem>,
 ) -> [CssPx; 2] {
-    let style = if item.is_anonymous() {
-        StyleSizeInputs::auto_zero()
-    } else if item.is_image() {
-        flex_image_inputs(item.style, AvailableSize::Indefinite)
-    } else {
-        StyleSizeInputs::from_computed_style(item.style)
-            .expect("computed style must materialize deterministic sizing inputs")
-    };
+    let style = super::refine::style_size_inputs_for_layout_box(item, AvailableSize::Indefinite);
     let axis = style.inline();
     let preferred = match axis.preferred() {
         StylePreferredSize::Length(length) => Some(length),
@@ -285,7 +327,7 @@ fn flex_item_intrinsic_border_widths(
         )
     } else {
         (
-            intrinsic_contributions_for_layout_box(measurer, item),
+            intrinsic_contributions_for_layout_box(measurer, item, 0.0),
             f64::from(style.box_metrics().inline_edges().get()),
         )
     };
@@ -310,7 +352,10 @@ fn flex_item_intrinsic_border_widths(
                 size = size.max(base.get());
             }
         }
-        let size = bounds.clamp(CssPx::saturating(size));
+        let mut size = bounds.clamp(CssPx::saturating(size));
+        if crate::table::grid_for_wrapper(item).is_some() {
+            size = css_px_max(size, contributions.min_content);
+        }
         CssPx::saturating((f64::from(size.get()) + edges) as f32)
     })
 }
@@ -319,6 +364,7 @@ fn inline_intrinsic_contributions(
     measurer: &dyn TextMeasurer,
     items: Vec<InlineItem<'_, '_>>,
     owner_mode: WhiteSpace,
+    line_inset: f32,
 ) -> InlineContributions {
     let mut kinds = Vec::new();
     let mut advances = Vec::new();
@@ -397,7 +443,7 @@ fn inline_intrinsic_contributions(
                 )),
             ),
             InlineItemKind::AtomicInline | InlineItemKind::Replaced(_) => {
-                let contribution = outer_intrinsic_contribution(measurer, source);
+                let contribution = outer_intrinsic_contribution(measurer, source, line_inset);
                 (
                     RunItem::Atomic,
                     IntrinsicAdvance::Atomic {
@@ -478,6 +524,7 @@ enum IntrinsicAdvance {
 fn outer_intrinsic_contribution(
     measurer: &dyn TextMeasurer,
     node: &LayoutBox<'_, '_>,
+    line_inset: f32,
 ) -> InlineContributions {
     let margins = node.flow_margins();
     if node.is_image() {
@@ -490,12 +537,20 @@ fn outer_intrinsic_contribution(
         return InlineContributions::from_unbreakable(css_px(outer));
     }
 
-    let content = intrinsic_contributions_for_layout_box(measurer, node);
+    let content = intrinsic_contributions_for_layout_box(measurer, node, line_inset);
+    if let Some(grid) = crate::table::grid_for_wrapper(node) {
+        let edges =
+            super::refine::style_size_inputs_for_layout_box(grid, AvailableSize::Indefinite)
+                .box_metrics()
+                .image_inline_edges()
+                + f64::from(margins.positive_inline_sum().get());
+        let outer = |width: CssPx| CssPx::saturating((f64::from(width.get()) + edges) as f32);
+        return InlineContributions::new(outer(content.min_content), outer(content.max_content));
+    }
     let metrics = node.box_metrics();
     let horizontal_edges =
         metrics.padding_left + metrics.padding_right + margins.positive_inline_sum().get();
     let edges = css_px(horizontal_edges);
-
     InlineContributions::new(
         css_px_sum(content.min_content, edges),
         css_px_sum(content.max_content, edges),
@@ -633,6 +688,6 @@ fn css_px_sum(a: CssPx, b: CssPx) -> CssPx {
     CssPx::new(a.get() + b.get()).expect("sum of finite non-negative CSS px values is valid")
 }
 
-fn css_px_max(a: CssPx, b: CssPx) -> CssPx {
+pub(super) fn css_px_max(a: CssPx, b: CssPx) -> CssPx {
     if a >= b { a } else { b }
 }

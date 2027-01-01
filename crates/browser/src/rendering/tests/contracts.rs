@@ -86,6 +86,7 @@ fn render_phase_contracts_pin_expected_phase_boundaries() {
             RenderRebuildTrigger::StyleOutputsChanged,
             RenderRebuildTrigger::DomReplaced,
             RenderRebuildTrigger::DomStructureChanged,
+            RenderRebuildTrigger::DomAttributesChanged,
             RenderRebuildTrigger::DomTextChanged,
             RenderRebuildTrigger::DomMutationUnclassified,
             RenderRebuildTrigger::ViewportChanged,

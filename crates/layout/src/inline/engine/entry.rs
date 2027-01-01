@@ -169,9 +169,10 @@ pub(crate) fn measure_document_lines<'style_tree, 'dom>(
     block_style: &'style_tree ComputedStyle,
     tokens: Vec<InlineToken<'style_tree, 'dom>>,
     line_floats: crate::float::FloatExclusions<'_>,
-) -> f32 {
+) -> (f32, Option<f32>) {
     let mut engine = InlineLayoutEngine::for_document(measurer, rect, block_style, None);
     engine.output = LineOutput::Height;
     engine.line_floats = line_floats;
-    engine.layout(tokens).measured_height
+    let layout = engine.layout(tokens);
+    (layout.measured_height, layout.first_baseline)
 }

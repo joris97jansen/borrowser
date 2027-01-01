@@ -89,6 +89,13 @@ fn layout_box_from_generated_tree<'style_tree, 'dom>(
             ))
         });
 
+    let table_grid =
+        box_node.display_behavior() == crate::DisplayBoxBehavior::Table(crate::TableBoxKind::Grid);
+    let styled_table_grid = table_grid
+        && box_node
+            .parent()
+            .is_some_and(|parent| box_tree.node(parent).direct_node_id().is_some());
+
     LayoutBox {
         box_id: box_node.id(),
         kind: box_node.kind(),
@@ -127,6 +134,10 @@ fn layout_box_from_generated_tree<'style_tree, 'dom>(
         grid,
         grid_layout: None,
         grid_area: None,
+        table_layout: None,
+        styled_table_grid,
+        table_cell_inset: 0.0,
+        first_flow_baseline: None,
         list_marker: box_node.list_marker(),
         replaced: box_node.replaced(),
         replaced_presentation: box_node.replaced_presentation().cloned(),
@@ -138,17 +149,14 @@ fn layout_box_from_generated_tree<'style_tree, 'dom>(
         clearance: None,
         block_flow_placement: None,
         block_margin_collapse: BlockMarginCollapse::default(),
-        overflow_policy: overflow_policy_for_source(source, &styled.style),
+        overflow_policy: if styled_table_grid
+            || (!matches!(source, BoxSource::Anonymous { .. })
+                && box_node.display_behavior()
+                    != crate::DisplayBoxBehavior::Table(crate::TableBoxKind::Wrapper))
+        {
+            OverflowPolicy::from_css_overflow(styled.style.overflow())
+        } else {
+            OverflowPolicy::uniform(OverflowKeyword::Visible)
+        },
     }
-}
-
-fn overflow_policy_for_source(
-    source: BoxSource<'_, '_>,
-    style: &css::ComputedStyle,
-) -> OverflowPolicy {
-    if matches!(source, BoxSource::Anonymous { .. }) {
-        return OverflowPolicy::uniform(OverflowKeyword::Visible);
-    }
-
-    OverflowPolicy::from_css_overflow(style.overflow())
 }

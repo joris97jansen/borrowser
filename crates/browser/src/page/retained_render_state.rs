@@ -648,17 +648,24 @@ impl RetainedRenderState {
             self.discard_layout_for_full_invalidation();
             self.discard_paint_for_full_invalidation();
         }
+        use crate::rendering::{PhaseRerunSource, RenderRebuildTrigger};
+        if matches!(
+            request.requested_work().layout(),
+            PhaseRerunSource::Direct(
+                RenderRebuildTrigger::DomReplaced
+                    | RenderRebuildTrigger::DomStructureChanged
+                    | RenderRebuildTrigger::DomTextChanged
+                    | RenderRebuildTrigger::DomMutationUnclassified
+                    | RenderRebuildTrigger::DomAttributesChanged
+            )
+        ) {
+            self.generations.layout_inputs = self
+                .generations
+                .layout_inputs
+                .checked_add(1)
+                .expect("layout input generation exhausted");
+        }
         match entry_point {
-            RenderInvalidationEntryPoint::DocumentReplaced
-            | RenderInvalidationEntryPoint::DomStructureChanged
-            | RenderInvalidationEntryPoint::DomTextChanged
-            | RenderInvalidationEntryPoint::DomMutationUnclassified => {
-                self.generations.layout_inputs = self
-                    .generations
-                    .layout_inputs
-                    .checked_add(1)
-                    .expect("layout input generation exhausted");
-            }
             RenderInvalidationEntryPoint::ResourceStateChanged => {
                 self.generations.replaced_metadata = self
                     .generations
@@ -678,7 +685,11 @@ impl RetainedRenderState {
                     .checked_add(1)
                     .expect("paint input generation exhausted");
             }
-            RenderInvalidationEntryPoint::ViewportChanged
+            RenderInvalidationEntryPoint::DocumentReplaced
+            | RenderInvalidationEntryPoint::DomStructureChanged
+            | RenderInvalidationEntryPoint::DomTextChanged
+            | RenderInvalidationEntryPoint::DomMutationUnclassified
+            | RenderInvalidationEntryPoint::ViewportChanged
             | RenderInvalidationEntryPoint::DomAttributesChanged
             | RenderInvalidationEntryPoint::DomPublicationStyleInvalidated
             | RenderInvalidationEntryPoint::StylesheetSetChanged => {}

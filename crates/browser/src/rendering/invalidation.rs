@@ -453,6 +453,24 @@ pub(crate) fn render_intrinsic_invalidation_request(
     render_invalidation_request(source.entry_point())
 }
 
+/// Attribute changes that alter generated table slots invalidate Layout even
+/// when CSS can reuse its computed styles.
+pub(crate) fn render_dom_attribute_invalidation_request(
+    affects_table_slots: bool,
+) -> RenderInvalidationRequest {
+    let mut request = render_intrinsic_invalidation_request(
+        IntrinsicRenderInvalidationSource::DomAttributesChanged,
+    );
+    if affects_table_slots {
+        request.requested_work.layout =
+            PhaseRerunSource::Direct(RenderRebuildTrigger::DomAttributesChanged);
+        request.requested_work.paint = PhaseRerunSource::CascadedFrom(RenderingPhase::Layout);
+        request.requested_work.frame_orchestration =
+            PhaseRerunSource::Direct(RenderRebuildTrigger::DomAttributesChanged);
+    }
+    request
+}
+
 /// Consumes a one-shot CSS authorization and materializes the effective Style
 /// request for an otherwise work-free CSS style-input entry point.
 ///
@@ -645,6 +663,22 @@ fn css_style_invalidation_dirty_entries(
 fn dirty_request_for_render_request(request: RenderInvalidationRequest) -> RenderDirtyRequest {
     let mut state = RenderDirtyState::new();
     state.extend(intrinsic_dirty_request_for_entry_point(request.entry_point).entries);
+    if request.requested_work.layout
+        == PhaseRerunSource::Direct(RenderRebuildTrigger::DomAttributesChanged)
+    {
+        state.extend([
+            DirtyEntry::new(
+                DirtyPhase::Layout,
+                DirtyReason::DomContentChanged,
+                DirtyScope::Document,
+            ),
+            DirtyEntry::new(
+                DirtyPhase::Paint,
+                DirtyReason::CascadedFromLayout,
+                DirtyScope::Document,
+            ),
+        ]);
+    }
     if request.requests_style_work() {
         state.extend(css_style_invalidation_dirty_entries(request.entry_point));
         debug_assert!(!matches!(

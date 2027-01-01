@@ -80,11 +80,19 @@ captions, row groups, rows, columns and cells from computed display. It applies
 anonymous table box fix-up and retains source associations in Layout debug
 output. HTML table display defaults participate in the cascade.
 
+[AO8](rendering/ao8-table-layout.md) assigns slots and spans, computes fixed
+and conservative auto widths from typed CSS and intrinsic content inputs, and
+places columns, rows, cells and captions. It supports separated spacing,
+cell baseline alignment and the existing overflow policy. The used layout
+and its sizing decisions survive retained materialization.
+
 #### Remaining table work
 
-- slot and span assignment, fixed and auto sizing, caption placement and row-group visual order
-- table-specific alignment, collapsed borders, painting, positioning and fragmentation
-- HTML table presentational hints, collapsed visibility and UA table metrics
+- collapsed border geometry and conflict resolution, column and overlapping
+  table background layers, `empty-cells` and collapsed visibility
+- percentage row and cell heights, row-group heights, more complete auto sizing,
+  outer inline-table baseline rules, table-specific positioning and fragmentation
+- HTML table presentational hints and UA table metrics
 
 ## CSS Property Coverage
 

@@ -15,6 +15,7 @@ use crate::{
 
 mod flex;
 mod grid;
+pub(super) mod table;
 
 use super::engine::measure_document_lines;
 use super::intrinsic::intrinsic_sizes_for_layout_box;
@@ -130,6 +131,8 @@ fn layout_box<'style_tree, 'dom>(
     node.float_band = None;
     node.clearance = None;
     node.line_floats = None;
+    node.table_cell_inset = 0.0;
+    node.first_flow_baseline = None;
 
     if matches!(
         node.node.node,
@@ -177,6 +180,10 @@ fn layout_box<'style_tree, 'dom>(
         image.range.include(forced_sizes.image_range);
         image.apply(node);
         return node.rect.height;
+    }
+
+    if node.display_behavior() == DisplayBoxBehavior::Table(crate::TableBoxKind::Wrapper) {
+        return table::layout_table(measurer, node, constraints, sizing);
     }
 
     let mode = normal_flow_sizing_mode(node);
@@ -320,6 +327,19 @@ fn layout_box<'style_tree, 'dom>(
         });
         resolve_block_axis_size(sizing_input, mode, content_height)
     });
+    if node.first_flow_baseline.is_none() {
+        node.first_flow_baseline = node
+            .children
+            .iter()
+            .filter(|child| is_in_flow_block(child))
+            .find_map(|child| {
+                child.first_flow_baseline.map(|baseline| {
+                    coordinate(
+                        f64::from(child.rect.y) - f64::from(node.rect.y) + f64::from(baseline),
+                    )
+                })
+            });
+    }
     local_floats.finish(node);
     finish_resolved_size(node, inline_size, block_size)
 }
@@ -578,7 +598,13 @@ fn layout_inline_content(
     if tokens.is_empty() {
         return 0.0;
     }
-    measure_document_lines(measurer, block_rect, node.style, tokens, line_floats)
+    let (height, baseline) =
+        measure_document_lines(measurer, block_rect, node.style, tokens, line_floats);
+    node.first_flow_baseline = baseline.map(|offset| {
+        let edges = node.box_metrics();
+        coordinate(f64::from(edges.border_top) + f64::from(edges.padding_top) + f64::from(offset))
+    });
+    height
 }
 
 fn prelayout_inline_blocks(
@@ -603,7 +629,9 @@ fn prelayout_inline_blocks(
                     || child.contains_image
                     || matches!(
                         child.display_behavior(),
-                        DisplayBoxBehavior::FlexContainer | DisplayBoxBehavior::GridContainer
+                        DisplayBoxBehavior::FlexContainer
+                            | DisplayBoxBehavior::GridContainer
+                            | DisplayBoxBehavior::Table(crate::TableBoxKind::Wrapper)
                     ) =>
             {
                 // This atomic box owns its descendants. Its parent line will
@@ -695,9 +723,23 @@ fn size_resolution_input_for_layout_box(
     constraint_space: ConstraintSpace,
     measure_intrinsic: bool,
 ) -> SizeResolutionInput {
-    let style =
-        style_size_inputs_for_layout_box(node, constraint_space.containing_size().inline_size());
-    let intrinsic = if !measure_intrinsic
+    let basis = constraint_space.containing_size().inline_size();
+    let mut style = style_size_inputs_for_layout_box(node, basis);
+    let intrinsic = if measure_intrinsic && crate::table::grid_for_wrapper(node).is_some() {
+        let [min, max] = table::intrinsic_table_widths(measurer, node, basis);
+        let inline = style.inline();
+        style = StyleSizeInputs::new(
+            crate::AxisStyleSizeInput::new(
+                inline.preferred(),
+                crate::StyleMinimumSize::Length(min),
+                inline.max(),
+            ),
+            style.block(),
+            style.box_metrics(),
+        );
+        IntrinsicSizes::new(min, max, Some(max), None, None)
+            .expect("table intrinsic sizes are ordered")
+    } else if !measure_intrinsic
         || (node.is_anonymous()
             && node.flex_formatting_participation() != FlexFormattingParticipation::FlexItem)
     {
@@ -712,12 +754,15 @@ pub(super) fn style_size_inputs_for_layout_box(
     node: &LayoutBox<'_, '_>,
     inline_basis: AvailableSize,
 ) -> StyleSizeInputs {
-    if node.is_anonymous() {
+    // The wrapper participates in the parent formatting context. Its sizing
+    // inputs come from the grid whose content and edges determine its width.
+    let node = crate::table::grid_for_wrapper(node).unwrap_or(node);
+    if node.is_anonymous() && !node.styled_table_grid {
         StyleSizeInputs::auto_zero()
     } else if node.is_image() {
         crate::replaced::size::flex_image_inputs(node.style, inline_basis)
     } else {
-        StyleSizeInputs::from_computed_style(node.style)
+        StyleSizeInputs::from_style_and_metrics(node.style, node.box_metrics())
             .expect("computed style must materialize deterministic sizing inputs")
     }
 }

@@ -558,7 +558,7 @@ impl StyleSizeInputs {
             .expect("computed image metrics and sizes are finite")
     }
 
-    fn from_style_and_metrics(
+    pub(crate) fn from_style_and_metrics(
         style: &ComputedStyle,
         metrics: BoxMetrics,
     ) -> Result<Self, StyleSizeInputError> {

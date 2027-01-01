@@ -1,5 +1,5 @@
 use core_types::DomHandle;
-use html::{ElementNamespace, ParserCreatedAttribute, PatchKey, internal::Id};
+use html::{ElementNamespace, ExpandedElementName, ParserCreatedAttribute, PatchKey, internal::Id};
 
 #[cfg(test)]
 use std::cell::Cell;
@@ -108,6 +108,7 @@ pub(crate) enum ExactDomMutationDetails<T> {
 pub(crate) struct ExactStoreAttributeMutation {
     pub(crate) node_id: Id,
     pub(crate) element_namespace: ElementNamespace,
+    pub(crate) element_name: Option<ExpandedElementName>,
     pub(crate) before: Option<Vec<ParserCreatedAttribute>>,
     pub(crate) after: Vec<ParserCreatedAttribute>,
 }
@@ -251,6 +252,7 @@ fn capture_attribute_mutations(
         mutations.push(ExactStoreAttributeMutation {
             node_id,
             element_namespace: name.namespace(),
+            element_name: Some(name.clone()),
             before,
             after,
         });

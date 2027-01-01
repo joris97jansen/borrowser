@@ -46,7 +46,8 @@ pub(crate) use invalidation::{
 };
 pub(crate) use invalidation::{
     CssStyleInvalidationSource, IntrinsicRenderInvalidationSource,
-    render_css_style_invalidation_request, render_intrinsic_invalidation_request,
+    render_css_style_invalidation_request, render_dom_attribute_invalidation_request,
+    render_intrinsic_invalidation_request,
 };
 pub use invalidation::{
     PendingPaintInvalidations, PendingRenderWork, PhaseRerunSource, RenderInvalidationRequest,

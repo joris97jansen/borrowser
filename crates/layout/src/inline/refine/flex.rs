@@ -370,6 +370,7 @@ impl FlexFlow<'_> {
                 };
                 let point = project(origin, row, main_offset.get().into(), 0.0);
                 let reuse = entry.measured_base
+                    && crate::table::grid_for_wrapper(child).is_none()
                     && !forced.block_definite
                     && child
                         .used_content_size
@@ -547,15 +548,18 @@ impl FlexFlow<'_> {
                     offset,
                 );
 
+                let table = crate::table::grid_for_wrapper(child).is_some();
                 let same_row_height =
                     row && !child.is_image()
+                        && !table
                         && !forced.block_definite
                         && forced.block.zip(child.used_content_size).is_some_and(
                             |(block, used)| block.content().value() == used.block().value(),
                         );
                 if forced == measured.forced || same_row_height {
                     child.shift_flow_subtree([point[0] - child.rect.x, point[1] - child.rect.y]);
-                    if let Some((block, used)) = forced.block.zip(child.used_content_size) {
+                    if !table && let Some((block, used)) = forced.block.zip(child.used_content_size)
+                    {
                         child.used_content_size =
                             Some(crate::UsedContentSize::new(used.inline(), block.content()));
                     }
@@ -648,7 +652,8 @@ fn main_base(
     }
 
     let preferred = input.style().axis(axis).preferred();
-    if uses_preferred {
+    let table_block = axis == SizeAxis::Block && crate::table::grid_for_wrapper(child).is_some();
+    if uses_preferred && !table_block {
         match preferred {
             StylePreferredSize::Length(length) => return (length, false),
             StylePreferredSize::Percentage(percentage) => {
@@ -702,12 +707,16 @@ fn main_base(
         BoxSizing::Flow(forced),
         None,
     );
-    (
+    let base = if table_block {
+        // The measured wrapper contains grid edges and captions. The flex
+        // main size adds grid edges after this content-based measurement.
+        content_for_border(child, input, axis, CssPx::saturating(child.rect.height))
+    } else {
         child
             .used_content_size
-            .map_or(CssPx::ZERO, |size| size.block().preferred_value()),
-        true,
-    )
+            .map_or(CssPx::ZERO, |size| size.block().preferred_value())
+    };
+    (base, true)
 }
 
 fn distribute(

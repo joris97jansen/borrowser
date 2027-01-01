@@ -8,7 +8,7 @@ use crate::{
     BoxSource, ContainingBlockId, CssPx, DisplayBoxBehavior, FlexFormattingParticipation,
     FlowMargins, FlowParticipation, FormattingContextId, FormattingContextKind,
     InlineFormattingContextId, InlineFormattingParticipation, ListMarker, OverflowClip,
-    OverflowKeyword, OverflowPolicy, PositionedContainingBlockId, PositioningScheme, Rectangle,
+    OverflowPolicy, PositionedContainingBlockId, PositioningScheme, Rectangle,
     ReplacedElementPresentation, ReplacedKind, SignedCssPx, UsedAxisSize, UsedContentSize,
     flex::{
         FlexContainerCrossAxisLayout, FlexContainerMainAxisLayout, FlexItemCrossAxisLayout,
@@ -162,6 +162,10 @@ pub struct LayoutBox<'style_tree, 'dom> {
     pub(crate) grid: Option<Arc<crate::grid::GridFormattingContext>>,
     pub(crate) grid_layout: Option<Arc<crate::grid::GridLayout>>,
     pub(crate) grid_area: Option<Rectangle>,
+    pub(crate) table_layout: Option<Arc<crate::table::TableLayout>>,
+    pub(crate) styled_table_grid: bool,
+    pub(crate) table_cell_inset: f32,
+    pub(crate) first_flow_baseline: Option<f32>,
     pub(crate) flex_lines: Box<[crate::flex::lines::FlexLine]>,
     pub list_marker: Option<ListMarker>,
     pub replaced: Option<ReplacedKind>,
@@ -310,12 +314,61 @@ impl<'style_tree, 'dom> LayoutBox<'style_tree, 'dom> {
     }
 
     pub fn box_metrics(&self) -> BoxMetrics {
+        use crate::{DisplayBoxBehavior::Table, TableBoxKind as Part};
+
+        let metrics = self.style.box_metrics();
+        if self.styled_table_grid {
+            return BoxMetrics {
+                margin_top: 0.0,
+                margin_right: 0.0,
+                margin_bottom: 0.0,
+                margin_left: 0.0,
+                ..metrics
+            };
+        }
         if self.is_anonymous() {
-            BoxMetrics::zero()
-        } else if self.is_image() {
-            crate::replaced::length::image_metrics(self.style.box_metrics())
-        } else {
-            self.style.box_metrics()
+            return BoxMetrics {
+                padding_top: self.table_cell_inset,
+                ..BoxMetrics::zero()
+            };
+        }
+        match self.display_behavior() {
+            Table(Part::Wrapper) => BoxMetrics {
+                margin_top: metrics.margin_top,
+                margin_right: metrics.margin_right,
+                margin_bottom: metrics.margin_bottom,
+                margin_left: metrics.margin_left,
+                ..BoxMetrics::zero()
+            },
+            Table(Part::Cell) => BoxMetrics {
+                margin_top: 0.0,
+                margin_right: 0.0,
+                margin_bottom: 0.0,
+                margin_left: 0.0,
+                padding_top: SignedCssPx::saturating(metrics.padding_top + self.table_cell_inset)
+                    .get(),
+                ..metrics
+            },
+            Table(
+                Part::Row
+                | Part::RowGroup
+                | Part::HeaderGroup
+                | Part::FooterGroup
+                | Part::Column
+                | Part::ColumnGroup,
+            ) => BoxMetrics::zero(),
+            _ if self.is_image() => crate::replaced::length::image_metrics(metrics),
+            _ => metrics,
+        }
+    }
+
+    /// Whether this generated box owns its source's box decorations.
+    pub fn owns_box_decoration(&self) -> bool {
+        use crate::{DisplayBoxBehavior::Table, TableBoxKind as Part};
+        match self.display_behavior() {
+            Table(Part::Wrapper | Part::Column | Part::ColumnGroup) => false,
+            Table(Part::Grid) => self.styled_table_grid,
+            _ => !self.is_anonymous(),
         }
     }
 
@@ -426,11 +479,7 @@ impl<'style_tree, 'dom> LayoutBox<'style_tree, 'dom> {
     }
 
     pub fn overflow_policy(&self) -> OverflowPolicy {
-        if self.is_anonymous() {
-            OverflowPolicy::uniform(OverflowKeyword::Visible)
-        } else {
-            self.overflow_policy
-        }
+        self.overflow_policy
     }
 
     pub fn overflow_clip(&self) -> Option<OverflowClip> {
