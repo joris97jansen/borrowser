@@ -1,0 +1,16 @@
+<!doctype html>
+<style>
+  body { margin: 0 }
+  #grid { display: grid; width: 100px; height: 32px; grid-template-rows: 24px; grid-template-columns: 60px 40px; overflow: clip }
+  .item { grid-area: 1 / 1; height: 24px }
+  #first { order: 2; background-color: red }
+  #second { order: -1; background-color: green }
+  #top { order: -2; z-index: 1; width: 20px; background-color: blue }
+  #tie { order: 1; z-index: 1; width: 10px; height: 12px; background-color: purple }
+</style>
+<div id="grid">
+  <div class="item" id="first"></div>
+  <div class="item" id="tie"></div>
+  <div class="item" id="second"></div>
+  <div class="item" id="top"></div>
+</div>

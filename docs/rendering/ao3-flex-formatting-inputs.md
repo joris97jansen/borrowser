@@ -47,8 +47,8 @@ used line and item geometry, including after retained materialization.
 
 Item generation for `display: contents`, generated pseudo-elements and
 unsupported element namespaces remains open. Flex-specific static
-positioning and order-modified painting are tracked in the AO
-integration issues.
+positioning remains in the AO feature tracker.
+[AO11](ao11-advanced-layout-paint.md) uses the item order for painting.
 
 ## Specifications
 

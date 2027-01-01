@@ -1003,6 +1003,7 @@ fn primitive_source(primitive: &gfx::paint::PaintPrimitive) -> Option<gfx::paint
         PaintPrimitive::Outline(value) => Some(value.source),
         PaintPrimitive::ListMarker(value) => Some(value.source),
         PaintPrimitive::Clip(value) => Some(value.source),
+        PaintPrimitive::ColumnRule(value) => Some(value.source),
         PaintPrimitive::Text(value) => Some(value.source),
         PaintPrimitive::TextDecoration(value) => Some(value.source),
         PaintPrimitive::InlineBox(value) => value.source,

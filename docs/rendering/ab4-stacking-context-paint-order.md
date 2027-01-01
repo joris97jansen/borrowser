@@ -71,19 +71,25 @@ above another.
 `StackingContextTree::ordered_slots(context_id)` returns the canonical AB4
 paint order for one context:
 
-1. negative integer `z-index` child contexts;
-2. the context source subtree;
-3. zero integer `z-index` child contexts;
-4. positive integer `z-index` child contexts.
+1. the context source box's background and border if negative child contexts exist;
+2. negative integer `z-index` child contexts;
+3. the rest of the context source subtree;
+4. zero integer `z-index` child contexts;
+5. positive integer `z-index` child contexts.
+
+The background and border stay in the context source subtree for contexts
+without negative child contexts. Inline fragment decorations keep their
+inline ordering. [CSS 2.2 Appendix E §E.2](https://www.w3.org/TR/CSS22/zindex.html#painting-order)
 
 Child contexts within each z-index bucket are ordered by:
 
 1. semantic layer;
 2. integer `z-index` value;
-3. stable layout preorder.
+3. stable Layout traversal, including [order-modified Flex and Grid children](ao11-advanced-layout-paint.md).
 
 The slot vocabulary is:
 
+- `StackingOrderSlot::ContextBackground(PaintSource)`;
 - `StackingOrderSlot::ChildContext(StackingContextId)`;
 - `StackingOrderSlot::ContextSource(PaintSource)`.
 
@@ -96,13 +102,14 @@ stacking-context tree is available.
 
 Inside a `ContextSource` slot, paint preserves the supported AA per-box order:
 
-1. box background;
-2. box border;
+1. box background unless emitted in the context background slot;
+2. box border unless emitted in the context background slot;
 3. list marker;
 4. overflow clip for contents and descendants;
-5. inline formatting content;
-6. in-context child subtrees in layout child order;
-7. box outline.
+5. column rules where supported;
+6. inline formatting content;
+7. in-context child subtrees in Layout paint order;
+8. box outline.
 
 If a child layout box starts a different stacking context, that child root is
 not emitted through its parent's normal source-subtree traversal. It is emitted

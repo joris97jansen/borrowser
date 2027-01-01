@@ -112,6 +112,13 @@ impl<'a, 'layout, 'style_tree, 'dom> PaintOperationDebugWriter<'a, 'layout, 'sty
                     "clip primitives are serialized at paint-node scope as begin/end operation pairs"
                 )
             }
+            PaintPrimitive::ColumnRule(rule) => self.write_fill_rect(
+                PaintOrderPhase::ColumnRule,
+                "column-rule",
+                rule.source,
+                PlacedRect::border(layout, rule.rect, offset),
+                rule.color,
+            ),
             PaintPrimitive::Text(text) => self.write_text(text, offset),
             PaintPrimitive::TextDecoration(decoration) => {
                 self.write_text_decoration(decoration, offset)
@@ -620,8 +627,8 @@ mod tests {
         let parent = line_index(&snapshot, "color=rgba(170,0,0,255)");
         let sibling = line_index(&snapshot, "color=rgba(0,0,170,255)");
 
-        assert!(nested_negative < parent);
-        assert!(parent < sibling);
+        assert!(parent < nested_negative);
+        assert!(nested_negative < sibling);
     }
 
     #[test]

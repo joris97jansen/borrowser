@@ -1,0 +1,11 @@
+{
+  "id": "layout/advanced-table",
+  "input": "table.html",
+  "requires_javascript": false,
+  "classification": { "kind": "runnable" },
+  "observations": {
+    "layout": { "kind": "compare", "targets": ["caption", "row", "text", "cell"] }
+  },
+  "expectation": { "kind": "match" },
+  "expected": { "kind": "projection", "path": "table.expected.json" }
+}

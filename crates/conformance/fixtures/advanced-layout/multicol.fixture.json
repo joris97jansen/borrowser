@@ -1,0 +1,11 @@
+{
+  "id": "layout/advanced-multicol",
+  "input": "multicol.html",
+  "requires_javascript": false,
+  "classification": { "kind": "runnable" },
+  "observations": {
+    "layout": { "kind": "compare", "targets": ["columns", "first", "second", "overflow"] }
+  },
+  "expectation": { "kind": "match" },
+  "expected": { "kind": "projection", "path": "multicol.expected.json" }
+}

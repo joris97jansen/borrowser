@@ -165,6 +165,7 @@ impl Offset {
                 return std::borrow::Cow::Owned(result);
             }
             PaintPrimitive::Clip(p) => &mut p.rect,
+            PaintPrimitive::ColumnRule(p) => &mut p.rect,
             PaintPrimitive::Text(p) => &mut p.rect,
             PaintPrimitive::TextDecoration(p) => {
                 p.rect = p.placed_rect(self);

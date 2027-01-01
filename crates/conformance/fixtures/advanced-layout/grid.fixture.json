@@ -1,0 +1,11 @@
+{
+  "id": "layout/advanced-grid",
+  "input": "grid.html",
+  "requires_javascript": false,
+  "classification": { "kind": "runnable" },
+  "observations": {
+    "layout": { "kind": "compare", "targets": ["grid", "first", "second", "top", "tie"] }
+  },
+  "expectation": { "kind": "match" },
+  "expected": { "kind": "projection", "path": "grid.expected.json" }
+}

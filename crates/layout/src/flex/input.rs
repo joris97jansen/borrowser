@@ -164,9 +164,7 @@ impl FlexItem {
         // An anonymous wrapper borrows the container's inherited text style.
         // Look up non-inherited flex item values from the CSS initials.
         let style = (!child.is_anonymous()).then_some(child.style);
-        let PropertyValue::Order(order) = computed(style, PropertyId::Order) else {
-            unreachable!("order has a typed computed value");
-        };
+        let order = crate::layout_box::item_order(style);
         let PropertyValue::FlexFactor(grow) = computed(style, PropertyId::FlexGrow) else {
             unreachable!("flex-grow has a typed computed value");
         };

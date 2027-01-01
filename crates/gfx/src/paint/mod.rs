@@ -17,9 +17,10 @@ pub use image_trace::ImageTrace;
 pub use images::{ImageFailure, ImageProvider, ImageState, PaintImage};
 pub use primitives::{
     PaintArtifact, PaintBackground, PaintBorder, PaintBorderEdges, PaintBorderSide, PaintClip,
-    PaintClipScope, PaintColor, PaintInlineBox, PaintInput, PaintListMarker, PaintListMarkerKind,
-    PaintNode, PaintOutline, PaintPrimitive, PaintPrimitiveKind, PaintReplaced, PaintReplacedKind,
-    PaintSource, PaintText, PaintTextDecoration, PaintTextDecorationLine, PaintTree,
+    PaintClipScope, PaintColor, PaintColumnRule, PaintInlineBox, PaintInput, PaintListMarker,
+    PaintListMarkerKind, PaintNode, PaintOutline, PaintPrimitive, PaintPrimitiveKind,
+    PaintReplaced, PaintReplacedKind, PaintSource, PaintText, PaintTextDecoration,
+    PaintTextDecorationLine, PaintTree,
 };
 pub use stacking::{
     StackablePaintItem, StackingContextId, StackingContextNode, StackingContextSource,
@@ -231,6 +232,10 @@ pub(crate) fn paint_recorded(
                 painter.rect_filled(fill.bounds(), 0., bg.color.egui());
             }
             PaintPrimitive::Border(border) => paint_sides(painter, border.sides(layout, viewport)),
+            PaintPrimitive::ColumnRule(rule) => {
+                let fill = image_placement::PlacedRect::border(layout, rule.rect, viewport);
+                painter.rect_filled(fill.bounds(), 0., rule.color.egui());
+            }
             PaintPrimitive::ListMarker(marker) => {
                 paint_list_marker(marker, layout, viewport, painter, ctx.measurer)
             }
@@ -1556,8 +1561,8 @@ mod tests {
         let sibling =
             position_of_fill(&fills, Color32::from_rgb(0x00, 0x00, 0xaa)).expect("sibling fill");
 
-        assert!(nested_negative < parent);
-        assert!(parent < sibling);
+        assert!(parent < nested_negative);
+        assert!(nested_negative < sibling);
     }
 
     #[test]

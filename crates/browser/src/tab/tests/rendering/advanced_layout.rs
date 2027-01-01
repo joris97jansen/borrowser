@@ -183,3 +183,137 @@ fn ao10_grid_text_changes_and_measurement_changes_rebuild_intrinsic_tracks() {
     );
     assert_replay(&mut tab, &ctx, 3., metrics_changed);
 }
+
+#[test]
+fn ao11_retained_column_rule_repaint_uses_current_style_and_clip() {
+    let source = include_str!("../../../../../conformance/fixtures/advanced-layout/multicol.html");
+    let mut tab = tab_with_render_document(source);
+    let ctx = Context::default();
+    let draw_rules = |tab: &mut Tab, color| {
+        let output = aq5_frame(tab, &ctx, aq2_input(800., 600., 1.));
+        output
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                Shape::Rect(rect) if rect.fill == color => Some((rect.rect, shape.clip_rect)),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let clip = Rect::from_min_max(egui::pos2(0., 0.), egui::pos2(100., 20.));
+    let rect = |x, w| Rect::from_min_size(egui::pos2(x, 0.), egui::vec2(w, 20.));
+    let purple = Color32::from_rgb(128, 0, 128);
+    let teal = Color32::from_rgb(0, 128, 128);
+    assert_eq!(
+        draw_rules(&mut tab, purple),
+        [(rect(48., 4.), clip), (rect(108., 4.), clip)]
+    );
+    assert_eq!(
+        draw_rules(&mut tab, purple),
+        [(rect(48., 4.), clip), (rect(108., 4.), clip)]
+    );
+    let before = tab.page.retained_render_state_debug_snapshot();
+    let host = element_id(tab.page.dom.as_deref().unwrap(), "columns");
+    publish_addressing_patches(
+        &mut tab,
+        vec![DomPatch::SetAttributes {
+            key: PatchKey::from_id(host),
+            attributes: vec![
+                unqualified_attribute("id", "columns"),
+                unqualified_attribute("style", "column-rule:6px solid teal"),
+            ],
+        }],
+    )
+    .unwrap();
+
+    let changed = [(rect(47., 6.), clip), (rect(107., 6.), clip)];
+    assert_eq!(draw_rules(&mut tab, teal), changed);
+    let after = tab.page.retained_render_state_debug_snapshot();
+    assert_eq!(after.layout_artifacts.key, before.layout_artifacts.key);
+    assert_ne!(after.paint_artifacts.key, before.paint_artifacts.key);
+    assert_eq!(
+        after.paint_artifacts.last_action,
+        RetainedPaintArtifactAction::Recomputed
+    );
+    let trace = tab.last_render_trace.as_ref().unwrap().to_debug_snapshot();
+    assert!(
+        trace.contains("repaint-execution: scope=document"),
+        "{trace}"
+    );
+
+    assert_eq!(draw_rules(&mut tab, teal), changed);
+    let replay = tab.page.retained_render_state_debug_snapshot();
+    assert_eq!(replay.paint_artifacts.key, after.paint_artifacts.key);
+    assert_eq!(
+        replay.layout_artifacts.last_action,
+        RetainedLayoutArtifactAction::Reused
+    );
+    assert_eq!(
+        replay.paint_artifacts.last_action,
+        RetainedPaintArtifactAction::Reused
+    );
+    assert_eq!(draw_rules(&mut tab, purple), []);
+}
+
+#[test]
+fn ao11_retained_grid_repaints_order_changes_with_equal_geometry() {
+    const GREEN: Color32 = Color32::from_rgb(0, 128, 0);
+    let mut tab = tab_with_render_document(include_str!(
+        "../../../../../conformance/fixtures/advanced-layout/grid.html"
+    ));
+    let ctx = Context::default();
+    let draw = |tab: &mut Tab| {
+        aq5_frame(tab, &ctx, aq2_input(800., 600., 1.))
+            .shapes
+            .into_iter()
+            .filter_map(|shape| match shape.shape {
+                Shape::Rect(rect) if matches!(rect.fill, Color32::RED | GREEN) => {
+                    Some((rect.fill, rect.rect, shape.clip_rect))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let initial = draw(&mut tab);
+    assert_eq!(
+        initial
+            .iter()
+            .map(|(color, _, _)| *color)
+            .collect::<Vec<_>>(),
+        [GREEN, Color32::RED]
+    );
+    assert_eq!(initial[0].1, initial[1].1);
+    assert_eq!(initial[0].2, initial[1].2);
+    assert_eq!(draw(&mut tab), initial);
+    let before = tab.page.retained_render_state_debug_snapshot();
+    let item = element_id(tab.page.dom.as_deref().unwrap(), "first");
+    publish_addressing_patches(
+        &mut tab,
+        vec![DomPatch::SetAttributes {
+            key: PatchKey::from_id(item),
+            attributes: vec![
+                unqualified_attribute("id", "first"),
+                unqualified_attribute("class", "item"),
+                unqualified_attribute("style", "order:-3"),
+            ],
+        }],
+    )
+    .unwrap();
+    let changed = [initial[1], initial[0]];
+    assert_eq!(draw(&mut tab), changed);
+    let after = tab.page.retained_render_state_debug_snapshot();
+    assert_rebuilt(&before, &after);
+    let trace = tab.last_render_trace.as_ref().unwrap().to_debug_snapshot();
+    assert!(
+        trace.contains("repaint-execution: scope=document"),
+        "{trace}"
+    );
+
+    assert_eq!(draw(&mut tab), changed);
+    let replay = tab.page.retained_render_state_debug_snapshot();
+    assert_eq!(replay.paint_artifacts.key, after.paint_artifacts.key);
+    assert_eq!(
+        replay.paint_artifacts.last_action,
+        RetainedPaintArtifactAction::Reused
+    );
+}

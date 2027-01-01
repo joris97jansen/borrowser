@@ -74,8 +74,8 @@ Grid layout subset defers full mixed-function spanning redistribution,
 baseline-sharing groups, auto margins, orthogonal writing modes, and the
 second column-sizing pass for block-dependent inline contributions. Native
 controls use their existing anonymous outer projections. Grid-specific
-absolute containing blocks, order-modified painting and fragmentation
-belong to later AO integration.
+absolute containing blocks and fragmentation remain deferred.
+[AO11](ao11-advanced-layout-paint.md) covers order-modified painting.
 
 [CSS Grid Layout Level 1, §§5.2, 6.2, 6.6, 7.2, 7.6, 10 and 11](https://www.w3.org/TR/2025/CRD-css-grid-1-20250326/#layout-algorithm)
 
