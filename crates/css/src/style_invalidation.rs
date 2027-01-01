@@ -285,6 +285,7 @@ pub struct StyleInvalidationDecision {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum StyleInvalidationReason {
+    NativeSelectorInputsChanged,
     ImageDimensionsChanged,
     NoStyleEffect,
     StylesheetSetChanged,
@@ -567,6 +568,16 @@ fn classify_dom_dependencies(input: StyleInvalidationInput<'_>) -> StyleInvalida
             }
 
             let mut dependency_budget = artifact.classification_budget();
+            if artifact.depends_on_native_state()
+                && (facts.attributes.occurred || facts.text.occurred)
+            {
+                return decision(
+                    Some(StyleInvalidationPlan::full_document()),
+                    StyleInvalidationReason::NativeSelectorInputsChanged,
+                    DependencyHitSummary::default(),
+                    false,
+                );
+            }
             let mut node_ids = Vec::new();
             let mut hits = DependencyHitSummary::default();
             let mut inline_style_changed = false;
@@ -801,6 +812,7 @@ fn effective_unqualified_attribute_value<'a>(
 
 fn invalidation_reason_label(reason: StyleInvalidationReason) -> &'static str {
     match reason {
+        StyleInvalidationReason::NativeSelectorInputsChanged => "native-selector-inputs-changed",
         StyleInvalidationReason::ImageDimensionsChanged => "image-dimensions-changed",
         StyleInvalidationReason::NoStyleEffect => "no-style-effect",
         StyleInvalidationReason::StylesheetSetChanged => "stylesheet-set-changed",

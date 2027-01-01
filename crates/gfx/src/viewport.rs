@@ -4,7 +4,8 @@ use crate::input::{
     PageAction, route_frame_input,
 };
 use crate::paint::{
-    ImageProvider, ImageTrace, PaintArgs, PaintArtifact, PaintPhaseInput, paint_recorded,
+    ControlPaintStateProvider, ImageProvider, ImageTrace, PaintArgs, PaintArtifact,
+    PaintPhaseInput, paint_recorded,
 };
 use crate::text_control::{find_layout_box_by_id, sync_input_scroll_for_caret};
 use crate::textarea::sync_textarea_scroll_for_caret;
@@ -50,6 +51,7 @@ pub struct ViewportCtx<'ui, 'style, R, F> {
     pub interaction: &'ui mut InteractionState,
     pub config: ViewportConfig,
     fragmentation: FragmentationContext,
+    control_state: Option<&'ui dyn ControlPaintStateProvider>,
     document_focus: Option<&'ui mut dyn DocumentFocusHandler<CoreInputValueStore>>,
     pub repaint_policy: ViewportRepaintPolicy,
     pub retained_layout: Option<ViewportRetainedLayout<'ui>>,
@@ -101,11 +103,17 @@ impl<'ui, 'style, R, F> ViewportCtx<'ui, 'style, R, F> {
             interaction,
             config: ViewportConfig::default(),
             fragmentation: FragmentationContext::Continuous,
+            control_state: None,
             document_focus: None,
             repaint_policy: ViewportRepaintPolicy::default(),
             retained_layout: None,
             retained_paint: None,
         }
+    }
+
+    pub fn with_control_state(mut self, state: &'ui dyn ControlPaintStateProvider) -> Self {
+        self.control_state = Some(state);
+        self
     }
 
     pub fn with_document_focus(
@@ -197,6 +205,7 @@ pub struct ViewportFrameOutput {
     pub action: Option<PageAction>,
     pub viewport_changed: bool,
     pub requested_followup_render: bool,
+    pub native_state_changed: bool,
     pub repaint_scope: ViewportRepaintScope,
     pub retained_layout_result: Option<RetainedLayoutFrameResult>,
     pub retained_paint_result: Option<ViewportPaintArtifactResult>,
@@ -216,6 +225,7 @@ pub fn execute_viewport_frame<R: ImageProvider, F: FormControlHandler<CoreInputV
         config,
         fragmentation,
         document_focus,
+        control_state,
         repaint_policy,
         retained_layout,
         retained_paint,
@@ -434,6 +444,7 @@ pub fn execute_viewport_frame<R: ImageProvider, F: FormControlHandler<CoreInputV
                     measurer: &measurer,
                     resources,
                     input_values: &*input_values,
+                    control_state,
                     focused,
                     focused_textarea_lines,
                     active,
@@ -476,6 +487,7 @@ pub fn execute_viewport_frame<R: ImageProvider, F: FormControlHandler<CoreInputV
                         action: None,
                         viewport_changed: viewport_width_changed,
                         requested_followup_render: false,
+                        native_state_changed: false,
                         repaint_scope,
                         retained_layout_result: None,
                         retained_paint_result: None,
@@ -491,8 +503,8 @@ pub fn execute_viewport_frame<R: ImageProvider, F: FormControlHandler<CoreInputV
             interaction.last_viewport_width = Some(layout_width);
             interaction.last_layout_root_size =
                 Some((layout_root.rect.width, layout_root.rect.height));
-            let (action, requested_followup_render) = if is_screen {
-                let input_result = route_frame_input(FrameInputCtx {
+            let input_result = if is_screen {
+                route_frame_input(FrameInputCtx {
                     ui,
                     resp,
                     content_rect,
@@ -506,17 +518,17 @@ pub fn execute_viewport_frame<R: ImageProvider, F: FormControlHandler<CoreInputV
                     form_controls,
                     interaction,
                     document_focus,
-                });
-                (input_result.action, input_result.requested_followup_render)
+                })
             } else {
-                (None, false)
+                crate::input::FrameInputResult::default()
             };
 
             ViewportFrameOutput {
                 layout_viewport_width: layout_width,
-                action,
+                action: input_result.action,
                 viewport_changed: viewport_width_changed,
-                requested_followup_render,
+                requested_followup_render: input_result.requested_followup_render,
+                native_state_changed: input_result.native_state_changed,
                 repaint_scope,
                 retained_layout_result,
                 retained_paint_result,

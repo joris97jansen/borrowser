@@ -200,6 +200,7 @@ impl RenderPhaseBoundaryDebugSnapshot {
 /// orchestration decision trace without depending on egui paint execution.
 pub fn render_phase_boundary_debug_snapshot(
     page: &mut PageState,
+    input: &crate::input_state::DocumentInputState,
     pending_work: PendingRenderWork,
     available_width: f32,
     measurer: &dyn TextMeasurer,
@@ -208,7 +209,7 @@ pub fn render_phase_boundary_debug_snapshot(
 ) -> Result<Option<RenderPhaseBoundaryDebugSnapshot>, ComputedStyleResolutionError> {
     let environment = page.environment_work();
     let fragmentation = page.layout_fragmentation();
-    let Some((style_output, action)) = page.build_style_output_with_action()? else {
+    let Some((style_output, action)) = page.build_style_output_with_action(input)? else {
         return Ok(None);
     };
     let style_output_snapshot = style_output.to_debug_snapshot();

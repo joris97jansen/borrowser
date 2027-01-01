@@ -504,9 +504,13 @@ fn prepare_page_frame_carries_derived_work_plan_before_execution() {
         RenderInvalidationEntryPoint::ViewportChanged,
     ));
 
-    let prepared = prepare_page_frame(&mut page, pending_work)
-        .expect("frame preparation should succeed")
-        .expect("document should produce a prepared frame");
+    let prepared = prepare_page_frame(
+        &mut page,
+        pending_work,
+        &crate::input_state::DocumentInputState::default(),
+    )
+    .expect("frame preparation should succeed")
+    .expect("document should produce a prepared frame");
     let plan = &prepared.work_plan;
 
     assert_eq!(

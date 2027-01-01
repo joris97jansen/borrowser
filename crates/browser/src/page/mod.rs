@@ -214,6 +214,21 @@ impl PageState {
         }
     }
 
+    /// Live input may change the result of compound selectors or combinators
+    /// anywhere in the document. Ordinary paint-only pages retain their style.
+    pub(crate) fn invalidate_native_style(&mut self) {
+        if let Some(mode) = self.document_mode
+            && self
+                .rendering
+                .style_dependency_artifact_for_current_context(
+                    css::SelectorMatchingEnvironment::new(mode),
+                )
+                .is_some_and(css::StyleDependencyArtifact::depends_on_live_native_state)
+        {
+            self.rendering.mark_native_style_dirty();
+        }
+    }
+
     pub(crate) fn invalidate_image_resource(&mut self) -> RenderInvalidationRequest {
         let request = render_intrinsic_invalidation_request(
             IntrinsicRenderInvalidationSource::ResourceStateChanged,
@@ -512,15 +527,18 @@ impl PageState {
             // A new publication can change which control the pressed label represents.
             input.interaction.active = None;
         }
-        let (controls, value_changed) = reconcile_input_state_from_dom(
+        let (controls, presentation_changed) = reconcile_input_state_from_dom(
             &mut input.input_values,
             dom,
             Some(&self.form_controls),
             |id| input.interaction.retire_control(id),
         );
+        let previous_pick_count = input.option_picks.len();
         controls.reconcile_option_picks(&mut input.option_picks);
+        let caption_changed = previous_pick_count != input.option_picks.len()
+            || controls.select_captions_changed(&self.form_controls, &input.option_picks);
         self.form_controls = controls;
-        value_changed || old_focus != input.interaction.focused_node_id
+        presentation_changed || caption_changed || old_focus != input.interaction.focused_node_id
     }
 }
 

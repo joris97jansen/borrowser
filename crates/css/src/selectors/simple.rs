@@ -1,6 +1,7 @@
 use crate::syntax::CssSpan;
 
 use super::attribute::AttributeSelector;
+use super::native_state::NativeStatePseudoClassSelector;
 use super::pseudo::TreeStructuralPseudoClassSelector;
 use super::specificity::Specificity;
 use super::validation::{SelectorStructureError, ensure_payload_span_within_node};
@@ -92,6 +93,7 @@ pub enum SubclassSelector {
     Class(ClassSelector),
     Attribute(AttributeSelector),
     TreeStructuralPseudoClass(TreeStructuralPseudoClassSelector),
+    NativeStatePseudoClass(NativeStatePseudoClassSelector),
 }
 
 impl SubclassSelector {
@@ -101,6 +103,7 @@ impl SubclassSelector {
             Self::Class(selector) => selector.span(),
             Self::Attribute(selector) => selector.span(),
             Self::TreeStructuralPseudoClass(selector) => selector.span(),
+            Self::NativeStatePseudoClass(selector) => selector.span(),
         }
     }
 
@@ -110,6 +113,7 @@ impl SubclassSelector {
             Self::Class(selector) => selector.specificity(),
             Self::Attribute(selector) => selector.specificity(),
             Self::TreeStructuralPseudoClass(selector) => selector.specificity(),
+            Self::NativeStatePseudoClass(selector) => selector.specificity(),
         }
     }
 }

@@ -305,9 +305,7 @@ fn unsupported_malformed_parser_limit_and_matcher_limit_remain_distinct() {
     let index = SelectorDomIndex::try_from_document(&parsed.document).expect("selector DOM");
     let target = element_by_id(&index, "target");
 
-    for selector in [
-        ":hover", ":active", ":focus", ":visited", ":target", "::before",
-    ] {
+    for selector in [":hover", ":active", ":visited", ":target", "::before"] {
         let outcome = selector_outcome(&index, environment, target, selector);
         assert_eq!(outcome.matchability(), SelectorMatchability::Unsupported);
         assert!(!outcome.matched_any());
@@ -362,4 +360,97 @@ fn unsupported_malformed_parser_limit_and_matcher_limit_remain_distinct() {
             }
         )
     ));
+}
+
+#[test]
+fn ar8_native_pseudo_classes_match_through_the_live_state_provider() {
+    use css::{NativeSelectorState, NativeSelectorStateProvider, Specificity};
+    use html::internal::Id;
+
+    #[derive(Debug)]
+    struct State(Id);
+    impl NativeSelectorStateProvider for State {
+        fn native_selector_state(&self, node: Id) -> NativeSelectorState {
+            if node != self.0 {
+                return NativeSelectorState::default();
+            }
+            NativeSelectorState {
+                disabled: Some(false),
+                required: Some(true),
+                checked_or_selected: true,
+                focused: true,
+                mutable_text: true,
+                showing_placeholder: true,
+                valid: Some(false),
+            }
+        }
+    }
+
+    let parsed = parse_html(
+        "<!doctype html><input id=control><span id=sibling></span>",
+        DocumentMode::NoQuirks,
+    );
+    let index = SelectorDomIndex::try_from_document(&parsed.document).unwrap();
+    let control = element_by_id(&index, "control");
+    let sibling = element_by_id(&index, "sibling");
+    let state = State(index.source_node_id(control).unwrap());
+    let matcher = SelectorMatchingContext::new(
+        &index,
+        SelectorMatchingEnvironment::new(parsed.document_mode),
+    )
+    .with_native_state(Some(&state));
+
+    let matching = [
+        ":CHECKED",
+        ":enabled",
+        ":focus",
+        ":required",
+        ":invalid",
+        ":placeholder-shown",
+        ":read-write",
+    ];
+    let nonmatching = [":disabled", ":optional", ":valid", ":read-only"];
+    for (selector, expected) in matching
+        .into_iter()
+        .map(|name| (name, true))
+        .chain(nonmatching.into_iter().map(|name| (name, false)))
+    {
+        let source = format!("{selector} {{ color: red; }}");
+        let sheet = parse_stylesheet_with_options(&source, &ParseOptions::stylesheet());
+        let [Rule::Style(rule)] = sheet.stylesheet.rules.as_slice() else {
+            panic!("expected style rule for {selector}");
+        };
+        let parsed = rule
+            .selectors
+            .parsed()
+            .expect("native pseudo-class supported");
+        assert_eq!(parsed.selectors()[0].specificity(), Specificity::B);
+        assert!(
+            rule.selectors
+                .to_debug_snapshot()
+                .contains("native-state-pseudo-class")
+        );
+        assert_eq!(
+            matcher
+                .match_selector_list(control, &rule.selectors)
+                .unwrap()
+                .matched_any(),
+            expected,
+            "{selector}"
+        );
+    }
+
+    let sheet = parse_stylesheet_with_options(
+        "input:focus + span {color: red}",
+        &ParseOptions::stylesheet(),
+    );
+    let [Rule::Style(rule)] = sheet.stylesheet.rules.as_slice() else {
+        panic!("expected sibling rule");
+    };
+    assert!(
+        matcher
+            .match_selector_list(sibling, &rule.selectors)
+            .unwrap()
+            .matched_any()
+    );
 }

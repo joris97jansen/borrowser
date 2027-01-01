@@ -312,7 +312,8 @@ and activation, Browser focus navigation and command handling, CSS state
 matching, Layout presentations and Paint primitives. Scoped GET submission
 requires explicit transport and loader support. POST remains deferred pending
 separate support decisions. [AR7](ar7-native-document-focus.md) defines the
-implemented focus and autofocus subset. Future AG-compatible fixtures
+implemented focus and autofocus subset. [AR8](ar8-native-state-selectors-and-control-rendering.md)
+defines the implemented selector and control presentation handoff. Future AG-compatible fixtures
 can observe these transitions through Browser and compare independent
 expectations. [AG5's static projections](../conformance/ag5-phase-comparison-projections.md)
 alone cannot establish native interaction conformance.

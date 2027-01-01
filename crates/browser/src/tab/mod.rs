@@ -154,6 +154,17 @@ impl Tab {
         Some(self.page.form_controls.grouping_debug_snapshot(max_rows))
     }
 
+    /// Internal CSS match and paint-input diagnostics for committed controls.
+    /// Authored values and option captions stay redacted.
+    pub fn native_control_rendering_debug_snapshot(&self, max_rows: usize) -> Option<String> {
+        self.page.dom.as_ref()?;
+        Some(
+            self.page
+                .form_controls
+                .native_rendering_debug_snapshot(&self.document_input, max_rows),
+        )
+    }
+
     /// Observe typed control state in tree order with at most `max_rows` rows.
     /// This internal diagnostic redacts names and values.
     pub fn form_control_state_debug_snapshot(&self, max_rows: usize) -> Option<String> {

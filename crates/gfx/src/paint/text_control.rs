@@ -22,7 +22,12 @@ pub(super) fn paint_input_text(
 
     let is_focused = layout.is_some_and(|lb| ctx.focused == Some(lb.node_id()));
 
-    paint_text_control_container(painter, rect, style, is_focused, ctx.selection_stroke);
+    paint_text_control_container(
+        painter,
+        rect,
+        style,
+        ctx.control_state(layout.map(LayoutBox::node_id)),
+    );
 
     let mut value: &str = "";
     let mut placeholder: Option<&str> = None;
@@ -210,7 +215,12 @@ pub(super) fn paint_textarea(
 
     let is_focused = layout.is_some_and(|lb| ctx.focused == Some(lb.node_id()));
 
-    paint_text_control_container(painter, rect, style, is_focused, ctx.selection_stroke);
+    paint_text_control_container(
+        painter,
+        rect,
+        style,
+        ctx.control_state(layout.map(LayoutBox::node_id)),
+    );
 
     let mut value: &str = "";
     let mut placeholder: Option<&str> = None;
@@ -398,22 +408,10 @@ fn paint_text_control_container(
     painter: &Painter,
     rect: Rect,
     style: &ComputedStyle,
-    is_focused: bool,
-    focus_stroke: Stroke,
+    state: super::ControlPaintState<'_>,
 ) {
-    let (r, g, b, a) = style.background_color();
-    let fill = if a > 0 {
-        Color32::from_rgba_unmultiplied(r, g, b, a)
-    } else {
-        Color32::from_rgba_unmultiplied(220, 220, 220, 255)
-    };
-
+    let fill = super::replaced::background_color_from_style(style, state, 220);
     painter.rect_filled(rect, 2.0, fill);
-
-    let stroke = if is_focused {
-        focus_stroke
-    } else {
-        Stroke::new(1.0, Color32::from_rgb(120, 120, 120))
-    };
+    let stroke = Stroke::new(1.0, Color32::from_rgb(120, 120, 120));
     painter.rect_stroke(rect, 2.0, stroke, StrokeKind::Outside);
 }

@@ -33,17 +33,33 @@ pub(super) fn paint_replaced_fragment(
     ctx: PaintCtx<'_>,
 ) {
     let painter = ctx.painter;
+    let id = layout.map(LayoutBox::node_id);
+    let state = ctx.control_state(id);
+
+    if kind != ReplacedKind::Img
+        && !state.disabled
+        && id.is_some_and(|id| ctx.focused == Some(id))
+        && rect.is_finite()
+        && rect.is_positive()
+        && !style.outline().is_paint_visible()
+    {
+        painter.rect_stroke(
+            rect.expand(2.0),
+            3.0,
+            ctx.selection_stroke,
+            StrokeKind::Outside,
+        );
+    }
 
     match kind {
         ReplacedKind::Button => {
             let text_color = text_color_from_style(style);
 
-            let id = layout.map(layout::LayoutBox::node_id);
-            let is_pressed = id.is_some_and(|id| {
+            let is_pressed = !state.disabled && id.is_some_and(|id| {
                 matches!(ctx.active, Some(ActiveTarget::Hit { id: active, kind: HitKind::Button }) if active == id)
             });
 
-            let base_fill = background_color_from_style(style);
+            let base_fill = background_color_from_style(style, state, 230);
             let fill = if is_pressed {
                 base_fill.gamma_multiply(0.9)
             } else {
@@ -92,11 +108,9 @@ pub(super) fn paint_replaced_fragment(
         ReplacedKind::InputCheckbox | ReplacedKind::InputRadio => {
             let text_color = text_color_from_style(style);
 
-            let id = layout.map(layout::LayoutBox::node_id);
             let is_checked = id.is_some_and(|id| ctx.input_values.is_checked(id));
-            let is_focused = id.is_some_and(|id| ctx.focused == Some(id));
 
-            let is_pressed = id.is_some_and(|id| {
+            let is_pressed = !state.disabled && id.is_some_and(|id| {
                 matches!(ctx.active, Some(ActiveTarget::Hit { id: active, kind: HitKind::Checkbox | HitKind::Radio }) if active == id)
             });
 
@@ -104,7 +118,7 @@ pub(super) fn paint_replaced_fragment(
                 return;
             };
 
-            let base_fill = background_color_from_style(style);
+            let base_fill = background_color_from_style(style, state, 230);
             let fill = if is_pressed {
                 base_fill.gamma_multiply(0.9)
             } else {
@@ -113,11 +127,7 @@ pub(super) fn paint_replaced_fragment(
 
             let glyph_color = control_glyph_color(text_color, fill);
 
-            let border = if is_focused {
-                ctx.selection_stroke
-            } else {
-                Stroke::new(1.0, force_opaque(blend_colors(fill, text_color, 0.5)))
-            };
+            let border = Stroke::new(1.0, force_opaque(blend_colors(fill, text_color, 0.5)));
             let corner = (side * 0.2).min(4.0);
 
             match kind {
@@ -175,37 +185,55 @@ pub(super) fn paint_replaced_fragment(
             }
         }
 
-        // Images use their content projection, never this control border.
-        ReplacedKind::Img => return,
-
+        ReplacedKind::Select => paint_select(rect, style, state, ctx),
+        ReplacedKind::Img => {}
         ReplacedKind::InputText => super::text_control::paint_input_text(rect, style, layout, ctx),
-
         ReplacedKind::TextArea => super::text_control::paint_textarea(rect, style, layout, ctx),
     }
+}
 
-    // Default centered label for other replaced elements.
-    // (Currently exhaustive, but this is useful if new kinds are added.)
-    if !matches!(
-        kind,
-        ReplacedKind::Button
-            | ReplacedKind::InputText
-            | ReplacedKind::TextArea
-            | ReplacedKind::InputCheckbox
-            | ReplacedKind::InputRadio
-            | ReplacedKind::Img
-    ) {
-        let Some(font_id) = ctx.measurer.measurement(style).font_id() else {
-            return;
-        };
-        let text_color = text_color_from_style(style);
+fn paint_select(
+    rect: Rect,
+    style: &ComputedStyle,
+    state: super::ControlPaintState<'_>,
+    ctx: PaintCtx<'_>,
+) {
+    if !rect.is_finite() || !rect.is_positive() {
+        return;
+    }
+    let text_color = text_color_from_style(style);
+    let fill = background_color_from_style(style, state, 230);
+    let painter = ctx.painter.with_clip_rect(rect);
+    painter.rect_filled(rect, 3.0, fill);
+    painter.rect_stroke(
+        rect,
+        3.0,
+        Stroke::new(1.0, force_opaque(blend_colors(fill, text_color, 0.5))),
+        StrokeKind::Inside,
+    );
 
-        let label = format!("{kind:?}").to_uppercase();
-
-        painter.text(
-            rect.center(),
-            Align2::CENTER_CENTER,
+    let arrow_x = rect.max.x - 9.0;
+    let center_y = rect.center().y;
+    if rect.width() >= 18.0 && rect.height() >= 8.0 {
+        painter.add(egui::Shape::line(
+            vec![
+                Pos2::new(arrow_x - 3.0, center_y - 1.0),
+                Pos2::new(arrow_x, center_y + 2.0),
+                Pos2::new(arrow_x + 3.0, center_y - 1.0),
+            ],
+            Stroke::new(1.0, text_color),
+        ));
+    }
+    if rect.width() > 22.0
+        && let Some(label) = state.selected_label
+        && let Some(font) = ctx.measurer.measurement(style).font_id()
+    {
+        let text_rect = Rect::from_min_max(rect.min, Pos2::new(arrow_x - 6.0, rect.max.y));
+        painter.with_clip_rect(text_rect).text(
+            Pos2::new(rect.min.x + 4.0, center_y),
+            Align2::LEFT_CENTER,
             label,
-            font_id,
+            font,
             text_color,
         );
     }
@@ -216,17 +244,21 @@ fn text_color_from_style(style: &ComputedStyle) -> Color32 {
     Color32::from_rgba_unmultiplied(r, g, b, a)
 }
 
-fn background_color_from_style(style: &ComputedStyle) -> Color32 {
+pub(super) fn background_color_from_style(
+    style: &ComputedStyle,
+    state: super::ControlPaintState<'_>,
+    default_gray: u8,
+) -> Color32 {
     let (r, g, b, a) = style.background_color();
     if a > 0 {
         Color32::from_rgba_unmultiplied(r, g, b, a)
+    } else if state.disabled {
+        Color32::from_gray(200)
+    } else if state.readonly {
+        Color32::from_gray(238)
     } else {
-        default_control_background()
+        Color32::from_gray(default_gray)
     }
-}
-
-fn default_control_background() -> Color32 {
-    Color32::from_rgba_unmultiplied(230, 230, 230, 255)
 }
 
 fn control_glyph_color(text_color: Color32, fill: Color32) -> Color32 {

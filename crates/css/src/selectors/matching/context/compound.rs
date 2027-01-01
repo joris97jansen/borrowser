@@ -79,6 +79,14 @@ impl<D: SelectorMatchDom> SelectorMatchingContext<'_, D> {
             SubclassSelector::Attribute(selector) => {
                 self.matches_attribute_selector(element, selector)
             }
+            SubclassSelector::NativeStatePseudoClass(selector) => {
+                let state = self
+                    .native_state
+                    .zip(self.dom.source_node_id(element))
+                    .map(|(provider, node)| provider.native_selector_state(node))
+                    .unwrap_or_default();
+                selector.matches(state)
+            }
             SubclassSelector::TreeStructuralPseudoClass(selector) => {
                 self.matches_tree_structural_pseudo_class(element, selector)
             }

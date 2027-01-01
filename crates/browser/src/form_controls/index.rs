@@ -15,6 +15,9 @@ pub struct FormControlIndex {
     pub(super) controls: Arc<Vec<FormControl>>,
     pub(super) by_id: Arc<HashMap<Id, IndexedControl>>,
     pub(super) grouping: Arc<FormGrouping>,
+    pub(super) grouping_disabled: Arc<HashMap<Id, bool>>,
+    pub(super) single_select_options: Arc<HashMap<Id, String>>,
+    pub(super) single_select_defaults: Arc<HashMap<Id, Id>>,
     pub(super) label_controls: Arc<HashMap<Id, Id>>,
 }
 

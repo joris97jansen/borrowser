@@ -21,9 +21,11 @@ use std::collections::HashMap;
 #[cfg(test)]
 mod tests;
 
+#[derive(Default)]
 pub(crate) struct FrameInputResult {
     pub(crate) action: Option<PageAction>,
     pub(crate) requested_followup_render: bool,
+    pub(crate) native_state_changed: bool,
 }
 
 pub(crate) fn route_frame_input<S: InputStore + ?Sized, F: FormControlHandler<S>>(
@@ -107,6 +109,7 @@ pub(crate) fn route_frame_input<S: InputStore + ?Sized, F: FormControlHandler<S>
     );
     request_repaint |= release.request_repaint;
     let action = release.action;
+    let mut control_changed = release.control_changed;
 
     if focus_before_pointer != interaction.focused_node_id {
         if let Some(focus) = &mut document_focus {
@@ -120,7 +123,7 @@ pub(crate) fn route_frame_input<S: InputStore + ?Sized, F: FormControlHandler<S>
         .is_some_and(|focus| focus.has_tab_stops());
     let consumed_tab = if interaction.accepts_page_keys(ui.ctx()) && ui.input(|input| input.focused)
     {
-        let (keyboard_repaint, consumed_tab) = keyboard::route_keyboard_input(
+        let (keyboard_changes, consumed_tab) = keyboard::route_keyboard_input(
             ui,
             layout_root,
             measurer,
@@ -129,7 +132,8 @@ pub(crate) fn route_frame_input<S: InputStore + ?Sized, F: FormControlHandler<S>
             interaction,
             document_focus,
         );
-        request_repaint |= keyboard_repaint;
+        request_repaint |= keyboard_changes.repaint;
+        control_changed |= keyboard_changes.control_changed;
         consumed_tab
     } else {
         false
@@ -147,6 +151,8 @@ pub(crate) fn route_frame_input<S: InputStore + ?Sized, F: FormControlHandler<S>
     FrameInputResult {
         action,
         requested_followup_render: request_repaint,
+        native_state_changed: control_changed
+            || focus_before_pointer != interaction.focused_node_id,
     }
 }
 

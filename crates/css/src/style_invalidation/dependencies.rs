@@ -83,6 +83,8 @@ enum StyleDependencyArtifactState {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct StyleDependencySummary {
+    native_state: bool,
+    live_native_state: bool,
     participating_rules: usize,
     participating_selectors: usize,
     active_without_supported_declarations: usize,
@@ -283,6 +285,14 @@ impl StyleDependencyArtifact {
 
     pub fn matches_media(&self, facts: Option<crate::MediaEnvironment>) -> bool {
         self.media.accepts(facts)
+    }
+
+    pub fn depends_on_live_native_state(&self) -> bool {
+        self.summary.live_native_state || self.complete_index().is_none()
+    }
+
+    pub(super) fn depends_on_native_state(&self) -> bool {
+        self.summary.native_state
     }
 
     pub(super) fn complete_index(&self) -> Option<&SelectorDependencyIndex> {
@@ -926,6 +936,12 @@ impl<'a> DependencyBuilder<'a> {
                     ),
                     SubclassSelector::Attribute(selector) => {
                         self.push_attribute_records(selector, namespace_constraint, subject_path)?;
+                        continue;
+                    }
+                    SubclassSelector::NativeStatePseudoClass(selector) => {
+                        self.summary.native_state = true;
+                        self.summary.live_native_state |=
+                            selector.pseudo_class().depends_on_live_state();
                         continue;
                     }
                     SubclassSelector::TreeStructuralPseudoClass(selector) => {

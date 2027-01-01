@@ -586,6 +586,7 @@ fn replaced_intrinsic_contributions(
             let Length::Px(font_px) = node.style.font_size();
             font_px.max(12.0)
         }
+        ReplacedKind::Select => super::replaced::select_intrinsic_width(measurer, node.style),
         ReplacedKind::Button => {
             let label = button_label_from_layout(node);
             let text_w = non_negative_measure(measurer, &label, node.style);
@@ -634,7 +635,7 @@ fn replaced_preferred_block_size(
             let Length::Px(font_px) = node.style.font_size();
             Some(font_px.max(12.0))
         }
-        ReplacedKind::Button => {
+        ReplacedKind::Select | ReplacedKind::Button => {
             // UA-like internal control chrome, not author CSS padding.
             Some((non_negative_line_height(measurer, node.style) + 10.0).max(18.0))
         }

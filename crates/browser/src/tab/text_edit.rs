@@ -30,6 +30,7 @@ impl Tab {
         if self.committed_input_document() != Some(target.document) {
             return Err(TextEditError::StaleTarget);
         }
+        let revision = self.document_input.input_values.value_revision(target.node);
         let changed = self.page.form_controls.edit_text(
             self.document_input.input_values.inner_mut(),
             target.node,
@@ -39,6 +40,9 @@ impl Tab {
             self.document_input
                 .interaction
                 .text_edit_applied(target.node);
+            if self.document_input.input_values.value_revision(target.node) != revision {
+                self.page.invalidate_native_style();
+            }
             self.request_input_state_paint();
         }
         Ok(changed)

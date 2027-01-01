@@ -360,6 +360,7 @@ fn replaced_kind_debug_label(kind: PaintReplacedKind) -> &'static str {
         PaintReplacedKind::Img => "img",
         PaintReplacedKind::InputText => "input-text",
         PaintReplacedKind::TextArea => "textarea",
+        PaintReplacedKind::Select => "select",
         PaintReplacedKind::InputCheckbox => "input-checkbox",
         PaintReplacedKind::InputRadio => "input-radio",
         PaintReplacedKind::Button => "button",

@@ -14,6 +14,7 @@ pub enum HitKind {
     Radio,
     Image,
     Button,
+    Select,
     InlineBlockBox,
     BlockBox,
 }
@@ -204,6 +205,7 @@ fn hit_test_inline_fragments<'style_tree, 'dom>(
                         ReplacedKind::InputCheckbox => HitKind::Checkbox,
                         ReplacedKind::InputRadio => HitKind::Radio,
                         ReplacedKind::Button => HitKind::Button,
+                        ReplacedKind::Select => HitKind::Select,
                     };
 
                     return Some(HitResult {

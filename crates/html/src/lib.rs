@@ -126,7 +126,7 @@ pub mod internal {
         ButtonKind, ControlKind, ControlValue, FormControl, FormDiscovery, FormElement,
         FormElementKind, FormGroup, FormGrouping, FormLabel, FormOwnership, InputKind,
         LabelAssociation, OptionValue, UnsupportedFormElement, discover_form_elements,
-        discover_forms_and_controls,
+        discover_forms_and_controls, is_single_line_select,
     };
     #[cfg(feature = "html5")]
     pub use super::html5::shared::{HtmlDecodeReport, Utf8DecodeCounts};

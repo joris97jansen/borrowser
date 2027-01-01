@@ -58,12 +58,10 @@ and [hidden element rendering §15.3.1](https://html.spec.whatwg.org/multipage/r
 Browser owns the active element and navigation policy. GFX routes key
 and pointer input, maintains the toolkit focus bridge, and synchronizes
 text control caret and selection. Paint receives the active element through
-the existing control-presentation input. A transition requests retained
-viewport paint through `InputStateChanged`. The current CSS selector subset
-has no focus-dependent rules, so a focus-only transition can reuse style
-and layout. [AR8 (#1224)](https://github.com/joris97jansen/borrowser/issues/1224)
-owns CSS `:focus` integration and its Style invalidation, as well as new
-focus ring rendering.
+the existing control-presentation input. [AR8 (#1224)](ar8-native-state-selectors-and-control-rendering.md)
+adds the native focus ring and CSS `:focus` integration. A transition requests
+retained viewport paint and also invalidates Style when an active selector
+depends on live native state.
 
 The internal focus snapshot includes the active node, last movement reason,
 candidate rows in tree order, zero-based tab positions, and exclusion reasons.

@@ -78,6 +78,7 @@ pub struct IncrementalResolvedDocumentStyle {
 pub struct StyleResolutionExecution<'dom, 'collection, 'source> {
     root: &'dom Node,
     image_hints: Option<&'dom dyn ImageDimensionProvider>,
+    native_state: Option<&'dom dyn crate::NativeSelectorStateProvider>,
     index: SelectorDomIndex<'dom>,
     matching_environment: SelectorMatchingEnvironment,
     collection: &'collection RuleCollection<'source>,
@@ -106,6 +107,7 @@ impl<'dom, 'collection, 'source> StyleResolutionExecution<'dom, 'collection, 'so
         Ok(Self {
             root,
             image_hints: None,
+            native_state: None,
             index,
             matching_environment,
             collection,
@@ -116,6 +118,14 @@ impl<'dom, 'collection, 'source> StyleResolutionExecution<'dom, 'collection, 'so
 
     pub fn with_image_hints(mut self, provider: &'dom dyn ImageDimensionProvider) -> Self {
         self.image_hints = Some(provider);
+        self
+    }
+
+    pub fn with_native_state(
+        mut self,
+        state: &'dom dyn crate::NativeSelectorStateProvider,
+    ) -> Self {
+        self.native_state = Some(state);
         self
     }
 
@@ -131,6 +141,7 @@ impl<'dom, 'collection, 'source> StyleResolutionExecution<'dom, 'collection, 'so
             &self.limits,
             self.cascade_budget,
             self.image_hints,
+            self.native_state,
         )
     }
 
@@ -380,9 +391,11 @@ fn resolve_document_styles_with_index(
     limits: &StyleResolutionLimits,
     budget: CascadeResolutionBudget,
     image_hints: Option<&dyn ImageDimensionProvider>,
+    native_state: Option<&dyn crate::NativeSelectorStateProvider>,
 ) -> Result<ResolvedDocumentStyle, StyleResolutionError> {
     let context =
-        SelectorMatchingContext::with_limits(index, matching_environment, limits.selector_matching);
+        SelectorMatchingContext::with_limits(index, matching_environment, limits.selector_matching)
+            .with_native_state(native_state);
     let mut entries = Vec::with_capacity(index.len());
     let mut workspace = CascadeResolutionWorkspace::try_new(budget)
         .map_err(StyleResolutionError::CascadeResolution)?;
@@ -502,7 +515,8 @@ fn resolve_document_styles_incremental_suffix_with_index(
     };
 
     let context =
-        SelectorMatchingContext::with_limits(index, matching_environment, limits.selector_matching);
+        SelectorMatchingContext::with_limits(index, matching_environment, limits.selector_matching)
+            .with_native_state(execution.native_state);
     let mut entries = Vec::with_capacity(index.len());
     let mut workspace = CascadeResolutionWorkspace::try_new(budget)
         .map_err(StyleResolutionError::CascadeResolution)?;
@@ -588,6 +602,7 @@ pub(crate) fn try_resolve_element_subtree_styles_with_limits(
         &collection,
         limits,
         budget,
+        None,
         None,
     )
 }

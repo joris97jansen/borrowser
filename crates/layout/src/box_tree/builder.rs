@@ -172,7 +172,10 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
     ) -> BoxId {
         let id = self.push_dom_backed_box(styled, parent, principal, replaced_info);
 
+        let select_face = principal.kind() == BoxKind::ReplacedInline
+            && principal.replaced_kind() == Some(ReplacedKind::Select);
         if matches!(styled.node, Node::Document { .. } | Node::Element { .. })
+            && !select_face
             && !is_video(self.node(id).replaced_presentation())
         {
             // Native button sizing and Paint flatten the generated descendants for the label.

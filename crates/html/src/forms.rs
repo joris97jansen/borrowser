@@ -7,7 +7,7 @@ mod grouping;
 use controls::OptionScope;
 pub use controls::{
     ButtonKind, ControlKind, ControlValue, FormControl, FormDiscovery, InputKind, OptionValue,
-    discover_forms_and_controls,
+    discover_forms_and_controls, is_single_line_select,
 };
 use grouping::pointer_label;
 pub use grouping::{FormGroup, FormGrouping, FormLabel, LabelAssociation};
@@ -178,6 +178,7 @@ fn html_form_id(node: &Node) -> Option<Id> {
 struct TreeScope {
     form: Option<Id>,
     options: OptionScope,
+    in_datalist: bool,
     fieldset: Option<Id>,
     disabled_fieldset: Option<Id>,
     pointer_label: Option<Id>,
@@ -226,7 +227,10 @@ fn ordinary_tree(root: &Node) -> impl Iterator<Item = Visit<'_>> {
             let disabled_here = fieldset.filter(|_| node.has_attr("disabled"));
             let child_scope = TreeScope {
                 form: html_form_id(node).or(scope.form),
-                options: scope.options.for_children(node),
+                options: scope
+                    .options
+                    .for_children(node, scope.disabled_fieldset.is_some()),
+                in_datalist: scope.in_datalist || html_name(node) == Some("datalist"),
                 fieldset: fieldset.or(scope.fieldset),
                 disabled_fieldset: disabled_here.or(scope.disabled_fieldset),
                 pointer_label: pointer_label(node, scope.pointer_label),

@@ -66,6 +66,7 @@ pub enum ReplacedKind {
     InputCheckbox,
     InputRadio,
     Button,
+    Select,
 }
 
 /// Optional, host-provided info for replaced elements (e.g. decoded image sizes).
@@ -130,7 +131,10 @@ pub(crate) fn replaced_element_presentation(
                         == InputKind::Password,
             }),
         ),
-        ReplacedKind::InputCheckbox | ReplacedKind::InputRadio | ReplacedKind::Button => None,
+        ReplacedKind::InputCheckbox
+        | ReplacedKind::InputRadio
+        | ReplacedKind::Button
+        | ReplacedKind::Select => None,
     }
 }
 
@@ -175,6 +179,10 @@ pub(crate) fn classify_replaced_kind(node: &Node) -> Option<ReplacedKind> {
 
             if name.eq_ignore_ascii_case("textarea") {
                 return Some(ReplacedKind::TextArea);
+            }
+
+            if html::internal::is_single_line_select(node) {
+                return Some(ReplacedKind::Select);
             }
 
             if name.eq_ignore_ascii_case("button") {

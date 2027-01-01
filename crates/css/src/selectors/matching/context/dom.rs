@@ -61,6 +61,11 @@ pub trait SelectorMatchDom {
     where
         Self: 'a;
 
+    /// Source identity for document-scoped runtime selector facts.
+    fn source_node_id(&self, _element: Self::ElementId) -> Option<html::internal::Id> {
+        None
+    }
+
     /// Returns the actual document element, if this is a document projection
     /// with one. Element-subtree projections always return `None`.
     fn document_element(&self) -> Option<Self::ElementId>;

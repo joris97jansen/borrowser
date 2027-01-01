@@ -122,6 +122,7 @@ pub(super) struct StyleRecomputeState<'a> {
 
 pub(super) struct StyleRecomputeInput<'a, 'source> {
     pub(super) dom: &'a Node,
+    pub(super) native_state: &'a dyn css::NativeSelectorStateProvider,
     pub(super) image_inputs: &'a super::ImageInputs,
     pub(super) environment: SelectorMatchingEnvironment,
     pub(super) media: Option<css::MediaEnvironment>,
@@ -150,7 +151,8 @@ pub(super) fn recompute_styles(
     });
     let style_execution =
         build_style_execution(input.dom, input.environment, &collection, &limits)?
-            .with_image_hints(input.image_inputs);
+            .with_image_hints(input.image_inputs)
+            .with_native_state(input.native_state);
     let execution = input
         .pending
         .map(|plan| {

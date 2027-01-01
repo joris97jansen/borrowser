@@ -28,9 +28,13 @@ fn images(node: &LayoutBox<'_, '_>, out: &mut Vec<Image>) {
 fn frame(tab: &mut Tab, ctx: &egui::Context) -> (Vec<Image>, String) {
     render_accepted_frame(tab, ctx);
     let artifact = tab.page.retained_layout_artifact().unwrap().clone();
-    let prepared = crate::rendering::prepare_page_frame(&mut tab.page, Default::default())
-        .unwrap()
-        .unwrap();
+    let prepared = crate::rendering::prepare_page_frame(
+        &mut tab.page,
+        Default::default(),
+        &tab.document_input,
+    )
+    .unwrap()
+    .unwrap();
     let retained = artifact.materialize(prepared.style_output.root()).unwrap();
     ctx.begin_pass(frame_input());
     let fresh = prepared.fresh_image_layout(

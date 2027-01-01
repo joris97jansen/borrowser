@@ -313,8 +313,18 @@ impl DomMutationFacts {
                     }
                 }
                 Some("textarea") => &["placeholder"],
+                Some("select") => &["size", "multiple"],
                 Some(_) => return false,
-                None => &["colspan", "rowspan", "span", "type", "placeholder", "value"],
+                None => &[
+                    "colspan",
+                    "rowspan",
+                    "span",
+                    "type",
+                    "placeholder",
+                    "value",
+                    "size",
+                    "multiple",
+                ],
             };
             attrs.iter().any(|attr| {
                 mutation
