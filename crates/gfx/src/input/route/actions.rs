@@ -8,6 +8,7 @@ use layout::{HitKind, Rectangle};
 pub(super) struct ActivationResult {
     pub(super) action: Option<PageAction>,
     pub(super) request_repaint: bool,
+    pub(super) control_changed: bool,
 }
 
 pub(super) fn activate_release_target<S: InputStore + ?Sized, F>(
@@ -30,24 +31,35 @@ where
             ActivationResult {
                 action,
                 request_repaint: false,
+                control_changed: false,
             }
         }
-        HitKind::Checkbox | HitKind::Radio => ActivationResult {
-            action: None,
-            request_repaint: activate_checkable(
+        HitKind::Checkbox | HitKind::Radio => {
+            let changed = activate_checkable(
                 form_controls,
                 input_values,
                 hit.node_id,
                 hit.kind,
                 interaction,
                 hit.fragment_rect,
-            ),
+            );
+            ActivationResult {
+                action: None,
+                request_repaint: changed,
+                control_changed: changed,
+            }
+        }
+        HitKind::Select => ActivationResult {
+            action: None,
+            request_repaint: false,
+            control_changed: false,
         },
         HitKind::Button => {
             interaction.change_focus(input_values, None);
             ActivationResult {
                 action: Some(PageAction::ActivateControl(hit.node_id)),
                 request_repaint: true,
+                control_changed: false,
             }
         }
         _ => {
@@ -55,6 +67,7 @@ where
             ActivationResult {
                 action: None,
                 request_repaint: false,
+                control_changed: false,
             }
         }
     }

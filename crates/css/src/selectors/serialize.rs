@@ -179,6 +179,11 @@ fn subclass_selector_snapshot(selector: &SubclassSelector) -> String {
             span_label(selector.name().span()),
         ),
         SubclassSelector::Attribute(selector) => attribute_selector_snapshot(selector),
+        SubclassSelector::NativeStatePseudoClass(selector) => format!(
+            "native-state-pseudo-class({}) node={}",
+            selector.pseudo_class().css_keyword(),
+            span_label(Some(selector.span()))
+        ),
         SubclassSelector::TreeStructuralPseudoClass(selector) => format!(
             "tree-structural-pseudo-class({}) node={}",
             selector.pseudo_class().css_keyword(),

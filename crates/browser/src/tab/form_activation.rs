@@ -28,6 +28,7 @@ impl Tab {
             .form_controls
             .activate(&mut self.document_input, target.node);
         if result == ControlActivation::StateChanged {
+            self.page.invalidate_native_style();
             self.request_input_state_paint();
         }
         result

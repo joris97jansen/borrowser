@@ -1,3 +1,5 @@
+use crate::selectors::{NativeStatePseudoClass, NativeStatePseudoClassSelector};
+
 use super::segment::{ParsedSimpleSelector, SegmentParseError, SegmentParser};
 use super::spans::span_from_bounds;
 use super::{
@@ -52,6 +54,14 @@ impl<'a> SegmentParser<'a> {
                             ),
                         })
                     }
+                    IdentifierPseudoClassification::NativeState(pseudo_class) => {
+                        Ok(ParsedSimpleSelector::Subclass {
+                            span: selector_span,
+                            selector: SubclassSelector::NativeStatePseudoClass(
+                                NativeStatePseudoClassSelector::new(selector_span, pseudo_class),
+                            ),
+                        })
+                    }
                     IdentifierPseudoClassification::Unsupported(feature) => {
                         Ok(ParsedSimpleSelector::Unsupported {
                             span: selector_span,
@@ -93,6 +103,7 @@ impl<'a> SegmentParser<'a> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum IdentifierPseudoClassification {
     Supported(TreeStructuralPseudoClass),
+    NativeState(NativeStatePseudoClass),
     Unsupported(UnsupportedSelectorFeature),
 }
 
@@ -107,6 +118,9 @@ fn classify_identifier_pseudo(name: &str, is_double_colon: bool) -> IdentifierPs
         return IdentifierPseudoClassification::Unsupported(
             UnsupportedSelectorFeature::PseudoElement,
         );
+    }
+    if let Some(class) = NativeStatePseudoClass::from_css_keyword(name) {
+        return IdentifierPseudoClassification::NativeState(class);
     }
     TreeStructuralPseudoClass::from_css_keyword(name).map_or(
         IdentifierPseudoClassification::Unsupported(UnsupportedSelectorFeature::PseudoClass),

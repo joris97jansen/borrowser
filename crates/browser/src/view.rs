@@ -115,7 +115,7 @@ pub(crate) fn content(
 
     // Requests are deduplicated over a finite set. Keep them through fallible
     // preparation and consume them only after recording both retained results.
-    let prepared_frame = match prepare_page_frame(page, pending_work.clone()) {
+    let prepared_frame = match prepare_page_frame(page, pending_work.clone(), input_state) {
         Ok(Some(prepared_frame)) => prepared_frame,
         Ok(None) => {
             *pending_work = PendingRenderWork::default();
@@ -156,7 +156,11 @@ pub(crate) fn content(
             )
         })
         .inner;
+    let native_state_changed = frame_outcome.native_state_changed;
     let result = record_frame(page, pending_work, frame_outcome);
+    if native_state_changed {
+        page.invalidate_native_style();
+    }
     #[cfg(feature = "conformance-observation")]
     if result.trace.is_none()
         && let Some(slot) = observation
@@ -176,6 +180,7 @@ fn record_frame(
         environment_generation,
         action,
         followup_render_request,
+        native_state_changed: _,
         trace,
         retained_layout_result,
         retained_paint_result,
@@ -308,7 +313,9 @@ mod tests {
             )),
             ..Default::default()
         });
-        let prepared = prepare_page_frame(page, pending.clone()).unwrap().unwrap();
+        let prepared = prepare_page_frame(page, pending.clone(), input)
+            .unwrap()
+            .unwrap();
         inspect(&prepared.style_output, &prepared.work_plan);
         let outcome = CentralPanel::default()
             .frame(Frame::NONE)
@@ -1142,6 +1149,7 @@ mod tests {
                     environment_generation: outcome.environment_generation,
                     action: None,
                     followup_render_request: None,
+                    native_state_changed: false,
                     trace: outcome.trace.clone(),
                     retained_layout_result: layout_result,
                     retained_paint_result: paint_result,

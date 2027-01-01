@@ -23,9 +23,14 @@ mod diagnostics;
 #[cfg(any(test, feature = "css-fuzzing"))]
 pub mod fuzz;
 pub mod matching;
+mod native_state;
 mod parse_result;
 mod parser;
 mod pseudo;
+pub use native_state::{
+    NativeSelectorState, NativeSelectorStateProvider, NativeStatePseudoClass,
+    NativeStatePseudoClassSelector,
+};
 mod serialize;
 mod simple;
 mod specificity;

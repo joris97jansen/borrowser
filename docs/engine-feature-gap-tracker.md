@@ -2546,10 +2546,20 @@ layout hit regions remain deferred.
 [AR7](platform/ar7-native-document-focus.md) implements explicit active
 element state, direct focus, deterministic tab order and document autofocus.
 Focus uses effective disabledness and supported hidden/rendering facts.
-Focus changes request viewport paint and expose bounded diagnostics. AR8
-owns `:focus` and general focus-ring rendering. Cross-scope navigation,
+Focus changes request viewport paint and expose bounded diagnostics. Cross-scope navigation,
 platform-specific tab behavior, focus-driven scrolling, and DOM focus
 events and APIs remain deferred.
+
+## AR8 native state selectors and control rendering (#1224)
+
+[AR8](platform/ar8-native-state-selectors-and-control-rendering.md) connects
+live control state and focus to CSS matching and retained rendering. Layout
+adds a single-line select face. Paint renders native focus, current
+checkedness, editable values and selected option captions and uses scoped
+disabled and readonly presentation. Validity covers the specified
+missing-value subset. Wider constraints, grouped and aggregate validity,
+`:default`, `:focus-visible`, platform theming, select popup/listbox UI and
+new type-specific editors remain deferred.
 
 ## AQ2 rendering environment (#1207)
 

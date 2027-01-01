@@ -103,6 +103,8 @@ pub struct FormControl {
     pub disabled: bool,
     pub readonly: bool,
     pub required: bool,
+    pub has_placeholder: bool,
+    pub in_datalist: bool,
     pub value: ControlValue,
 }
 
@@ -193,6 +195,23 @@ impl FormControl {
         })
     }
 
+    /// Validity for the initial required-value subset. A missing result
+    /// leaves controls outside this subset or barred from validation unclassified.
+    pub fn required_value_validity(&self, empty: bool, checked: bool) -> Option<bool> {
+        if self.disabled || self.readonly || self.in_datalist {
+            return None;
+        }
+        let missing = match self.kind {
+            ControlKind::Textarea
+            | ControlKind::Input(
+                InputKind::Text | InputKind::Tel | InputKind::Search | InputKind::Password,
+            ) => empty,
+            ControlKind::Input(InputKind::Checkbox) => !checked,
+            _ => return None,
+        };
+        Some(!self.required || !missing)
+    }
+
     pub fn initial_editable_value(&self) -> Option<Cow<'_, str>> {
         let ControlValue::Editable { default, .. } = &self.value else {
             return None;
@@ -261,6 +280,17 @@ pub struct FormDiscovery {
     pub elements: Vec<FormElement>,
     pub controls: Vec<FormControl>,
     pub grouping: FormGrouping,
+    pub optgroups: HashMap<Id, bool>,
+    pub single_select_options: HashMap<Id, String>,
+    pub single_select_defaults: HashMap<Id, Id>,
+}
+
+fn option_display_label(node: &Node) -> String {
+    const MAX_CAPTION_BYTES: usize = 1024;
+    match node.attr("label").filter(|label| !label.is_empty()) {
+        Some(label) => label[..label.floor_char_boundary(MAX_CAPTION_BYTES)].to_owned(),
+        None => collapsed_text(node, MAX_CAPTION_BYTES),
+    }
 }
 
 /// Form relationships, grouping and control defaults from the same committed-tree walk.
@@ -268,10 +298,23 @@ pub fn discover_forms_and_controls(root: &Node) -> FormDiscovery {
     let mut elements = Vec::new();
     let mut controls: Vec<FormControl> = Vec::new();
     let mut groups = GroupingBuilder::default();
+    let mut optgroups = HashMap::new();
+    let mut single_select_options = HashMap::new();
     let mut ids = IdTargets::new(root);
     let mut single_selections: HashMap<Id, usize> = HashMap::new();
     for visit in ordinary_tree(root) {
         groups.observe(visit, &mut ids);
+        if html_name(visit.node) == Some("optgroup") {
+            optgroups.insert(
+                visit.node.id(),
+                visit.node.has_attr("disabled")
+                    || visit
+                        .scope
+                        .options
+                        .select
+                        .is_some_and(|select| select.disabled),
+            );
+        }
         let Some(element) = form_element(visit, &mut ids) else {
             continue;
         };
@@ -295,12 +338,33 @@ pub fn discover_forms_and_controls(root: &Node) -> FormDiscovery {
             }
             *selected = true;
         }
+        if control.kind == ControlKind::Option
+            && visit
+                .scope
+                .options
+                .select
+                .is_some_and(|select| !select.multiple && select.auto_select)
+        {
+            single_select_options.insert(control.node, option_display_label(visit.node));
+        }
         controls.push(control);
     }
+    let single_select_defaults = single_selections
+        .into_iter()
+        .filter_map(|(select, position)| {
+            let option = controls[position].node;
+            single_select_options
+                .contains_key(&option)
+                .then_some((select, option))
+        })
+        .collect();
     FormDiscovery {
         elements,
         controls,
         grouping: groups.finish(),
+        optgroups,
+        single_select_options,
+        single_select_defaults,
     }
 }
 
@@ -394,6 +458,10 @@ fn control_from_node(
                 | ControlValue::DefaultOn { .. }
                 | ControlValue::Select { .. }
         ) && node.has_attr("required"),
+        has_placeholder: (kind == ControlKind::Textarea
+            || matches!(kind, ControlKind::Input(input) if input.is_text_control()))
+            && node.has_attr("placeholder"),
+        in_datalist: tree_scope.in_datalist,
         value: state,
     })
 }
@@ -409,16 +477,18 @@ struct SelectAncestor {
     id: Id,
     multiple: bool,
     auto_select: bool,
+    disabled: bool,
 }
 
 impl OptionScope {
-    pub(super) fn for_children(self, node: &Node) -> Self {
+    pub(super) fn for_children(self, node: &Node, in_disabled_fieldset: bool) -> Self {
         match html_name(node) {
             Some("select") => Self {
                 select: Some(SelectAncestor {
                     id: node.id(),
                     multiple: node.has_attr("multiple"),
                     auto_select: display_size_is_one(node.attr("size")),
+                    disabled: node.has_attr("disabled") || in_disabled_fieldset,
                 }),
                 optgroup_disabled: None,
             },
@@ -434,6 +504,12 @@ impl OptionScope {
             _ => self,
         }
     }
+}
+
+pub fn is_single_line_select(node: &Node) -> bool {
+    html_name(node) == Some("select")
+        && !node.has_attr("multiple")
+        && display_size_is_one(node.attr("size"))
 }
 
 fn display_size_is_one(size: Option<&str>) -> bool {
@@ -465,6 +541,10 @@ fn textarea_default(node: &Node) -> String {
 }
 
 pub(super) fn collapsed_descendant_text(node: &Node) -> String {
+    collapsed_text(node, usize::MAX)
+}
+
+fn collapsed_text(node: &Node, max_bytes: usize) -> String {
     let mut result = String::new();
     let mut pending_space = false;
     let mut pending = vec![node.children().unwrap_or_default().iter()];
@@ -475,6 +555,9 @@ pub(super) fn collapsed_descendant_text(node: &Node) -> String {
                     if is_html_space(ch) {
                         pending_space = !result.is_empty();
                     } else {
+                        if ch.len_utf8() + usize::from(pending_space) > max_bytes - result.len() {
+                            return result;
+                        }
                         if pending_space {
                             result.push(' ');
                             pending_space = false;

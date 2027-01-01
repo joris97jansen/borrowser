@@ -223,8 +223,17 @@ fn principal_box_for_styled_node(
     role: BoxGenerationRole,
     child_rules: ChildBoxRules,
 ) -> PrincipalBox {
-    let replaced_kind = classify_replaced_kind(styled.node);
     let style = &styled.style;
+    let inline_outer = matches!(
+        style.display(),
+        Display::Inline
+            | Display::InlineBlock
+            | Display::InlineFlex
+            | Display::InlineGrid
+            | Display::InlineTable
+    );
+    let replaced_kind = classify_replaced_kind(styled.node)
+        .filter(|kind| *kind != ReplacedKind::Select || inline_outer);
     let positioning_scheme = if role == BoxGenerationRole::TextRun {
         // The text style carries its parent's typography. Position does not inherit.
         PositioningScheme::Static
@@ -268,17 +277,7 @@ fn principal_box_for_styled_node(
         BoxGenerationRole::Anonymous(_) => (BoxKind::Block, DisplayBoxBehavior::Anonymous),
         BoxGenerationRole::Marker => (BoxKind::Block, DisplayBoxBehavior::Marker),
         BoxGenerationRole::OrdinaryElement => {
-            if !blockify
-                && replaced_kind.is_some()
-                && matches!(
-                    style.display(),
-                    Display::Inline
-                        | Display::InlineBlock
-                        | Display::InlineFlex
-                        | Display::InlineGrid
-                        | Display::InlineTable
-                )
-            {
+            if !blockify && replaced_kind.is_some() && inline_outer {
                 (BoxKind::ReplacedInline, DisplayBoxBehavior::ReplacedInline)
             } else {
                 match style.display() {

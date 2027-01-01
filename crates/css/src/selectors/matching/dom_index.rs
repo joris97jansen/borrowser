@@ -354,6 +354,10 @@ fn selector_dom_attribute(attribute: &ParserCreatedAttribute) -> SelectorDomAttr
 impl<'dom> SelectorMatchDom for SelectorDomIndex<'dom> {
     type ElementId = SelectorDomElementId;
 
+    fn source_node_id(&self, element: Self::ElementId) -> Option<Id> {
+        Some(self.record(element).source.id())
+    }
+
     type AttributeIter<'a>
         = std::iter::Map<
         std::slice::Iter<'a, ParserCreatedAttribute>,

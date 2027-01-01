@@ -854,6 +854,7 @@ pub enum PaintReplacedKind {
     InputText,
     TextArea,
     InputCheckbox,
+    Select,
     InputRadio,
     Button,
 }
@@ -865,6 +866,7 @@ impl PaintReplacedKind {
             Self::InputText => "input-text",
             Self::TextArea => "textarea",
             Self::InputCheckbox => "input-checkbox",
+            Self::Select => "select",
             Self::InputRadio => "input-radio",
             Self::Button => "button",
         }
@@ -1354,6 +1356,7 @@ impl PaintReplacedKind {
             ReplacedKind::InputText => Self::InputText,
             ReplacedKind::TextArea => Self::TextArea,
             ReplacedKind::InputCheckbox => Self::InputCheckbox,
+            ReplacedKind::Select => Self::Select,
             ReplacedKind::InputRadio => Self::InputRadio,
             ReplacedKind::Button => Self::Button,
         }

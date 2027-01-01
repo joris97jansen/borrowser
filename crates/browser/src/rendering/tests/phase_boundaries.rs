@@ -15,6 +15,7 @@ fn render_phase_boundary_debug_snapshot_is_stable_for_simple_text_flow() {
 
     let snapshot = render_phase_boundary_debug_snapshot(
         &mut page,
+        &crate::input_state::DocumentInputState::default(),
         pending,
         320.0,
         &FixedTextMeasurer,
@@ -26,6 +27,7 @@ fn render_phase_boundary_debug_snapshot_is_stable_for_simple_text_flow() {
     let first = snapshot.to_debug_snapshot();
     let second = render_phase_boundary_debug_snapshot(
         &mut page,
+        &crate::input_state::DocumentInputState::default(),
         pending_for_simple_text_flow(),
         320.0,
         &FixedTextMeasurer,
@@ -171,6 +173,7 @@ fn render_phase_boundary_debug_snapshot_is_stable_for_replaced_element_flow() {
 
     let snapshot = render_phase_boundary_debug_snapshot(
         &mut page,
+        &crate::input_state::DocumentInputState::default(),
         pending,
         240.0,
         &FixedTextMeasurer,
@@ -182,6 +185,7 @@ fn render_phase_boundary_debug_snapshot_is_stable_for_replaced_element_flow() {
     let first = snapshot.to_debug_snapshot();
     let second = render_phase_boundary_debug_snapshot(
         &mut page,
+        &crate::input_state::DocumentInputState::default(),
         pending_for_replaced_element_flow(),
         240.0,
         &FixedTextMeasurer,
@@ -309,6 +313,7 @@ fn render_phase_boundary_debug_snapshot_preserves_non_zero_dom_identity_across_h
 
     let snapshot = render_phase_boundary_debug_snapshot(
         &mut page,
+        &crate::input_state::DocumentInputState::default(),
         PendingRenderWork::default(),
         360.0,
         &FixedTextMeasurer,

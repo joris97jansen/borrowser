@@ -124,6 +124,7 @@ fn draw_styled(
                 measurer: &measurer,
                 resources: &Provider(state),
                 input_values: &InputValueStore::new(),
+                control_state: None,
                 focused: None,
                 focused_textarea_lines: None,
                 active: None,

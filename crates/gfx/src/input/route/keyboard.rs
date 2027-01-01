@@ -4,6 +4,19 @@ use egui::{Event, Key, Ui};
 use input_core::{InputStore, TextEditCommand};
 use layout::{HitKind, LayoutBox, Rectangle, ReplacedKind};
 
+#[derive(Default)]
+pub(super) struct KeyboardChanges {
+    pub(super) repaint: bool,
+    pub(super) control_changed: bool,
+}
+
+impl KeyboardChanges {
+    fn extend(&mut self, other: Self) {
+        self.repaint |= other.repaint;
+        self.control_changed |= other.control_changed;
+    }
+}
+
 pub(super) fn route_keyboard_input<S: InputStore + ?Sized, F: super::FormControlHandler<S>>(
     ui: &mut Ui,
     layout_root: &LayoutBox<'_, '_>,
@@ -12,12 +25,12 @@ pub(super) fn route_keyboard_input<S: InputStore + ?Sized, F: super::FormControl
     form_controls: &F,
     interaction: &mut InteractionState,
     mut document_focus: Option<&mut dyn super::DocumentFocusHandler<S>>,
-) -> (bool, bool) {
+) -> (KeyboardChanges, bool) {
     let tabs_belong_to_page = document_focus
         .as_ref()
         .is_some_and(|focus| focus.has_tab_stops());
     if !tabs_belong_to_page && interaction.focused_node_id.is_none() {
-        return (false, false);
+        return (KeyboardChanges::default(), false);
     }
 
     // Shape text and move focus outside egui's input lock. Each run of
@@ -36,11 +49,11 @@ pub(super) fn route_keyboard_input<S: InputStore + ?Sized, F: super::FormControl
     });
 
     let mut start = 0;
-    let mut repaint = false;
+    let mut changes = KeyboardChanges::default();
     if tabs_belong_to_page && let Some(focus) = &mut document_focus {
         for (position, event) in events.iter().enumerate() {
             if let Some(backward) = tab_direction(event) {
-                repaint |= handle_focused_keyboard_input(
+                changes.extend(handle_focused_keyboard_input(
                     ui,
                     layout_root,
                     measurer,
@@ -48,13 +61,13 @@ pub(super) fn route_keyboard_input<S: InputStore + ?Sized, F: super::FormControl
                     form_controls,
                     interaction,
                     &events[start..position],
-                );
-                repaint |= focus.step(input_values, interaction, backward);
+                ));
+                changes.repaint |= focus.step(input_values, interaction, backward);
                 start = position + 1;
             }
         }
     }
-    repaint |= handle_focused_keyboard_input(
+    changes.extend(handle_focused_keyboard_input(
         ui,
         layout_root,
         measurer,
@@ -62,8 +75,8 @@ pub(super) fn route_keyboard_input<S: InputStore + ?Sized, F: super::FormControl
         form_controls,
         interaction,
         &events[start..],
-    );
-    (repaint, start != 0)
+    ));
+    (changes, start != 0)
 }
 
 fn tab_direction(event: &Event) -> Option<bool> {
@@ -88,12 +101,12 @@ fn handle_focused_keyboard_input<S: InputStore + ?Sized, F: super::FormControlHa
     form_controls: &F,
     interaction: &mut InteractionState,
     events: &[Event],
-) -> bool {
+) -> KeyboardChanges {
     if events.is_empty() {
-        return false;
+        return KeyboardChanges::default();
     }
     let Some(focus_id) = interaction.focused_node_id else {
-        return false;
+        return KeyboardChanges::default();
     };
 
     let mut value_changed = false;
@@ -113,7 +126,7 @@ fn handle_focused_keyboard_input<S: InputStore + ?Sized, F: super::FormControlHa
     if focused_kind == Some(HitKind::Input)
         && (text_layout.is_none() || !form_controls.accepts_text_focus(focus_id))
     {
-        return false;
+        return KeyboardChanges::default();
     }
     let activation_rect = interaction
         .focused_input_rect
@@ -239,5 +252,8 @@ fn handle_focused_keyboard_input<S: InputStore + ?Sized, F: super::FormControlHa
         }
     }
 
-    changed
+    KeyboardChanges {
+        repaint: changed,
+        control_changed: value_changed || non_text_state_changed,
+    }
 }

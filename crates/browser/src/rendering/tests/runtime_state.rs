@@ -497,7 +497,10 @@ fn paint_only_style_change_preserves_layout_and_plans_retained_layout_reuse() {
     ));
 
     let prepared = page
-        .prepare_style_phase_for_frame(&PendingRenderWork::default())
+        .prepare_style_phase_for_frame(
+            &PendingRenderWork::default(),
+            &crate::input_state::DocumentInputState::default(),
+        )
         .expect("frame preparation should succeed")
         .expect("document should produce a frame");
     assert!(
@@ -574,7 +577,10 @@ fn layout_affecting_style_change_forces_paint_recompute_planning() {
     ));
 
     let prepared = page
-        .prepare_style_phase_for_frame(&PendingRenderWork::default())
+        .prepare_style_phase_for_frame(
+            &PendingRenderWork::default(),
+            &crate::input_state::DocumentInputState::default(),
+        )
         .expect("frame preparation should succeed")
         .expect("document should produce a frame");
     assert!(
@@ -640,7 +646,10 @@ fn an2_placement_input_changes_rebuild_retained_layout_and_paint() {
         ));
 
         let prepared = page
-            .prepare_style_phase_for_frame(&PendingRenderWork::default())
+            .prepare_style_phase_for_frame(
+                &PendingRenderWork::default(),
+                &crate::input_state::DocumentInputState::default(),
+            )
             .expect("frame preparation")
             .expect("document frame");
         assert_eq!(
@@ -687,7 +696,10 @@ fn stacking_order_affecting_style_change_invalidates_retained_paint() {
     ));
 
     let prepared = page
-        .prepare_style_phase_for_frame(&PendingRenderWork::default())
+        .prepare_style_phase_for_frame(
+            &PendingRenderWork::default(),
+            &crate::input_state::DocumentInputState::default(),
+        )
         .expect("frame preparation should succeed")
         .expect("document should produce a frame");
     assert!(
@@ -739,9 +751,13 @@ fn retained_paint_recomputes_when_actual_layout_reuse_key_mismatches() {
         .paint_artifacts
         .key
         .expect("seeded retained paint should have a key");
-    let prepared = prepare_page_frame(&mut page, PendingRenderWork::default())
-        .expect("frame preparation should succeed")
-        .expect("document should produce a frame");
+    let prepared = prepare_page_frame(
+        &mut page,
+        PendingRenderWork::default(),
+        &crate::input_state::DocumentInputState::default(),
+    )
+    .expect("frame preparation should succeed")
+    .expect("document should produce a frame");
     assert_eq!(
         prepared.work_plan.repaint_execution,
         RepaintExecution::ReuseRetained
@@ -878,7 +894,10 @@ fn paint_only_style_change_preserves_existing_viewport_layout_dirty_entry() {
     ));
 
     let prepared = page
-        .prepare_style_phase_for_frame(&PendingRenderWork::default())
+        .prepare_style_phase_for_frame(
+            &PendingRenderWork::default(),
+            &crate::input_state::DocumentInputState::default(),
+        )
         .expect("frame preparation should succeed")
         .expect("document should produce a frame");
 
@@ -956,7 +975,10 @@ fn layout_affecting_style_change_marks_layout_dirty() {
     ]));
 
     let prepared = page
-        .prepare_style_phase_for_frame(&PendingRenderWork::default())
+        .prepare_style_phase_for_frame(
+            &PendingRenderWork::default(),
+            &crate::input_state::DocumentInputState::default(),
+        )
         .expect("frame preparation should succeed")
         .expect("document should produce a frame");
     assert!(
@@ -2173,7 +2195,13 @@ fn aq2_target_changes_are_atomic_and_feed_real_work_plans() {
     ] {
         pending.push(render_intrinsic_invalidation_request(source));
     }
-    let prepared = prepare_page_frame(&mut page, pending).unwrap().unwrap();
+    let prepared = prepare_page_frame(
+        &mut page,
+        pending,
+        &crate::input_state::DocumentInputState::default(),
+    )
+    .unwrap()
+    .unwrap();
     let plan = prepared.work_plan;
     assert_eq!(plan.relayout.scope, DirtyScope::Document);
     assert_eq!(plan.repaint.scope, DirtyScope::Document);
@@ -2402,6 +2430,7 @@ fn aq4_phase_boundary_trace_uses_actual_style_action_on_clean_crossings() {
         let boundary = |page: &mut PageState, pending| {
             render_phase_boundary_debug_snapshot(
                 page,
+                &DocumentInputState::default(),
                 pending,
                 640.0,
                 &FixedTextMeasurer,
@@ -2807,7 +2836,10 @@ fn aq5_height_only_outline_preserves_intrinsic_viewport_layout_work() {
     let request = page.update_environment(resized).unwrap().unwrap();
     assert!(!request.requests_style_work());
     let frame = page
-        .prepare_style_phase_for_frame(&PendingRenderWork::default())
+        .prepare_style_phase_for_frame(
+            &PendingRenderWork::default(),
+            &crate::input_state::DocumentInputState::default(),
+        )
         .unwrap()
         .unwrap();
     let dirty = frame.work_plan.dirty_state.entries();

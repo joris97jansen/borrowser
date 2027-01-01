@@ -31,6 +31,7 @@ pub(crate) struct OrchestratedFrameOutcome {
     pub(crate) environment_generation: Option<super::environment::EnvironmentGeneration>,
     pub(crate) action: Option<PageAction>,
     pub(crate) followup_render_request: Option<RenderInvalidationRequest>,
+    pub(crate) native_state_changed: bool,
     pub(crate) trace: RenderFrameExecutionTrace,
     pub(crate) retained_layout_result: Option<RetainedLayoutFrameResult>,
     pub(crate) retained_paint_result: Option<RetainedPaintFrameResult>,
@@ -78,16 +79,17 @@ impl PhaseReasonAccumulator {
     }
 }
 
-pub(crate) fn prepare_page_frame(
-    page: &mut PageState,
+pub(crate) fn prepare_page_frame<'page>(
+    page: &'page mut PageState,
     pending_work: PendingRenderWork,
-) -> Result<Option<PreparedPageFrame<'_>>, ComputedStyleResolutionError> {
+    input: &DocumentInputState,
+) -> Result<Option<PreparedPageFrame<'page>>, ComputedStyleResolutionError> {
     let environment_generation = page.environment_generation();
     let fragmentation = page.layout_fragmentation();
     let form_controls = page.form_controls.clone();
     let styles_settled = page.pending_count() == 0;
 
-    let prepared_style = match page.prepare_style_phase_for_frame(&pending_work)? {
+    let prepared_style = match page.prepare_style_phase_for_frame(&pending_work, input)? {
         Some(prepared_style) => prepared_style,
         None => return Ok(None),
     };
@@ -270,6 +272,7 @@ pub(crate) fn execute_prepared_page_frame(
     let inputs = ViewportResourceInputs::new(&images, &replaced_info);
     #[cfg(feature = "conformance-observation")]
     let inputs = inputs.with_image_trace(recorder.as_ref());
+    let control_state = form_controls.paint_state(&input_state.option_picks);
     let viewport_result = execute_viewport_frame(
         ViewportCtx::new(
             ui,
@@ -280,6 +283,7 @@ pub(crate) fn execute_prepared_page_frame(
             &form_controls,
             &mut input_state.interaction,
         )
+        .with_control_state(&control_state)
         .with_document_focus(&mut input_state.focus)
         .with_fragmentation(fragmentation)
         .with_repaint_policy(repaint_policy)
@@ -392,6 +396,7 @@ pub(crate) fn execute_prepared_page_frame(
         environment_generation,
         action: viewport_result.action,
         followup_render_request,
+        native_state_changed: focus_changed || viewport_result.native_state_changed,
         trace,
         retained_layout_result: viewport_result.retained_layout_result,
         retained_paint_result,
@@ -589,9 +594,13 @@ mod image_association_tests {
         }
         let first_id;
         {
-            let prepared = prepare_page_frame(&mut page, PendingRenderWork::default())
-                .unwrap()
-                .unwrap();
+            let prepared = prepare_page_frame(
+                &mut page,
+                PendingRenderWork::default(),
+                &crate::input_state::DocumentInputState::default(),
+            )
+            .unwrap()
+            .unwrap();
             let provider = BrowserReplacedElementInfo {
                 image_sources: prepared.image_sources,
                 image_inputs: prepared.image_inputs,

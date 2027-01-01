@@ -44,6 +44,7 @@ impl Tab {
             .document_input
             .set_document_focus(Some(target.node), FocusReason::Direct);
         if changed {
+            self.page.invalidate_native_style();
             self.request_input_state_paint();
         }
         Ok(changed)
@@ -59,6 +60,7 @@ impl Tab {
         self.refresh_document_focus()?;
         let changed = self.document_input.step_focus(direction);
         if changed {
+            self.page.invalidate_native_style();
             self.request_input_state_paint();
         }
         Ok(changed)
@@ -76,11 +78,16 @@ impl Tab {
     }
 
     fn refresh_document_focus(&mut self) -> Result<(), ComputedStyleResolutionError> {
-        let Some(prepared) = prepare_page_frame(&mut self.page, self.pending_render_work.clone())?
+        let Some(prepared) = prepare_page_frame(
+            &mut self.page,
+            self.pending_render_work.clone(),
+            &self.document_input,
+        )?
         else {
             return Ok(());
         };
         if prepared.reconcile_focus(&mut self.document_input) {
+            self.page.invalidate_native_style();
             self.request_input_state_paint();
         }
         Ok(())

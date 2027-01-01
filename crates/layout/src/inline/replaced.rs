@@ -6,6 +6,11 @@ use crate::replaced::size::{image_space, resolve_image};
 
 use super::{button::button_label_from_layout, dom_attrs::get_attr};
 
+pub(super) fn select_intrinsic_width(measurer: &dyn TextMeasurer, style: &ComputedStyle) -> f32 {
+    // Use a stable default that reserves room for the disclosure indicator.
+    8.0 * measurer.measure("0", style).max(4.0) + 22.0
+}
+
 pub(crate) fn resolve_replaced_width_px(
     style: &ComputedStyle,
     available_width: f32,
@@ -158,6 +163,19 @@ pub(crate) fn size_replaced_inline_children<'style_tree, 'dom>(
 
                         child.rect.width = w.max(1.0);
                         child.rect.height = h.max(1.0);
+                    }
+
+                    ReplacedKind::Select => {
+                        let intrinsic_width = select_intrinsic_width(measurer, child.style);
+                        child.rect.width = resolve_replaced_width_px(
+                            child.style,
+                            available_width,
+                            intrinsic_width,
+                        );
+                        let intrinsic_height =
+                            (crate::used_line_height(measurer, child.style) + 10.0).max(18.0);
+                        child.rect.height =
+                            non_negative_px(child.style.height()).unwrap_or(intrinsic_height);
                     }
 
                     ReplacedKind::Button => {

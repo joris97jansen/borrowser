@@ -62,9 +62,13 @@ impl FrameHarness {
         pending_work: PendingRenderWork,
         viewport_width: f32,
     ) -> RenderFrameExecutionTrace {
-        let prepared = prepare_page_frame(page, pending_work)
-            .expect("frame preparation should succeed")
-            .expect("document should produce a frame");
+        let prepared = prepare_page_frame(
+            page,
+            pending_work,
+            &crate::input_state::DocumentInputState::default(),
+        )
+        .expect("frame preparation should succeed")
+        .expect("document should produce a frame");
         let ctx = Context::default();
         let mut prepared = Some(prepared);
         let mut outcome = None;
@@ -573,10 +577,14 @@ fn an10_placement_changes_rebuild_retained_geometry_and_paint_then_allow_reuse()
             vec![html::internal::unqualified_attribute("style", to)],
         ));
 
-        let plan = prepare_page_frame(&mut page, empty_pending_work())
-            .unwrap()
-            .unwrap()
-            .work_plan;
+        let plan = prepare_page_frame(
+            &mut page,
+            empty_pending_work(),
+            &crate::input_state::DocumentInputState::default(),
+        )
+        .unwrap()
+        .unwrap()
+        .work_plan;
         let work = plan.to_debug_snapshot();
         assert!(
             work.lines()

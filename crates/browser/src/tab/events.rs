@@ -456,7 +456,8 @@ impl Tab {
             self.document_input.clear_for_navigation();
         }
         let old_focus = self.document_input.interaction.focused_node_id;
-        let text_presentation_changed = self.page.reconcile_form_controls(&mut self.document_input);
+        let control_presentation_changed =
+            self.page.reconcile_form_controls(&mut self.document_input);
         self.document_input.focus.invalidate_index();
         if old_focus != self.document_input.interaction.focused_node_id {
             self.document_input.focus.reason = Some(crate::focus::FocusReason::Ineligible);
@@ -468,7 +469,7 @@ impl Tab {
         let settlement = self.update_loading();
         self.update_document_progress(settlement);
         self.request_dom_publication_render_work(render_work);
-        if text_presentation_changed {
+        if control_presentation_changed {
             self.request_input_state_paint();
         }
         Ok(())

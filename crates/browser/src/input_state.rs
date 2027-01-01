@@ -26,6 +26,12 @@ impl DocumentInputState {
         Self::default()
     }
 
+    pub(crate) fn option_selected(&self, node: Id, select: Option<Id>, selected: bool) -> bool {
+        select
+            .and_then(|select| self.option_picks.get(&select))
+            .map_or(selected, |picked| *picked == node)
+    }
+
     pub fn clear_for_navigation(&mut self) {
         self.input_values.clear();
         self.option_picks.clear();

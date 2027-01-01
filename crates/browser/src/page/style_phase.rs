@@ -1,3 +1,4 @@
+use crate::{form_controls::ControlSelectorState, input_state::DocumentInputState};
 use css::{
     ComputedDocumentStyleInvalidationImpact, ComputedStyleResolutionError, ComputedStyleReuseStats,
     StylePhaseOutput, build_style_tree_from_computed_styles,
@@ -36,7 +37,7 @@ impl PageState {
         &mut self,
     ) -> Result<Option<StylePhaseOutput<'_>>, ComputedStyleResolutionError> {
         Ok(self
-            .build_style_output_with_action()?
+            .build_style_output_with_action(&DocumentInputState::default())?
             .map(|(output, _)| output))
     }
 
@@ -49,11 +50,12 @@ impl PageState {
     /// output contract for downstream layout and paint.
     pub(crate) fn build_style_output_with_action(
         &mut self,
+        input: &DocumentInputState,
     ) -> Result<
         Option<(StylePhaseOutput<'_>, RetainedStyleArtifactAction)>,
         ComputedStyleResolutionError,
     > {
-        let Some(action) = self.ensure_retained_style_artifacts()? else {
+        let Some(action) = self.ensure_retained_style_artifacts(input)? else {
             return Ok(None);
         };
 
@@ -73,9 +75,10 @@ impl PageState {
     pub(crate) fn prepare_style_phase_for_frame(
         &mut self,
         pending_work: &PendingRenderWork,
+        input: &DocumentInputState,
     ) -> Result<Option<PreparedStylePhaseForFrame<'_>>, ComputedStyleResolutionError> {
         let environment = self.environment_work();
-        let Some(action) = self.ensure_retained_style_artifacts()? else {
+        let Some(action) = self.ensure_retained_style_artifacts(input)? else {
             return Ok(None);
         };
 
@@ -128,6 +131,7 @@ impl PageState {
 
     fn ensure_retained_style_artifacts(
         &mut self,
+        input: &DocumentInputState,
     ) -> Result<Option<RetainedStyleArtifactAction>, ComputedStyleResolutionError> {
         let Some(dom) = self.dom.as_deref() else {
             return Ok(None);
@@ -172,13 +176,21 @@ impl PageState {
                     recompute_styles(
                         super::style_cache::StyleRecomputeInput {
                             dom,
+                            native_state: &ControlSelectorState {
+                                controls: &self.form_controls,
+                                input,
+                            },
                             image_inputs: &self.image_inputs,
                             environment,
                             media,
                             sheets: &stylesheet_inputs,
                             generations: retained.generations,
                             key: style_key,
-                            pending: pending_style_invalidation.as_ref(),
+                            pending: if retained.native_style_dirty {
+                                None
+                            } else {
+                                pending_style_invalidation.as_ref()
+                            },
                             dependency_key,
                         },
                         StyleRecomputeState {

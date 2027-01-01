@@ -20,6 +20,7 @@ pub(super) struct PointerCtx<'a, 'layout, 'dom> {
 pub(super) struct PointerReleaseOutcome {
     pub(super) action: Option<PageAction>,
     pub(super) request_repaint: bool,
+    pub(super) control_changed: bool,
 }
 
 fn pointer_target<S: InputStore + ?Sized>(
@@ -100,7 +101,7 @@ pub(super) fn handle_pointer_press<S: InputStore + ?Sized, F: super::FormControl
                 form_controls.accepts_text_focus(hit.node_id)
                     && document_focus.is_none_or(|focus| focus.accepts_focus(hit.node_id))
             }
-            HitKind::Checkbox | HitKind::Radio => {
+            HitKind::Checkbox | HitKind::Radio | HitKind::Select => {
                 form_controls.accepts_control_press(hit.node_id)
                     && document_focus.is_none_or(|focus| focus.accepts_focus(hit.node_id))
             }
@@ -115,7 +116,7 @@ pub(super) fn handle_pointer_press<S: InputStore + ?Sized, F: super::FormControl
     if let Some(hit) = pressed_hit
         && matches!(
             hit.kind,
-            HitKind::Input | HitKind::Checkbox | HitKind::Radio
+            HitKind::Input | HitKind::Checkbox | HitKind::Radio | HitKind::Select
         )
     {
         focus::handle_focusable_pointer_press(
@@ -246,6 +247,7 @@ pub(super) fn handle_pointer_release<S: InputStore + ?Sized, F: super::FormContr
         return PointerReleaseOutcome {
             action: None,
             request_repaint: false,
+            control_changed: false,
         };
     }
 
@@ -270,6 +272,7 @@ pub(super) fn handle_pointer_release<S: InputStore + ?Sized, F: super::FormContr
     );
 
     let mut request_repaint = false;
+    let mut control_changed = false;
     let mut action = None;
 
     if !gesture_started_in_text_input {
@@ -296,6 +299,7 @@ pub(super) fn handle_pointer_release<S: InputStore + ?Sized, F: super::FormContr
                             interaction,
                         );
                         request_repaint |= activation.request_repaint;
+                        control_changed |= activation.control_changed;
                         action = activation.action;
                     }
                 } else if !gesture_started_in_toggle_control
@@ -315,5 +319,6 @@ pub(super) fn handle_pointer_release<S: InputStore + ?Sized, F: super::FormContr
     PointerReleaseOutcome {
         action,
         request_repaint,
+        control_changed,
     }
 }

@@ -65,6 +65,7 @@ pub(super) struct RetainedRenderState {
     pub(super) document_styles: DocumentStyleSet,
     pub(super) generations: PageStyleGenerations,
     pub(super) style_cache: Option<PageStyleCache>,
+    pub(super) native_style_dirty: bool,
     pub(super) style_dependency_cache: Option<PageStyleDependencyCache>,
     pub(super) last_style_invalidation_decision: Option<String>,
     pub(super) dirty_state: RenderDirtyState,
@@ -100,6 +101,7 @@ impl RetainedRenderState {
             document_styles: DocumentStyleSet::default(),
             generations: PageStyleGenerations::default(),
             style_cache: None,
+            native_style_dirty: false,
             style_dependency_cache: None,
             last_style_invalidation_decision: None,
             dirty_state: RenderDirtyState::document_initial(),
@@ -614,7 +616,22 @@ impl RetainedRenderState {
         self.dirty_state.clear_phase(DirtyPhase::Paint);
     }
 
+    pub(super) fn mark_native_style_dirty(&mut self) {
+        self.native_style_dirty = true;
+        self.generations.style_inputs = self
+            .generations
+            .style_inputs
+            .checked_add(1)
+            .expect("page style-input generation exhausted");
+        self.dirty_state.push(DirtyEntry::new(
+            DirtyPhase::Style,
+            DirtyReason::StyleInputChanged,
+            DirtyScope::Document,
+        ));
+    }
+
     pub(super) fn clear_style_dirty_after_recompute(&mut self) {
+        self.native_style_dirty = false;
         self.dirty_state.clear_phase(DirtyPhase::Style);
     }
 
@@ -786,6 +803,7 @@ impl RetainedRenderState {
 
     pub(super) fn reset_retained_identities_for_document_replacement(&mut self) {
         self.identities.reset_for_document_replacement();
+        self.native_style_dirty = false;
         self.environment = None;
         self.atlas_width = None;
         self.finish_environment_work();
@@ -1074,7 +1092,10 @@ mod tests {
         );
 
         let prepared = page
-            .prepare_style_phase_for_frame(&harness.pending)
+            .prepare_style_phase_for_frame(
+                &harness.pending,
+                &crate::input_state::DocumentInputState::default(),
+            )
             .unwrap()
             .unwrap();
         assert_eq!(

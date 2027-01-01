@@ -2876,3 +2876,341 @@ fn ar7_focus_rechecks_checkbox_eligibility_between_press_and_release() {
     assert_eq!(tab.document_input.interaction.focused_node_id, None);
     assert!(!tab.document_input.input_values.is_checked(checkbox));
 }
+
+#[test]
+fn ar8_live_selectors_drive_cascade_and_retained_rendering() {
+    use super::support::{attributes, element_id, publish_addressing_patches};
+    use crate::form_controls::{ControlActivation, TextEditCommand};
+
+    let mut tab = tab_with_render_document(
+        "<!doctype html><style>
+          #check {width:24px;height:24px}
+          #peer {display:block;width:30px;height:20px;background-color:#ab1234}
+          #check:checked + #peer {width:60px}
+          input:focus {background-color:#214365}
+          input:required:invalid {color:#861947}
+          input:valid {color:#158219}
+          input:placeholder-shown {border-color:#581175}
+          #effective {width:40px;height:12px}
+          input:enabled:read-write + #effective {background-color:#224466}
+          input:disabled:read-only + #effective {background-color:#664422}
+          #legend-set:enabled {background-color:#666611}
+          #nested-set:disabled {background-color:#661166}
+         </style><form>
+          <div><input id=check type=checkbox><div id=peer></div></div>
+          <div><input id=entry required placeholder='empty' tabindex=1></div>
+          <fieldset id=group disabled><legend><fieldset id=legend-set><input id=allowed></fieldset></legend>
+            <fieldset id=nested-set><input id=guarded value='fixed'><div id=effective></div></fieldset>
+          </fieldset><input id=reset type=reset>
+         </form>",
+    );
+    let dom = tab.page.dom.as_deref().unwrap();
+    let checkbox = element_id(dom, "check");
+    let entry = element_id(dom, "entry");
+    let guarded = element_id(dom, "guarded");
+    let allowed = element_id(dom, "allowed");
+    let group = element_id(dom, "group");
+    let reset = element_id(dom, "reset");
+    let ctx = Context::default();
+    let input = || aq2_input(800., 600., 1.);
+    let marker_width = |output: &egui::FullOutput| {
+        output
+            .shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Rect(rect)
+                    if rect.fill == egui::Color32::from_rgb(0xab, 0x12, 0x34) =>
+                {
+                    Some(rect.rect.width())
+                }
+                _ => None,
+            })
+            .expect("sibling marker was painted")
+    };
+    let has_fill = |output: &egui::FullOutput, color| {
+        output
+            .shapes
+            .iter()
+            .any(|shape| matches!(&shape.shape, egui::Shape::Rect(rect) if rect.fill == color))
+    };
+    let has_matches = |tab: &Tab, node: html::internal::Id, selectors: &str| {
+        let snapshot = tab.native_control_rendering_debug_snapshot(16).unwrap();
+        assert!(
+            snapshot
+                .lines()
+                .any(|line| line.starts_with(&format!("    node={} ", node.0))
+                    && line.contains(&format!("matches=[{selectors}]"))),
+            "{snapshot}"
+        );
+    };
+
+    let first = aq5_frame(&mut tab, &ctx, input());
+    assert_eq!(marker_width(&first), 30.0);
+    assert!(has_fill(&first, egui::Color32::from_rgb(0x66, 0x44, 0x22)));
+    has_matches(
+        &tab,
+        entry,
+        "enabled,required,invalid,placeholder-shown,read-write",
+    );
+    has_matches(&tab, guarded, "disabled,optional,read-only");
+    has_matches(&tab, allowed, "enabled,optional,valid,read-write");
+
+    let target = tab.control_activation_target(checkbox).unwrap();
+    assert_eq!(
+        tab.activate_control(target),
+        ControlActivation::StateChanged
+    );
+    let toggled = aq5_frame(&mut tab, &ctx, input());
+    assert_eq!(marker_width(&toggled), 60.0);
+    has_matches(&tab, checkbox, "checked,enabled,optional,valid,read-only");
+
+    let mut keyboard = input();
+    keyboard.events.extend(aq5_keys(egui::Key::Tab, false));
+    aq5_frame(&mut tab, &ctx, keyboard);
+    let focused = aq5_frame(&mut tab, &ctx, input());
+    assert!(has_fill(
+        &focused,
+        egui::Color32::from_rgb(0x21, 0x43, 0x65)
+    ));
+    has_matches(
+        &tab,
+        entry,
+        "enabled,focus,required,invalid,placeholder-shown,read-write",
+    );
+
+    let target = tab.text_edit_target(entry).unwrap();
+    assert_eq!(
+        tab.edit_text_control(target, TextEditCommand::SetValue("rendered input")),
+        Ok(true)
+    );
+    let edited = aq5_frame(&mut tab, &ctx, input());
+    assert!(edited.shapes.iter().any(|shape| matches!(&shape.shape,
+        egui::Shape::Text(text) if text.galley.text() == "rendered input"
+            && text.fallback_color == egui::Color32::from_rgb(0x15, 0x82, 0x19)
+    )));
+    assert!(has_fill(&first, egui::Color32::from_rgb(0x66, 0x66, 0x11)));
+    assert!(has_fill(&first, egui::Color32::from_rgb(0x66, 0x11, 0x66)));
+    has_matches(&tab, entry, "enabled,focus,required,valid,read-write");
+
+    let before_caret = tab.page.retained_render_state_debug_snapshot();
+    let mut keyboard = input();
+    keyboard
+        .events
+        .extend(aq5_keys(egui::Key::ArrowLeft, false));
+    aq5_frame(&mut tab, &ctx, keyboard);
+    aq5_frame(&mut tab, &ctx, input());
+    let after_caret = tab.page.retained_render_state_debug_snapshot();
+    assert_eq!(
+        after_caret.style_artifacts.stats.recompute_count,
+        before_caret.style_artifacts.stats.recompute_count
+    );
+
+    publish_addressing_patches(&mut tab, vec![attributes(group, &[("id", "group")])]).unwrap();
+    let enabled = aq5_frame(&mut tab, &ctx, input());
+    assert!(has_fill(
+        &enabled,
+        egui::Color32::from_rgb(0x22, 0x44, 0x66)
+    ));
+    has_matches(&tab, guarded, "enabled,optional,valid,read-write");
+
+    let reset = tab.control_activation_target(reset).unwrap();
+    assert_eq!(tab.activate_control(reset), ControlActivation::StateChanged);
+    assert_eq!(marker_width(&aq5_frame(&mut tab, &ctx, input())), 30.0);
+    has_matches(
+        &tab,
+        entry,
+        "enabled,focus,required,invalid,placeholder-shown,read-write",
+    );
+}
+
+#[test]
+fn ar8_select_caption_and_focus_repaint_with_stable_layout() {
+    use super::support::element_id;
+    use crate::form_controls::ControlActivation;
+
+    let mut tab = aq5_settled_document(
+        "<!doctype html><style>body{margin:0}select{width:120px;height:24px}</style>
+         <select id=select><option>Initial caption</option>
+         <optgroup><option id=second label='Chosen caption'>Alternative text</option></optgroup></select>
+         <input value=READ readonly><input value=DISABLED disabled>
+         <button id=button>A button</button>",
+    );
+    let dom = tab.page.dom.as_deref().unwrap();
+    let select = element_id(dom, "select");
+    let second = element_id(dom, "second");
+    let button = element_id(dom, "button");
+    let ctx = Context::default();
+    let input = || aq2_input(800., 600., 1.);
+    let has_text = |output: &egui::FullOutput, label| {
+        output.shapes.iter().any(|shape| {
+            matches!(&shape.shape,
+                egui::Shape::Text(text) if text.galley.text() == label
+            )
+        })
+    };
+    let first = aq5_frame(&mut tab, &ctx, input());
+    assert!(has_text(&first, "Initial caption"));
+    assert!(has_text(&first, "A button"));
+    assert!(!has_text(&first, "Alternative text"));
+    for gray in [200, 238] {
+        assert!(first.shapes.iter().any(|shape| matches!(&shape.shape,
+            egui::Shape::Rect(rect) if rect.fill == egui::Color32::from_gray(gray)
+        )));
+    }
+    let layout = tab.page.retained_layout_artifact().unwrap();
+    let rect = retained_border_box(layout.root(), select).unwrap();
+    assert_eq!((rect.width, rect.height), (120.0, 24.0));
+    let before = tab.page.retained_render_state_debug_snapshot();
+    let option = tab.control_activation_target(second).unwrap();
+    assert_eq!(
+        tab.activate_control(option),
+        ControlActivation::StateChanged
+    );
+    let focus = tab.focus_target(button).unwrap().unwrap();
+    assert!(tab.focus_element(focus).unwrap());
+
+    let repainted = aq5_frame(&mut tab, &ctx, input());
+    assert!(has_text(&repainted, "Chosen caption"));
+    assert!(!has_text(&repainted, "Initial caption"));
+    let focus_color = ctx.style().visuals.selection.stroke.color;
+    assert!(repainted.shapes.iter().any(|shape| matches!(&shape.shape,
+        egui::Shape::Rect(rect) if rect.stroke.color == focus_color && rect.stroke.width >= 2.0
+    )));
+    let after = tab.page.retained_render_state_debug_snapshot();
+    assert_eq!(
+        after.style_artifacts.stats.recompute_count,
+        before.style_artifacts.stats.recompute_count
+    );
+    assert_eq!(after.layout_artifacts.key, before.layout_artifacts.key);
+    assert_eq!(
+        after.layout_artifacts.stats.reuse_count,
+        before.layout_artifacts.stats.reuse_count + 1
+    );
+    let snapshot = tab.native_control_rendering_debug_snapshot(10).unwrap();
+    assert!(
+        snapshot
+            .lines()
+            .any(|line| line.starts_with(&format!("    node={} ", second.0))
+                && line.contains("matches=[checked,enabled,read-only]"))
+    );
+    assert!(!snapshot.contains("Chosen caption"));
+    assert!(
+        tab.native_control_rendering_debug_snapshot(0)
+            .unwrap()
+            .contains("omitted=6")
+    );
+}
+
+#[test]
+fn ar8_select_dom_patches_distinguish_retained_layout_and_paint() {
+    use super::support::{attributes, element_id, publish_addressing_patches};
+
+    let mut tab = tab_with_render_document(
+        "<!doctype html><style>body{margin:0}select.block{display:block}</style>
+         <div><select id=select><option id=option label=First>Fallback</option>
+         <option>Second</option></select></div>
+         <select class=block><option>BlockOption</option></select>
+         <input id=entry value=Fixed><input id=check type=checkbox>",
+    );
+    let dom = tab.page.dom.as_deref().unwrap();
+    let select = element_id(dom, "select");
+    let option = element_id(dom, "option");
+    let entry = element_id(dom, "entry");
+    let checkbox = element_id(dom, "check");
+    let ctx = Context::default();
+    let input = || aq2_input(800., 600., 1.);
+    let has_text = |output: &egui::FullOutput, label| {
+        output.shapes.iter().any(|shape| {
+            matches!(&shape.shape,
+                egui::Shape::Text(text) if text.galley.text() == label
+            )
+        })
+    };
+    let marks = |output: &egui::FullOutput| {
+        output
+            .shapes
+            .iter()
+            .filter(|shape| matches!(shape.shape, egui::Shape::LineSegment { .. }))
+            .count()
+    };
+    let assert_paint_only = |tab: &Tab| {
+        let trace = tab.last_render_trace.as_ref().unwrap();
+        assert_eq!(
+            trace.layout.kind,
+            RenderPhaseExecutionKind::MaterializedFromRetainedArtifacts
+        );
+        assert_eq!(
+            trace.paint.direct_triggers,
+            vec![RenderRebuildTrigger::InputStateChanged]
+        );
+    };
+
+    let first = aq5_frame(&mut tab, &ctx, input());
+    assert!(has_text(&first, "First"));
+    assert!(has_text(&first, "BlockOption"));
+    assert!(!has_text(&first, "Second"));
+
+    publish_addressing_patches(
+        &mut tab,
+        vec![attributes(
+            option,
+            &[("id", "option"), ("label", "Renamed")],
+        )],
+    )
+    .unwrap();
+    let changed_caption = aq5_frame(&mut tab, &ctx, input());
+    assert!(has_text(&changed_caption, "Renamed"));
+    assert!(!has_text(&changed_caption, "First"));
+    assert_paint_only(&tab);
+
+    publish_addressing_patches(
+        &mut tab,
+        vec![attributes(
+            entry,
+            &[("id", "entry"), ("value", "Fixed"), ("readonly", "")],
+        )],
+    )
+    .unwrap();
+    let readonly = aq5_frame(&mut tab, &ctx, input());
+    assert!(readonly.shapes.iter().any(|shape| matches!(&shape.shape,
+        egui::Shape::Rect(rect) if rect.fill == egui::Color32::from_gray(238)
+    )));
+    assert_paint_only(&tab);
+
+    publish_addressing_patches(
+        &mut tab,
+        vec![attributes(
+            checkbox,
+            &[("id", "check"), ("type", "checkbox"), ("checked", "")],
+        )],
+    )
+    .unwrap();
+    let checked = aq5_frame(&mut tab, &ctx, input());
+    assert_eq!(marks(&checked), marks(&readonly) + 2);
+    assert_paint_only(&tab);
+
+    for list_attribute in [("size", "2"), ("multiple", "")] {
+        publish_addressing_patches(
+            &mut tab,
+            vec![attributes(select, &[("id", "select"), list_attribute])],
+        )
+        .unwrap();
+        let list = aq5_frame(&mut tab, &ctx, input());
+        assert!(has_text(&list, "Second"));
+        assert!(!has_text(&list, "Renamed"));
+        assert_eq!(
+            tab.last_render_trace
+                .as_ref()
+                .unwrap()
+                .layout
+                .direct_triggers,
+            vec![RenderRebuildTrigger::DomAttributesChanged]
+        );
+
+        publish_addressing_patches(&mut tab, vec![attributes(select, &[("id", "select")])])
+            .unwrap();
+        let closed_face = aq5_frame(&mut tab, &ctx, input());
+        assert!(has_text(&closed_face, "Renamed"));
+        assert!(!has_text(&closed_face, "Second"));
+    }
+}

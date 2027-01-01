@@ -36,6 +36,44 @@ impl FormControlIndex {
         snapshot
     }
 
+    pub(crate) fn native_rendering_debug_snapshot(
+        &self,
+        input: &DocumentInputState,
+        max_rows: usize,
+    ) -> String {
+        use css::NativeSelectorStateProvider;
+        use gfx::paint::ControlPaintStateProvider;
+
+        let selector = super::ControlSelectorState {
+            controls: self,
+            input,
+        };
+        let paint = self.paint_state(&input.option_picks);
+        let total = self.controls.len();
+        let mut snapshot = format!("NativeControlRendering {{ total={total}\n");
+        for control in self.controls.iter().take(max_rows) {
+            let node = control.node;
+            let state = selector.native_selector_state(node);
+            let presentation = paint.control_paint_state(node);
+            let matches = state
+                .matching_pseudo_classes()
+                .collect::<Vec<_>>()
+                .join(",");
+            writeln!(
+                snapshot,
+                "    node={} kind={:?} matches=[{matches}] paint(disabled={} readonly={} focused={} selected_label={})",
+                node.0, control.kind, presentation.disabled, presentation.readonly, state.focused,
+                presentation.selected_label.is_some(),
+            )
+            .expect("writing to String");
+        }
+        if total > max_rows {
+            writeln!(snapshot, "    omitted={}", total - max_rows).expect("writing to String");
+        }
+        snapshot.push('}');
+        snapshot
+    }
+
     pub(crate) fn state_debug_snapshot(
         &self,
         input: &DocumentInputState,
@@ -91,9 +129,7 @@ impl FormControlIndex {
                 ),
                 ControlValue::Select { multiple } => write!(snapshot, " multiple={multiple}"),
                 ControlValue::Option { select, value, default_selected, selected } => {
-                    let selected = select
-                        .and_then(|select| input.option_picks.get(&select))
-                        .map_or(*selected, |picked| *picked == id);
+                    let selected = input.option_selected(id, *select, *selected);
                     write!(
                         snapshot,
                         " select={select:?} value={} default_selected={default_selected} selected={selected}",

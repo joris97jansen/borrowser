@@ -1,6 +1,8 @@
 pub mod contracts;
 
 mod context;
+mod controls;
+pub use controls::{ControlPaintState, ControlPaintStateProvider};
 mod debug;
 mod image_placement;
 mod image_trace;
@@ -100,6 +102,7 @@ pub struct PaintArgs<'a> {
     pub measurer: &'a EguiTextMeasurer,
     pub resources: &'a dyn ImageProvider,
     pub input_values: &'a InputValueStore,
+    pub control_state: Option<&'a dyn ControlPaintStateProvider>,
     pub focused: Option<Id>,
     pub focused_textarea_lines: Option<&'a [TextareaCachedLine]>,
     pub active: Option<ActiveTarget>,
@@ -199,6 +202,7 @@ pub(crate) fn paint_recorded(
         measurer: args.measurer,
         resources: args.resources,
         input_values: args.input_values,
+        control_state: args.control_state,
         focused: args.focused,
         focused_textarea_lines: args.focused_textarea_lines,
         active: args.active,
@@ -839,6 +843,7 @@ mod tests {
                         measurer: &measurer,
                         resources: &resources,
                         input_values: &input_values,
+                        control_state: None,
                         focused: None,
                         focused_textarea_lines: None,
                         active: None,
@@ -1621,6 +1626,7 @@ mod tests {
                         measurer: &measurer,
                         resources: &resources,
                         input_values: &input_values,
+                        control_state: None,
                         focused: None,
                         focused_textarea_lines: None,
                         active: None,
@@ -1808,6 +1814,7 @@ mod tests {
                         measurer: &measurer,
                         resources: &resources,
                         input_values: &input_values,
+                        control_state: None,
                         focused: None,
                         focused_textarea_lines: None,
                         active: None,
