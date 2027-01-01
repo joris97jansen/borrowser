@@ -3,8 +3,8 @@
 Status: living tracker
 
 This is a small, non-normative checklist for visible engine gaps. Detailed
-contracts still live in the milestone docs under `docs/css/`, `docs/rendering/`,
-and `docs/html5/`.
+contracts live in the milestone docs under `docs/css/`, `docs/rendering/`,
+`docs/html5/`, and `docs/platform/`.
 
 Use this file to answer: "what major browser/CSS features are still missing?"
 
@@ -1205,9 +1205,11 @@ AI5 Step H local qualification, 2026-11-08 (unmerged candidate; final review pen
   Occurrences are never deduplicated by URL/key, and current-base inventory does
   not retarget existing loading associations or emit additional commands.
   Picture/srcset parsing/selection, other deferred reference combinations,
-  media/nested-document loading, form submission and script loading/execution
-  remain gaps. CSS authored extraction subsequently landed in AH8. AH7 itself
-  added no AG or CI infrastructure.
+  media/nested-document loading, and script loading/execution were outside AH7.
+  [AR10](platform/ar10-native-form-submission.md) later added effective form-action
+  resolution from the native submitter and document context. CSS authored
+  extraction subsequently landed in AH8. AH7 itself added no AG or CI
+  infrastructure.
 - AH8 implements the [CSS authored inventory](platform/ah8-css-resource-reference-discovery.md):
   parsed URL occurrences before cascade filtering, orthogonal shape/context and
   completeness, admitted-response external bases, observation-time inline bases,
@@ -1451,9 +1453,11 @@ Missing or incomplete:
 - full DOM mutation APIs
 - full HTML parser conformance
 - broad WPT integration for rendering/runtime retained behavior
-- full form submission and navigation/history/session semantics, despite existing
-  navigation, fragment and back/forward machinery
-- focus management and keyboard navigation
+- full form submission and navigation/history/session semantics beyond
+  [AR's scoped same-tab GET handoff](platform/ar11-native-form-loading.md) and
+  existing navigation, fragment and back/forward machinery
+- nested focus scopes, browser chrome traversal, focus-driven scrolling, and
+  DOM focus APIs beyond [AR's single-document focus model](platform/ar7-native-document-focus.md)
 - full security policy enforcement, including CORS, CSP, mixed-content, referrer
   policy, HSTS and filesystem access policies; AH5 supplies origin identity and
   same-origin classification, not authorization
@@ -1735,10 +1739,10 @@ Current supported subset:
   owns stable form-pointer state, exact stack-only form removal, current
   InBody/InTable form recovery, parser-created input/textarea/button/fieldset/
   keygen behavior, and textarea initial-LF suppression. Browser textarea
-  seeding no longer repeats parser source-character normalization. Submission,
-  validation, focus, events, accessibility, layout, paint, and global
-  self-closing conformance remain deferred; the latter migration remains
-  separate follow-up work.
+  seeding no longer repeats parser source-character normalization.
+  [AR](platform/ar12-native-interaction-closeout.md) covers the scoped runtime
+  behavior after tree construction. Global self-closing conformance remains
+  separate parser work.
 
 - AE9b current select tree construction: full-document `select`, `option`, and
   `optgroup` tokens now use current InBody rules and existing table delegation,
@@ -2355,7 +2359,8 @@ Resource-backed Chromium/AG4 parity is deferred. Hosted AJ10 qualification,
 publication, and issue and milestone closure remain pending.
 
 Image loading and decoding, fonts, media, preload/prefetch, cache/cookies,
-CORS/CSP/mixed-content, full navigation/history and browsing contexts, forms,
+CORS/CSP/mixed-content, full navigation/history and browsing contexts,
+forms beyond [AR's native subset](platform/ar12-native-interaction-closeout.md),
 JavaScript and parser-blocking scripts, document.write, dynamic DOM, service
 workers, the full event loop and document readiness/events remain gaps. The
 closeout also records the deliberately limited encoding, stylesheet media/import,
@@ -2497,9 +2502,9 @@ producer requires actual effective loading evidence.
 
 The [AR1 contract](platform/ar1-forms-inputs-focus-native-interaction-contract.md)
 defines ownership of native control state, focus, validation, submission
-handoff and retained rendering without JavaScript. This is documentation
-only. Complete form association, sequential focus navigation, validation,
-state-dependent styling, submission and interaction conformance remain open.
+handoff and retained rendering without JavaScript. The
+[AR12 closeout](platform/ar12-native-interaction-closeout.md) summarizes the
+implemented subset and its interaction fixtures.
 
 ## AR2 form ownership (#1218)
 
@@ -2508,9 +2513,7 @@ nearest-ancestor and explicit `form` association for supported listed
 elements, and read-only ownership diagnostics. Browser uses the resolved
 owners in its existing radio groups. Parser-pointer-only association,
 indirect form exposure through labels, legends and options, `object` and
-`img` ownership, and progress and meter behavior remain deferred. Control
-state, disabled propagation, label activation, validation, and submission
-have their own AR scope.
+`img` ownership, and progress and meter behavior remain deferred.
 
 ## AR3 typed form control state (#1219)
 
@@ -2518,9 +2521,10 @@ have their own AR scope.
 checks and selections from the committed HTML tree. Current editable values
 and checkedness use the document input store. Diagnostics show their state
 with authored names and values redacted. AR6 adds fieldset disabled propagation.
-[AR9](platform/ar9-constraint-validation.md) covers constraint validation.
-Submission remains later AR work. Recognized input types
-outside the supported subset are represented without live values.
+[AR9](platform/ar9-constraint-validation.md) and
+[AR10](platform/ar10-native-form-submission.md) consume live state for
+validation and entry construction. Recognized input types outside the
+supported subset are represented without live values.
 
 ## AR4 native text control editing (#1220)
 
@@ -2537,10 +2541,10 @@ remain deferred.
 [AR5](platform/ar5-native-control-activation.md) adds checkbox and radio
 activation, single-select option picking, button classification, and reset
 of supported owned controls. Live results reach control diagnostics and
-retained paint invalidation. Multiple-select interaction, select picker and
-customizable select presentation, command and popover actions,
-CSS state selectors, validation, submission
-and DOM events remain deferred.
+retained paint invalidation. AR8 and AR9 project live changes into CSS
+matching and validity. Multiple-select interaction, select picker and
+customizable select presentation, command and popover actions, and DOM
+events remain deferred.
 
 ## AR6 form labels and fieldsets (#1222)
 
@@ -2593,7 +2597,8 @@ and URL-encoded POST intents. AH resolves the action against the committed
 document context. Multipart and plain-text POST, non-self browsing targets,
 legacy form encodings, implicit submission, image and file inputs,
 `dirname` entries, and textarea hard wrapping remain deferred. AR11 owns the
-document-load handoff. DOM events and full navigation/history remain open.
+[document-load handoff](platform/ar11-native-form-loading.md). DOM events
+and full navigation/history remain open.
 
 ## AR11 native submission and static document replacement (#1227)
 
@@ -2603,6 +2608,37 @@ failure, and advances the AC identity domain on replacement. AG interaction
 fixtures cover retained input and focus transitions through a successful
 submission. POST transport, additional browsing contexts, form submission
 events and full navigation/session history remain deferred.
+
+## AR12 native interaction closeout (#1228)
+
+[Milestone AR is complete](platform/ar12-native-interaction-closeout.md)
+for native no-JavaScript forms, controls, and focus in the static renderer.
+It covers committed-tree form ownership, typed control state, editing and
+activation, labels and fieldsets, sequential focus, CSS state selectors,
+scoped validity, ordered form entries, typed request preparation, same-tab
+GET loading, and retained rendering updates. Two Borrowser-only AG fixtures
+assert representative interaction and document replacement.
+
+Remaining gaps:
+
+- **Script and DOM.** JavaScript execution, DOM event dispatch, scriptable
+  form APIs, full DOM focus APIs, custom elements, and shadow DOM form
+  participation.
+- **Form semantics.** Complete ownership and constraint validation, including
+  parser-pointer-only association, `pattern`, numeric `step` and bad-input
+  state, date-like controls, custom errors, and validation UI.
+- **Submission and navigation.** Complete form encodings, including
+  multipart, plain-text, and legacy encodings, POST dispatch, implicit
+  submission, file upload, multiple browsing contexts, and full navigation
+  and session history.
+- **Input and editing.** File picker UI, autofill, password management,
+  autocomplete behavior, IME, advanced selection APIs, contenteditable
+  and document editing, drag and drop, clipboard, and complete mobile and
+  native input behavior.
+- **Control presentation and accessibility.** Select picker and listbox UI,
+  interactive multiple selection, label-driven focus transfer, full
+  platform widget theming, accessible names, and accessibility platform
+  API integration.
 
 ## AQ2 rendering environment (#1207)
 
