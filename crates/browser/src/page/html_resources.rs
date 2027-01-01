@@ -76,30 +76,37 @@ pub(super) fn collect_html_resource_references(
         let Some(value) = node.attr(attribute) else {
             continue;
         };
-        let (outcome, _base) = if value.is_empty() && kind == ResourceKind::FormAction {
-            (
-                HtmlReferenceOutcome::Resolved {
-                    address: ResourceAddress::new(addresses.document_url().clone(), kind),
-                    diagnostics: Vec::new(),
-                },
-                HtmlReferenceBase::DocumentUrl,
-            )
-        } else if value.is_empty() && kind != ResourceKind::Hyperlink {
+        let (outcome, _base) = if value.is_empty()
+            && !matches!(kind, ResourceKind::FormAction | ResourceKind::Hyperlink)
+        {
             (
                 HtmlReferenceOutcome::EmptyReference,
                 HtmlReferenceBase::Inapplicable,
             )
         } else {
-            // No universal trimming: preserve URL-parser diagnostics and the
-            // distinction between exactly empty and nonempty whitespace values.
-            let outcome = match addresses.active_base_url().resolve(value) {
+            // Preserve URL-parser diagnostics and the difference between
+            // exactly empty and nonempty whitespace values.
+            let (resolved, base) = if kind == ResourceKind::FormAction {
+                let base = if value.is_empty() {
+                    HtmlReferenceBase::DocumentUrl
+                } else {
+                    HtmlReferenceBase::ActiveDocument
+                };
+                (addresses.resolve_form_action(value), base)
+            } else {
+                (
+                    addresses.active_base_url().resolve(value),
+                    HtmlReferenceBase::ActiveDocument,
+                )
+            };
+            let outcome = match resolved {
                 Ok(parsed) => HtmlReferenceOutcome::Resolved {
                     address: ResourceAddress::new(parsed.url, kind),
                     diagnostics: parsed.diagnostics,
                 },
                 Err(failure) => HtmlReferenceOutcome::Failed(failure),
             };
-            (outcome, HtmlReferenceBase::ActiveDocument)
+            (outcome, base)
         };
         records.push(HtmlResourceReference {
             element: node.id(),

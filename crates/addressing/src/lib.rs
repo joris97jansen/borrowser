@@ -239,6 +239,13 @@ impl BrowserUrl {
         self.inner.query()
     }
 
+    /// Replace the query component, preserving the other URL components.
+    /// Use an empty string to retain an explicit empty query.
+    pub fn with_query(mut self, query: &str) -> Self {
+        self.inner.set_query(Some(query));
+        self
+    }
+
     /// Fragment without `#`; `None` and `Some("")` remain distinct.
     pub fn fragment(&self) -> Option<&str> {
         self.inner.fragment()

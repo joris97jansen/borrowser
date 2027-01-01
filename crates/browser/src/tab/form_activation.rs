@@ -1,7 +1,9 @@
 use html::internal::Id;
 
 use super::{CommittedInputDocument, Tab};
-use crate::form_controls::ControlActivation;
+use crate::form_controls::{
+    ControlActivation, ControlEffect, FormSubmissionAttempt, FormSubmissionError,
+};
 
 /// An internal native activation target from one committed tab document revision.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,10 +29,35 @@ impl Tab {
             .page
             .form_controls
             .activate(&mut self.document_input, target.node);
-        if result == ControlActivation::StateChanged {
-            self.page.invalidate_native_style();
-            self.request_input_state_paint();
+        match result {
+            ControlEffect::NoChange => ControlActivation::NoChange,
+            ControlEffect::StateChanged => {
+                self.page.invalidate_native_style();
+                self.request_input_state_paint();
+                ControlActivation::StateChanged
+            }
+            ControlEffect::Submit { form, submitter } => {
+                let outcome = self
+                    .page
+                    .dom
+                    .as_deref()
+                    .zip(self.page.addresses.as_ref())
+                    .ok_or(FormSubmissionError::DocumentUnavailable)
+                    .and_then(|(root, addresses)| {
+                        self.page.form_controls.prepare_submission(
+                            root,
+                            addresses,
+                            &self.document_input,
+                            form,
+                            submitter,
+                        )
+                    });
+                ControlActivation::Submit(Box::new(FormSubmissionAttempt {
+                    form,
+                    submitter,
+                    outcome,
+                }))
+            }
         }
-        result
     }
 }

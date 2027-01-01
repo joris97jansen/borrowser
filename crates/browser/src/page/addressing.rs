@@ -1,5 +1,7 @@
 //! Browser-owned document lifetime and HTML frozen-base processing.
-use addressing::{BrowserUrl, Origin, UrlDiagnostic, UrlFailure, UrlFailureKind, UrlParseError};
+use addressing::{
+    BrowserUrl, Origin, UrlDiagnostic, UrlFailure, UrlFailureKind, UrlParseError, UrlParseOutcome,
+};
 use html::PatchKey;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,6 +65,19 @@ impl DocumentAddressState {
             .as_ref()
             .map_or(self.fallback_base_url(), |(_, base)| &base.url)
     }
+    /// A missing action reaches this boundary as an empty string. Whitespace
+    /// goes through normal URL resolution against the active base.
+    pub(crate) fn resolve_form_action(&self, action: &str) -> Result<UrlParseOutcome, UrlFailure> {
+        if action.is_empty() {
+            Ok(UrlParseOutcome {
+                url: self.document_url().clone(),
+                diagnostics: Vec::new(),
+            })
+        } else {
+            self.active_base_url().resolve(action)
+        }
+    }
+
     pub(crate) fn selected_key(&self) -> Option<PatchKey> {
         self.selected_base.as_ref().map(|(key, _)| *key)
     }

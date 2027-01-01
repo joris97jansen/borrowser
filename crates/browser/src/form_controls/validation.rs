@@ -19,6 +19,10 @@ pub(super) struct DocumentValidity {
 }
 
 impl DocumentValidity {
+    pub(super) fn take_invalid_controls(&mut self, form: Id) -> Vec<Id> {
+        self.forms.remove(&form).unwrap_or_default()
+    }
+
     pub(super) fn selector_validity(&self, node: Id) -> Option<bool> {
         if let Some(control) = self.controls.get(&node) {
             return control.is_valid();

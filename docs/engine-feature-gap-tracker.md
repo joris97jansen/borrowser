@@ -2579,7 +2579,18 @@ Supported constraints include required values, email and absolute URL
 syntax, user-edited UTF-16 lengths and numeric bounds. Patterns, numeric
 steps and bad-input UI, date-like states, custom errors, validation events,
 validation messages and the JavaScript Constraint Validation API remain
-deferred. AR10 covers how submission uses validation results.
+deferred. [AR10](platform/ar10-native-form-submission.md) applies these
+results at the native submission boundary.
+
+## AR10 native form data and submission requests (#1226)
+
+[AR10](platform/ar10-native-form-submission.md) builds ordered entries from
+supported owned controls, applies AR9 validation and prepares HTTP(S) GET
+and URL-encoded POST intents. AH resolves the action against the committed
+document context. Multipart and plain-text POST, non-self browsing targets,
+legacy form encodings, implicit submission, image and file inputs,
+`dirname` entries, and textarea hard wrapping remain deferred. AR11 owns the
+document-load handoff. DOM events and full navigation/history remain open.
 
 ## AQ2 rendering environment (#1207)
 
