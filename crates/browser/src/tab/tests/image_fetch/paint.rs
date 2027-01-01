@@ -180,6 +180,42 @@ fn aq7_dpr_reselects_and_keeps_compatible_images() {
 }
 
 #[test]
+fn aq10_responsive_image_fixture_reselects_on_viewport_and_dpr() {
+    use std::fmt::Write as _;
+
+    let (mut tab, requests) = addressing_tab(include_str!(
+        "../../../../../conformance/fixtures/images/responsive/page.html"
+    ));
+    let ctx = Context::default();
+    let mut snapshot = String::new();
+    for (label, width, dpr, expected_requests) in [
+        (
+            "width boundary",
+            640.,
+            1.,
+            &["/shared.png", "/winner.png"][..],
+        ),
+        ("below width boundary", 639., 1., &["/late.png"]),
+        ("higher DPR", 639., 3., &["/lose.png"]),
+        ("unchanged", 639., 3., &[]),
+    ] {
+        frame_at(&mut tab, &ctx, width, dpr);
+        let mut paths: Vec<_> = take(&requests)
+            .iter()
+            .map(|req| req.original_url().path().to_owned())
+            .collect();
+        paths.sort_unstable();
+        assert_eq!(paths, expected_requests, "{label}");
+        writeln!(snapshot, "## {label}").unwrap();
+        snapshot.push_str(&tab.image_selection_debug_snapshot().unwrap());
+    }
+    assert_eq!(
+        snapshot,
+        include_str!("../../../../../conformance/fixtures/responsive/image-selection.snap")
+    );
+}
+
+#[test]
 fn aq7_rejected_first_frame_waits_for_valid_selection_facts() {
     let (mut tab, rx) = addressing_tab("<!doctype html><img srcset='small 1x, large 2x'>");
     let ctx = Context::default();

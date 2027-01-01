@@ -2447,8 +2447,7 @@ The typed numeric subset is nonnegative. Valid finite
 negative width, height, resolution and integer color values remain deferred,
 including under negation, while zero resolution is typed. Valid zero-denominator
 aspect ratios and the `resolution: infinite` keyword remain deferred, including
-under negation. Broader Media Queries Level 4 grammar, environment features and
-print rendering remain open.
+under negation. Broader Media Queries Level 4/5 grammar and features remain open.
 Dedicated semantic media-parser fuzz coverage is deferred; deterministic parser
 regressions cover the AQ3 subset.
 
@@ -2461,8 +2460,8 @@ Unestablished environments keep groups inactive. Unknown or unavailable facts
 remain indeterminate through negation. Incomplete queries fail collection.
 Browser rejects incompatible Style and selector dependencies on the next pass.
 HTML stylesheet media attributes keep AJ8 eligibility. Broader query syntax,
-viewport units in queries, finer media dependency scheduling, print
-layout and dedicated semantic media fuzzing remain deferred.
+viewport units in queries, finer media dependency scheduling, and dedicated
+semantic media fuzzing remain deferred.
 
 ## AQ5 viewport lengths (#1210)
 
@@ -2521,6 +2520,28 @@ sheet and clips the document to the visible page area. Page-break declarations
 are metadata. Multiple pages, continuation, margin boxes, running content,
 page counters, named and pseudo-pages, widows and orphans, authored canvas and
 page decoration, print UI and export remain deferred.
+
+## AQ10 responsive and print closeout (#1215)
+
+[AQ closeout](rendering/aq10-responsive-print-closeout.md) links the supported
+static responsive and single-page print foundations to AG fixture projections
+and deterministic Browser regressions. Remaining gaps include:
+
+- Complete Media Queries Level 4/5 grammar and features, including user
+  preferences, pointer and hover input capabilities, scripting, and additional
+  ranges and values. HTML stylesheet `media` admission, CSSOM media APIs,
+  JavaScript media APIs such as `matchMedia()`, and ResizeObserver remain open.
+- A complete dynamic viewport model, distinct small, large and dynamic
+  viewport units, a print page-area basis for viewport units, and browser
+  device emulation. Container queries and style queries need their own
+  containment, dependency and invalidation model.
+- Full responsive image compatibility, including broader `sizes` grammar,
+  layout-dependent `sizes=auto`, additional formats and UA selection policy.
+- Full paged media and print UI, including authored page cascade and decoration,
+  named and pseudo-pages, page counters, margin boxes and running headers or
+  footers, and print preview and export. Complete fragmentation still needs
+  page continuation, break selection with widows and orphans, page floats,
+  and repeated fixed-position content.
 
 ## AL2 box generation (#1153)
 

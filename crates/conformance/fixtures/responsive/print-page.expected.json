@@ -1,0 +1,20 @@
+{
+  "dom": { "state": "not_requested" },
+  "styles": [
+    {
+      "target": "sample",
+      "property": "background-color",
+      "value": { "state": "observed", "value": { "state": "present", "value": { "kind": "rgba8", "value": [255, 0, 0, 255] } } }
+    }
+  ],
+  "layout": {
+    "state": "observed",
+    "value": [
+      {
+        "target": "sample",
+        "value": { "state": "present", "value": [{ "left": 3.0, "top": 0.0, "right": 63.0, "bottom": 20.0 }] }
+      }
+    ]
+  },
+  "canvas": { "state": "not_requested" }
+}

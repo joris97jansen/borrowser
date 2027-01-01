@@ -1,0 +1,195 @@
+rule at(name="page") @26..126
+  page: parsed
+    @36..53 size: 400px 900px
+    @57..69 margin: 91px 91px 91px 91px
+    @73..124 ignored unsupported-margin-box
+  prelude @31..32
+    - token(whitespace) @31..32
+  block(kind=preserved:curly) @32..126
+    - token(whitespace) @33..36
+    - token(ident("size")) @36..40
+    - token(colon) @40..41
+    - token(whitespace) @41..42
+    - token(dimension(kind=integer, value="400", unit="px")) @42..47
+    - token(whitespace) @47..48
+    - token(dimension(kind=integer, value="900", unit="px")) @48..53
+    - token(semicolon) @53..54
+    - token(whitespace) @54..57
+    - token(ident("margin")) @57..63
+    - token(colon) @63..64
+    - token(whitespace) @64..65
+    - token(dimension(kind=integer, value="91", unit="px")) @65..69
+    - token(semicolon) @69..70
+    - token(whitespace) @70..73
+    - token(at-keyword("top-left")) @73..82
+    - token(whitespace) @82..83
+    - simple-block(kind=curly, text="{ content: 'ignored'; margin-left: 92px }") @83..124
+    - token(whitespace) @124..125
+
+## screen
+version: 1
+paint-artifact
+paint-tree
+box=0 node=1 anonymous=false primitives=0 children=1
+  box=1 node=3 anonymous=false primitives=0 children=1
+    box=2 node=13 anonymous=false primitives=0 children=2
+      box=3 node=14 anonymous=false primitives=1 children=0
+        primitive background rect=x=3.00 y=0.00 w=60.00 h=20.00 color=rgba(255,0,0,255)
+      box=4 node=16 anonymous=false primitives=0 children=0
+environment: generation=1
+  viewport: continuous-css-px 640x480 orientation=landscape
+  dpr: 1
+  medium: screen basis=viewport orientation=landscape
+  page-box-css-px: unavailable
+  resolution-dppx: 1
+  color-bits: unavailable
+  changed: initial
+version: 1
+layout-fragmentation
+context: continuous
+fragmentainers: 0
+box-fragment box=b0 space=document border=(x=0.00 y=0.00 w=640.00 h=40.00)
+box-fragment box=b1 space=document border=(x=0.00 y=0.00 w=640.00 h=40.00) break-before=Auto break-after=Auto break-inside=Auto
+box-fragment box=b2 space=document border=(x=0.00 y=0.00 w=640.00 h=40.00) break-before=Auto break-after=Auto break-inside=Auto
+box-fragment box=b3 space=document border=(x=3.00 y=0.00 w=60.00 h=20.00) break-before=Auto break-after=Auto break-inside=Auto
+box-fragment box=b4 space=document border=(x=0.00 y=20.00 w=640.00 h=20.00) break-before=Auto break-after=Auto break-inside=Auto
+break-opportunity between-blocks previous=b3 next=b4
+
+## print without a page box
+version: 1
+render-frame-execution-trace
+triggered-entry-points: 0
+style: phase=style kind=required-for-current-frame
+  direct-triggers: 0
+  cascaded-from: 0
+layout: phase=layout kind=required-for-current-frame
+  direct-triggers: 0
+  cascaded-from: 0
+paint: phase=paint kind=required-for-current-frame
+  direct-triggers: 0
+  cascaded-from: 0
+frame-orchestration: phase=frame-orchestration kind=required-for-current-frame
+  direct-triggers: 0
+  cascaded-from: 0
+repaint-execution: scope=document
+semantic-phase-order: style -> layout -> paint
+environment-work: update=changed pending: medium media-orientation style-requested=true
+environment-plan: layout=FullDocument paint=FullDocument
+environment-artifacts: style=FullRecompute layout=Some(Recomputed) paint=Some(Recomputed)
+environment: generation=2
+  viewport: continuous-css-px 640x480 orientation=landscape
+  dpr: 1
+  medium: print basis=page-box orientation=unavailable
+  page-box-css-px: unavailable
+  page-margins-css-px: unavailable
+  resolution-dppx: unavailable
+  color-bits: unavailable
+  changed: medium media-orientation
+
+## print without margins
+environment: generation=3
+  viewport: continuous-css-px 640x480 orientation=landscape
+  dpr: 1
+  medium: print basis=page-box orientation=landscape
+  page-box-css-px: 750x500
+  page-margins-css-px: unavailable
+  resolution-dppx: unavailable
+  color-bits: unavailable
+  changed: page-box media-orientation
+
+## print with margins
+version: 1
+paint-artifact
+page-paint background=#ffffffff box=(x=0.00 y=0.00 w=750.00 h=500.00) content-area=(x=60.00 y=20.00 w=640.00 h=450.00)
+paint-tree
+box=0 node=1 anonymous=false primitives=0 children=1
+  box=1 node=3 anonymous=false primitives=0 children=1
+    box=2 node=13 anonymous=false primitives=0 children=2
+      box=3 node=14 anonymous=false primitives=1 children=0
+        primitive background rect=x=3.00 y=0.00 w=120.00 h=20.00 color=rgba(0,128,0,255)
+      box=4 node=16 anonymous=false primitives=0 children=0
+version: 1
+render-frame-execution-trace
+triggered-entry-points: 1
+  - viewport-changed
+style: phase=style kind=materialized-from-retained-artifacts
+  direct-triggers: 0
+  cascaded-from: 0
+layout: phase=layout kind=requested
+  direct-triggers: 1
+    - viewport-changed
+  cascaded-from: 0
+paint: phase=paint kind=requested
+  direct-triggers: 0
+  cascaded-from: 1
+    - layout
+frame-orchestration: phase=frame-orchestration kind=requested
+  direct-triggers: 1
+    - viewport-changed
+  cascaded-from: 0
+repaint-execution: scope=document
+semantic-phase-order: style -> layout -> paint
+environment-work: update=changed pending: page-margins style-requested=false
+environment-plan: layout=FullDocument paint=FullDocument
+environment-artifacts: style=Reused layout=Some(Recomputed) paint=Some(Recomputed)
+environment: generation=4
+  viewport: continuous-css-px 640x480 orientation=landscape
+  dpr: 1
+  medium: print basis=page-box orientation=landscape
+  page-box-css-px: 750x500
+  page-margins-css-px: top=20 right=50 bottom=30 left=60
+  resolution-dppx: unavailable
+  color-bits: unavailable
+  changed: page-margins
+version: 1
+layout-fragmentation
+context: print-single-page
+fragmentainers: 1
+page-fragment page=1 box=(x=0.00 y=0.00 w=750.00 h=500.00) area=(x=60.00 y=20.00 w=640.00 h=450.00) breaks=metadata-only
+box-fragment box=b0 space=document border=(x=0.00 y=0.00 w=640.00 h=40.00)
+box-fragment box=b1 space=document border=(x=0.00 y=0.00 w=640.00 h=40.00) break-before=Auto break-after=Auto break-inside=Auto
+box-fragment box=b2 space=document border=(x=0.00 y=0.00 w=640.00 h=40.00) break-before=Auto break-after=Auto break-inside=Auto
+box-fragment box=b3 space=document border=(x=3.00 y=0.00 w=120.00 h=20.00) break-before=Page break-after=Right break-inside=AvoidPage
+box-fragment box=b4 space=document border=(x=0.00 y=20.00 w=640.00 h=20.00) break-before=Auto break-after=Auto break-inside=Auto
+break-opportunity between-blocks previous=b3 next=b4
+
+## unchanged print
+version: 1
+render-frame-execution-trace
+triggered-entry-points: 0
+style: phase=style kind=materialized-from-retained-artifacts
+  direct-triggers: 0
+  cascaded-from: 0
+layout: phase=layout kind=materialized-from-retained-artifacts
+  direct-triggers: 0
+  cascaded-from: 0
+paint: phase=paint kind=materialized-from-retained-artifacts
+  direct-triggers: 0
+  cascaded-from: 0
+frame-orchestration: phase=frame-orchestration kind=required-for-current-frame
+  direct-triggers: 0
+  cascaded-from: 0
+repaint-execution: scope=document
+semantic-phase-order: style -> layout -> paint
+environment-work: update=no-op pending: none style-requested=false
+environment-plan: layout=ReuseRetained paint=ReuseRetained
+environment-artifacts: style=Reused layout=Some(Reused) paint=Some(Reused)
+environment: generation=4
+  viewport: continuous-css-px 640x480 orientation=landscape
+  dpr: 1
+  medium: print basis=page-box orientation=landscape
+  page-box-css-px: 750x500
+  page-margins-css-px: top=20 right=50 bottom=30 left=60
+  resolution-dppx: unavailable
+  color-bits: unavailable
+  changed: page-margins
+
+## back to screen
+environment: generation=5
+  viewport: continuous-css-px 640x480 orientation=landscape
+  dpr: 1
+  medium: screen basis=viewport orientation=landscape
+  page-box-css-px: unavailable
+  resolution-dppx: 1
+  color-bits: unavailable
+  changed: medium page-box page-margins

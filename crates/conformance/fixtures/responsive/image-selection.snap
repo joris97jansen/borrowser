@@ -1,0 +1,80 @@
+## width boundary
+ImageSelection v1 {
+  img[0] picture=None source-prefix=0 src=Present/Selected/resolved/Image/Supported srcset=missing sizes=missing width=missing height=missing outcome=selected source=ImgSrc/0 candidate=None density=one address=resolved/Image/Supported ah-events=0
+  img[1] picture=None source-prefix=0 src=Missing/Missing/inapplicable srcset=present sizes=missing width=missing height=missing outcome=selected source=ImgSrcset/1 candidate=Some(0) density=above-one address=resolved/Image/Supported ah-events=0 target=screen query-box=Some((640.0, 480.0)) dpr=1.0
+    occurrence[1] candidate[0] decision=Selected descriptor=density address=resolved/Image/Supported
+    occurrence[1] candidate[1] decision=DensityRejected descriptor=density address=resolved/Image/Supported
+    occurrence[1] candidate[2] decision=DensityRejected descriptor=density address=resolved/Image/Supported
+  source[2] picture=7 source-order=0 srcset=present sizes=missing width=missing height=missing outcome=mime-ineligible media=None type=Some(Unsupported)
+    occurrence[2] candidate[0] decision=Unconsidered descriptor=omitted address=resolved/Image/Supported
+  source[3] picture=7 source-order=1 srcset=present sizes=missing width=missing height=missing outcome=media-deferred media=Some(Evaluated(MediaEvaluation { result: Unknown, reason: Some(UnknownFeature) })) type=None media-diagnostics=1
+    occurrence[3] candidate[0] decision=Unconsidered descriptor=omitted address=resolved/Image/Supported
+  source[4] picture=7 source-order=2 srcset=present sizes=present width=present height=missing outcome=eligible media=Some(Evaluated(MediaEvaluation { result: True, reason: None })) type=Some(Png) source-size=Arm(0)/Some(2.0) skipped=0
+    occurrence[4] candidate[0] decision=Selected descriptor=width address=resolved/Image/Supported
+  source[5] picture=7 source-order=3 srcset=present sizes=missing width=missing height=missing outcome=unconsidered-after-earlier-source media=None type=None
+    occurrence[5] candidate[0] decision=Unconsidered descriptor=omitted address=resolved/Image/Supported
+  img[6] picture=Some(7) source-prefix=4 src=Present/Unconsidered/resolved/Image/Supported srcset=missing sizes=missing width=missing height=present outcome=selected source=PictureSource/4 candidate=Some(0) density=one address=resolved/Image/Supported ah-events=0 target=screen query-box=Some((640.0, 480.0)) dpr=1.0 source-size=Arm(0)/Some(2.0) skipped=0
+  availability=committed semantic-complete=true formatting-complete=true
+  base=fallback owners=3 unissued-jobs=3 sources-evaluated=3 entries-inspected=6 fallback-inspections=2 ranks=7 rank-visits=5
+  rows=14/14 diagnostics=0/0 structural-omission=None diagnostic-omission=false
+}
+## below width boundary
+ImageSelection v1 {
+  img[0] picture=None source-prefix=0 src=Present/Selected/resolved/Image/Supported srcset=missing sizes=missing width=missing height=missing outcome=selected source=ImgSrc/0 candidate=None density=one address=resolved/Image/Supported ah-events=0
+  img[1] picture=None source-prefix=0 src=Missing/Missing/inapplicable srcset=present sizes=missing width=missing height=missing outcome=selected source=ImgSrcset/1 candidate=Some(0) density=above-one address=resolved/Image/Supported ah-events=0 target=screen query-box=Some((639.0, 480.0)) dpr=1.0
+    occurrence[1] candidate[0] decision=Selected descriptor=density address=resolved/Image/Supported
+    occurrence[1] candidate[1] decision=DensityRejected descriptor=density address=resolved/Image/Supported
+    occurrence[1] candidate[2] decision=DensityRejected descriptor=density address=resolved/Image/Supported
+  source[2] picture=7 source-order=0 srcset=present sizes=missing width=missing height=missing outcome=mime-ineligible media=None type=Some(Unsupported)
+    occurrence[2] candidate[0] decision=Unconsidered descriptor=omitted address=resolved/Image/Supported
+  source[3] picture=7 source-order=1 srcset=present sizes=missing width=missing height=missing outcome=media-deferred media=Some(Evaluated(MediaEvaluation { result: Unknown, reason: Some(UnknownFeature) })) type=None media-diagnostics=1
+    occurrence[3] candidate[0] decision=Unconsidered descriptor=omitted address=resolved/Image/Supported
+  source[4] picture=7 source-order=2 srcset=present sizes=present width=present height=missing outcome=media-ineligible media=Some(Evaluated(MediaEvaluation { result: False, reason: None })) type=None
+    occurrence[4] candidate[0] decision=Unconsidered descriptor=width address=resolved/Image/Supported
+  source[5] picture=7 source-order=3 srcset=present sizes=missing width=missing height=missing outcome=eligible media=Some(Missing) type=Some(Missing)
+    occurrence[5] candidate[0] decision=Selected descriptor=omitted address=resolved/Image/Supported
+  img[6] picture=Some(7) source-prefix=4 src=Present/Unconsidered/resolved/Image/Supported srcset=missing sizes=missing width=missing height=present outcome=selected source=PictureSource/5 candidate=Some(0) density=one address=resolved/Image/Supported ah-events=0 target=screen query-box=Some((639.0, 480.0)) dpr=1.0
+  availability=committed semantic-complete=true formatting-complete=true
+  base=fallback owners=3 unissued-jobs=3 sources-evaluated=4 entries-inspected=6 fallback-inspections=2 ranks=7 rank-visits=5
+  rows=14/14 diagnostics=0/0 structural-omission=None diagnostic-omission=false
+}
+## higher DPR
+ImageSelection v1 {
+  img[0] picture=None source-prefix=0 src=Present/Selected/resolved/Image/Supported srcset=missing sizes=missing width=missing height=missing outcome=selected source=ImgSrc/0 candidate=None density=one address=resolved/Image/Supported ah-events=0
+  img[1] picture=None source-prefix=0 src=Missing/Missing/inapplicable srcset=present sizes=missing width=missing height=missing outcome=selected source=ImgSrcset/1 candidate=Some(1) density=above-one address=resolved/Image/Supported ah-events=0 target=screen query-box=Some((639.0, 480.0)) dpr=3.0
+    occurrence[1] candidate[0] decision=DensityRejected descriptor=density address=resolved/Image/Supported
+    occurrence[1] candidate[1] decision=Selected descriptor=density address=resolved/Image/Supported
+    occurrence[1] candidate[2] decision=DensityRejected descriptor=density address=resolved/Image/Supported
+  source[2] picture=7 source-order=0 srcset=present sizes=missing width=missing height=missing outcome=mime-ineligible media=None type=Some(Unsupported)
+    occurrence[2] candidate[0] decision=Unconsidered descriptor=omitted address=resolved/Image/Supported
+  source[3] picture=7 source-order=1 srcset=present sizes=missing width=missing height=missing outcome=media-deferred media=Some(Evaluated(MediaEvaluation { result: Unknown, reason: Some(UnknownFeature) })) type=None media-diagnostics=1
+    occurrence[3] candidate[0] decision=Unconsidered descriptor=omitted address=resolved/Image/Supported
+  source[4] picture=7 source-order=2 srcset=present sizes=present width=present height=missing outcome=media-ineligible media=Some(Evaluated(MediaEvaluation { result: False, reason: None })) type=None
+    occurrence[4] candidate[0] decision=Unconsidered descriptor=width address=resolved/Image/Supported
+  source[5] picture=7 source-order=3 srcset=present sizes=missing width=missing height=missing outcome=eligible media=Some(Missing) type=Some(Missing)
+    occurrence[5] candidate[0] decision=Selected descriptor=omitted address=resolved/Image/Supported
+  img[6] picture=Some(7) source-prefix=4 src=Present/Unconsidered/resolved/Image/Supported srcset=missing sizes=missing width=missing height=present outcome=selected source=PictureSource/5 candidate=Some(0) density=one address=resolved/Image/Supported ah-events=0 target=screen query-box=Some((639.0, 480.0)) dpr=3.0
+  availability=committed semantic-complete=true formatting-complete=true
+  base=fallback owners=3 unissued-jobs=3 sources-evaluated=4 entries-inspected=6 fallback-inspections=2 ranks=7 rank-visits=5
+  rows=14/14 diagnostics=0/0 structural-omission=None diagnostic-omission=false
+}
+## unchanged
+ImageSelection v1 {
+  img[0] picture=None source-prefix=0 src=Present/Selected/resolved/Image/Supported srcset=missing sizes=missing width=missing height=missing outcome=selected source=ImgSrc/0 candidate=None density=one address=resolved/Image/Supported ah-events=0
+  img[1] picture=None source-prefix=0 src=Missing/Missing/inapplicable srcset=present sizes=missing width=missing height=missing outcome=selected source=ImgSrcset/1 candidate=Some(1) density=above-one address=resolved/Image/Supported ah-events=0 target=screen query-box=Some((639.0, 480.0)) dpr=3.0
+    occurrence[1] candidate[0] decision=DensityRejected descriptor=density address=resolved/Image/Supported
+    occurrence[1] candidate[1] decision=Selected descriptor=density address=resolved/Image/Supported
+    occurrence[1] candidate[2] decision=DensityRejected descriptor=density address=resolved/Image/Supported
+  source[2] picture=7 source-order=0 srcset=present sizes=missing width=missing height=missing outcome=mime-ineligible media=None type=Some(Unsupported)
+    occurrence[2] candidate[0] decision=Unconsidered descriptor=omitted address=resolved/Image/Supported
+  source[3] picture=7 source-order=1 srcset=present sizes=missing width=missing height=missing outcome=media-deferred media=Some(Evaluated(MediaEvaluation { result: Unknown, reason: Some(UnknownFeature) })) type=None media-diagnostics=1
+    occurrence[3] candidate[0] decision=Unconsidered descriptor=omitted address=resolved/Image/Supported
+  source[4] picture=7 source-order=2 srcset=present sizes=present width=present height=missing outcome=media-ineligible media=Some(Evaluated(MediaEvaluation { result: False, reason: None })) type=None
+    occurrence[4] candidate[0] decision=Unconsidered descriptor=width address=resolved/Image/Supported
+  source[5] picture=7 source-order=3 srcset=present sizes=missing width=missing height=missing outcome=eligible media=Some(Missing) type=Some(Missing)
+    occurrence[5] candidate[0] decision=Selected descriptor=omitted address=resolved/Image/Supported
+  img[6] picture=Some(7) source-prefix=4 src=Present/Unconsidered/resolved/Image/Supported srcset=missing sizes=missing width=missing height=present outcome=selected source=PictureSource/5 candidate=Some(0) density=one address=resolved/Image/Supported ah-events=0 target=screen query-box=Some((639.0, 480.0)) dpr=3.0
+  availability=committed semantic-complete=true formatting-complete=true
+  base=fallback owners=3 unissued-jobs=3 sources-evaluated=4 entries-inspected=6 fallback-inspections=2 ranks=7 rank-visits=5
+  rows=14/14 diagnostics=0/0 structural-omission=None diagnostic-omission=false
+}

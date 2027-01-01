@@ -1,0 +1,14 @@
+{
+  "id": "responsive/print-page",
+  "input": "print-page.html",
+  "requires_javascript": false,
+  "classification": { "kind": "runnable" },
+  "observations": {
+    "styles": [
+      { "target": "sample", "property": "background-color", "selection": { "kind": "compare" } }
+    ],
+    "layout": { "kind": "compare", "targets": ["sample"] }
+  },
+  "expectation": { "kind": "match" },
+  "expected": { "kind": "projection", "path": "print-page.expected.json" }
+}

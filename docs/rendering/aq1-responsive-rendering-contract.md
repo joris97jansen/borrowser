@@ -240,27 +240,14 @@ output where supported. Preserve stable source and fragment order, bound
 and redact diagnostics, and identify omissions. These snapshots are
 internal regression contracts. They have no public API or rendering authority.
 
-AG is the conformance harness for responsive and print fixtures. Its
-[current inputs](../../crates/conformance/src/environment.rs) specify
-640 × 480 CSS px. [AG2 capture](../conformance/ag2-local-chromium-capture.md)
-uses unit device and page scale. [AG5 projections](../conformance/ag5-phase-comparison-projections.md)
-distinguish client and configured dimensions. The fixed block geometry
-cases exclude viewport-dependent sizes, and viewport-dependent font sizing
-is unsupported in the style projection.
-[AJ10 assembly](../platform/aj10-static-page-assembly-closeout.md)
-checks accepted layout and artifact widths and records pixel scale.
-Height is a request, without an accepted layout-height observation.
-The [existing media fixture](../../crates/conformance/fixtures/assembly/unsupported-media/page.expected.json)
-expects explicit `all` to remain `media-deferred`.
-
-Future paired fixtures should vary one environment fact at a time for
-the same document and assert the resulting participation, computed values,
-geometry, image decisions or page output against independent expectations.
-Adding a fixture does not automatically change
-[AG8's reviewed suites](../conformance/ag8-deterministic-reporting-and-suites.md).
-Unsupported, incomplete and expected-failure results remain
-distinct from passes. Current captures establish no general responsive
-or print coverage.
+The [AQ10 closeout](aq10-responsive-print-closeout.md#ag-fixtures-and-internal-snapshots)
+maps these observations to AG fixtures and Browser regressions. The shared
+phase runner uses its [fixed screen inputs](../../crates/conformance/src/environment.rs)
+and [AG5 projections](../conformance/ag5-phase-comparison-projections.md).
+The paired local regressions vary environment facts on retained documents and
+assert viewport-unit resolution, responsive geometry and image selection,
+invalidation, page fragments, and Paint. AG8's reviewed suites keep their
+existing membership. [Fixture commands](../../crates/conformance/README.md#aq10-responsive-and-print-fixtures)
 
 ## Exclusions
 
