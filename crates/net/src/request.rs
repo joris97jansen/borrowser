@@ -2,8 +2,12 @@
 use addressing::{BrowserUrl, Origin, ResourceAddress, ResourceIdentityKey, ResourceKind};
 use core_types::{RequestId, ResourceKind as ExecutionRoute};
 use std::fmt;
+use std::time::UNIX_EPOCH;
 
-use crate::{HeaderError, HttpHeaders};
+use crate::{
+    HeaderError, HttpHeaders, NetworkPartitionKey, StorageContext, StorageKey,
+    StorageRequestContext,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RequestMethod {
@@ -60,6 +64,7 @@ pub struct FetchRequest {
     initiator_url: Option<BrowserUrl>,
     requesting_origin: Option<Origin>,
     redirect_policy: RedirectPolicy,
+    storage: Option<(StorageContext, StorageRequestContext)>,
 }
 
 impl FetchRequest {
@@ -120,7 +125,61 @@ impl FetchRequest {
             initiator_url,
             requesting_origin,
             redirect_policy: RedirectPolicy::Follow,
+            storage: None,
         })
+    }
+
+    /// Attach the Browser-selected namespace and top-level context at issuance.
+    pub fn with_storage_context(
+        mut self,
+        storage: StorageContext,
+        context: StorageRequestContext,
+    ) -> Self {
+        self.storage = Some((storage, context));
+        self
+    }
+
+    pub fn storage_context(&self) -> Option<&StorageContext> {
+        self.storage.as_ref().map(|(storage, _)| storage)
+    }
+
+    pub fn network_partition_key(&self) -> Option<NetworkPartitionKey> {
+        let (storage, context) = self.storage.as_ref()?;
+        if !matches!(self.current_url.scheme(), "http" | "https") {
+            return None;
+        }
+        let top_level = match context {
+            StorageRequestContext::TopLevelNavigation => self.current_url.url_origin(),
+            StorageRequestContext::TopLevelDocument => self.requesting_origin.as_ref()?.clone(),
+        };
+        NetworkPartitionKey::new(storage.boundary().clone(), top_level)
+    }
+
+    pub fn storage_key(&self) -> Option<StorageKey> {
+        StorageKey::new(self.network_partition_key()?, self.current_url.url_origin())
+    }
+
+    /// Internal diagnostic. Origin Debug redacts host values and opaque identity.
+    pub fn storage_debug_snapshot(&self) -> String {
+        let Some((storage, context)) = &self.storage else {
+            return "storage boundary=unavailable".into();
+        };
+        let boundary = storage.boundary();
+        let clock = storage.clock_kind();
+        let key = self.storage_key();
+        let partition = key.as_ref().map(StorageKey::partition);
+        let same_origin_as_top_level = key
+            .as_ref()
+            .map(|key| key.origin() == key.partition().top_level_origin());
+        let (sign, offset) = match storage.now().duration_since(UNIX_EPOCH) {
+            Ok(offset) => ("", offset),
+            Err(error) => ("-", error.duration()),
+        };
+        format!(
+            "storage boundary={boundary:?}\ncontext={context:?}\nnetwork_partition_key={partition:?}\nstorage_key={key:?}\nsame_origin_as_top_level={same_origin_as_top_level:?}\nclock={clock} unix_time={sign}{}.{:09}",
+            offset.as_secs(),
+            offset.subsec_nanos()
+        )
     }
 
     pub fn address(&self) -> &ResourceAddress {

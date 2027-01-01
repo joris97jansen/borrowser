@@ -1,5 +1,6 @@
 use crate::BrowserUrl;
 use std::fmt;
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 /// An immutable tuple or opaque origin. Equality means same-origin, not URL
@@ -73,6 +74,13 @@ impl Origin {
         matches!(self.kind, OriginKind::Opaque(_))
     }
 
+    pub fn scheme(&self) -> Option<&str> {
+        match &self.kind {
+            OriginKind::Tuple { scheme, .. } => Some(scheme),
+            OriginKind::Opaque(_) => None,
+        }
+    }
+
     /// Compare normalized tuple components or shared opaque identity.
     pub fn is_same_origin(&self, other: &Self) -> bool {
         match (&self.kind, &other.kind) {
@@ -119,6 +127,20 @@ impl PartialEq for Origin {
 }
 
 impl Eq for Origin {}
+
+impl Hash for Origin {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        std::mem::discriminant(&self.kind).hash(state);
+        match &self.kind {
+            OriginKind::Tuple { scheme, host, port } => {
+                scheme.hash(state);
+                host.hash(state);
+                port.hash(state);
+            }
+            OriginKind::Opaque(identity) => Arc::as_ptr(identity).hash(state),
+        }
+    }
+}
 
 impl fmt::Debug for Origin {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

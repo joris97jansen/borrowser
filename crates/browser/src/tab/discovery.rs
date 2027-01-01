@@ -241,5 +241,11 @@ impl Tab {
                 .as_ref()
                 .map(|state| state.document_origin().clone()),
         )
+        .map(|request| {
+            request.with_storage_context(
+                self.storage_session.capture(),
+                net::StorageRequestContext::TopLevelDocument,
+            )
+        })
     }
 }

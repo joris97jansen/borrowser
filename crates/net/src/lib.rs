@@ -22,6 +22,7 @@ mod policy;
 mod redirect;
 mod request;
 mod response;
+mod storage;
 mod stream;
 mod tls;
 
@@ -36,6 +37,10 @@ pub use policy::{HttpClientPolicy, HttpTimeoutPolicy, TlsTrustStore};
 pub use redirect::{RedirectError, RedirectHop};
 pub use request::{FetchRequest, RedirectPolicy, RequestAdmissionError, RequestMethod};
 pub use response::{HttpStatus, HttpStatusClass, NetworkResponseInfo, ResponseAdmissionError};
+pub use storage::{
+    ClockAdvanceError, NetworkPartitionKey, StorageBoundary, StorageContext, StorageKey,
+    StorageMode, StorageProfileId, StorageRequestContext, StorageSession,
+};
 
 #[cfg(test)]
 mod tests;

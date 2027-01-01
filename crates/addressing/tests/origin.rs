@@ -1,7 +1,18 @@
 use addressing::{BrowserUrl, Origin};
+use std::collections::HashSet;
 
 fn origin(input: &str) -> Origin {
     BrowserUrl::parse(input).unwrap().url.url_origin()
+}
+
+#[test]
+fn hashing_preserves_tuple_equality_and_opaque_identity() {
+    let tuple = origin("https://EXAMPLE.test:443/a");
+    let opaque = origin("file:///tmp/a");
+    let origins = HashSet::from([tuple, opaque.clone()]);
+    assert!(origins.contains(&origin("https://example.test/b")));
+    assert!(origins.contains(&opaque));
+    assert!(!origins.contains(&origin("file:///tmp/a")));
 }
 
 #[test]

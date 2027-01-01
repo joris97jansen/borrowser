@@ -45,6 +45,9 @@ Missing context or an opaque origin's display string must never silently select
 a shared namespace. [AH origins](ah5-origin-representation-and-same-origin.md) ·
 [AH resource identities](ah6-resource-addresses-and-identity-keys.md)
 
+[AT2](at2-storage-boundaries-and-time.md) defines the implemented session
+identity, top-level origin partition, request handoff, and storage clock.
+
 ## Handoffs and operating invariants
 
 ### Request, credentials, and redirects

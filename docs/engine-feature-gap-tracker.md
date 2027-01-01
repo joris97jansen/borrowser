@@ -662,6 +662,14 @@ Notes:
 
 ## Browser Runtime / Platform
 
+AT2 (#1242) introduces [session-scoped storage keys, network partitions and
+explicit time](platform/at2-storage-boundaries-and-time.md) for Browser-issued
+Fetch requests. Partitioning uses the exact top-level HTTP(S) origin. A fixed
+clock and namespace reset support deterministic tests. Cache and cookie policy,
+retired-entry cleanup, quotas, eviction and disk persistence remain later AT
+work. Schemeful registrable-domain sites, nested context partitioning, profile
+UI and web storage APIs are still deferred.
+
 AJ4 implementation candidate (#1135):
 
 [Document character decoding](platform/aj4-document-character-decoding.md) selects

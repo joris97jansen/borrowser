@@ -287,6 +287,8 @@ fn ai2_production_subresources_and_link_capture_actual_source_context() {
             "file:///fixture/document.html"
         );
         assert_eq!(request.requesting_origin(), Some(&origin));
+        assert!(request.storage_key().is_none());
+        assert!(request.storage_context().is_some());
         assert_eq!(request.original_url().fragment(), Some("source"));
         assert_eq!(
             request.request_id(),
@@ -329,6 +331,89 @@ fn ai2_production_subresources_and_link_capture_actual_source_context() {
         "file:///fixture/document.html"
     );
     assert_eq!(request.requesting_origin(), Some(&origin));
+    assert_eq!(
+        request.network_partition_key().unwrap().top_level_origin(),
+        &BrowserUrl::parse("https://target.test/")
+            .unwrap()
+            .url
+            .url_origin()
+    );
+}
+
+#[test]
+fn at2_subresource_issuance_uses_committed_origin_and_effective_resource_origin() {
+    let markup = "\
+        <!doctype html><base href='https://cdn.test/'>\
+        <link rel=stylesheet href='https://page.test/page.css'>\
+        <img src='hero.png'>";
+    let (_, commands) = addressing_tab_with_response_url(
+        markup,
+        "https://redirect.test/start",
+        "https://page.test/document",
+    );
+    let top_level = BrowserUrl::parse("https://page.test/")
+        .unwrap()
+        .url
+        .url_origin();
+    let cdn = BrowserUrl::parse("https://cdn.test/")
+        .unwrap()
+        .url
+        .url_origin();
+    let (mut stylesheet, mut image) = (None, None);
+    for command in commands.try_iter() {
+        if let CoreCommand::FetchStream { request, kind, .. } = command {
+            match kind {
+                Route::Css => assert!(stylesheet.replace(request.storage_key().unwrap()).is_none()),
+                Route::Image => assert!(image.replace(request.storage_key().unwrap()).is_none()),
+                Route::Html => panic!("unexpected document fetch"),
+            }
+        }
+    }
+    let stylesheet = stylesheet.expect("stylesheet issuance");
+    let image = image.expect("image issuance");
+    assert_eq!(stylesheet.partition(), image.partition());
+    assert_eq!(image.partition().top_level_origin(), &top_level);
+    assert_eq!(stylesheet.origin(), &top_level);
+    assert_eq!(image.origin(), &cdn);
+    assert_ne!(stylesheet, image);
+}
+
+#[test]
+fn at2_reset_changes_new_navigation_namespace_and_clock_for_all_session_tabs() {
+    use net::{StorageMode, StorageProfileId, StorageSession};
+    use std::time::{Duration, UNIX_EPOCH};
+
+    let session =
+        StorageSession::with_fixed_clock(StorageProfileId(9), StorageMode::Ephemeral, UNIX_EPOCH);
+    let (tx, rx) = mpsc::channel();
+    let mut first = Tab::with_storage_session(1, session.clone());
+    let mut second = Tab::with_storage_session(2, session.clone());
+    first.set_bus_sender(tx.clone());
+    second.set_bus_sender(tx);
+    let navigate = |tab: &mut Tab| {
+        tab.navigate_to_new("https://page.test/".into()).unwrap();
+        rx.try_iter()
+            .find_map(|command| match command {
+                CoreCommand::FetchStream {
+                    request,
+                    kind: Route::Html,
+                    ..
+                } => Some(request),
+                _ => None,
+            })
+            .unwrap()
+    };
+
+    let previous = navigate(&mut first);
+    assert_eq!(navigate(&mut second).storage_key(), previous.storage_key());
+    let current = session.advance_clock(Duration::from_secs(60)).unwrap();
+    assert_eq!(previous.storage_context().unwrap().now(), current);
+    session.reset();
+    let next = navigate(&mut first);
+    assert_eq!(navigate(&mut second).storage_key(), next.storage_key());
+    assert_ne!(next.storage_key(), previous.storage_key());
+    assert_eq!(next.storage_context().unwrap().now(), UNIX_EPOCH);
+    assert_eq!(previous.storage_context().unwrap().now(), current);
 }
 
 #[test]
