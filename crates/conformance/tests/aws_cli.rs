@@ -165,3 +165,29 @@ fn ak10_exact_aws_comparison_is_local_only() {
         "unsupported"
     );
 }
+
+#[test]
+fn ar11_exact_aws_comparison_is_local_only() {
+    let output = Command::new(env!("CARGO_BIN_EXE_borrowser-conformance"))
+        .args(["--compare-aws", "interaction/submission"])
+        .env("AWS_CONFIG_FILE", "/must/not/read")
+        .env("AWS_SHARED_CREDENTIALS_FILE", "/must/not/read")
+        .output()
+        .unwrap();
+    assert_eq!(
+        output.status.code(),
+        Some(3),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["summary"]["executed_documents"], 0);
+    assert_eq!(
+        report["cases"][0]["borrowser_expectation"]["status"],
+        "PASS"
+    );
+    assert_eq!(
+        report["cases"][0]["coverage"]["chromium"]["state"],
+        "unsupported"
+    );
+}

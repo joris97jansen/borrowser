@@ -34,11 +34,20 @@ struct FixtureMetadata {
     networking: Option<networking_input::NetworkingCase>,
     assembly: Option<AssemblyMetadata>,
     images: Option<Images>,
+    interaction: Option<InteractionMetadata>,
     expectation: Option<ExpectationMetadata>,
     expected: Option<ExpectedMetadata>,
     provenance: Option<external::Provenance>,
     upstream_assertion: Option<external::UpstreamAssertion>,
     relationship: Option<external::Relationship>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InteractionMetadata {
+    document: String,
+    commands: Vec<serde_json::Value>,
+    response: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -65,6 +74,7 @@ enum ExpectedMetadata {
     Networking { path: String },
     Assembly { path: String },
     Images { path: String },
+    Interaction { path: String },
 }
 
 #[derive(Deserialize)]
@@ -358,6 +368,15 @@ pub fn generate(manifest_dir: &Path) -> Result<String, String> {
             {
                 return Err("images root mismatch".into());
             }
+            let is_interaction = path.starts_with("interaction/");
+            if is_interaction != metadata.interaction.is_some()
+                || is_interaction != metadata.id.starts_with("interaction/")
+            {
+                return Err("interaction root mismatch".into());
+            }
+            if let Some(case) = &metadata.interaction {
+                return compile_interaction(&root, path, &metadata, case, &files);
+            }
             if let Some(case) = &metadata.images {
                 return compile_images(&root, path, &metadata, case, &files, &bytes);
             }
@@ -538,7 +557,8 @@ pub fn generate(manifest_dir: &Path) -> Result<String, String> {
                                 ExpectedMetadata::Addressing { .. }
                                 | ExpectedMetadata::Networking { .. }
                                 | ExpectedMetadata::Images { .. }
-                                | ExpectedMetadata::Assembly { .. } => {
+                                | ExpectedMetadata::Assembly { .. }
+                                | ExpectedMetadata::Interaction { .. } => {
                                     return Err(
                                         "addressing expectation requires addressing input".into()
                                     );
@@ -632,6 +652,7 @@ pub fn generate(manifest_dir: &Path) -> Result<String, String> {
             || path.ends_with(".css")
             || path.ends_with(".expected.json")
             || path.ends_with(".assembly.snap")
+            || path.ends_with(".interaction.snap")
             || (path.starts_with("images/") && !path.ends_with(".fixture.json")))
             && !referenced.contains(path)
         {
@@ -866,6 +887,72 @@ enum AssemblyRoute {
         status: u16,
         location: String,
     },
+}
+
+fn compile_interaction(
+    root: &Path,
+    path: &str,
+    metadata: &FixtureMetadata,
+    case: &InteractionMetadata,
+    files: &BTreeSet<String>,
+) -> Result<(String, String, Vec<String>), String> {
+    if metadata.requires_javascript
+        || metadata.input.is_some()
+        || metadata.observations.is_some()
+        || metadata.addressing.is_some()
+        || metadata.networking.is_some()
+        || metadata.assembly.is_some()
+        || metadata.images.is_some()
+        || metadata.provenance.is_some()
+        || metadata.upstream_assertion.is_some()
+        || metadata.relationship.is_some()
+        || !matches!(metadata.classification, ClassificationMetadata::Runnable {})
+        || !matches!(metadata.expectation, Some(ExpectationMetadata::Match {}))
+    {
+        return Err("invalid interaction declaration".into());
+    }
+    let Some(ExpectedMetadata::Interaction { path: snapshot }) = &metadata.expected else {
+        return Err("interaction snapshot required".into());
+    };
+    let mut references = Vec::new();
+    let mut asset = |name: &str, suffix: &str, limit: usize, text: bool| {
+        let p = reference(path, name, files)?;
+        if !p.ends_with(suffix) {
+            return Err(format!("invalid interaction asset {name:?}"));
+        }
+        let bytes = bounds::read(&root.join(&p), limit)?;
+        std::str::from_utf8(&bytes).map_err(|_| "interaction asset must be UTF-8")?;
+        let source = embedded(&p, text);
+        references.push(p);
+        Ok(source)
+    };
+    let html = asset(&case.document, ".html", 16 * 1024, false)?;
+    let response = match &case.response {
+        Some(name) => format!("Some({})", asset(name, ".html", 16 * 1024, false)?),
+        None => "None".into(),
+    };
+    let expected = asset(snapshot, ".interaction.snap", 64 * 1024, true)?;
+    let commands = serde_json::to_string(&case.commands).map_err(|e| e.to_string())?;
+    if commands.len() > 4096 {
+        return Err("interaction command budget exceeded".into());
+    }
+    let id = &metadata.id;
+    Ok((
+        id.clone(),
+        format!(
+            "Fixture {{ id: TestId({id:?}),
+            input: crate::model::FixtureInput::Interaction(crate::interaction::Input {{
+                html: {html}, commands: {commands:?}, response: {response}
+            }}),
+            upstream: None, metadata_source: {:?}, requires_javascript: false,
+            kind: FixtureKind::Runnable {{ checks: Checks::Independent(IndependentExpectation {{
+                expected: Expected::Interaction({expected}), disposition: Expectation::Match
+            }}) }}
+        }}",
+            format!("fixtures/{path}"),
+        ),
+        references,
+    ))
 }
 
 fn compile_assembly(

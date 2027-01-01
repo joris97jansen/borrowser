@@ -95,8 +95,8 @@ generates target/execution fields, including Host, configured User-Agent and gzi
 negotiation; the admitted list is not a full wire capture.
 
 `FetchRequest::validate_route` admits Document/Hyperlink → Html, Stylesheet → Css,
-and Image → Image. Font/Media/Script/FormAction/Unknown purpose is representable
-metadata, not an executable route. [`CoreCommand::try_fetch_stream`](../../crates/bus/src/lib.rs)
+and Image → Image. [AR11](ar11-native-form-loading.md) adds HTTP(S) GET
+FormAction → Html. Font/Media/Script/Unknown remain metadata-only purposes. [`CoreCommand::try_fetch_stream`](../../crates/bus/src/lib.rs)
 additionally requires a stylesheet slot only for Css. Runtime repeats shared
 validation before creating cancellation/worker state. Requests cross the bus as
 owned typed values, not a parallel public raw-string Fetch API.

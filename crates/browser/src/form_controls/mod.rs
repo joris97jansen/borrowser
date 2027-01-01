@@ -17,8 +17,8 @@ pub(crate) use seed::reconcile_input_state_from_dom;
 pub use seed::seed_input_state_from_dom;
 pub(crate) use selector_state::ControlSelectorState;
 pub use submission::{
-    ControlActivation, FormSubmissionAttempt, FormSubmissionError, NativeFormRequest,
-    NativeFormSubmission,
+    ControlActivation, FormSubmissionAttempt, FormSubmissionError, FormSubmissionHandoff,
+    NativeFormRequest, NativeFormSubmission,
 };
 pub use text_edit::TextEditError;
 

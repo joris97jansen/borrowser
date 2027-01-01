@@ -813,3 +813,35 @@ fn ak10_images_comparison_reports_unsupported_chromium() {
         assert!(case.get("captures").is_none());
     }
 }
+
+#[test]
+fn ar11_interaction_comparison_matches_authored_snapshots_without_chromium() {
+    let mut authored =
+        ag7::declarations(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures"));
+    authored.retain(|_, fixture| !fixture["interaction"].is_null());
+    let result = command()
+        .args(["--suite", "interaction"])
+        .env_remove("BORROWSER_CHROMIUM_EXECUTABLE")
+        .output()
+        .unwrap();
+    assert_eq!(
+        result.status.code(),
+        Some(3),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let report: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(report["summary"]["executed_documents"], 0);
+    let cases = report["cases"].as_array().unwrap();
+    assert_eq!(cases.len(), 2);
+    assert!(
+        cases
+            .iter()
+            .map(|case| case["test_id"].as_str().unwrap())
+            .eq(authored.keys().map(String::as_str)),
+        "exact interaction fixture order"
+    );
+    for (case, fixture) in cases.iter().zip(authored.values()) {
+        ag7::assert_interaction_case(case, &fixture["authored_expected"]);
+    }
+}

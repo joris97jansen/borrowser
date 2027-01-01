@@ -45,8 +45,9 @@ The current URL is the initial attempt; hidden legacy backend redirects are not
 observable request-state transitions. AI5/AI6 own that evolution.
 
 AH purpose remains producer knowledge, not runtime routing or a general Fetch
-destination. Request metadata can preserve Font/Media/Script/FormAction/Unknown;
-none acquires an execution route merely by being representable.
+destination. Request metadata can preserve Font/Media/Script/Unknown without
+admitting an execution route. [AR11](ar11-native-form-loading.md) adds
+the explicit route for HTTP(S) form GET.
 
 ## Admission and execution compatibility
 
@@ -98,6 +99,7 @@ Executable command combinations are closed:
 | AH purpose | Runtime route | Stylesheet slot |
 | --- | --- | --- |
 | Document / Hyperlink | Html | None |
+| FormAction (HTTP/HTTPS GET) | Html | None |
 | Stylesheet | Css | Some(slot) |
 | Image | Image | None |
 | Any other purpose or combination | Rejected | Rejected |

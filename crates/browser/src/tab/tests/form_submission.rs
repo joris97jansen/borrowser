@@ -1,3 +1,6 @@
+use addressing::ResourceKind as Purpose;
+use bus::{CoreCommand, CoreEvent};
+use core_types::ResourceKind;
 use html::internal::{FormDataLimit, FormEnctype, Id};
 
 use super::support::{
@@ -5,8 +8,8 @@ use super::support::{
 };
 use crate::{
     form_controls::{
-        ControlActivation, FormSubmissionAttempt, FormSubmissionError, NativeFormRequest,
-        TextEditCommand,
+        ControlActivation, FormSubmissionAttempt, FormSubmissionError, FormSubmissionHandoff,
+        NativeFormRequest, TextEditCommand,
     },
     tab::Tab,
 };
@@ -115,10 +118,9 @@ fn ar10_get_uses_live_successful_controls_in_document_order() {
     assert_eq!(submission.request.content_type(), None);
     assert_eq!(submission.entries[6].source, node(&tab, "choice"));
     let snapshot = attempt.debug_snapshot(2);
-    assert_eq!(snapshot, submit(&mut tab, "go").debug_snapshot(2));
     assert!(snapshot.contains("cache_mode=default entries=12 action_diagnostics=0\n"));
-    assert!(snapshot.ends_with(&format!(
-        "    entry source={}\n    entry source={}\n    omitted=10\n}}",
+    assert!(snapshot.contains(&format!(
+        "    entry source={}\n    entry source={}\n    omitted=10\n",
         submission.entries[0].source.0,
         node(&tab, "text").0,
     )));
@@ -126,8 +128,21 @@ fn ar10_get_uses_live_successful_controls_in_document_order() {
         assert!(!snapshot.contains(secret));
         assert!(!format!("{attempt:?}").contains(secret));
     }
+    let request = take_form_fetch(&bus);
+    assert_eq!(
+        attempt.handoff,
+        FormSubmissionHandoff::Queued(request.request_id())
+    );
+    assert_eq!(request.original_url(), submission.request.url());
+    assert_eq!(request.cache_mode(), submission.request.cache_mode());
+    assert_eq!(request.initiator_url(), Some(&submission.initiator_url));
+    assert_eq!(
+        request.requesting_origin(),
+        Some(&submission.requesting_origin)
+    );
+    assert!(request.storage_key().is_some());
     assert!(bus.try_recv().is_err());
-    assert!(!tab.navigation_pending());
+    assert!(tab.navigation_pending());
 }
 
 #[test]
@@ -167,7 +182,7 @@ fn ar10_post_urlencoded_applies_submitter_overrides_and_utf8_newlines() {
     assert_eq!(submission.request.cache_mode(), net::CacheMode::NoStore);
     assert!(snapshot.contains("request=PostUrlEncoded"));
     assert!(snapshot.contains("cache_mode=no-store"));
-    assert!(snapshot.ends_with("    omitted=5\n}"));
+    assert!(snapshot.ends_with("    omitted=5\n    handoff=PostDeferred\n}"));
     assert!(!snapshot.contains("caf"));
     assert!(!format!("{attempt:?}").contains("caf"));
     assert!(bus.try_recv().is_err());
@@ -197,7 +212,7 @@ fn ar10_validation_blocks_before_addressing_and_respects_bypass() {
     assert_eq!(
         blocked.debug_snapshot(1),
         format!(
-            "FormSubmission {{ form={} submitter={}\n    blocked=InvalidControls total=2\n    invalid control={}\n    omitted=1\n}}",
+            "FormSubmission {{ form={} submitter={}\n    blocked=InvalidControls total=2\n    invalid control={}\n    omitted=1\n    handoff=PreparationRejected\n}}",
             node(&tab, "f").0,
             node(&tab, "blocked").0,
             external.0,
@@ -228,6 +243,9 @@ fn ar10_validation_blocks_before_addressing_and_respects_bypass() {
             Ok(true)
         );
     }
+    let request = take_form_fetch(&bus);
+    let next = take_form_fetch(&bus);
+    assert_cancel(&bus, request.request_id());
     let invalid_action = submit(&mut tab, "blocked");
     assert!(matches!(
         invalid_action.outcome,
@@ -239,7 +257,7 @@ fn ar10_validation_blocks_before_addressing_and_respects_bypass() {
             .contains("blocked=InvalidAction(")
     );
     assert!(bus.try_recv().is_err());
-    assert!(!tab.navigation_pending());
+    assert_eq!(super::support::pending_id(&tab), next.request_id());
 }
 
 #[test]
@@ -264,6 +282,7 @@ fn ar10_action_defaults_and_unsupported_cases_are_distinct() {
         "https://document.test/page?old=1#document-fragment",
     );
 
+    let mut previous = None;
     for (id, expected) in [
         ("missing", "https://document.test/page?#document-fragment"),
         ("empty", "https://document.test/page?#document-fragment"),
@@ -278,6 +297,10 @@ fn ar10_action_defaults_and_unsupported_cases_are_distinct() {
         assert!(outcome.entries.is_empty());
         assert_eq!(outcome.request.url().as_str(), expected, "{id}");
         assert_eq!(outcome.action_diagnostics.is_empty(), id != "space");
+        let request = take_form_fetch(&bus);
+        if let Some(id) = previous.replace(request.request_id()) {
+            assert_cancel(&bus, id);
+        }
     }
     assert!(
         matches!(submit(&mut tab, "bad-enctype").outcome.unwrap().request,
@@ -342,6 +365,7 @@ fn ar10_rejects_repeated_select_names_past_the_text_budget() {
     let entries = submit(&mut tab, "go").outcome.unwrap().entries;
     assert_eq!(entries.len(), 64);
     assert_eq!(entries[0].name.len(), name.len());
+    take_form_fetch(&bus);
     assert_eq!(
         submit(&mut tab, "extra").outcome,
         Err(FormSubmissionError::DataLimit(FormDataLimit::TextBytes)),
@@ -358,12 +382,174 @@ fn ar10_submit_input_falls_back_to_its_default_label_only_for_missing_value() {
            <button id=button name=send>Visible label</button>
          </form>",
     );
+    let mut previous = None;
     for (id, value) in [("missing", "Submit"), ("empty", ""), ("button", "")] {
         let submission = submit(&mut tab, id).outcome.unwrap();
         assert_eq!(submission.entries.len(), 1);
         assert_eq!(submission.entries[0].value, value, "{id}");
         let query = format!("send={value}");
         assert_eq!(submission.request.url().query(), Some(query.as_str()));
+        let request = take_form_fetch(&bus);
+        if let Some(id) = previous.replace(request.request_id()) {
+            assert_cancel(&bus, id);
+        }
     }
     assert!(bus.try_recv().is_err());
+}
+
+fn take_form_fetch(bus: &std::sync::mpsc::Receiver<CoreCommand>) -> Box<net::FetchRequest> {
+    let CoreCommand::FetchStream {
+        request,
+        tab_id: 1,
+        kind: ResourceKind::Html,
+        stylesheet_slot_id: None,
+    } = bus.try_recv().unwrap()
+    else {
+        panic!("expected native form document request");
+    };
+    assert_eq!(request.address().kind(), Purpose::FormAction);
+    assert_eq!(request.method(), net::RequestMethod::Get);
+    assert!(!request.has_body());
+    request
+}
+
+fn assert_cancel(bus: &std::sync::mpsc::Receiver<CoreCommand>, id: core_types::RequestId) {
+    assert!(matches!(
+        bus.try_recv().unwrap(),
+        CoreCommand::CancelRequest { tab_id: 1, request_id } if request_id == id
+    ));
+}
+
+#[test]
+fn ar11_same_url_submission_uses_aj_and_preserves_input_on_pending_network_failure() {
+    let url = "https://example.test/form?q=edited";
+    let (mut tab, bus) = addressing_tab_with_url(
+        "<!doctype html><form><input id=entry name=q value=initial><button id=go>Go</button></form>",
+        url,
+    );
+    let entry = node(&tab, "entry");
+    let edit = tab.text_edit_target(entry).unwrap();
+    tab.edit_text_control(edit, TextEditCommand::SetValue("edited"))
+        .unwrap();
+    let active = tab.active_document_request_id();
+    let before = tab.page.retained_render_state_debug_snapshot();
+    let history = tab.history.len();
+    let attempt = submit(&mut tab, "go");
+    let request = take_form_fetch(&bus);
+    let id = request.request_id();
+    assert_eq!(attempt.handoff, FormSubmissionHandoff::Queued(id));
+    assert!(matches!(
+        tab.navigation_attempt.as_ref().unwrap().history_target,
+        crate::tab::state::HistoryTarget::Existing(index) if index == tab.history_index
+    ));
+    assert_eq!(request.original_url().as_str(), url);
+    assert_eq!(
+        request.transport_target().as_str(),
+        "https://example.test/form?q=edited"
+    );
+    assert_eq!(tab.active_document_request_id(), active);
+    assert_eq!(tab.page.document_url().unwrap().as_str(), url);
+    assert_eq!(tab.history.len(), history);
+    assert_eq!(tab.page.retained_render_state_debug_snapshot(), before);
+
+    tab.on_core_event(CoreEvent::NetworkError {
+        tab_id: 1,
+        request_id: id,
+        stylesheet_slot_id: None,
+        kind: ResourceKind::Html,
+        url: url.into(),
+        error_kind: net::NetworkErrorKind::ConnectionFailure,
+        error: "fixture connection failed".into(),
+        response: None,
+        body: None,
+    })
+    .unwrap();
+    assert!(!tab.navigation_pending());
+    assert_eq!(tab.active_document_request_id(), active);
+    assert_eq!(tab.history.len(), history);
+    assert_eq!(tab.document_input.input_values.get(entry), Some("edited"));
+    assert_eq!(tab.page.retained_render_state_debug_snapshot(), before);
+    let debug = format!("{tab:?}");
+    assert!(
+        debug.contains(
+            "navigation_request: original=present purpose=FormAction method=Get route=Html"
+        )
+    );
+    assert!(debug.contains("navigation: failed"));
+    assert!(debug.contains("query: Some(\"<redacted>\")"));
+    assert!(debug.contains("initiator=Some(BrowserUrl"));
+    assert!(!debug.contains("q=edited"));
+}
+
+#[test]
+fn ar11_fragment_submission_preserves_the_active_document_and_sends_no_fetch() {
+    let (mut tab, bus) = addressing_tab_with_url(
+        "<!doctype html><form action='#result'>
+            <input id=entry name=q value=before><button id=go>Go</button></form>",
+        "https://example.test/form?q=edited#previous",
+    );
+    let entry = node(&tab, "entry");
+    let edit = tab.text_edit_target(entry).unwrap();
+    tab.edit_text_control(edit, TextEditCommand::SetValue("edited"))
+        .unwrap();
+    let active = tab.active_document_request_id();
+    let retained = tab.page.retained_render_state_debug_snapshot();
+    let history = tab.history.len();
+    let first = submit(&mut tab, "go");
+    assert_eq!(first.handoff, FormSubmissionHandoff::SameDocument);
+    assert_eq!(
+        tab.page.document_url().unwrap().as_str(),
+        "https://example.test/form?q=edited#result"
+    );
+    assert_eq!(tab.history.len(), history + 1);
+    assert_eq!(
+        submit(&mut tab, "go").handoff,
+        FormSubmissionHandoff::SameDocument
+    );
+    assert_eq!(tab.history.len(), history + 1);
+    assert_eq!(tab.active_document_request_id(), active);
+    assert_eq!(tab.document_input.input_values.get(entry), Some("edited"));
+    assert_eq!(tab.page.retained_render_state_debug_snapshot(), retained);
+    assert!(bus.try_recv().is_err());
+    assert!(!tab.navigation_pending());
+}
+
+#[test]
+fn ar11_rejection_does_not_replace_an_existing_pending_navigation() {
+    let (mut tab, bus) = addressing_tab(
+        "<!doctype html><form><button id=go>Go</button>
+         <button id=post formmethod=post>Post</button>
+         <button id=other formtarget=_blank>Other</button></form>",
+    );
+    let active = tab.active_document_request_id();
+    let history = tab.history.len();
+    let first = submit(&mut tab, "go");
+    let pending = take_form_fetch(&bus).request_id();
+    assert_eq!(first.handoff, FormSubmissionHandoff::Queued(pending));
+
+    assert_eq!(
+        submit(&mut tab, "post").handoff,
+        FormSubmissionHandoff::PostDeferred
+    );
+    let other = submit(&mut tab, "other");
+    assert_eq!(other.outcome, Err(FormSubmissionError::UnsupportedTarget));
+    assert_eq!(other.handoff, FormSubmissionHandoff::PreparationRejected);
+    assert!(bus.try_recv().is_err());
+
+    let (closed, commands) = std::sync::mpsc::channel();
+    drop(commands);
+    tab.set_bus_sender(closed);
+    assert_eq!(
+        submit(&mut tab, "go").handoff,
+        FormSubmissionHandoff::NavigationRejected(crate::tab::NavigationError::DeliveryUnavailable,)
+    );
+    assert_eq!(super::support::pending_id(&tab), pending);
+    assert_eq!(tab.active_document_request_id(), active);
+    assert_eq!(tab.history.len(), history);
+}
+
+#[test]
+#[cfg(feature = "conformance-observation")]
+fn ar11_native_submit_pointer_activation_loads_the_get_response() {
+    super::aj9_assembly::exercise_pointer_activated_form_submission();
 }

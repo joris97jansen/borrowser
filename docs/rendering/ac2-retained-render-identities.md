@@ -110,8 +110,10 @@ and advances the retained render identity domain. This prevents stale retained
 state from being preserved merely because newly parsed DOM nodes receive the
 same numeric DOM IDs as nodes in the prior document.
 
-`PageState::start_nav(...)` resets the identity domain to the initial empty
-state before a new document is installed.
+Navigation reset clears all retained identities and artifacts before a new
+document is installed. The empty page keeps the last assigned domain number
+so the next DOM publication always advances to a distinct domain within the
+page, even when the new document reuses numeric DOM IDs.
 
 ### Frame-Local Layout Identity
 

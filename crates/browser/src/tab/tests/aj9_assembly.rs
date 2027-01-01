@@ -2499,3 +2499,116 @@ fn aj9_exact_limited_excluded_deferred_are_noncontributing() {
     assert_eq!(limited_paths, ["/doc", "/limited.css"]);
     pass("inactive-deferred");
 }
+
+#[cfg(feature = "conformance-observation")]
+pub(super) fn exercise_pointer_activated_form_submission() {
+    use super::support::element_id;
+    use crate::form_controls::{TextEditCommand, TextEditError};
+
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let initial = b"<!doctype html><form action='/result?old=yes#done'>
+        <input id=query name=q><input id=submit type=submit value=Search></form>";
+    let replacement = b"<!doctype html><form>
+        <input id=query name=q value='server default'><input id=submit type=submit value=Again></form>";
+    let routes = BTreeMap::from([
+        ("/page".into(), response(200, "text/html", initial, None)),
+        (
+            "/result?q=hello+world".into(),
+            response(200, "text/html", replacement, None),
+        ),
+    ]);
+    let server = Loopback::new(routes, None, false, deadline);
+    let mut workers = Workers::new(server, "/page");
+    workers.settle(None, None, deadline);
+
+    let ctx = egui::Context::default();
+    let tab = workers.tab.as_mut().unwrap();
+    let document = tab.page.dom.as_deref().unwrap();
+    let query = element_id(document, "query");
+    let old_target = tab.text_edit_target(query).unwrap();
+    let first = tab.active_document_request_id();
+    let domain = tab.retained_identity_domain();
+    assert_eq!(
+        tab.edit_text_control(old_target, TextEditCommand::Insert("hello world")),
+        Ok(true)
+    );
+
+    let frame = tab.render_observed_frame(&ctx, frame_input()).unwrap();
+    let pos = frame
+        .output()
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::Shape::Text(text) if text.galley.text() == "Search" => {
+                Some(text.visual_bounding_rect().center())
+            }
+            _ => None,
+        })
+        .expect("submit button label was painted");
+    drop(frame);
+    let mut clicked = frame_input();
+    clicked.events.push(egui::Event::PointerMoved(pos));
+    clicked
+        .events
+        .extend([true, false].map(|pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        }));
+    ctx.begin_pass(clicked);
+    tab.ui_content(&ctx).unwrap();
+    let _ = ctx.end_pass();
+    assert!(tab.navigation_pending(), "{tab:?}");
+    assert_eq!(tab.active_document_request_id(), first);
+    assert_eq!(tab.retained_identity_domain(), domain);
+    assert_eq!(
+        tab.document_input.input_values.get(query),
+        Some("hello world")
+    );
+
+    workers.route();
+    let start = workers
+        .events
+        .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+        .unwrap();
+    assert!(matches!(&start, CoreEvent::NetworkStart {
+        kind: ResourceKind::Html,
+        response,
+        ..
+    } if response.resource_kind() == addressing::ResourceKind::FormAction
+        && response.requested_url().ends_with("/result?q=hello+world#done")));
+    let tab = workers.tab.as_mut().unwrap();
+    tab.on_core_event(start).unwrap();
+    assert!(tab.page.dom.is_none());
+    assert_eq!(tab.retained_identity_domain(), domain);
+    assert!(tab.page.retained_layout_artifact().is_none());
+    workers.settle(None, None, deadline);
+
+    let tab = workers.tab.as_mut().unwrap();
+    assert_ne!(tab.active_document_request_id(), first);
+    let url = tab.page.document_url().unwrap();
+    assert_eq!(url.path(), "/result");
+    assert_eq!(url.query(), Some("q=hello+world"));
+    assert_eq!(tab.history.len(), 2);
+    assert_eq!(tab.retained_identity_domain(), domain + 1);
+    let replacement_query = element_id(tab.page.dom.as_deref().unwrap(), "query");
+    assert_eq!(
+        replacement_query, query,
+        "parser node IDs can repeat across documents"
+    );
+    assert_eq!(
+        tab.document_input.input_values.get(replacement_query),
+        Some("server default")
+    );
+    assert_eq!(tab.document_input.interaction.focused_node_id, None);
+    assert_eq!(
+        tab.edit_text_control(old_target, TextEditCommand::Insert("stale")),
+        Err(TextEditError::StaleTarget)
+    );
+    assert!(tab.render_observed_frame(&ctx, frame_input()).is_ok());
+    assert_eq!(
+        workers.cleanup(deadline).unwrap(),
+        ["/page", "/result?q=hello+world"],
+    );
+}

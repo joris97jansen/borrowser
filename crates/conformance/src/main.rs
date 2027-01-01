@@ -10,6 +10,7 @@ mod environment;
 mod execute;
 mod fixtures;
 mod images;
+mod interaction;
 mod metadata_links;
 mod model;
 mod networking;
@@ -55,10 +56,11 @@ fn options(args: &[String], chromium: bool) -> Result<Options<'_>, model::Harnes
                     Some("addressing") => fixtures::Suite::Addressing,
                     Some("networking") => fixtures::Suite::Networking,
                     Some("images") => fixtures::Suite::Images,
+                    Some("interaction") => fixtures::Suite::Interaction,
                     Some("assembly") => fixtures::Suite::Assembly,
                     _ => {
                         return Err(invalid(
-                            "--suite requires ci, extended, addressing, networking, assembly or images",
+                            "--suite requires ci, extended, addressing, networking, assembly, images or interaction",
                         ));
                     }
                 });
@@ -116,6 +118,9 @@ fn run_fixture(fixture: &Fixture) -> Execution {
                 }
                 if let model::FixtureInput::Addressing(input) = fixture.input {
                     return addressing::execute(input).map(Execution::AddressingObserved);
+                }
+                if let model::FixtureInput::Interaction(input) = fixture.input {
+                    return interaction::run(input).map(Execution::InteractionObserved);
                 }
                 let (document, request) = fixture.phase()?;
                 let test = execute::execute_fixture(document.html, request)
@@ -246,7 +251,7 @@ fn run_selected(args: &[String], out: &mut impl Write) -> io::Result<u8> {
     if args == ["--help"] {
         writeln!(
             out,
-            "Usage: borrowser-conformance [--suite ci|extended|addressing|networking|assembly|images] [TEST_ID]\nRun the embedded discovered fixture set, a bounded named suite, or one exact test identity.\n       borrowser-conformance --chromium [--suite ci|extended|addressing|networking|assembly|images] [--chromium-executable PATH] [TEST_ID]\nCapture only, using the pinned Chrome for Testing (or BORROWSER_CHROMIUM_EXECUTABLE).\n       borrowser-conformance --compare [--suite ci|extended|addressing|networking|assembly|images] [--chromium-executable PATH] [TEST_ID]\nCompare the requested static DOM, computed-style, fixed-layout, and guarded canvas observations.\n       borrowser-conformance --compare-aws --config PATH --artifact-dir PATH --state-dir PATH [TEST_ID]\n       borrowser-conformance --aws-cleanup --operation PATH --aws-cli PATH\nSee docs/conformance/ag4-disposable-aws-chromium-runner.md for AG4 prerequisites and qualification."
+            "Usage: borrowser-conformance [--suite ci|extended|addressing|networking|assembly|images|interaction] [TEST_ID]\nRun the embedded discovered fixture set, a bounded named suite, or one exact test identity.\n       borrowser-conformance --chromium [--suite ci|extended|addressing|networking|assembly|images|interaction] [--chromium-executable PATH] [TEST_ID]\nCapture only, using the pinned Chrome for Testing (or BORROWSER_CHROMIUM_EXECUTABLE).\n       borrowser-conformance --compare [--suite ci|extended|addressing|networking|assembly|images|interaction] [--chromium-executable PATH] [TEST_ID]\nCompare the requested static DOM, computed-style, fixed-layout, and guarded canvas observations.\n       borrowser-conformance --compare-aws --config PATH --artifact-dir PATH --state-dir PATH [TEST_ID]\n       borrowser-conformance --aws-cleanup --operation PATH --aws-cli PATH\nSee docs/conformance/ag4-disposable-aws-chromium-runner.md for AG4 prerequisites and qualification."
         )?;
         return Ok(0);
     }

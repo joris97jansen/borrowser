@@ -87,9 +87,9 @@ Chromium scope unsupported. Existing phase reference capture remains in force.
 - HTTP cache, cookies, service workers, CORS, CSP and mixed-content policy
   remain gaps. AT can use the typed Fetch request and response, request context,
   origin and retained acquisition boundaries.
-- Complete navigation/history, tabs and browsing context semantics, and form
-  submission remain open. Later work can extend the existing navigation and
-  document publication authority with its own lifetime and context decisions.
+- [AR11](ar11-native-form-loading.md) reuses the AJ loader for same-tab native
+  GET submission. Complete navigation/history, browsing context semantics,
+  and POST transport remain open.
 - JavaScript, parser-blocking and fetched scripts for execution, `document.write`,
   dynamic DOM mutation, the full event loop, and document readiness and events
   remain open. Future scripting would require separate parser, mutation,

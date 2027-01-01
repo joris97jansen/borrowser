@@ -3,6 +3,7 @@ use html::internal::Id;
 use super::{CommittedInputDocument, Tab};
 use crate::form_controls::{
     ControlActivation, ControlEffect, FormSubmissionAttempt, FormSubmissionError,
+    FormSubmissionHandoff, NativeFormRequest,
 };
 
 /// An internal native activation target from one committed tab document revision.
@@ -52,10 +53,43 @@ impl Tab {
                             submitter,
                         )
                     });
+                let handoff = match &outcome {
+                    Ok(submission) => match &submission.request {
+                        NativeFormRequest::Get { url } => match self.start_form_get(
+                            url.clone(),
+                            submission.initiator_url.clone(),
+                            submission.requesting_origin.clone(),
+                        ) {
+                            Ok(Some(id)) => FormSubmissionHandoff::Queued(id),
+                            Ok(None) => FormSubmissionHandoff::SameDocument,
+                            Err(error) => FormSubmissionHandoff::NavigationRejected(error),
+                        },
+                        NativeFormRequest::PostUrlEncoded { .. } => {
+                            self.set_navigation_notice(Some(
+                                "POST form loading is unsupported".into(),
+                            ));
+                            FormSubmissionHandoff::PostDeferred
+                        }
+                    },
+                    Err(error) => {
+                        let description = match error {
+                            FormSubmissionError::InvalidControls(controls) => {
+                                format!("Form has {} invalid control(s)", controls.len())
+                            }
+                            FormSubmissionError::InvalidAction(failure) => {
+                                format!("Form action rejected: {:?}", failure.kind)
+                            }
+                            _ => format!("Form submission rejected: {error:?}"),
+                        };
+                        self.set_navigation_notice(Some(description));
+                        FormSubmissionHandoff::PreparationRejected
+                    }
+                };
                 ControlActivation::Submit(Box::new(FormSubmissionAttempt {
                     form,
                     submitter,
                     outcome,
+                    handoff,
                 }))
             }
         }

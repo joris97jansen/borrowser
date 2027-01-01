@@ -16,7 +16,7 @@ fn viewport() -> Rect {
     Rect::from_min_size(pos2(0.0, 0.0), vec2(WIDTH as f32, HEIGHT as f32))
 }
 
-fn forward_commands(
+pub(crate) fn forward_commands(
     rx: &Receiver<CoreCommand>,
     parser: &Sender<CoreCommand>,
 ) -> Result<(), HarnessError> {
@@ -202,14 +202,15 @@ pub(crate) fn publish_document(
     Ok(())
 }
 
-struct LoadedFixture {
-    tab: Tab,
-    commands: Receiver<CoreCommand>,
-    parser: Sender<CoreCommand>,
+pub(crate) struct LoadedFixture {
+    pub(crate) tab: Tab,
+    pub(crate) commands: Receiver<CoreCommand>,
+    pub(crate) parser: Sender<CoreCommand>,
+    pub(crate) events: Receiver<CoreEvent>,
     request_id: core_types::RequestId,
 }
 
-fn load_fixture(html: &[u8]) -> Result<LoadedFixture, HarnessError> {
+pub(crate) fn load_fixture(html: &[u8]) -> Result<LoadedFixture, HarnessError> {
     let (commands, command_rx) = mpsc::channel();
     let (parser, parser_rx) = mpsc::channel();
     let (events, event_rx) = mpsc::channel();
@@ -233,11 +234,12 @@ fn load_fixture(html: &[u8]) -> Result<LoadedFixture, HarnessError> {
         tab,
         commands: command_rx,
         parser,
+        events: event_rx,
         request_id,
     })
 }
 
-fn fixture_frame_inputs() -> (egui::Context, RawInput) {
+pub(crate) fn fixture_frame_inputs() -> (egui::Context, RawInput) {
     let ctx = egui::Context::default();
     ctx.set_zoom_factor(1.0);
     let mut input = RawInput {

@@ -484,6 +484,25 @@ fn ai2_subresource_admission_and_delivery_failures_leave_no_phantom_pending_load
 }
 
 #[test]
+fn ar11_form_action_cannot_use_the_file_loader() {
+    let result = FetchRequest::try_new(
+        7,
+        ResourceAddress::new(
+            BrowserUrl::parse("file:///local.html").unwrap().url,
+            Purpose::FormAction,
+        ),
+        RequestMethod::Get,
+        HttpHeaders::new(),
+        None,
+        None,
+    );
+    assert_eq!(
+        result.unwrap_err(),
+        RequestAdmissionError::UnsupportedScheme
+    );
+}
+
+#[test]
 fn ai2_command_envelope_matrix_and_nested_debug_are_safe() {
     for purpose in [
         Purpose::Document,
@@ -514,8 +533,11 @@ fn ai2_command_envelope_matrix_and_nested_debug_are_safe() {
                 .unwrap();
                 let allowed = matches!(
                     (purpose, route, slot),
-                    (Purpose::Document | Purpose::Hyperlink, Route::Html, None)
-                        | (Purpose::Stylesheet, Route::Css, Some(_))
+                    (
+                        Purpose::Document | Purpose::Hyperlink | Purpose::FormAction,
+                        Route::Html,
+                        None,
+                    ) | (Purpose::Stylesheet, Route::Css, Some(_))
                         | (Purpose::Image, Route::Image, None)
                 );
                 let result = CoreCommand::try_fetch_stream(1, slot, route, request);

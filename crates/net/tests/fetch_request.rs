@@ -17,10 +17,15 @@ fn request(input: &str, purpose: Purpose, headers: HttpHeaders) -> Result<FetchR
 }
 
 #[test]
-fn ai2_document_stylesheet_image_gets_preserve_purpose_and_provenance() {
+fn ai2_routed_gets_preserve_purpose_and_provenance() {
     for (purpose, route, issued) in [
         (
             Purpose::Document,
+            Route::Html,
+            "https://example.test/a?x=1&x=2#f",
+        ),
+        (
+            Purpose::FormAction,
             Route::Html,
             "https://example.test/a?x=1&x=2#f",
         ),
@@ -100,6 +105,10 @@ fn ai2_unsupported_methods_schemes_and_credentials_are_admission_errors() {
             E::UrlCredentialsUnsupported
         );
     }
+    assert_eq!(
+        request("file:///example", Purpose::FormAction, HttpHeaders::new()).unwrap_err(),
+        E::UnsupportedScheme
+    );
     // Empty authored userinfo normalizes away; admission uses AH components.
     assert!(
         request(
@@ -225,12 +234,22 @@ fn ai2_execution_routes_never_guess_unsupported_purpose() {
         for route in [Route::Html, Route::Css, Route::Image] {
             let allowed = matches!(
                 (purpose, route),
-                (Purpose::Document | Purpose::Hyperlink, Route::Html)
-                    | (Purpose::Stylesheet, Route::Css)
+                (
+                    Purpose::Document | Purpose::Hyperlink | Purpose::FormAction,
+                    Route::Html
+                ) | (Purpose::Stylesheet, Route::Css)
                     | (Purpose::Image, Route::Image)
             );
-            assert_eq!(r.validate_route(route).is_ok(), allowed);
-            assert_eq!(r.legacy_issued_url(route).is_ok(), allowed);
+            assert_eq!(
+                r.validate_route(route).is_ok(),
+                allowed,
+                "{purpose:?} via {route:?}"
+            );
+            assert_eq!(
+                r.legacy_issued_url(route).is_ok(),
+                allowed,
+                "{purpose:?} via {route:?}"
+            );
         }
     }
 }

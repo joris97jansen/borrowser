@@ -1,5 +1,5 @@
 //! Tooling-owned selection and common values. Never computes engine semantics.
-mod dom;
+pub(crate) mod dom;
 mod layout;
 mod style;
 #[cfg(test)]

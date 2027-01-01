@@ -1,0 +1,18 @@
+{
+  "id": "interaction/controls",
+  "requires_javascript": false,
+  "classification": { "kind": "runnable" },
+  "interaction": {
+    "document": "page.html",
+    "commands": [
+      { "command": "focus_next" },
+      { "command": "edit_text", "target": "query", "value": "a b" },
+      { "command": "activate", "target": "toggle" },
+      { "command": "activate", "target": "second" },
+      { "command": "activate", "target": "choice" },
+      { "command": "focus_next" }
+    ]
+  },
+  "expectation": { "kind": "match" },
+  "expected": { "kind": "interaction", "path": "page.interaction.snap" }
+}

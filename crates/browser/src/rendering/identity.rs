@@ -103,7 +103,8 @@ impl RetainedRenderIdentityMap {
     }
 
     pub(crate) fn reset_for_navigation(&mut self) {
-        self.domain = RetainedRenderIdentityDomain::initial();
+        // Keep the last domain so the next committed document cannot alias it.
+        // A pending document owns no retained IDs.
         self.next_id = 1;
         self.by_key.clear();
     }

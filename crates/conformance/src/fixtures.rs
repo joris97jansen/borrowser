@@ -99,6 +99,19 @@ fn validate_catalogue(fixtures: &[Fixture]) -> Result<(), HarnessError> {
             if matches!(fixture.input, crate::model::FixtureInput::Assembly(_)) {
                 return crate::assembly::validate_fixture(fixture);
             }
+            if let crate::model::FixtureInput::Interaction(input) = fixture.input {
+                let Some(crate::model::IndependentExpectation {
+                    expected: crate::model::Expected::Interaction(expected),
+                    disposition: crate::model::Expectation::Match,
+                }) = fixture.independent()
+                else {
+                    return Err(HarnessError::new(
+                        "fixture.configuration",
+                        "interaction snapshot required",
+                    ));
+                };
+                return input.validate(expected);
+            }
             projection::validate_request(fixture.request())?;
             if matches!(fixture.kind, FixtureKind::Runnable { .. })
                 && matches!(fixture.request().dom, Request::NotRequested)
@@ -187,6 +200,7 @@ pub(crate) enum Suite {
     Networking,
     Assembly,
     Images,
+    Interaction,
 }
 
 const CI: &[&str] = &[
@@ -269,6 +283,7 @@ impl Suite {
             Self::Networking => "networking",
             Self::Assembly => "assembly",
             Self::Images => "images",
+            Self::Interaction => "interaction",
         }
     }
 
@@ -280,6 +295,7 @@ impl Suite {
             Self::Networking => NETWORKING,
             Self::Assembly => crate::assembly::input::IDS,
             Self::Images => crate::images::input::IDS,
+            Self::Interaction => crate::interaction::IDS,
         }
     }
 }
@@ -326,6 +342,8 @@ pub(crate) fn select_from<'a>(
                     f.id.0 == *id
                         && (suite != Suite::Assembly
                             || matches!(f.input, crate::model::FixtureInput::Assembly(_)))
+                        && (suite != Suite::Interaction
+                            || matches!(f.input, crate::model::FixtureInput::Interaction(_)))
                 })
             })
         {

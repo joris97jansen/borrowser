@@ -1,0 +1,47 @@
+native-interaction: 1
+step=1
+command=focus-next changed=true
+before: DocumentFocus { active=None reason=None indexed=true candidates=7 tab_stops=5
+after: DocumentFocus { active=Some(Id(11)) reason=Some(Next) indexed=true candidates=7 tab_stops=5
+dirty: [DirtyEntry { phase: Style, reason: StyleInputChanged, scope: Document }, DirtyEntry { phase: Paint, reason: RuntimeInputState, scope: Viewport }]
+work: style=Restyle layout=ReuseRetained paint=Viewport
+frame: style=RequiredForCurrentFrame layout=MaterializedFromRetainedArtifacts paint=Requested repaint=Document
+step=2
+command=edit-text node=11 changed=true
+before: node=11 kind=Input(Text) named=true disabled=false readonly=false required=false mode=value default=empty current=empty dirty=false caret=0
+after: node=11 kind=Input(Text) named=true disabled=false readonly=false required=false mode=value default=empty current=redacted dirty=true caret=3
+dirty: [DirtyEntry { phase: Style, reason: StyleInputChanged, scope: Document }, DirtyEntry { phase: Paint, reason: RuntimeInputState, scope: Viewport }]
+work: style=Restyle layout=ReuseRetained paint=Viewport
+frame: style=RequiredForCurrentFrame layout=MaterializedFromRetainedArtifacts paint=Requested repaint=Viewport
+step=3
+command=activate node=13 changed=true
+before: node=13 kind=Input(Checkbox) named=true disabled=false readonly=false required=false mode=default/on value=redacted default_checked=false checked=false
+after: node=13 kind=Input(Checkbox) named=true disabled=false readonly=false required=false mode=default/on value=redacted default_checked=false checked=true
+dirty: [DirtyEntry { phase: Style, reason: StyleInputChanged, scope: Document }, DirtyEntry { phase: Paint, reason: RuntimeInputState, scope: Viewport }]
+work: style=Restyle layout=ReuseRetained paint=Viewport
+frame: style=RequiredForCurrentFrame layout=RequiredForCurrentFrame paint=Requested repaint=Document
+step=4
+command=activate node=17 changed=true
+before: node=15 kind=Input(Radio) named=true disabled=false readonly=false required=false mode=default/on value=redacted default_checked=true checked=true
+after: node=15 kind=Input(Radio) named=true disabled=false readonly=false required=false mode=default/on value=redacted default_checked=true checked=false
+before: node=17 kind=Input(Radio) named=true disabled=false readonly=false required=false mode=default/on value=redacted default_checked=false checked=false
+after: node=17 kind=Input(Radio) named=true disabled=false readonly=false required=false mode=default/on value=redacted default_checked=false checked=true
+dirty: [DirtyEntry { phase: Style, reason: StyleInputChanged, scope: Document }, DirtyEntry { phase: Paint, reason: RuntimeInputState, scope: Viewport }]
+work: style=Restyle layout=ReuseRetained paint=Viewport
+frame: style=RequiredForCurrentFrame layout=MaterializedFromRetainedArtifacts paint=Requested repaint=Viewport
+step=5
+command=activate node=24 changed=true
+before: node=21 kind=Option named=false disabled=false readonly=false required=false select=Some(Id(19)) value=redacted default_selected=false selected=true
+after: node=21 kind=Option named=false disabled=false readonly=false required=false select=Some(Id(19)) value=redacted default_selected=false selected=false
+before: node=24 kind=Option named=false disabled=false readonly=false required=false select=Some(Id(19)) value=redacted default_selected=false selected=false
+after: node=24 kind=Option named=false disabled=false readonly=false required=false select=Some(Id(19)) value=redacted default_selected=false selected=true
+dirty: [DirtyEntry { phase: Style, reason: StyleInputChanged, scope: Document }, DirtyEntry { phase: Paint, reason: RuntimeInputState, scope: Viewport }]
+work: style=Restyle layout=ReuseRetained paint=Viewport
+frame: style=RequiredForCurrentFrame layout=MaterializedFromRetainedArtifacts paint=Requested repaint=Viewport
+step=6
+command=focus-next changed=true
+before: DocumentFocus { active=Some(Id(11)) reason=Some(Next) indexed=true candidates=7 tab_stops=5
+after: DocumentFocus { active=Some(Id(13)) reason=Some(Next) indexed=true candidates=7 tab_stops=5
+dirty: [DirtyEntry { phase: Style, reason: StyleInputChanged, scope: Document }, DirtyEntry { phase: Paint, reason: RuntimeInputState, scope: Viewport }]
+work: style=Restyle layout=ReuseRetained paint=Viewport
+frame: style=RequiredForCurrentFrame layout=MaterializedFromRetainedArtifacts paint=Requested repaint=Document

@@ -1014,6 +1014,9 @@ jobs:
       - name: AI9 bounded offline networking suite
         timeout-minutes: 2
         run: make conformance-networking
+      - name: AR11 bounded native interaction suite
+        timeout-minutes: 2
+        run: make conformance-interaction
       - name: AG8 bounded Borrowser-only suite
         timeout-minutes: 2
         run: make conformance-ci
