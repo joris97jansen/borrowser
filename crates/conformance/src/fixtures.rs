@@ -255,8 +255,8 @@ const NETWORKING: &[&str] = &[
     "networking/fetch/response-200",
     "networking/fetch/response-404",
     "networking/fetch/response-500",
-    "networking/fetch/unsupported-http-cache",
     "networking/fetch/unsupported-javascript-fetch",
+    "networking/fetch/unsupported-only-if-cached",
     "networking/fetch/unsupported-scheme",
 ];
 
@@ -304,7 +304,7 @@ pub(crate) fn select_from<'a>(
         if suite == Suite::Networking {
             for fixture in fixtures.iter().filter(|f| {
                 members.contains(&f.id.0)
-                    && f.id.0 != "networking/fetch/unsupported-http-cache"
+                    && f.id.0 != "networking/fetch/unsupported-only-if-cached"
                     && f.id.0 != "networking/fetch/unsupported-javascript-fetch"
             }) {
                 if !matches!(fixture.input, crate::model::FixtureInput::Networking(_))

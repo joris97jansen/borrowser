@@ -255,6 +255,41 @@ fn aj10_suite_inventory_and_fresh_process_snapshots() {
 }
 
 #[test]
+fn at6_cache_diagnostics_are_opt_in_and_keep_the_assembly_report_stable() {
+    const CACHE_DEBUG: &str = "BORROWSER_HTTP_CACHE_DEBUG";
+    let elsewhere = tempfile::tempdir().unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_borrowser-conformance"));
+    command
+        .arg("assembly/simple-document")
+        .current_dir(elsewhere.path());
+
+    let ordinary = command.env_remove(CACHE_DEBUG).output().unwrap();
+    assert!(ordinary.status.success());
+    assert!(
+        ordinary
+            .stdout
+            .starts_with(b"PASS assembly/simple-document\n")
+    );
+    assert!(
+        ordinary.stderr.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&ordinary.stderr)
+    );
+
+    let traced = command.env(CACHE_DEBUG, "1").output().unwrap();
+    assert!(traced.status.success());
+    assert_eq!(traced.stdout, ordinary.stdout);
+    let diagnostics = std::str::from_utf8(&traced.stderr).unwrap();
+    assert_eq!(
+        diagnostics.lines().collect::<Vec<_>>(),
+        [
+            "[net][req=1][html][stage=http-cache][mode=default] lookup=miss reason=NoEntry",
+            "[net][req=1][html][stage=http-cache][mode=default] store=Stored",
+        ]
+    );
+}
+
+#[test]
 fn aj10_local_selection_and_write_failure() {
     let exe = env!("CARGO_BIN_EXE_borrowser-conformance");
     let bad = Command::new(exe)

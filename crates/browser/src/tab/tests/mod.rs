@@ -1,3 +1,5 @@
+#[cfg(feature = "conformance-observation")]
+mod cache_integration;
 mod css_provenance;
 mod css_resources;
 mod document_lifecycle;

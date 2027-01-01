@@ -151,7 +151,7 @@ fn response(status: u16, kind: &str, body: &[u8], location: Option<&str>) -> Vec
 }
 
 #[cfg(feature = "conformance-observation")]
-struct Loopback {
+pub(super) struct Loopback {
     address: SocketAddr,
     stop: Arc<AtomicBool>,
     gate: Arc<(Mutex<bool>, Condvar)>,
@@ -161,7 +161,7 @@ struct Loopback {
 
 #[cfg(feature = "conformance-observation")]
 impl Loopback {
-    fn new(
+    pub(super) fn new(
         routes: BTreeMap<String, Vec<u8>>,
         held: Option<&'static str>,
         partitioned: bool,
@@ -230,7 +230,7 @@ impl Loopback {
             thread: Some(thread),
         }
     }
-    fn url(&self, path: &str) -> String {
+    pub(super) fn url(&self, path: &str) -> String {
         format!("http://{}{path}", self.address)
     }
     fn release(&self) {
@@ -357,13 +357,13 @@ fn handle_connection(
 }
 
 #[cfg(feature = "conformance-observation")]
-struct Workers {
-    tab: Option<Tab>,
+pub(super) struct Workers {
+    pub(super) tab: Option<Tab>,
     commands: mpsc::Receiver<CoreCommand>,
     network: Option<mpsc::Sender<CoreCommand>>,
     parser: Option<mpsc::Sender<CoreCommand>>,
     css: Option<mpsc::Sender<CoreCommand>>,
-    events: mpsc::Receiver<CoreEvent>,
+    pub(super) events: mpsc::Receiver<CoreEvent>,
     joins: Vec<JoinHandle<()>>,
     server: Loopback,
 }
@@ -381,7 +381,7 @@ struct CleanupCommands {
 
 #[cfg(feature = "conformance-observation")]
 impl Workers {
-    fn new(server: Loopback, start: &str) -> Self {
+    pub(super) fn new(server: Loopback, start: &str) -> Self {
         let (network, net_rx) = mpsc::channel();
         let (parser, parse_rx) = mpsc::channel();
         let (css, css_rx) = mpsc::channel();
@@ -414,7 +414,7 @@ impl Workers {
             .expect("local navigation");
         owner
     }
-    fn route(&self) {
+    pub(super) fn route(&self) {
         self.route_checked().expect("AJ9 command route");
     }
     fn route_checked(&self) -> Result<CleanupCommands, String> {
@@ -557,7 +557,7 @@ impl Workers {
         }
         terminal
     }
-    fn cleanup(&mut self, deadline: Instant) -> Result<Vec<String>, String> {
+    pub(super) fn cleanup(&mut self, deadline: Instant) -> Result<Vec<String>, String> {
         self.cleanup_recorded(deadline).map(|(paths, _)| paths)
     }
     fn cleanup_recorded(

@@ -3,19 +3,15 @@ use std::sync::{Arc, Mutex};
 use core_types::ResourceKind;
 
 use super::{
-    CacheField, CacheLookup, CacheStorageRejection, CacheTimes, FreshnessState, HttpCache,
-    HttpCacheKey, StoredMetadata, StoredResponse, http_date::parse_http_date, singleton,
-    valid_etag,
+    CacheField, CacheStorageRejection, CacheTimes, FreshnessState, HttpCache, HttpCacheKey,
+    StoredMetadata, StoredResponse, http_date::parse_http_date, singleton, valid_etag,
 };
-use crate::{
-    FetchRequest, HeaderError, HttpHeaders, NetEvent, NetworkResponseInfo, StorageContext,
-};
+use crate::{FetchRequest, HeaderError, HttpHeaders, NetEvent, NetworkResponseInfo};
 
-pub(crate) struct Revalidation {
+pub(super) struct Revalidation {
     cache: Arc<Mutex<HttpCache>>,
     key: HttpCacheKey,
     selected: Arc<StoredResponse>,
-    clock: StorageContext,
 }
 
 enum EntryUpdate {
@@ -48,6 +44,12 @@ pub(crate) struct Unusable304 {
     discarded: bool,
 }
 
+impl Unusable304 {
+    pub(super) fn discarded(&self) -> bool {
+        self.discarded
+    }
+}
+
 impl std::fmt::Display for Unusable304 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{} discarded={}", self.reason, self.discarded)
@@ -55,29 +57,31 @@ impl std::fmt::Display for Unusable304 {
 }
 
 impl Revalidation {
-    pub(crate) fn prepare(
+    pub(super) fn new(
         cache: Arc<Mutex<HttpCache>>,
+        key: HttpCacheKey,
+        selected: Arc<StoredResponse>,
+    ) -> Self {
+        Self {
+            cache,
+            key,
+            selected,
+        }
+    }
+
+    pub(super) fn into_target(self) -> (Arc<Mutex<HttpCache>>, HttpCacheKey) {
+        (self.cache, self.key)
+    }
+
+    pub(super) fn conditional(
+        &self,
         request: &FetchRequest,
         kind: ResourceKind,
-    ) -> Option<(Self, Option<FetchRequest>)> {
-        let clock = request.storage_context()?.clone();
-        let key = HttpCacheKey::for_request(request).ok()?;
-        let (selected, reason) = {
-            let cache = cache.lock().expect("HTTP cache lock");
-            let CacheLookup::Hit {
-                entry, freshness, ..
-            } = cache.lookup(&key, request.headers(), clock.now())
-            else {
-                return None;
-            };
-            let FreshnessState::Stale(reason) = freshness.state else {
-                return None;
-            };
-            (Arc::clone(entry.response), reason)
-        };
+        freshness: FreshnessState,
+    ) -> Option<FetchRequest> {
         let entry = super::HttpCacheEntry {
-            key: &key,
-            response: &selected,
+            key: &self.key,
+            response: &self.selected,
         };
         // The real backend can faithfully serialize ASCII request fields.
         let etag = entry.etag().filter(|value| value.is_ascii());
@@ -88,26 +92,14 @@ impl Revalidation {
             request.request_id(),
             kind,
             format_args!(
-                "request stale={reason:?} if_none_match={if_none_match} if_modified_since={if_modified_since} conditional={}",
+                "request freshness={freshness:?} if_none_match={if_none_match} if_modified_since={if_modified_since} conditional={}",
                 matches!(conditional, Ok(Some(_)))
             ),
         );
         if let Err(error) = &conditional {
             crate::log::log_revalidation(request.request_id(), kind, error);
         }
-        Some((
-            Self {
-                cache,
-                key,
-                selected,
-                clock,
-            },
-            conditional.ok().flatten(),
-        ))
-    }
-
-    pub(crate) fn clock(&self) -> &StorageContext {
-        &self.clock
+        conditional.ok().flatten()
     }
 
     pub(crate) fn matches_target(&self, response: &NetworkResponseInfo) -> bool {

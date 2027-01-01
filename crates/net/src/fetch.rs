@@ -1,4 +1,4 @@
-use std::io::{self, Cursor, Read};
+use std::io::{self, Read};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -14,8 +14,11 @@ use crate::{
         AcquiredHttpResponse, HttpAcquireError, HttpResponseBackend, UreqBackend, backend_failure,
     },
     file::fetch_file_url,
-    http_cache::{CacheTimes, HttpCache, MAX_CACHE_BODY_BYTES, revalidation::Revalidation},
-    log::{log_network_error, log_redirect_decision, log_revalidation},
+    http_cache::{
+        CacheTimes, HttpCache, MAX_CACHE_BODY_BYTES,
+        fetch_policy::{CacheExchange, CachePlan},
+    },
+    log::{log_cache_decision, log_network_error, log_redirect_decision, log_revalidation},
     redirect::next_target,
     stream::{StreamFailure, http_body_reader, stream_reader, verify_empty_body},
 };
@@ -35,9 +38,9 @@ pub fn fetch_stream(
     )
 }
 
-/// Execute HTTP Fetch with opt-in revalidation of a matching stale entry.
-/// Misses and fresh matches use ordinary network Fetch. The caller supplies
-/// the cache and the request's issuance-bound storage context.
+/// Execute HTTP Fetch with opt-in revalidation against an explicitly supplied
+/// cache. Automatic session cache population and replay are available through
+/// `fetch_stream` with the request's issuance-bound storage context.
 pub fn fetch_stream_revalidating(
     request: FetchRequest,
     kind: ResourceKind,
@@ -66,6 +69,7 @@ pub(crate) fn fetch_stream_with_policy(
         request.validate_route(kind)?;
         let url = request.legacy_issued_url(kind)?;
         thread::spawn(move || {
+            log_cache_decision(&request, kind, "bypass=non-http");
             if cancel_token.load(Ordering::Relaxed) {
                 log_network_error(
                     request.request_id(),
@@ -114,7 +118,7 @@ pub(crate) fn fetch_http<B: HttpResponseBackend>(
     backend: B,
     cancel_token: Arc<AtomicBool>,
     callback: Arc<dyn Fn(NetEvent) + Send + Sync>,
-    cache: Option<Arc<Mutex<HttpCache>>>,
+    legacy_cache: Option<Arc<Mutex<HttpCache>>>,
 ) -> Result<(), RequestAdmissionError> {
     request.validate_route(kind)?;
     if !matches!(request.current_url().scheme(), "http" | "https") {
@@ -123,13 +127,9 @@ pub(crate) fn fetch_http<B: HttpResponseBackend>(
     let url = request.legacy_issued_url(kind)?;
     let request_id = request.request_id();
     thread::spawn(move || {
-        let (revalidation, mut conditional) =
-            match cache.and_then(|cache| Revalidation::prepare(cache, &request, kind)) {
-                Some((revalidation, conditional)) => (Some(revalidation), conditional),
-                None => (None, None),
-            };
         let mut request = request;
         let mut history = Vec::new();
+        let mut retry: Option<Box<CacheExchange>> = None;
         let mut pending: Option<crate::RedirectHop> = None;
         let mut last_response: Option<crate::NetworkResponseInfo> = None;
         let zero = BodyProgress::try_new(kind, 0).expect("zero body progress");
@@ -138,7 +138,7 @@ pub(crate) fn fetch_http<B: HttpResponseBackend>(
                 metadata: response_info,
                 mut reader,
             },
-            replacement_times,
+            storage,
         ) = loop {
             // Includes the checkpoint after dropping an intermediate reader.
             // An admitted pending target is not yet acquisition history.
@@ -154,24 +154,38 @@ pub(crate) fn fetch_http<B: HttpResponseBackend>(
                 });
                 return;
             }
-            // Entry is the commitment boundary, not proof of transmission.
-            // Materialize the entered transition on either returned outcome,
-            // before interpreting the result. Nothing publishes history while
-            // this synchronous acquisition is blocked.
-            let active = revalidation
-                .as_ref()
-                .filter(|_| history.is_empty() && pending.is_none());
-            let request_time = active.map(|state| state.clock().now());
-            let validation_request = conditional.take();
-            let acquired = backend.acquire(validation_request.as_ref().unwrap_or(&request), kind);
-            let times = active.map(|state| {
-                let received = state.clock().now();
-                CacheTimes {
-                    stored_at: received,
-                    response_time: Some(received),
-                    request_time,
+            let plan = if let Some(exchange) = retry.take() {
+                CachePlan::Network(Some(exchange))
+            } else {
+                CachePlan::prepare(
+                    &request,
+                    kind,
+                    &url,
+                    legacy_cache.as_ref(),
+                    pending.is_some(),
+                )
+            };
+            let (acquired, exchange, sent, times) = match plan {
+                CachePlan::Replay(response) => (Ok(response), None, None, None),
+                CachePlan::Network(mut exchange) => {
+                    let validation = exchange.as_mut().and_then(|state| state.conditional.take());
+                    let conditional = validation.is_some();
+                    let sent = request.for_network_cache_mode(validation);
+                    let request_time = exchange.as_ref().map(|state| state.clock().now());
+                    let acquired = backend.acquire(sent.as_ref().unwrap_or(&request), kind);
+                    let times = exchange.as_ref().map(|state| {
+                        let received = state.clock().now();
+                        CacheTimes {
+                            stored_at: received,
+                            response_time: Some(received),
+                            request_time,
+                        }
+                    });
+                    (acquired, exchange, sent.filter(|_| conditional), times)
                 }
-            });
+            };
+            // Entered history records the admitted acquisition, including a
+            // cache hit, before interpreting the result.
             if let Some(hop) = pending.take() {
                 let status = hop.status();
                 history.push(hop);
@@ -191,7 +205,10 @@ pub(crate) fn fetch_http<B: HttpResponseBackend>(
                         HttpAcquireError::Network { kind, error } => (kind, error),
                     };
                     log_network_error(request_id, kind, "acquisition", error_kind);
-                    if active.is_some() {
+                    if exchange
+                        .as_ref()
+                        .is_some_and(|state| state.is_revalidating())
+                    {
                         log_revalidation(
                             request_id,
                             kind,
@@ -223,11 +240,13 @@ pub(crate) fn fetch_http<B: HttpResponseBackend>(
                 });
                 return;
             }
-            if let Some((active, times)) = active.zip(times) {
+            if let Some((active, times)) = exchange.as_ref().zip(times)
+                && active.is_revalidating()
+            {
                 let status = response_info.status_code();
                 log_revalidation(request_id, kind, format_args!("response status={status:?}"));
                 if status == Some(304)
-                    && let Some(sent) = validation_request
+                    && let Some(sent) = sent
                 {
                     drop(reader);
                     if cancel_token.load(Ordering::Relaxed) {
@@ -247,27 +266,17 @@ pub(crate) fn fetch_http<B: HttpResponseBackend>(
                         });
                         return;
                     }
-                    match active.refresh(&request, &sent, response_info, times) {
-                        Ok((metadata, body, stored)) => {
-                            log_revalidation(
-                                request_id,
-                                kind,
-                                format_args!("update=refreshed stored={stored}"),
-                            );
-                            break (
-                                AcquiredHttpResponse {
-                                    metadata,
-                                    reader: Box::new(Cursor::new(body)),
-                                },
-                                None,
-                            );
-                        }
+                    match active.refresh(&request, kind, &sent, response_info, times) {
+                        Ok(refreshed) => break (refreshed, None),
                         Err(reason) => {
                             log_revalidation(
                                 request_id,
                                 kind,
                                 format_args!("retry=unconditional reason={reason}"),
                             );
+                            retry = exchange.map(|exchange| {
+                                exchange.for_unconditional_retry(&reason, legacy_cache.is_none())
+                            });
                             continue;
                         }
                     }
@@ -320,16 +329,15 @@ pub(crate) fn fetch_http<B: HttpResponseBackend>(
                     if let Some(status) = response_info.status().filter(|s| s.is_redirection()) {
                         log_redirect_decision(request_id, kind, history.len(), status, "selected");
                     }
-                    let replacement = times.filter(|_| {
-                        response_info.status_code() == Some(200)
-                            && active.is_some_and(|state| state.matches_target(&response_info))
-                    });
+                    let storage = exchange
+                        .zip(times)
+                        .filter(|_| response_info.status_code() == Some(200));
                     break (
                         AcquiredHttpResponse {
                             metadata: response_info,
                             reader,
                         },
-                        replacement,
+                        storage,
                     );
                 }
             }
@@ -338,7 +346,7 @@ pub(crate) fn fetch_http<B: HttpResponseBackend>(
         let null_body = response_info
             .status()
             .is_some_and(HttpStatus::has_null_body);
-        let coding = if null_body || response_info.was_revalidated() {
+        let coding = if null_body || response_info.was_cached() {
             // 204/304 are head-terminated; 205 verifies framed raw content.
             // Representation metadata never selects a decoder for these statuses.
             Ok(ContentCoding::Identity)
@@ -373,7 +381,7 @@ pub(crate) fn fetch_http<B: HttpResponseBackend>(
 
         // 205 has no content but still owns its actual framing reader. 204/304
         // are head-terminated and must never drain a nonexistent message body.
-        let mut replacement_body = replacement_times.map(|_| Vec::new());
+        let mut captured_body = storage.as_ref().map(|_| Vec::new());
         let transfer = if cancel_token.load(Ordering::Relaxed) {
             // flate2 parses the first header during construction. Preserve the
             // existing cancellation checkpoint before that first source read.
@@ -398,16 +406,16 @@ pub(crate) fn fetch_http<B: HttpResponseBackend>(
                 &mut std::io::empty(),
             )
         } else {
-            let mut reader = if response_info.was_revalidated() {
+            let mut reader = if response_info.was_cached() {
                 reader
             } else {
                 http_body_reader(reader, kind, coding)
             };
             let mut capture;
-            let mut source: &mut dyn Read = if replacement_body.is_some() {
+            let mut source: &mut dyn Read = if captured_body.is_some() {
                 capture = CaptureBody {
                     reader,
-                    bytes: &mut replacement_body,
+                    bytes: &mut captured_body,
                 };
                 &mut capture
             } else {
@@ -442,15 +450,10 @@ pub(crate) fn fetch_http<B: HttpResponseBackend>(
             response: response_info,
             body,
         };
-        if let Some((active, mut times)) = revalidation.zip(replacement_times) {
-            times.stored_at = active.clock().now();
-            let (result, updated) =
-                active.replace(&request, &done, replacement_body.as_deref(), times);
-            log_revalidation(
-                request_id,
-                kind,
-                format_args!("update=replacement result={result:?} changed={updated}"),
-            );
+        if let Some((exchange, times)) = storage
+            && !cancel_token.load(Ordering::Relaxed)
+        {
+            exchange.complete(&request, kind, &done, captured_body.as_deref(), times);
         }
         callback(done);
     });
@@ -458,7 +461,7 @@ pub(crate) fn fetch_http<B: HttpResponseBackend>(
 }
 
 /// Observe decoded bytes without changing the normal stream or retaining a
-/// replacement that exceeds the cache's body budget.
+/// representation that exceeds the cache's body budget.
 struct CaptureBody<'a> {
     reader: Box<dyn Read>,
     bytes: &'a mut Option<Vec<u8>>,

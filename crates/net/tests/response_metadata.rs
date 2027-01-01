@@ -325,7 +325,7 @@ fn ai8_metadata_debug_has_independent_literals_and_nested_redaction() {
     };
     assert_eq!(
         format!("{:?}", Some(Ok::<_, ()>(&event))),
-        r#"Some(Ok(Start { response: NetworkResponseInfo { original_url: "<redacted>", requested_url: "<redacted>", response_url: "parsed", status: Some(HttpStatus(200)), headers: [("<redacted>", "<redacted>"), ("<redacted>", "<redacted>")], redirect_chain: [], local_content_type_present: false, resource_kind: Document, content_type: Parsed(ContentType { mime_type: "<redacted>", charset_present: true }), content_disposition: Missing, declared_content_length: Value("<redacted>"), status_class: Some(Successful) }, .. }))"#
+        r#"Some(Ok(Start { response: NetworkResponseInfo { original_url: "<redacted>", requested_url: "<redacted>", response_url: "parsed", status: Some(HttpStatus(200)), cache: Uncached, headers: [("<redacted>", "<redacted>"), ("<redacted>", "<redacted>")], redirect_chain: [], local_content_type_present: false, resource_kind: Document, content_type: Parsed(ContentType { mime_type: "<redacted>", charset_present: true }), content_disposition: Missing, declared_content_length: Value("<redacted>"), status_class: Some(Successful) }, .. }))"#
     );
     let (tx, rx) = std::sync::mpsc::channel();
     drop(rx);

@@ -10,6 +10,8 @@ use html::{
     },
 };
 
+use net::CacheMode;
+
 use super::FormControlIndex;
 use crate::{input_state::DocumentInputState, page::DocumentAddressState};
 
@@ -63,6 +65,14 @@ impl NativeFormRequest {
         }
     }
 
+    /// Cache policy for the eventual document-load handoff.
+    pub fn cache_mode(&self) -> CacheMode {
+        match self {
+            Self::Get { .. } => CacheMode::Default,
+            Self::PostUrlEncoded { .. } => CacheMode::NoStore,
+        }
+    }
+
     pub fn content_type(&self) -> Option<&'static str> {
         match self {
             Self::Get { .. } => None,
@@ -96,8 +106,9 @@ impl FormSubmissionAttempt {
                 let entries = &submission.entries;
                 writeln!(
                     snapshot,
-                    "    request={:?} entries={} action_diagnostics={}",
+                    "    request={:?} cache_mode={} entries={} action_diagnostics={}",
                     submission.request,
+                    submission.request.cache_mode().as_str(),
                     entries.len(),
                     submission.action_diagnostics.len(),
                 )

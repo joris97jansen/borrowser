@@ -76,7 +76,10 @@ sources or validation failures. Names, values and encoded payload stay redacted.
 Multipart and plain-text POST, `method=dialog`, non-self browsing targets,
 non-HTTP(S) actions, implicit Enter submission, `dirname` entries, textarea
 hard wrapping, file values and image submit coordinates remain deferred.
-AR11 owns document-load handoff and replacement. Fetch admission, network
+AR11 owns document-load handoff and replacement.
+[AT6](at6-fetch-cache-integration.md) supplies default HTTP cache policy for
+prepared GET submissions and no-store policy for prepared POST submissions.
+Fetch admission, network
 execution, submit and formdata events, and full navigation/history are
 outside this issue.
 
