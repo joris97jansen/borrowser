@@ -2487,8 +2487,8 @@ have their own AR scope.
 [AR3](platform/ar3-form-control-state.md) initializes typed control values,
 checks and selections from the committed HTML tree. Current editable values
 and checkedness use the document input store. Diagnostics show their state
-with authored names and values redacted. Fieldset disabled propagation,
-constraint validation, and submission remain later AR work. Recognized input types
+with authored names and values redacted. AR6 adds fieldset disabled propagation.
+Constraint validation and submission remain later AR work. Recognized input types
 outside the supported subset are represented without live values.
 
 ## AR4 native text control editing (#1220)
@@ -2507,9 +2507,19 @@ remain deferred.
 activation, single-select option picking, button classification, and reset
 of supported owned controls. Live results reach control diagnostics and
 retained paint invalidation. Multiple-select interaction, select picker and
-customizable select presentation, command and popover actions, fieldset
-disabledness, focus navigation, CSS state selectors, validation, submission
+customizable select presentation, command and popover actions,
+focus navigation, CSS state selectors, validation, submission
 and DOM events remain deferred.
+
+## AR6 form labels and fieldsets (#1222)
+
+[AR6](platform/ar6-form-labels-and-fieldsets.md) resolves explicit and
+implicit label associations, routes label clicks through native activation,
+and applies disabled fieldsets with the first direct legend exception.
+Grouping diagnostics expose the associations and effective disabledness.
+Label-driven focus transfer, accessible names and accessibility APIs,
+fieldset-specific rendering, and label pointer coverage beyond existing
+layout hit regions remain deferred.
 
 ## AQ2 rendering environment (#1207)
 

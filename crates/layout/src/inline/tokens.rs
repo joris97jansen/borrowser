@@ -12,13 +12,13 @@ use super::breaks::{BreakAt, SoftBreak, prepare};
 use super::get_attr;
 use super::items::{InlineFormattingContext, InlineItemKind};
 use super::runs::PreservedSpace;
-use super::types::{InlineAction, InlineActionKind};
+use super::types::{InlineAction, InlineActionKind, InlineTextSource};
 
 #[derive(Clone, Default)]
 pub(super) struct InlineContext {
     // The enclosing box owns this run, even when text copies its entire style.
     pub(super) container: Option<crate::BoxId>,
-    pub(super) text_source: Option<crate::BoxId>,
+    pub(super) text_source: Option<InlineTextSource>,
     pub(super) link_target: Option<Id>,
     /// Cloned per token; keep this cheap (shared string).
     pub(super) link_href: Option<Arc<str>>,
@@ -147,7 +147,10 @@ pub(super) fn collect_inline_tokens_for_block_layout<'style_tree, 'dom>(
                 text, preserved, ..
             } => {
                 let ctx = InlineContext {
-                    text_source: Some(source.box_id()),
+                    text_source: Some(InlineTextSource {
+                        box_id: source.box_id(),
+                        node_id: source.node_id(),
+                    }),
                     ..ctx.clone()
                 };
                 let text = text.into_owned();
@@ -172,7 +175,10 @@ pub(super) fn collect_inline_tokens_for_block_layout<'style_tree, 'dom>(
             InlineItemKind::Space { wraps, .. } => tokens.push(InlineToken::Space {
                 style,
                 ctx: InlineContext {
-                    text_source: Some(source.box_id()),
+                    text_source: Some(InlineTextSource {
+                        box_id: source.box_id(),
+                        node_id: source.node_id(),
+                    }),
                     ..ctx.clone()
                 },
                 source_range: None,

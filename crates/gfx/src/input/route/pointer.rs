@@ -22,6 +22,26 @@ pub(super) struct PointerReleaseOutcome {
     pub(super) request_repaint: bool,
 }
 
+fn pointer_target<S: InputStore + ?Sized>(
+    hit: &HitResult,
+    form_controls: &impl super::FormControlHandler<S>,
+) -> ActiveTarget {
+    let source = match hit.kind {
+        HitKind::Text => hit.text_node_id,
+        HitKind::Link if hit.href.is_none() => hit.text_node_id,
+        // An opaque inline box can cover an unresolved interactive descendant.
+        HitKind::Link | HitKind::InlineBlockBox => None,
+        _ => Some(hit.node_id),
+    };
+    if let Some(label) = source.and_then(|source| form_controls.pointer_label(source)) {
+        return ActiveTarget::Label(label);
+    }
+    ActiveTarget::Hit {
+        id: hit.node_id,
+        kind: hit.kind,
+    }
+}
+
 pub(super) fn pointer_pos(resp: &Response, ui: &Ui, allow_latest_pos: bool) -> Option<Pos2> {
     // Prefer response-scoped positions when available, fall back to the global pointer.
     resp.interact_pointer_pos()
@@ -81,10 +101,9 @@ pub(super) fn handle_pointer_press<S: InputStore + ?Sized, F: super::FormControl
             }
             _ => true,
         });
-    interaction.active = pressed_hit.as_ref().map(|h| ActiveTarget {
-        id: h.node_id,
-        kind: h.kind,
-    });
+    interaction.active = pressed_hit
+        .as_ref()
+        .map(|hit| pointer_target(hit, form_controls));
     interaction.input_drag = None;
 
     if let Some(hit) = pressed_hit
@@ -232,14 +251,14 @@ pub(super) fn handle_pointer_release<S: InputStore + ?Sized, F: super::FormContr
     let was_active = interaction.active;
     let gesture_started_in_text_input = matches!(
         was_active,
-        Some(ActiveTarget {
+        Some(ActiveTarget::Hit {
             kind: HitKind::Input,
             ..
         })
     ) || drag_input_id.is_some();
     let gesture_started_in_toggle_control = matches!(
         was_active,
-        Some(ActiveTarget {
+        Some(ActiveTarget::Hit {
             kind: HitKind::Checkbox | HitKind::Radio,
             ..
         })
@@ -256,19 +275,22 @@ pub(super) fn handle_pointer_release<S: InputStore + ?Sized, F: super::FormContr
                 }
             }
             Some(hit) => {
-                let down_matches_up =
-                    was_active.is_some_and(|a| a.id == hit.node_id && a.kind == hit.kind);
+                let released = pointer_target(&hit, form_controls);
 
-                if down_matches_up {
-                    let activation = super::actions::activate_release_target(
-                        hit,
-                        base_url,
-                        input_values,
-                        form_controls,
-                        interaction,
-                    );
-                    request_repaint |= activation.request_repaint;
-                    action = activation.action;
+                if was_active == Some(released) {
+                    if let ActiveTarget::Label(label) = released {
+                        action = Some(PageAction::ActivateControl(label));
+                    } else {
+                        let activation = super::actions::activate_release_target(
+                            hit,
+                            base_url,
+                            input_values,
+                            form_controls,
+                            interaction,
+                        );
+                        request_repaint |= activation.request_repaint;
+                        action = activation.action;
+                    }
                 } else if !gesture_started_in_toggle_control
                     && !matches!(
                         hit.kind,

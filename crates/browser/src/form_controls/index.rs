@@ -1,5 +1,5 @@
 use gfx::input::{FormControlHandler, InputValueStore, to_input_id};
-use html::internal::{ControlKind, FormControl, FormElement, Id, InputKind};
+use html::internal::{ControlKind, FormControl, FormElement, FormGrouping, Id, InputKind};
 use input_core::{InputValueStore as CoreInputValueStore, TextEditCommand};
 use layout::HitKind;
 use std::{
@@ -14,6 +14,8 @@ pub struct FormControlIndex {
     pub(super) elements: Arc<Vec<FormElement>>,
     pub(super) controls: Arc<Vec<FormControl>>,
     pub(super) by_id: Arc<HashMap<Id, IndexedControl>>,
+    pub(super) grouping: Arc<FormGrouping>,
+    pub(super) label_controls: Arc<HashMap<Id, Id>>,
 }
 
 pub(super) struct IndexedControl {
@@ -40,6 +42,10 @@ impl FormControlIndex {
         self.by_id
             .get(&id)
             .map(|entry| &self.controls[entry.position])
+    }
+
+    pub(crate) fn activation_control(&self, node: Id) -> Option<&FormControl> {
+        self.control(self.label_controls.get(&node).copied().unwrap_or(node))
     }
 
     pub fn click_radio(&self, store: &mut InputValueStore, radio_id: Id) -> bool {
@@ -104,6 +110,13 @@ impl FormControlHandler<CoreInputValueStore> for FormControlIndex {
 
     fn accepts_control_press(&self, id: Id) -> bool {
         self.control(id).is_some_and(|control| !control.disabled)
+    }
+
+    fn pointer_label(&self, source: Id) -> Option<Id> {
+        let label = *self.grouping.pointer_labels.get(&source)?;
+        self.activation_control(label)
+            .filter(|control| !control.disabled)
+            .map(|_| label)
     }
 
     fn on_checkable_activated(

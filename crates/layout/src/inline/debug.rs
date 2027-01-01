@@ -144,7 +144,7 @@ fn append_lines(
                     ..
                 } => {
                     let container = box_id_debug_label(container.expect("document text owner"));
-                    let source = box_id_debug_label(source.expect("document text source"));
+                    let source = box_id_debug_label(source.expect("document text source").box_id);
                     write!(
                         out,
                         "    text box={source} container={container} bytes={}",

@@ -15,6 +15,9 @@ pub trait FormControlHandler<S: InputStore + ?Sized> {
     fn accepts_text_focus(&self, id: Id) -> bool;
     fn on_text_edit(&self, store: &mut S, id: Id, command: TextEditCommand<'_>) -> bool;
     fn accepts_control_press(&self, id: Id) -> bool;
+    fn pointer_label(&self, _source: Id) -> Option<Id> {
+        None
+    }
     /// Return the state change, or None if the target cannot be activated.
     fn on_checkable_activated(&self, store: &mut S, id: Id, kind: HitKind) -> Option<bool>;
 }

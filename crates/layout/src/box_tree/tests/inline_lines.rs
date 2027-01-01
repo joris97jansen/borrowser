@@ -488,7 +488,9 @@ fn al8_nested_inline_slices_and_replaced_boxes_share_the_line_baseline() {
     assert!(matches!(
         nested_text.kind,
         InlineFragment::Text { container: Some(container), source: Some(source), .. }
-            if container == emphasis.box_id() && source == emphasis.children[0].box_id()
+            if container == emphasis.box_id()
+                && source.box_id == emphasis.children[0].box_id()
+                && source.node_id == emphasis.children[0].node_id()
     ));
     assert!(matches!(
         image.kind,

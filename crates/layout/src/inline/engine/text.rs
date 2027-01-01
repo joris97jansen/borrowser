@@ -8,12 +8,14 @@ use super::super::breaker::break_word_prefix_end;
 use super::super::breaks::visible_text;
 use super::super::metrics::{FragmentMetrics, compute_text_metrics, compute_text_paint_metrics};
 use super::super::tokens::{InlineContext, InlineToken};
-use super::super::types::{AdvanceRect, InlineAction, InlineFragment, LineFragment, PaintRect};
+use super::super::types::{
+    AdvanceRect, InlineAction, InlineFragment, InlineTextSource, LineFragment, PaintRect,
+};
 use super::state::{InlineLayoutEngine, measure_inline_advance, normalize_inline_advance};
 
 struct TextFragmentSpec<'style_tree> {
     container: Option<crate::BoxId>,
-    source: Option<crate::BoxId>,
+    source: Option<InlineTextSource>,
     text: String,
     style: &'style_tree ComputedStyle,
     decorations: InlineTextDecorations,

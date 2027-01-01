@@ -12,10 +12,9 @@ pub struct ControlActivationTarget {
 
 impl Tab {
     pub fn control_activation_target(&self, node: Id) -> Option<ControlActivationTarget> {
-        self.page.form_controls.control(node)?;
         Some(ControlActivationTarget {
+            node: self.page.form_controls.activation_control(node)?.node,
             document: self.committed_input_document()?,
-            node,
         })
     }
 

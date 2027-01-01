@@ -28,6 +28,114 @@ fn selected(tab: &Tab, id: &str) -> bool {
 }
 
 #[test]
+fn ar6_label_activation_reuses_live_controls_and_lifetime_checks() {
+    let (mut tab, _) = addressing_tab(
+        "<!doctype html><label id=caption for=first>Caption</label>
+         <input id=first type=checkbox><input id=second type=checkbox>
+         <label id=implicit>Wrapped<input id=wrapped type=checkbox></label>
+         <label id=invalid for=absent><input id=ignored type=checkbox></label>",
+    );
+    assert_eq!(activate(&mut tab, "caption"), Activation::StateChanged);
+    assert!(checked(&tab, "first"));
+    assert_eq!(activate(&mut tab, "implicit"), Activation::StateChanged);
+    assert!(checked(&tab, "wrapped"));
+    assert!(
+        tab.control_activation_target(node(&tab, "invalid"))
+            .is_none()
+    );
+    assert!(!checked(&tab, "ignored"));
+
+    let caption = node(&tab, "caption");
+    let retired = tab.control_activation_target(caption).unwrap();
+    tab.document_input.interaction.active = Some(gfx::input::ActiveTarget::Label(caption));
+    publish_addressing_patches(
+        &mut tab,
+        vec![attributes(caption, &[("id", "caption"), ("for", "second")])],
+    )
+    .unwrap();
+    assert!(tab.document_input.interaction.active.is_none());
+    assert_eq!(tab.activate_control(retired), Activation::NoChange);
+    assert_eq!(activate(&mut tab, "caption"), Activation::StateChanged);
+    assert!(checked(&tab, "first"));
+    assert!(checked(&tab, "second"));
+}
+
+#[test]
+fn ar6_effective_disabledness_guards_activation_focus_and_submit_intent() {
+    use gfx::input::FormControlHandler;
+
+    let (mut tab, _) = addressing_tab(
+        "<!doctype html><form id=f><fieldset id=group disabled>
+         <legend><button id=allowed>Submit</button><input id=focused></legend>
+         <label id=caption for=guarded>Guarded</label><input id=guarded type=checkbox>
+         <button id=blocked>Submit</button><input id=text required>
+         <select id=select><option>First</option><option id=option>Second</option></select>
+         </fieldset></form>",
+    );
+    let index = &tab.page.form_controls;
+    assert!(!index.accepts_text_focus(node(&tab, "text")));
+    assert!(index.accepts_text_focus(node(&tab, "focused")));
+    assert!(!index.accepts_control_press(node(&tab, "guarded")));
+    assert_eq!(activate(&mut tab, "guarded"), Activation::NoChange);
+    assert_eq!(activate(&mut tab, "caption"), Activation::NoChange);
+    assert!(!checked(&tab, "guarded"));
+    assert_eq!(activate(&mut tab, "blocked"), Activation::NoChange);
+    assert_eq!(activate(&mut tab, "option"), Activation::NoChange);
+    assert_eq!(
+        activate(&mut tab, "allowed"),
+        Activation::Submit {
+            form: node(&tab, "f"),
+            submitter: node(&tab, "allowed"),
+        }
+    );
+    let target = tab.text_edit_target(node(&tab, "text")).unwrap();
+    assert_eq!(
+        tab.edit_text_control(target, TextEditCommand::Insert("x")),
+        Err(crate::form_controls::TextEditError::Disabled),
+    );
+    let group = node(&tab, "group");
+    publish_addressing_patches(&mut tab, vec![attributes(group, &[("id", "group")])]).unwrap();
+    assert_eq!(activate(&mut tab, "caption"), Activation::StateChanged);
+    assert!(checked(&tab, "guarded"));
+    assert_eq!(
+        activate(&mut tab, "blocked"),
+        Activation::Submit {
+            form: node(&tab, "f"),
+            submitter: node(&tab, "blocked"),
+        }
+    );
+}
+
+#[test]
+fn ar6_grouping_and_effective_disabledness_are_deterministic_and_redacted() {
+    assert!(Tab::new(1).form_grouping_debug_snapshot(10).is_none());
+    let (tab, _) = addressing_tab(
+        "<!doctype html><fieldset id=group disabled><legend id=caption>Private group</legend>
+         <label id=label for=private>Private caption</label><input id=private></fieldset>",
+    );
+    let group = node(&tab, "group");
+    let caption = node(&tab, "caption");
+    let label = node(&tab, "label");
+    let control = node(&tab, "private");
+    assert_eq!(
+        tab.form_grouping_debug_snapshot(3).unwrap(),
+        format!(
+            "FormGrouping {{ total=3\n    node={} kind=Fieldset parent=None first_legend=Some({caption:?}) disabled_attribute=true disabled_by_fieldset=None disabled=true\n    node={} kind=Legend fieldset=Some({group:?})\n    node={} kind=Label association=Explicit({control:?})\n}}",
+            group.0, caption.0, label.0
+        ),
+    );
+    assert_eq!(
+        tab.form_grouping_debug_snapshot(0).as_deref(),
+        Some("FormGrouping { total=3\n    omitted=3\n}")
+    );
+    let state = tab.form_control_state_debug_snapshot(1).unwrap();
+    assert!(state.contains(&format!(
+        "disabled=true readonly=false required=false fieldset={}",
+        group.0
+    )));
+}
+
+#[test]
 fn ar5_checkbox_toggle_respects_disabled_and_exposes_live_state() {
     let (mut tab, _) = addressing_tab(
         "<!doctype html><input id=c type=checkbox checked><input id=d type=checkbox disabled>",

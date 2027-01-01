@@ -43,8 +43,9 @@ viewport paint and frame work using `InputStateChanged`. The control state
 snapshot reads current checkedness and selectedness without exposing
 authored names or values.
 
+Label activation and fieldset disabledness are described in [AR6](ar6-form-labels-and-fieldsets.md).
 Multiple-select interaction, select picker presentation, customizable selects,
-command and popover actions, label activation, fieldset disabledness,
+command and popover actions,
 sequential focus, dynamic CSS state selectors, validation, form submission
 and DOM events are deferred. The submit result performs no network or
 navigation work.
