@@ -1,4 +1,4 @@
-use crate::{BoxNode, BoxTree};
+use crate::{BoxNode, BoxTree, ReplacedElementInfoProvider, replaced::intrinsic::IntrinsicSize};
 use css::{ComputedStyle, Length};
 use html::{Node, internal::Id};
 
@@ -8,6 +8,18 @@ use super::super::{
 };
 
 pub(super) struct TestMeasurer;
+
+pub(super) struct NaturalImage(pub Id, pub [u32; 2]);
+
+impl ReplacedElementInfoProvider for NaturalImage {
+    fn resolve_image_source(&self, _: Id, _: &str) -> Option<String> {
+        None
+    }
+
+    fn intrinsic_for_img(&self, owner: Id) -> Option<IntrinsicSize> {
+        (owner == self.0).then(|| IntrinsicSize::raster(self.1))
+    }
+}
 
 impl crate::TextMeasurer for TestMeasurer {
     fn measure(&self, text: &str, style: &ComputedStyle) -> f32 {

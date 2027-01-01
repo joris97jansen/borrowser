@@ -1,3 +1,5 @@
+mod advanced_layout;
+
 use super::super::Tab;
 use super::support::no_quirks_patch_publication_from_output;
 use crate::rendering::{

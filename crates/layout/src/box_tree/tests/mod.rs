@@ -1,4 +1,5 @@
 mod absolute;
+mod advanced_integration;
 mod anonymous;
 mod block;
 mod containing_blocks;
