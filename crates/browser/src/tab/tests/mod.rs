@@ -5,6 +5,7 @@ mod dom_patches;
 mod fetch_requests;
 mod focus;
 mod form_activation;
+mod form_validation;
 mod load_observation;
 mod navigation;
 mod network;

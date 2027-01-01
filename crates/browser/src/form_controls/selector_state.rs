@@ -1,12 +1,15 @@
-use css::{NativeSelectorState, NativeSelectorStateProvider};
+use std::cell::OnceCell;
+
+use css::{NativeSelectorState, NativeSelectorStateProvider, selectors::NativeStatePseudoClass};
 use html::internal::{ControlKind, ControlValue, Id, InputKind};
 
-use super::FormControlIndex;
+use super::{FormControlIndex, validation::DocumentValidity};
 use crate::input_state::DocumentInputState;
 
 pub(crate) struct ControlSelectorState<'a> {
-    pub(crate) controls: &'a FormControlIndex,
-    pub(crate) input: &'a DocumentInputState,
+    controls: &'a FormControlIndex,
+    input: &'a DocumentInputState,
+    validity: OnceCell<DocumentValidity>,
 }
 
 impl std::fmt::Debug for ControlSelectorState<'_> {
@@ -17,8 +20,22 @@ impl std::fmt::Debug for ControlSelectorState<'_> {
     }
 }
 
-impl NativeSelectorStateProvider for ControlSelectorState<'_> {
-    fn native_selector_state(&self, node: Id) -> NativeSelectorState {
+impl<'a> ControlSelectorState<'a> {
+    pub(crate) fn new(controls: &'a FormControlIndex, input: &'a DocumentInputState) -> Self {
+        Self {
+            controls,
+            input,
+            validity: OnceCell::new(),
+        }
+    }
+
+    fn validity(&self, node: Id) -> Option<bool> {
+        self.validity
+            .get_or_init(|| self.controls.evaluate_validity(self.input))
+            .selector_validity(node)
+    }
+
+    fn control_state(&self, node: Id) -> NativeSelectorState {
         let focused = self.input.interaction.focused_node_id == Some(node);
         let Some(control) = self.controls.control(node) else {
             return NativeSelectorState {
@@ -60,7 +77,32 @@ impl NativeSelectorStateProvider for ControlSelectorState<'_> {
             checked_or_selected,
             mutable_text,
             showing_placeholder: control.has_placeholder && empty,
-            valid: control.required_value_validity(empty, checked_or_selected),
+            valid: None,
+        }
+    }
+}
+
+impl NativeSelectorStateProvider for ControlSelectorState<'_> {
+    fn native_selector_state(&self, node: Id) -> NativeSelectorState {
+        NativeSelectorState {
+            valid: self.validity(node),
+            ..self.control_state(node)
+        }
+    }
+
+    fn native_selector_state_for(
+        &self,
+        node: Id,
+        class: NativeStatePseudoClass,
+    ) -> NativeSelectorState {
+        match class {
+            NativeStatePseudoClass::Valid | NativeStatePseudoClass::Invalid => {
+                NativeSelectorState {
+                    valid: self.validity(node),
+                    ..NativeSelectorState::default()
+                }
+            }
+            _ => self.control_state(node),
         }
     }
 }

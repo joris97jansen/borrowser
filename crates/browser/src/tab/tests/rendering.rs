@@ -3214,3 +3214,86 @@ fn ar8_select_dom_patches_distinguish_retained_layout_and_paint() {
         assert!(!has_text(&closed_face, "Second"));
     }
 }
+
+#[test]
+fn ar9_validity_restyles_form_and_fieldset_after_live_edits_reset_and_publication() {
+    use super::support::{attributes, element_id, publish_addressing_patches};
+    use crate::form_controls::{ControlActivation, TextEditCommand};
+
+    let mut tab = tab_with_render_document(
+        "<!doctype html><style>
+          #marker {display:block;width:20px;height:20px;background-color:#a12345}
+          form:valid + #marker {width:40px}
+          form:invalid + #marker {width:80px}
+          fieldset:invalid #field-marker {background-color:#216543}
+          #field-marker {display:block;width:20px;height:20px}
+         </style><form id=owner><button id=reset type=reset>Reset</button></form>
+         <div id=marker></div><fieldset><div id=field-marker></div>
+         <input id=text form=owner minlength=3 value=x>
+         </fieldset>",
+    );
+    let dom = tab.page.dom.as_deref().unwrap();
+    let reset = element_id(dom, "reset");
+    let text = element_id(dom, "text");
+    let ctx = Context::default();
+    let assert_frame = |tab: &mut Tab, width, invalid| {
+        let output = aq5_frame(tab, &ctx, aq2_input(800., 600., 1.));
+        let rects = || {
+            output.shapes.iter().filter_map(|shape| {
+                if let egui::Shape::Rect(rect) = &shape.shape {
+                    Some(rect)
+                } else {
+                    None
+                }
+            })
+        };
+        assert!(rects().any(
+            |rect| rect.fill == egui::Color32::from_rgb(0xa1, 0x23, 0x45)
+                && rect.rect.width() == width
+        ));
+        assert_eq!(
+            rects().any(|rect| rect.fill == egui::Color32::from_rgb(0x21, 0x65, 0x43)),
+            invalid
+        );
+    };
+    assert_frame(&mut tab, 40.0, false);
+    let target = tab.text_edit_target(text).unwrap();
+    assert_eq!(
+        tab.edit_text_control(target, TextEditCommand::Insert("y")),
+        Ok(true)
+    );
+    assert_eq!(
+        tab.edit_text_control(target, TextEditCommand::Backspace),
+        Ok(true)
+    );
+    assert_frame(&mut tab, 80.0, true);
+    assert_eq!(
+        tab.activate_control(tab.control_activation_target(reset).unwrap()),
+        ControlActivation::StateChanged
+    );
+    assert_frame(&mut tab, 40.0, false);
+
+    publish_addressing_patches(
+        &mut tab,
+        vec![attributes(
+            text,
+            &[("id", "text"), ("form", "owner"), ("required", "")],
+        )],
+    )
+    .unwrap();
+    assert_frame(&mut tab, 80.0, true);
+    publish_addressing_patches(
+        &mut tab,
+        vec![attributes(
+            text,
+            &[
+                ("id", "text"),
+                ("form", "owner"),
+                ("required", ""),
+                ("disabled", ""),
+            ],
+        )],
+    )
+    .unwrap();
+    assert_frame(&mut tab, 40.0, false);
+}

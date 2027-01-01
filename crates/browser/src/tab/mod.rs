@@ -165,6 +165,17 @@ impl Tab {
         )
     }
 
+    /// Internal constraint validation diagnostics in committed tree order.
+    /// Includes failure reasons and aggregate results without authored values.
+    pub fn form_validity_debug_snapshot(&self, max_rows: usize) -> Option<String> {
+        self.page.dom.as_ref()?;
+        Some(
+            self.page
+                .form_controls
+                .validity_debug_snapshot(&self.document_input, max_rows),
+        )
+    }
+
     /// Observe typed control state in tree order with at most `max_rows` rows.
     /// This internal diagnostic redacts names and values.
     pub fn form_control_state_debug_snapshot(&self, max_rows: usize) -> Option<String> {

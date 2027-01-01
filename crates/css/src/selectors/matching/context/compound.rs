@@ -83,7 +83,9 @@ impl<D: SelectorMatchDom> SelectorMatchingContext<'_, D> {
                 let state = self
                     .native_state
                     .zip(self.dom.source_node_id(element))
-                    .map(|(provider, node)| provider.native_selector_state(node))
+                    .map(|(provider, node)| {
+                        provider.native_selector_state_for(node, selector.pseudo_class())
+                    })
                     .unwrap_or_default();
                 selector.matches(state)
             }

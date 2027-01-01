@@ -17,6 +17,15 @@ pub struct NativeSelectorState {
 
 pub trait NativeSelectorStateProvider: std::fmt::Debug {
     fn native_selector_state(&self, node: Id) -> NativeSelectorState;
+
+    /// Providers may evaluate just the facts needed for this pseudo-class.
+    fn native_selector_state_for(
+        &self,
+        node: Id,
+        _class: NativeStatePseudoClass,
+    ) -> NativeSelectorState {
+        self.native_selector_state(node)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -78,5 +78,6 @@ pub(super) fn clear_selection(state: &mut InputState) {
 
 pub(super) fn mark_text_dirty(state: &mut InputState) {
     state.dirty_value = true;
+    state.user_edited_value = true;
     state.value_rev = state.value_rev.wrapping_add(1);
 }

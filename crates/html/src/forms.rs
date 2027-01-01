@@ -4,6 +4,7 @@ use crate::{ElementNamespace, Node, types::Id};
 
 mod controls;
 mod grouping;
+mod validation;
 use controls::OptionScope;
 pub use controls::{
     ButtonKind, ControlKind, ControlValue, FormControl, FormDiscovery, InputKind, OptionValue,
@@ -11,6 +12,9 @@ pub use controls::{
 };
 use grouping::pointer_label;
 pub use grouping::{FormGroup, FormGrouping, FormLabel, LabelAssociation};
+pub use validation::{
+    ControlValidity, ValidationExclusion, ValidityFailure, ValidityFailures, ValidityInput,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FormElementKind {

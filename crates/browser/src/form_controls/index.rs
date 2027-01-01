@@ -149,6 +149,7 @@ pub(super) struct RadioGroupIndex {
 struct RadioGroup {
     members: Vec<Id>,
     default_checked: Option<Id>,
+    required: bool,
 }
 
 impl RadioGroupIndex {
@@ -158,6 +159,7 @@ impl RadioGroupIndex {
         key: RadioGroupKey,
         radio_id: Id,
         default_checked: bool,
+        required: bool,
     ) -> usize {
         let group_id = *self.group_by_key.entry(key).or_insert_with(|| {
             let group_id = self.groups.len();
@@ -167,6 +169,7 @@ impl RadioGroupIndex {
         self.group_by_radio.insert(radio_id, group_id);
         let group = &mut self.groups[group_id];
         group.members.push(radio_id);
+        group.required |= required;
         if default_checked {
             group.default_checked = Some(radio_id);
         }
@@ -177,6 +180,22 @@ impl RadioGroupIndex {
         self.group_by_radio.get(&id).map_or(authored, |&group| {
             self.groups[group].default_checked == Some(id)
         })
+    }
+
+    pub(super) fn group_for(&self, id: Id) -> Option<usize> {
+        self.group_by_radio.get(&id).copied()
+    }
+
+    pub(super) fn validation_states(&self, store: &InputValueStore) -> Vec<(bool, bool)> {
+        self.groups
+            .iter()
+            .map(|group| {
+                (
+                    group.required,
+                    group.members.iter().any(|&member| store.is_checked(member)),
+                )
+            })
+            .collect()
     }
 
     fn select(&self, store: &mut CoreInputValueStore, id: Id) -> bool {

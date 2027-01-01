@@ -95,7 +95,8 @@ pub(crate) fn reconcile_input_state_from_dom(
                         owner,
                         name: name.clone(),
                     });
-                let group_id = key.map(|key| radio.register(key, id, default_checked));
+                let group_id =
+                    key.map(|key| radio.register(key, id, default_checked, control.required));
                 if let Some(group) = group_id
                     && store.is_checked(id)
                 {
