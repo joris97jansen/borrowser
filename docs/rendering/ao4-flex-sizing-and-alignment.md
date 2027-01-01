@@ -60,8 +60,9 @@ the maximum cross contribution of a wrapped column and distinct intrinsic
 block-axis keywords), and full flex percentage definiteness propagation
 remain open. The CSS sizing subset supports author min/max widths, with
 min/max heights pending. Flex-specific positioned static anchors,
-order-modified painting, fragmentation and additional writing modes remain
-in the [feature tracker](../engine-feature-gap-tracker.md).
+fragmentation and additional writing modes remain in the
+[feature tracker](../engine-feature-gap-tracker.md).
+[AO11](ao11-advanced-layout-paint.md) covers order-modified painting.
 
 - [CSS Flexbox Level 1, §§7–9](https://www.w3.org/TR/2025/CRD-css-flexbox-1-20251014/#flexibility)
 - [CSS Box Alignment Level 3, §§4–6 and 8](https://www.w3.org/TR/2026/WD-css-align-3-20261008/#alignment-values)

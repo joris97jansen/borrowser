@@ -61,7 +61,8 @@ column markers. This uses the same coordinate-space convention as existing
 box and line fragments. Used geometry and source structure survive retained
 Layout materialization. A gap between populated columns can carry a centered
 rule rectangle with computed width, style and resolved color. Rules consume
-no space. Rule drawing is tracked in [AO11](https://github.com/joris97jansen/borrowser/issues/1192).
+no space. [AO11](ao11-advanced-layout-paint.md) paints solid rules using
+those rectangles and the current computed appearance.
 
 Remaining work includes fragmentation inside direct child blocks (including
 paragraphs), spanners, column-aware float and positioned fragmentation,

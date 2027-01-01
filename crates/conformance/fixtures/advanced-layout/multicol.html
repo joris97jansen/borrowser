@@ -1,0 +1,16 @@
+<!doctype html>
+<style>
+  body { margin: 0 }
+  #columns { width: 100px; height: 20px; column-count: 2; column-gap: 20px;
+             column-fill: auto; column-rule: 4px solid currentcolor;
+             color: purple; background-color: #f5f5dc; overflow: hidden }
+  .item { height: 20px; font-size: 10px; line-height: 12px }
+  #first { background-color: red }
+  #second { background-color: green }
+  #overflow { background-color: blue }
+</style>
+<div id="columns">
+  <div class="item" id="first">First</div>
+  <div class="item" id="second">Second</div>
+  <div class="item" id="overflow">Third</div>
+</div>

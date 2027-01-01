@@ -1,0 +1,15 @@
+{
+  "dom": { "state": "not_requested" },
+  "styles": [],
+  "layout": {
+    "state": "observed",
+    "value": [
+      { "target": "grid", "value": { "state": "present", "value": [{"left": 0.0, "top": 0.0, "right": 100.0, "bottom": 32.0}] } },
+      { "target": "first", "value": { "state": "present", "value": [{"left": 0.0, "top": 0.0, "right": 60.0, "bottom": 24.0}] } },
+      { "target": "second", "value": { "state": "present", "value": [{"left": 0.0, "top": 0.0, "right": 60.0, "bottom": 24.0}] } },
+      { "target": "top", "value": { "state": "present", "value": [{"left": 0.0, "top": 0.0, "right": 20.0, "bottom": 24.0}] } },
+      { "target": "tie", "value": { "state": "present", "value": [{"left": 0.0, "top": 0.0, "right": 10.0, "bottom": 12.0}] } }
+    ]
+  },
+  "canvas": { "state": "not_requested" }
+}

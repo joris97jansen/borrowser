@@ -3,7 +3,7 @@ use std::fmt::Write;
 use css::ZIndex;
 use layout::{LayoutBox, PositioningScheme};
 
-use super::PaintSource;
+use super::{PaintNode, PaintSource};
 
 /// Frame-local identity for a paint-owned stacking context.
 ///
@@ -23,9 +23,8 @@ impl StackingContextId {
 
 /// Paint-owned, frame-local stacking context representation.
 ///
-/// AB2 introduced the deterministic root stacking context. AB3 refines that
-/// representation with paint-owned child contexts only for positioned generated
-/// boxes with computed integer `z-index`.
+/// Child contexts originate at positioned boxes and eligible static Flexbox
+/// and Grid items with an integer `z-index`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StackingContextTree {
     root: StackingContextId,
@@ -33,7 +32,7 @@ pub struct StackingContextTree {
 }
 
 impl StackingContextTree {
-    pub fn from_layout(root: &LayoutBox<'_, '_>) -> Self {
+    pub(super) fn from_layout(root: &LayoutBox<'_, '_>, paint: &PaintNode) -> Self {
         let root_source = PaintSource::from_layout(root);
         let root_node = StackingContextNode {
             id: StackingContextId::ROOT,
@@ -51,6 +50,7 @@ impl StackingContextTree {
         let mut next_tree_order = 0;
         collect_context_contents(
             root,
+            paint,
             StackingContextId::ROOT,
             &mut tree,
             &mut next_tree_order,
@@ -111,24 +111,20 @@ impl StackingContextTree {
         children
     }
 
-    /// Returns the canonical paint-owned order for one stacking context.
-    ///
-    /// AB4 makes this slot order the shared source of cross-context paint
-    /// ordering for semantic order snapshots, operation snapshots, and
-    /// immediate painting. The context source subtree is represented as a slot
-    /// so consumers can keep AA per-box ordering inside the source while
-    /// emitting child contexts only through their explicit stacking slots.
+    /// Background and border of the context source precede negative-z
+    /// child contexts. Merge them into the source slot when there are none.
     pub fn ordered_slots(&self, context: StackingContextId) -> Vec<StackingOrderSlot> {
+        let Some(node) = self.context(context) else {
+            return Vec::new();
+        };
+        let source = node.source.paint_source();
         let mut slots = Vec::new();
 
         self.push_child_context_slots(context, StackingLayerKind::NegativeZIndex, &mut slots);
-
-        if let Some(context_node) = self.context(context) {
-            slots.push(StackingOrderSlot::ContextSource(
-                context_node.source.paint_source(),
-            ));
+        if !slots.is_empty() {
+            slots.insert(0, StackingOrderSlot::ContextBackground(source));
         }
-
+        slots.push(StackingOrderSlot::ContextSource(source));
         self.push_child_context_slots(context, StackingLayerKind::ZeroZIndex, &mut slots);
         self.push_child_context_slots(context, StackingLayerKind::PositiveZIndex, &mut slots);
 
@@ -242,13 +238,15 @@ impl StackingContextNode {
 pub enum StackingContextSource {
     RootDocument(PaintSource),
     PositionedElement(PaintSource),
+    StaticLayoutItem(PaintSource),
 }
 
 impl StackingContextSource {
     pub fn paint_source(self) -> PaintSource {
         match self {
-            Self::RootDocument(source) => source,
-            Self::PositionedElement(source) => source,
+            Self::RootDocument(source)
+            | Self::PositionedElement(source)
+            | Self::StaticLayoutItem(source) => source,
         }
     }
 
@@ -259,6 +257,9 @@ impl StackingContextSource {
             }
             Self::PositionedElement(source) => {
                 format!("positioned-element({})", paint_source_debug_label(source))
+            }
+            Self::StaticLayoutItem(source) => {
+                format!("static-layout-item({})", paint_source_debug_label(source))
             }
         }
     }
@@ -287,6 +288,7 @@ impl StackablePaintItem {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StackingOrderSlot {
+    ContextBackground(PaintSource),
     ChildContext(StackingContextId),
     ContextSource(PaintSource),
 }
@@ -363,100 +365,65 @@ impl StackingOrderKey {
 
 fn collect_context_contents(
     layout: &LayoutBox<'_, '_>,
+    paint: &PaintNode,
     current_context: StackingContextId,
     tree: &mut StackingContextTree,
     next_tree_order: &mut usize,
 ) {
     let tree_order = *next_tree_order;
     *next_tree_order += 1;
-    let source = PaintSource::from_layout(layout);
+    let source = paint.source();
+    let z_index = child_context_z_index(layout);
+    let is_root = source == tree.root().source.paint_source();
+    let context = if !is_root && let Some(z_index) = z_index {
+        let id = StackingContextId(tree.contexts.len());
+        tree.contexts[current_context.index()].children.push(id);
+        let source = if layout.positioning_scheme() == PositioningScheme::Static {
+            StackingContextSource::StaticLayoutItem(source)
+        } else {
+            StackingContextSource::PositionedElement(source)
+        };
+        tree.contexts.push(StackingContextNode {
+            id,
+            parent: Some(current_context),
+            source,
+            order_key: StackingOrderKey::from_z_index(z_index, tree_order),
+            children: Vec::new(),
+            items: Vec::new(),
+        });
+        id
+    } else {
+        current_context
+    };
 
-    if source != tree.contexts[current_context.index()].source.paint_source()
-        && let Some(z_index) = ab3_child_context_z_index(layout)
-    {
-        push_child_context(
-            current_context,
-            layout,
-            z_index,
-            tree_order,
-            tree,
-            next_tree_order,
-        );
-        return;
-    }
-
-    if current_context != StackingContextId::ROOT
-        || source != tree.root().source.paint_source()
-        || !creates_ab3_child_stacking_context(layout)
-    {
-        tree.contexts[current_context.index()]
+    if !is_root || z_index.is_none() {
+        tree.contexts[context.index()]
             .items
             .push(StackablePaintItem {
                 source,
-                context: current_context,
+                context,
                 order_key: StackingOrderKey::normal_flow(tree_order),
             });
     }
 
-    for child in &layout.children {
-        if let Some(z_index) = ab3_child_context_z_index(child) {
-            let child_tree_order = *next_tree_order;
-            *next_tree_order += 1;
-            push_child_context(
-                current_context,
-                child,
-                z_index,
-                child_tree_order,
-                tree,
-                next_tree_order,
-            );
-        } else {
-            collect_context_contents(child, current_context, tree, next_tree_order);
-        }
+    for index in paint.child_indices_in_paint_order() {
+        collect_context_contents(
+            &layout.children[index],
+            &paint.children()[index],
+            context,
+            tree,
+            next_tree_order,
+        );
     }
 }
 
-fn push_child_context(
-    parent_context: StackingContextId,
-    layout: &LayoutBox<'_, '_>,
-    z_index: i32,
-    tree_order: usize,
-    tree: &mut StackingContextTree,
-    next_tree_order: &mut usize,
-) {
-    let child_id = StackingContextId(tree.contexts.len());
-    let child_source = PaintSource::from_layout(layout);
-    tree.contexts[parent_context.index()]
-        .children
-        .push(child_id);
-    tree.contexts.push(StackingContextNode {
-        id: child_id,
-        parent: Some(parent_context),
-        source: StackingContextSource::PositionedElement(child_source),
-        order_key: StackingOrderKey::from_z_index(z_index, tree_order),
-        children: Vec::new(),
-        items: vec![StackablePaintItem {
-            source: child_source,
-            context: child_id,
-            order_key: StackingOrderKey::normal_flow(tree_order),
-        }],
-    });
-
-    for child in &layout.children {
-        collect_context_contents(child, child_id, tree, next_tree_order);
-    }
-}
-
-fn creates_ab3_child_stacking_context(layout: &LayoutBox<'_, '_>) -> bool {
-    ab3_child_context_z_index(layout).is_some()
-}
-
-fn ab3_child_context_z_index(layout: &LayoutBox<'_, '_>) -> Option<i32> {
-    if matches!(layout.positioning_scheme(), PositioningScheme::Static) {
-        return None;
-    }
-
-    match layout.style.z_index() {
+fn child_context_z_index(layout: &LayoutBox<'_, '_>) -> Option<i32> {
+    let z_index = if layout.positioning_scheme() == PositioningScheme::Static {
+        layout.flex_or_grid_item_z_index()?
+    } else {
+        layout.style.z_index()
+    };
+    match z_index {
         ZIndex::Auto => None,
         ZIndex::Integer(value) => Some(value),
     }

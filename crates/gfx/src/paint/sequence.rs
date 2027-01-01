@@ -10,6 +10,7 @@ use super::{
 
 pub(super) enum Event<'a, 's, 'd> {
     Context(&'a StackingContextNode),
+    ContextBackground(PaintSource),
     Node(PaintSource, bool),
     Begin(PlacedClip, bool),
     End(PlacedClip),
@@ -204,6 +205,7 @@ impl<'a, 's, 'd> Sequence<'a, 's, 'd> {
         let host_context = self.entries[host].context;
         for primitive in primitives {
             let (owner, unit) = match primitive {
+                P::ColumnRule(_) => (host, Unit::Primitive(primitive)),
                 P::Text(text) => (text.container.unwrap_or(host), Unit::Primitive(primitive)),
                 P::TextDecoration(stroke) => {
                     (stroke.container.unwrap_or(host), Unit::Primitive(primitive))
@@ -255,6 +257,7 @@ impl<'a, 's, 'd> Sequence<'a, 's, 'd> {
     }
 
     fn context(&self, id: StackingContextId, depth: usize, emit: &mut Emit<'a, 's, 'd, '_>) {
+        let mut background_drawn = false;
         for slot in self.tree.ordered_slots(id) {
             match slot {
                 StackingOrderSlot::ChildContext(child) => {
@@ -265,26 +268,69 @@ impl<'a, 's, 'd> Sequence<'a, 's, 'd> {
                         self.context(child, depth + 1, emit);
                     }
                 }
-                StackingOrderSlot::ContextSource(source) => {
-                    let entry = &self.entries[source.box_id];
-                    if entry.omitted {
-                        continue;
-                    }
-                    let mut next = if self.replay_ancestor_clips {
-                        entry.inherited.nearest
-                    } else {
-                        None
-                    };
-                    self.begin_ancestors(next, depth, emit);
-                    self.node(source.box_id, depth, false, emit);
-                    while let Some(index) = next {
-                        let ancestor = &self.entries[index];
-                        if let Some(clip) = ancestor.own_clip {
-                            emit(depth, Event::End(clip));
-                        }
-                        next = ancestor.inherited.nearest;
-                    }
+                StackingOrderSlot::ContextBackground(source) => {
+                    self.with_ancestor_clips(source.box_id, depth, emit, |emit| {
+                        emit(depth, Event::ContextBackground(source));
+                        self.box_background_and_border(&self.entries[source.box_id], depth, emit);
+                    });
+                    background_drawn = true;
                 }
+                StackingOrderSlot::ContextSource(source) => {
+                    self.with_ancestor_clips(source.box_id, depth, emit, |emit| {
+                        self.node(source.box_id, depth, false, background_drawn, emit);
+                    });
+                }
+            }
+        }
+    }
+
+    fn with_ancestor_clips(
+        &self,
+        id: usize,
+        depth: usize,
+        emit: &mut Emit<'a, 's, 'd, '_>,
+        draw: impl FnOnce(&mut Emit<'a, 's, 'd, '_>),
+    ) {
+        let entry = &self.entries[id];
+        if entry.omitted {
+            return;
+        }
+        let mut next = if self.replay_ancestor_clips {
+            entry.inherited.nearest
+        } else {
+            None
+        };
+        self.begin_ancestors(next, depth, emit);
+        draw(emit);
+        while let Some(index) = next {
+            let ancestor = &self.entries[index];
+            if let Some(clip) = ancestor.own_clip {
+                emit(depth, Event::End(clip));
+            }
+            next = ancestor.inherited.nearest;
+        }
+    }
+
+    fn box_background_and_border(
+        &self,
+        entry: &Entry<'a, 's, 'd>,
+        depth: usize,
+        emit: &mut Emit<'a, 's, 'd, '_>,
+    ) {
+        for primitive in entry.node.primitives() {
+            if matches!(primitive,
+                P::Background(super::PaintBackground { source, .. })
+                | P::Border(super::PaintBorder { source, .. }) if *source == entry.node.source())
+            {
+                emit(
+                    depth,
+                    Event::Draw {
+                        primitive,
+                        layout: entry.layout,
+                        offset: self.offset(entry.placement),
+                        clip: entry.inherited.effective,
+                    },
+                );
             }
         }
     }
@@ -299,7 +345,14 @@ impl<'a, 's, 'd> Sequence<'a, 's, 'd> {
         }
     }
 
-    fn node(&self, id: usize, depth: usize, child: bool, emit: &mut Emit<'a, 's, 'd, '_>) {
+    fn node(
+        &self,
+        id: usize,
+        depth: usize,
+        child: bool,
+        background_drawn: bool,
+        emit: &mut Emit<'a, 's, 'd, '_>,
+    ) {
         let entry = &self.entries[id];
         if entry.omitted {
             return;
@@ -322,24 +375,25 @@ impl<'a, 's, 'd> Sequence<'a, 's, 'd> {
                 },
             );
         }
-        for primitive in entry.node.primitives() {
-            let own_decoration = match primitive {
-                P::Background(super::PaintBackground { source, .. })
-                | P::Border(super::PaintBorder { source, .. }) => *source == entry.node.source(),
-                P::ListMarker(_) => true,
-                _ => false,
-            };
-            if own_decoration {
-                emit(
-                    depth,
-                    Event::Draw {
-                        primitive,
-                        layout,
-                        offset,
-                        clip,
-                    },
-                );
-            }
+        if !background_drawn {
+            self.box_background_and_border(entry, depth, emit);
+        }
+        if layout.list_marker.is_some()
+            && let Some(primitive) = entry
+                .node
+                .primitives()
+                .iter()
+                .find(|p| matches!(p, P::ListMarker(_)))
+        {
+            emit(
+                depth,
+                Event::Draw {
+                    primitive,
+                    layout,
+                    offset,
+                    clip,
+                },
+            );
         }
         if let Some(clip) = entry.own_clip {
             emit(depth, Event::Begin(clip, true));
@@ -358,7 +412,7 @@ impl<'a, 's, 'd> Sequence<'a, 's, 'd> {
         }
         for unit in &entry.inline {
             match unit {
-                Unit::Atomic(target) => self.node(*target, depth + 1, true, emit),
+                Unit::Atomic(target) => self.node(*target, depth + 1, true, false, emit),
                 Unit::InlineDecoration(primitive, source) => emit(
                     depth,
                     Event::Draw {
@@ -379,11 +433,11 @@ impl<'a, 's, 'd> Sequence<'a, 's, 'd> {
                 ),
             }
         }
-        for child in entry.node.children() {
-            let index = child.source().box_id;
+        for index in entry.node.child_indices_in_paint_order() {
+            let index = entry.node.children()[index].source().box_id;
             let target = &self.entries[index];
             if target.context == entry.context && target.marker.is_none() {
-                self.node(index, depth + 1, true, emit);
+                self.node(index, depth + 1, true, false, emit);
             }
         }
         if let Some(clip) = entry.own_clip {

@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
-use css::{BoxMetrics, ComputedStyle, StyledNode};
+use css::values::AdvancedLayoutValue;
+use css::{BoxMetrics, ComputedStyle, ComputedValue, PropertyId, StyledNode, ZIndex};
 use html::internal::Id;
 
 use crate::{
@@ -285,6 +286,42 @@ impl<'style_tree, 'dom> LayoutBox<'style_tree, 'dom> {
 
     pub fn flex_formatting_participation(&self) -> FlexFormattingParticipation {
         self.flex_formatting_participation
+    }
+
+    /// The stable order-modified child sequence when it differs from generated
+    /// order. Out-of-flow children keep the initial order for this traversal.
+    pub fn order_modified_child_indices(&self) -> Option<Box<[usize]>> {
+        if self.flex_container_main_axis.is_none() && self.grid.is_none() {
+            return None;
+        }
+        let order =
+            |child: &Self| item_order(child.flex_or_grid_item_source().map(|source| source.style));
+        if self.children.iter().is_sorted_by_key(order) {
+            return None;
+        }
+        let mut indices: Vec<_> = (0..self.children.len()).collect();
+        indices.sort_unstable_by_key(|&index| (order(&self.children[index]), index));
+        Some(indices.into_boxed_slice())
+    }
+
+    /// An integer z-index can establish a context on an in-flow item even if
+    /// it is static. Anonymous text items use the CSS initial.
+    pub fn flex_or_grid_item_z_index(&self) -> Option<ZIndex> {
+        let source = self.flex_or_grid_item_source()?;
+        // A positioned principal can establish its own context through Paint.
+        // Its anonymous Grid wrapper must not create another one.
+        (source.positioning_scheme() == PositioningScheme::Static).then(|| source.style.z_index())
+    }
+
+    fn flex_or_grid_item_source(&self) -> Option<&Self> {
+        let source = if self.grid_area.is_some() {
+            crate::grid::item_source(self)
+        } else if self.flex_formatting_participation() == FlexFormattingParticipation::FlexItem {
+            self
+        } else {
+            return None;
+        };
+        (!source.is_anonymous()).then_some(source)
     }
 
     pub fn inline_formatting_context(&self) -> Option<InlineFormattingContextId> {
@@ -608,4 +645,16 @@ impl<'style_tree, 'dom> LayoutBox<'style_tree, 'dom> {
         (self.rect.height - bm.border_top - bm.padding_top - bm.padding_bottom - bm.border_bottom)
             .max(0.0)
     }
+}
+
+pub(crate) fn item_order(style: Option<&ComputedStyle>) -> i32 {
+    let Some(style) = style else {
+        return 0;
+    };
+    let ComputedValue::AdvancedLayout(AdvancedLayoutValue::Order(order)) =
+        style.get(PropertyId::Order).value()
+    else {
+        unreachable!("order has a typed computed value");
+    };
+    order
 }

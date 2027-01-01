@@ -1,6 +1,15 @@
 # Focused static conformance harness (AG1–AG9)
 
 
+## AO11 advanced layout fixtures
+
+Select `layout/advanced-flex`, `layout/advanced-grid`, `layout/advanced-table`
+or `layout/advanced-multicol` by exact ID. The default catalogue includes all
+four. AG observes selected border boxes. The Browser tests check paint geometry,
+order, overflow, column rules and retained repaint behavior from the same
+inputs. Run `cargo test -p browser --locked ao11_`.
+[AO11 paint contract](../../docs/rendering/ao11-advanced-layout-paint.md)
+
 ## AQ10 responsive and print fixtures
 
 The default catalogue discovers `responsive/media-viewport` and

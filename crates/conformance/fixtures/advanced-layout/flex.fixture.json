@@ -1,0 +1,11 @@
+{
+  "id": "layout/advanced-flex",
+  "input": "flex.html",
+  "requires_javascript": false,
+  "classification": { "kind": "runnable" },
+  "observations": {
+    "layout": { "kind": "compare", "targets": ["flex", "first", "second", "third", "image"] }
+  },
+  "expectation": { "kind": "match" },
+  "expected": { "kind": "projection", "path": "flex.expected.json" }
+}

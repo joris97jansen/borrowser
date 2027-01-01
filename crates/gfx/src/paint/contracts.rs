@@ -59,6 +59,7 @@ pub enum PaintOrderStep {
     BoxBorder,
     ListMarker,
     OverflowClipForContents,
+    ColumnRule,
     InlineFormattingContent,
     ChildSubtree,
     BoxOutline,
@@ -72,6 +73,7 @@ pub enum PaintOrderSource {
     ComputedOutlineOnLayoutBox,
     LayoutListMarkerMetadata,
     LayoutOverflowClipMetadata,
+    LayoutColumnRuleGeometry,
     LayoutInlineFragments,
     LayoutChildOrder,
 }
@@ -89,6 +91,7 @@ pub enum PaintOrderPhase {
     BoxBorder,
     ListMarker,
     OverflowClipForContentsAndDescendants,
+    ColumnRule,
     InlineFormattingContent,
     ChildSubtree,
     BoxOutline,
@@ -103,6 +106,7 @@ impl PaintOrderPhase {
             Self::OverflowClipForContentsAndDescendants => {
                 "overflow-clip-for-contents-and-descendants"
             }
+            Self::ColumnRule => "column-rule",
             Self::InlineFormattingContent => "inline-formatting-content",
             Self::ChildSubtree => "child-subtree",
             Self::BoxOutline => "box-outline",
@@ -117,6 +121,7 @@ pub enum PaintPrimitiveContractKind {
     Outline,
     ListMarker,
     OverflowClip,
+    ColumnRule,
     Text,
     TextDecoration,
     InlineBox,
@@ -129,6 +134,7 @@ pub enum PaintPrimitiveContractSource {
     ComputedStyleOnLayoutBox,
     LayoutListMarkerMetadata,
     LayoutOverflowClipMetadata,
+    LayoutColumnRuleGeometry,
     LayoutInlineFragments,
     LayoutReplacedMetadata,
     ComputedBorderModel,
@@ -260,7 +266,7 @@ static PAINT_ARCHITECTURE_CONTRACTS: [PaintArchitectureContract; 15] = [
     },
 ];
 
-static PAINT_ORDER_CONTRACTS: [PaintOrderContract; 8] = [
+static PAINT_ORDER_CONTRACTS: [PaintOrderContract; 9] = [
     PaintOrderContract {
         step: PaintOrderStep::LayoutBoxPreorderTraversal,
         owner: PaintContractOwner::Paint,
@@ -287,6 +293,11 @@ static PAINT_ORDER_CONTRACTS: [PaintOrderContract; 8] = [
         source: PaintOrderSource::LayoutOverflowClipMetadata,
     },
     PaintOrderContract {
+        step: PaintOrderStep::ColumnRule,
+        owner: PaintContractOwner::Paint,
+        source: PaintOrderSource::LayoutColumnRuleGeometry,
+    },
+    PaintOrderContract {
         step: PaintOrderStep::InlineFormattingContent,
         owner: PaintContractOwner::Paint,
         source: PaintOrderSource::LayoutInlineFragments,
@@ -303,17 +314,18 @@ static PAINT_ORDER_CONTRACTS: [PaintOrderContract; 8] = [
     },
 ];
 
-static PAINT_ORDER_PHASES: [PaintOrderPhase; 7] = [
+static PAINT_ORDER_PHASES: [PaintOrderPhase; 8] = [
     PaintOrderPhase::BoxBackground,
     PaintOrderPhase::BoxBorder,
     PaintOrderPhase::ListMarker,
     PaintOrderPhase::OverflowClipForContentsAndDescendants,
+    PaintOrderPhase::ColumnRule,
     PaintOrderPhase::InlineFormattingContent,
     PaintOrderPhase::ChildSubtree,
     PaintOrderPhase::BoxOutline,
 ];
 
-static PAINT_PRIMITIVE_CONTRACTS: [PaintPrimitiveContract; 9] = [
+static PAINT_PRIMITIVE_CONTRACTS: [PaintPrimitiveContract; 10] = [
     PaintPrimitiveContract {
         primitive: PaintPrimitiveContractKind::Background,
         owner: PaintContractOwner::Paint,
@@ -342,6 +354,12 @@ static PAINT_PRIMITIVE_CONTRACTS: [PaintPrimitiveContract; 9] = [
         primitive: PaintPrimitiveContractKind::OverflowClip,
         owner: PaintContractOwner::Paint,
         source: PaintPrimitiveContractSource::LayoutOverflowClipMetadata,
+        backend_specific: false,
+    },
+    PaintPrimitiveContract {
+        primitive: PaintPrimitiveContractKind::ColumnRule,
+        owner: PaintContractOwner::Paint,
+        source: PaintPrimitiveContractSource::LayoutColumnRuleGeometry,
         backend_specific: false,
     },
     PaintPrimitiveContract {
@@ -459,6 +477,11 @@ mod tests {
                     source: PaintOrderSource::LayoutOverflowClipMetadata,
                 },
                 PaintOrderContract {
+                    step: PaintOrderStep::ColumnRule,
+                    owner: PaintContractOwner::Paint,
+                    source: PaintOrderSource::LayoutColumnRuleGeometry,
+                },
+                PaintOrderContract {
                     step: PaintOrderStep::InlineFormattingContent,
                     owner: PaintContractOwner::Paint,
                     source: PaintOrderSource::LayoutInlineFragments,
@@ -489,6 +512,7 @@ mod tests {
                 PaintOrderPhase::BoxBorder,
                 PaintOrderPhase::ListMarker,
                 PaintOrderPhase::OverflowClipForContentsAndDescendants,
+                PaintOrderPhase::ColumnRule,
                 PaintOrderPhase::InlineFormattingContent,
                 PaintOrderPhase::ChildSubtree,
                 PaintOrderPhase::BoxOutline,
@@ -504,6 +528,7 @@ mod tests {
                 "box-border",
                 "list-marker",
                 "overflow-clip-for-contents-and-descendants",
+                "column-rule",
                 "inline-formatting-content",
                 "child-subtree",
                 "box-outline",
@@ -617,6 +642,12 @@ mod tests {
                     primitive: PaintPrimitiveContractKind::OverflowClip,
                     owner: PaintContractOwner::Paint,
                     source: PaintPrimitiveContractSource::LayoutOverflowClipMetadata,
+                    backend_specific: false,
+                },
+                PaintPrimitiveContract {
+                    primitive: PaintPrimitiveContractKind::ColumnRule,
+                    owner: PaintContractOwner::Paint,
+                    source: PaintPrimitiveContractSource::LayoutColumnRuleGeometry,
                     backend_specific: false,
                 },
                 PaintPrimitiveContract {

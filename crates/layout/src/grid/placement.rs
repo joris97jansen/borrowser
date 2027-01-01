@@ -80,9 +80,7 @@ impl PendingItem {
     ) -> Self {
         let source = item_source(child);
         let style = (!source.is_anonymous()).then_some(source.style);
-        let GridValue::Order(order) = computed(style, PropertyId::Order) else {
-            unreachable!("order is typed");
-        };
+        let order = crate::layout_box::item_order(style);
         let cross_axis = match axis {
             GridAxis::Row => GridAxis::Column,
             GridAxis::Column => GridAxis::Row,

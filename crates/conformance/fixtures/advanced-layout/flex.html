@@ -1,0 +1,15 @@
+<!doctype html>
+<style>
+  body { margin: 0 }
+  #flex { display: flex; flex-direction: row-reverse; width: 120px; overflow: hidden }
+  .item { flex: 0 0 40px; height: 24px }
+  #first { order: 2; background-color: red }
+  #second { order: -1; background-color: green }
+  #third { order: 2; background-color: blue }
+  img { display: block; width: 16px; height: 12px }
+</style>
+<div id="flex">
+  <div class="item" id="first"><img id="image" alt=""></div>
+  <div class="item" id="second"></div>
+  <div class="item" id="third"></div>
+</div>

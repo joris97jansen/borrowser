@@ -19,6 +19,10 @@ replaced sizing, supported AN positioned references, column fragment output
 and retained Layout and Paint invalidation and reuse. Flex static alignment,
 positioned Grid areas, table-specific positioned references and column-aware
 floats remain gaps.
+[AO11](rendering/ao11-advanced-layout-paint.md) covers order-modified
+Flex and Grid painting, static item stacking, table decorations, and solid
+column rules. The AG fixtures assert selected layout geometry and the
+internal snapshots exercise the paint handoff and retained replay.
 
 [AO2](css/ao2-advanced-layout-properties.md) supplies typed Flexbox, Grid,
 table and Multi-Column properties through the CSS registry and computed
@@ -50,7 +54,7 @@ Missing:
 - shared baseline alignment, content-based automatic minimums and auto-margin distribution
 - complete intrinsic sizing across directions and wrap modes, including wrapped-column cross contributions and intrinsic block-axis keywords
 - full flex percentage definiteness, min/max heights and additional writing modes
-- flex-specific absolute static positioning, order-modified paint sequencing and fragmentation
+- flex-specific absolute static positioning, order-modified pointer targeting and fragmentation
 - item generation for `display: contents` and generated pseudo-elements
 
 The Z-series Flexbox documents describe the original subset. The AO3 and
@@ -74,7 +78,7 @@ Missing:
 - named line definitions and named line and area placement, dense packing, and automatic repeats
 - subgrid and masonry, mixed-function spanning redistribution, baseline sharing, auto margins,
   orthogonal writing modes, and block-dependent column remeasurement
-- grid-area containing blocks for positioned children, order-modified painting and fragmentation
+- grid-area containing blocks for positioned children, order-modified pointer targeting and fragmentation
 - item generation for `display: contents` and generated pseudo-elements
 
 ### Tables
@@ -111,7 +115,7 @@ Missing:
   avoidance, widows and orphans, and continuation across page areas
 - column-aware floats and positioned fragmentation, multicol intrinsic sizing,
   other writing modes, overflow scrolling and pointer targeting of visible overflow
-- painting column rules from Layout's rule geometry
+- drawing non-solid column-rule styles
 
 ## CSS Property Coverage
 

@@ -147,6 +147,20 @@ impl LayoutBox<'_, '_> {
         self.border_box()
             .map(|border_rect| BoxFragmentGeometry::at(self, border_rect))
     }
+
+    /// Rule geometry for populated column gaps, in the same coordinate
+    /// space as this box's local fragments. Appearance comes from its
+    /// current computed style, including after Layout is reused.
+    pub fn column_rules(&self) -> Option<(ColumnRule, impl Iterator<Item = Rectangle>)> {
+        let columns = self.column_layout.as_deref()?;
+        let rule = multicol::rule(self.style);
+        let content = self.visual_content_rect();
+        let rectangles = (1..columns.columns.len()).filter_map(move |index| {
+            let column = columns.column_rect(content, index);
+            columns.rule_before(index, column, rule.width, rule.style)
+        });
+        Some((rule, rectangles))
+    }
 }
 
 /// The original inline engine output grouped by formatting host, in line order.

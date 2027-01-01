@@ -1,6 +1,7 @@
 use std::fmt::Write;
 
 pub use css::TextDecorationLine as PaintTextDecorationLine;
+use css::values::ColumnRuleStyle;
 use css::{Display, Length, TextDecorationStyle};
 use html::internal::Id;
 use layout::inline::{InlineFragment, InlineTextDecorations, layout_inline_paint_fragments};
@@ -172,6 +173,14 @@ impl<'layout, 'style_tree, 'dom> PaintInput<'layout, 'style_tree, 'dom> {
                             child.order_key().tree_order()
                         ).expect("write stacking context");
                     }
+                    Event::ContextBackground(source) => {
+                        writeln!(
+                            out,
+                            "{indent}phase=stacking-context-background box={} node={}",
+                            source.box_id, source.node_id.0
+                        )
+                        .unwrap();
+                    }
                     Event::Node(source, child) => {
                         if child {
                             writeln!(
@@ -283,6 +292,14 @@ impl<'layout, 'style_tree, 'dom> PaintInput<'layout, 'style_tree, 'dom> {
                     )?;
                     self.append_layering_context_debug_snapshot(child.id(), out, depth + 2)?;
                 }
+                StackingOrderSlot::ContextBackground(source) => {
+                    writeln!(
+                        out,
+                        "{}    slot[{index}]: context-background source={}",
+                        indent,
+                        paint_source_debug_label(source)
+                    )?;
+                }
                 StackingOrderSlot::ContextSource(source) => {
                     writeln!(
                         out,
@@ -325,14 +342,13 @@ impl PaintArtifact {
         input: PaintPhaseInput<'_, '_, '_>,
         measurer: &dyn TextMeasurer,
     ) -> Self {
+        let root = input.layout_root();
+        let tree = PaintTree::from_layout(root, measurer, MAX_TEXT_DECORATION_STROKES);
+        let stacking_contexts = StackingContextTree::from_layout(root, tree.root());
         Self {
             page: input.layout().fragmentation_context().page(),
-            tree: PaintTree::from_layout(
-                input.layout_root(),
-                measurer,
-                MAX_TEXT_DECORATION_STROKES,
-            ),
-            stacking_contexts: StackingContextTree::from_layout(input.layout_root()),
+            tree,
+            stacking_contexts,
         }
     }
 
@@ -418,6 +434,7 @@ pub struct PaintNode {
     source: PaintSource,
     primitives: Vec<PaintPrimitive>,
     children: Vec<PaintNode>,
+    child_order: Option<Box<[usize]>>,
     post_primitives: Vec<PaintPrimitive>,
 }
 
@@ -432,6 +449,14 @@ impl PaintNode {
 
     pub fn children(&self) -> &[PaintNode] {
         &self.children
+    }
+
+    pub(super) fn child_indices_in_paint_order(&self) -> impl Iterator<Item = usize> {
+        (0..self.children.len()).map(|index| {
+            self.child_order
+                .as_ref()
+                .map_or(index, |order| order[index])
+        })
     }
 
     pub fn post_primitives(&self) -> &[PaintPrimitive] {
@@ -481,6 +506,7 @@ impl PaintNode {
             source,
             primitives,
             children,
+            child_order: layout.order_modified_child_indices(),
             post_primitives,
         }
     }
@@ -539,6 +565,7 @@ pub enum PaintPrimitive {
     Outline(PaintOutline),
     ListMarker(PaintListMarker),
     Clip(PaintClip),
+    ColumnRule(PaintColumnRule),
     Text(PaintText),
     TextDecoration(PaintTextDecoration),
     InlineBox(PaintInlineBox),
@@ -553,6 +580,7 @@ impl PaintPrimitive {
             Self::Outline(_) => PaintPrimitiveKind::Outline,
             Self::ListMarker(_) => PaintPrimitiveKind::ListMarker,
             Self::Clip(_) => PaintPrimitiveKind::Clip,
+            Self::ColumnRule(_) => PaintPrimitiveKind::ColumnRule,
             Self::Text(_) => PaintPrimitiveKind::Text,
             Self::TextDecoration(_) => PaintPrimitiveKind::TextDecoration,
             Self::InlineBox(_) => PaintPrimitiveKind::InlineBox,
@@ -567,6 +595,7 @@ impl PaintPrimitive {
             Self::Outline(_) => PaintOrderPhase::BoxOutline,
             Self::ListMarker(_) => PaintOrderPhase::ListMarker,
             Self::Clip(_) => PaintOrderPhase::OverflowClipForContentsAndDescendants,
+            Self::ColumnRule(_) => PaintOrderPhase::ColumnRule,
             Self::Text(_) | Self::TextDecoration(_) | Self::InlineBox(_) | Self::Replaced(_) => {
                 PaintOrderPhase::InlineFormattingContent
             }
@@ -609,6 +638,11 @@ impl PaintPrimitive {
                 rectangle_debug_label(clip.rect),
                 clip.scope.to_debug_label()
             ),
+            Self::ColumnRule(rule) => format!(
+                "column-rule rect={} color={}",
+                rectangle_debug_label(rule.rect),
+                rule.color.to_debug_label()
+            ),
             Self::Text(text) => format!(
                 "text rect={} color={} font-size={:.2} text={:?}",
                 rectangle_debug_label(text.rect),
@@ -647,10 +681,18 @@ pub enum PaintPrimitiveKind {
     Outline,
     ListMarker,
     Clip,
+    ColumnRule,
     Text,
     TextDecoration,
     InlineBox,
     Replaced,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PaintColumnRule {
+    pub source: PaintSource,
+    pub rect: Rectangle,
+    pub color: PaintColor,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -873,6 +915,20 @@ fn append_box_primitives(
             rect: clip.rect(),
             scope: PaintClipScope::ContentsAndDescendants,
         }));
+    }
+    if let Some((rule, rectangles)) = layout.column_rules()
+        && rule.style == ColumnRuleStyle::Solid
+    {
+        let color = PaintColor::from_rgba(rule.color);
+        if color.is_visible() {
+            primitives.extend(rectangles.filter(|rect| rect.height > 0.0).map(|rect| {
+                PaintPrimitive::ColumnRule(PaintColumnRule {
+                    source,
+                    rect,
+                    color,
+                })
+            }));
+        }
     }
     if matches!(
         layout.replaced_presentation(),
@@ -1342,6 +1398,9 @@ fn context_source_debug_label(source: StackingContextSource) -> String {
         StackingContextSource::PositionedElement(source) => {
             format!("positioned-element({})", paint_source_debug_label(source))
         }
+        StackingContextSource::StaticLayoutItem(source) => {
+            format!("static-layout-item({})", paint_source_debug_label(source))
+        }
     }
 }
 
@@ -1508,6 +1567,9 @@ mod tests {
                         .paint_source()
                         .node_id;
                     format!("child-context({})", node_id.0)
+                }
+                StackingOrderSlot::ContextBackground(source) => {
+                    format!("context-background({})", source.node_id.0)
                 }
                 StackingOrderSlot::ContextSource(source) => {
                     format!("context-source({})", source.node_id.0)
@@ -1744,20 +1806,21 @@ mod tests {
             "    item[0]: source=box=0 node=1 anonymous=false layer=normal-flow z-index=auto tree-order=0\n",
             "    item[1]: source=box=1 node=2 anonymous=false layer=normal-flow z-index=auto tree-order=1\n",
             "  ordered-slots:\n",
-            "    slot[0]: child-context id=2 source=positioned-element(box=3 node=4 anonymous=false) layer=negative-z-index z-index=-1 tree-order=3\n",
+            "    slot[0]: context-background source=box=0 node=1 anonymous=false\n",
+            "    slot[1]: child-context id=2 source=positioned-element(box=3 node=4 anonymous=false) layer=negative-z-index z-index=-1 tree-order=3\n",
             "    context id=2 parent=0 source=positioned-element(box=3 node=4 anonymous=false) layer=negative-z-index z-index=-1 tree-order=3 children=0 items=1\n",
             "      items:\n",
             "        item[0]: source=box=3 node=4 anonymous=false layer=normal-flow z-index=auto tree-order=3\n",
             "      ordered-slots:\n",
             "        slot[0]: context-source source=box=3 node=4 anonymous=false\n",
-            "    slot[1]: context-source source=box=0 node=1 anonymous=false\n",
-            "    slot[2]: child-context id=1 source=positioned-element(box=2 node=3 anonymous=false) layer=zero-z-index z-index=0 tree-order=2\n",
+            "    slot[2]: context-source source=box=0 node=1 anonymous=false\n",
+            "    slot[3]: child-context id=1 source=positioned-element(box=2 node=3 anonymous=false) layer=zero-z-index z-index=0 tree-order=2\n",
             "    context id=1 parent=0 source=positioned-element(box=2 node=3 anonymous=false) layer=zero-z-index z-index=0 tree-order=2 children=0 items=1\n",
             "      items:\n",
             "        item[0]: source=box=2 node=3 anonymous=false layer=normal-flow z-index=auto tree-order=2\n",
             "      ordered-slots:\n",
             "        slot[0]: context-source source=box=2 node=3 anonymous=false\n",
-            "    slot[3]: child-context id=3 source=positioned-element(box=4 node=5 anonymous=false) layer=positive-z-index z-index=2 tree-order=4\n",
+            "    slot[4]: child-context id=3 source=positioned-element(box=4 node=5 anonymous=false) layer=positive-z-index z-index=2 tree-order=4\n",
             "    context id=3 parent=0 source=positioned-element(box=4 node=5 anonymous=false) layer=positive-z-index z-index=2 tree-order=4 children=0 items=1\n",
             "      items:\n",
             "        item[0]: source=box=4 node=5 anonymous=false layer=normal-flow z-index=auto tree-order=4\n",
@@ -1995,6 +2058,7 @@ mod tests {
         assert_eq!(
             ordered_slot_labels(input.stacking_contexts(), StackingContextId::ROOT),
             vec![
+                "context-background(1)",
                 "child-context(4)",
                 "context-source(1)",
                 "child-context(3)",
@@ -2916,10 +2980,12 @@ mod tests {
         let order = build_paint_order_snapshot(&dom);
         let operations = build_paint_operation_snapshot(&dom);
 
-        let layering_negative = line_index(&layering, "slot[0]: child-context id=2");
-        let layering_normal = line_index(&layering, "slot[1]: context-source");
-        let layering_zero = line_index(&layering, "slot[2]: child-context id=1");
-        let layering_positive = line_index(&layering, "slot[3]: child-context id=3");
+        let layering_background = line_index(&layering, "slot[0]: context-background");
+        let layering_negative = line_index(&layering, "slot[1]: child-context id=2");
+        let layering_normal = line_index(&layering, "slot[2]: context-source");
+        let layering_zero = line_index(&layering, "slot[3]: child-context id=1");
+        let layering_positive = line_index(&layering, "slot[4]: child-context id=3");
+        assert!(layering_background < layering_negative);
         assert!(layering_negative < layering_normal);
         assert!(layering_normal < layering_zero);
         assert!(layering_zero < layering_positive);
