@@ -665,10 +665,16 @@ Notes:
 AT2 (#1242) introduces [session-scoped storage keys, network partitions and
 explicit time](platform/at2-storage-boundaries-and-time.md) for Browser-issued
 Fetch requests. Partitioning uses the exact top-level HTTP(S) origin. A fixed
-clock and namespace reset support deterministic tests. Cache and cookie policy,
-retired-entry cleanup, quotas, eviction and disk persistence remain later AT
-work. Schemeful registrable-domain sites, nested context partitioning, profile
+clock and namespace reset support deterministic tests. Retired-entry cleanup,
+quotas, eviction and disk persistence remain later AT work. Schemeful
+registrable-domain sites, nested context partitioning, profile
 UI and web storage APIs are still deferred.
+
+AT3 (#1243) adds [typed HTTP cache storage and lookup](platform/at3-http-cache-model.md)
+for completed GET 200 responses with partitioned keys, per-entry byte limits,
+and redacted decisions. Freshness and `Vary` matching fall under AT4,
+revalidation under AT5, and Fetch reuse under AT6. Cookie and credential
+policy remain later AT work.
 
 AJ4 implementation candidate (#1135):
 

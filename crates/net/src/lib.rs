@@ -16,6 +16,7 @@ pub mod fake;
 mod fetch;
 mod file;
 mod headers;
+pub mod http_cache;
 mod limits;
 mod log;
 mod policy;

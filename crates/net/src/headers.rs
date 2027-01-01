@@ -78,6 +78,11 @@ impl HttpHeaders {
         self.fields.is_empty()
     }
 
+    /// Admitted field bytes including each field's `name: value\r\n` overhead.
+    pub(crate) fn byte_count(&self) -> usize {
+        self.byte_count
+    }
+
     /// Byte-exact values in original occurrence order; names match ASCII case-insensitively.
     pub fn values<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a [u8]> + 'a {
         self.iter()

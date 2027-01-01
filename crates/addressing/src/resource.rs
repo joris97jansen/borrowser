@@ -91,11 +91,23 @@ impl ResourceAddress {
     /// Derive address identity without mutating or reparsing the complete URL.
     /// Also available for unsupported addresses; equality grants no operation.
     pub fn retrieval_key(&self) -> ResourceIdentityKey {
+        self.url.retrieval_key()
+    }
+}
+
+impl BrowserUrl {
+    /// Borrow the normalized retrieval serialization, including the query and
+    /// excluding the fragment. Use Debug rather than this text for diagnostics.
+    pub fn retrieval_serialization(&self) -> &str {
+        // Use the backend's component boundary without setting the fragment,
+        // which can also change the serialization of an opaque path.
+        &self.inner[..url::Position::AfterQuery]
+    }
+
+    /// Own the normalized retrieval identity independently of the complete URL.
+    pub fn retrieval_key(&self) -> ResourceIdentityKey {
         ResourceIdentityKey {
-            // Backend component boundaries implement URL serialization excluding
-            // the fragment, including its delimiter. Setters could additionally
-            // alter opaque paths; splitting/reparsing would invent URL semantics.
-            serialized_url: self.url.inner[..url::Position::AfterQuery].to_owned(),
+            serialized_url: self.retrieval_serialization().to_owned(),
         }
     }
 }

@@ -9,7 +9,7 @@ use crate::{
     StorageRequestContext,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum RequestMethod {
     Get,
 }
@@ -216,7 +216,7 @@ impl FetchRequest {
     }
 
     pub fn transport_target(&self) -> ResourceIdentityKey {
-        ResourceAddress::new(self.current_url.clone(), self.address.kind()).retrieval_key()
+        self.current_url.retrieval_key()
     }
 
     /// Derive the next HTTP attempt without changing original correlation or
