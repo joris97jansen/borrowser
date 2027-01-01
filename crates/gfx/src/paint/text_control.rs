@@ -1,4 +1,5 @@
 use crate::input::SelectionRange;
+use crate::text_control::{InputTextDisplay, text_control_presentation};
 use crate::textarea::{
     TextareaCachedLine, TextareaSelectionPaintParams, layout_textarea_cached_lines,
     paint_textarea_selection, textarea_caret_geometry, textarea_text_height,
@@ -44,6 +45,16 @@ pub(super) fn paint_input_text(
             None
         };
     }
+
+    let display = InputTextDisplay::new(value, layout);
+    let caret = display.display_offset(caret);
+    let selection = selection.map(|range| {
+        SelectionRange::new(
+            display.display_offset(range.start),
+            display.display_offset(range.end),
+        )
+    });
+    let value = display.text.as_ref();
 
     let (pad_l, pad_r, pad_t, pad_b) = input_text_padding(style);
     let available_text_w =
@@ -380,15 +391,6 @@ pub(super) fn paint_textarea(
             );
             clip_painter.rect_filled(caret_rect, 0.0, value_color);
         }
-    }
-}
-
-fn text_control_presentation<'a>(
-    layout: &'a LayoutBox<'_, '_>,
-) -> Option<&'a layout::TextControlPresentation> {
-    match layout.replaced_presentation() {
-        Some(layout::ReplacedElementPresentation::TextControl(presentation)) => Some(presentation),
-        _ => None,
     }
 }
 

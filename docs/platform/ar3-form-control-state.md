@@ -32,9 +32,9 @@ Input type keywords are matched ASCII case-insensitively without trimming.
 Missing, empty and unrecognized keywords resolve to Text. Recognized types
 outside this subset (`date`, `month`, `week`, `time`, `datetime-local`, `range`,
 `color`, `file` and `image`) get an unsupported state with no live value or
-state-driven widget. Layout uses the effective HTML type for its existing
-text, checkbox and radio boxes. The additional editable input types have
-initial values here and await their own presentation and editing support.
+state-driven widget. Layout uses the effective HTML type for its text, checkbox and radio boxes.
+[AR4](ar4-native-text-editing.md) adds presentation and native commands for
+the supported text types.
 
 These rules follow the WHATWG HTML Living Standard §§ 4.10.5, 4.10.6,
 4.10.7, 4.10.9, 4.10.10 and 4.10.11 for
@@ -63,6 +63,6 @@ It is an internal regression format.
 
 Disabledness covers direct attributes and option inheritance from optgroups.
 Readonly and required flags apply to the relevant supported types. Disabled
-fieldset propagation, native enforcement of these flags, constraint validation,
-text and selection commands, reset, button activation, submission, dynamic
-control styling and customizable select presentation are separate AR work.
+fieldset propagation, constraint validation, selection APIs, reset, button
+activation, submission, dynamic control styling and customizable select
+presentation are separate AR work.

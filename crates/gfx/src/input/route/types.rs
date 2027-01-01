@@ -2,7 +2,7 @@ use super::super::InteractionState;
 use crate::EguiTextMeasurer;
 use egui::{Pos2, Rect, Ui};
 use html::internal::Id;
-use input_core::{InputId, InputStore};
+use input_core::{InputId, InputStore, TextEditCommand};
 use layout::{LayoutBox, Rectangle};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -12,6 +12,8 @@ use std::collections::HashMap;
 /// The store parameter `S` is any `InputStore` implementor using `InputId`.
 /// Implementors are responsible for converting `html::internal::Id` to `InputId` as needed.
 pub trait FormControlHandler<S: InputStore + ?Sized> {
+    fn accepts_text_focus(&self, id: Id) -> bool;
+    fn on_text_edit(&self, store: &mut S, id: Id, command: TextEditCommand<'_>) -> bool;
     fn on_radio_clicked(&self, store: &mut S, radio_id: InputId) -> bool;
 }
 

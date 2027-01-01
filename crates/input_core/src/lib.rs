@@ -55,3 +55,12 @@ pub use text::{
 
 #[cfg(test)]
 pub use text::caret_from_x;
+
+/// Internal commands for a single text control. Caret offsets are UTF-8 bytes.
+pub enum TextEditCommand<'a> {
+    Insert(&'a str),
+    Backspace,
+    Delete,
+    MoveCaret(usize),
+    SetValue(&'a str),
+}

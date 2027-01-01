@@ -2334,3 +2334,263 @@ fn ao8_span_mutation_rebuilds_table_geometry_without_style_changes() {
         rebuilt.paint_artifacts.stats.reuse_count + 1
     );
 }
+
+#[test]
+fn ar4_keyboard_and_internal_commands_repaint_live_values_with_retained_layout() {
+    use super::support::element_id;
+    use crate::form_controls::TextEditCommand;
+
+    let mut tab = aq5_settled_document(
+        "<!doctype html><style>input {width:180px;height:26px} textarea {width:180px;height:60px}</style>
+         <input id=p type=password value='é密' placeholder='empty placeholder'>
+         <textarea id=t></textarea>",
+    );
+    let dom = tab.page.dom.as_deref().unwrap();
+    let password = element_id(dom, "p");
+    let textarea = element_id(dom, "t");
+    let ctx = Context::default();
+    let input = || aq2_input(800., 600., 1.);
+    let painted_text = |output: &egui::FullOutput| {
+        output
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let initial = aq5_frame(&mut tab, &ctx, input());
+    let mask = initial
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::Shape::Text(text) if text.galley.text() == "••" => Some(text),
+            _ => None,
+        })
+        .expect("password is painted as bullets before focus");
+    assert!(
+        !painted_text(&initial)
+            .iter()
+            .any(|text| text.contains(['é', '密']))
+    );
+    let first_bullet_end = mask
+        .galley
+        .pos_from_cursor(egui::text::CCursor::new(1))
+        .center();
+    let pos = mask.pos + first_bullet_end.to_vec2();
+    let mut click = input();
+    click.events = vec![
+        egui::Event::PointerMoved(pos),
+        egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: Default::default(),
+        },
+        egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: Default::default(),
+        },
+    ];
+    let _ = aq5_frame(&mut tab, &ctx, click);
+    assert_eq!(
+        tab.document_input.interaction.focused_node_id,
+        Some(password)
+    );
+    assert_eq!(
+        tab.document_input.input_values.caret(password),
+        Some("é".len())
+    );
+    let _ = aq5_frame(&mut tab, &ctx, input());
+
+    let mut typed = input();
+    typed.events.push(egui::Event::Text("x".into()));
+    let _ = aq5_frame(&mut tab, &ctx, typed);
+    assert_eq!(tab.document_input.input_values.get(password), Some("éx密"));
+    assert!(tab.pending_render_work.requests().iter().any(|request| {
+        request.entry_point() == RenderInvalidationEntryPoint::InputStateChanged
+    }));
+    let edited = aq5_frame(&mut tab, &ctx, input());
+    let painted = painted_text(&edited);
+    assert!(painted.iter().any(|text| text == "•••"));
+    assert!(!painted.iter().any(|text| text.contains("éx密")));
+    let trace = tab.last_render_trace.as_ref().unwrap();
+    for phase in [&trace.style, &trace.layout] {
+        assert_eq!(
+            phase.kind,
+            RenderPhaseExecutionKind::MaterializedFromRetainedArtifacts
+        );
+    }
+    assert_eq!(trace.paint.kind, RenderPhaseExecutionKind::Requested);
+    assert_eq!(
+        trace.paint.direct_triggers,
+        vec![RenderRebuildTrigger::InputStateChanged]
+    );
+
+    let password_target = tab.text_edit_target(password).unwrap();
+    assert_eq!(
+        tab.edit_text_control(password_target, TextEditCommand::SetValue("")),
+        Ok(true)
+    );
+    let textarea_target = tab.text_edit_target(textarea).unwrap();
+    assert_eq!(
+        tab.edit_text_control(textarea_target, TextEditCommand::SetValue("UP\r\nDOWN")),
+        Ok(true)
+    );
+    let output = aq5_frame(&mut tab, &ctx, input());
+    let lines = output
+        .shapes
+        .iter()
+        .filter_map(|shape| match &shape.shape {
+            egui::Shape::Text(text) => Some((text.galley.text(), text.pos.y)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert!(lines.iter().any(|(text, _)| *text == "empty placeholder"));
+    let up = lines.iter().find(|(text, _)| *text == "UP").unwrap().1;
+    let down = lines.iter().find(|(text, _)| *text == "DOWN").unwrap().1;
+    assert!(up < down);
+    assert_eq!(
+        tab.document_input.input_values.get(textarea),
+        Some("UP\nDOWN")
+    );
+
+    let mut empty_backspace = input();
+    empty_backspace
+        .events
+        .extend(aq5_keys(egui::Key::Backspace, false));
+    let _ = aq5_frame(&mut tab, &ctx, empty_backspace);
+    assert!(tab.pending_render_work.is_empty());
+}
+
+#[test]
+fn ar4_keyboard_respects_readonly_and_disabled_controls() {
+    use super::support::element_id;
+
+    let mut tab = aq5_settled_document(
+        "<!doctype html><input id=x readonly value=aa><textarea id=y disabled>bb</textarea>",
+    );
+    let ctx = Context::default();
+    for (name, initial) in [("x", "aa"), ("y", "bb")] {
+        let id = element_id(tab.page.dom.as_deref().unwrap(), name);
+        // Model a focused control, including a target that became disabled
+        // since a host queued the key event.
+        tab.document_input.interaction.focused_node_id = Some(id);
+        tab.document_input.interaction.focused_kind = Some(layout::HitKind::Input);
+        let _ = aq5_frame(&mut tab, &ctx, aq2_input(800., 600., 1.));
+        let mut keys = aq2_input(800., 600., 1.);
+        keys.events.push(egui::Event::Text("x".into()));
+        keys.events.extend(aq5_keys(egui::Key::Backspace, false));
+        keys.events.extend(aq5_keys(egui::Key::Delete, false));
+        let _ = aq5_frame(&mut tab, &ctx, keys);
+        assert_eq!(tab.document_input.input_values.get(id), Some(initial));
+        assert!(tab.pending_render_work.is_empty());
+        assert_eq!(tab.document_input.input_values.value_revision(id), 0);
+    }
+}
+
+#[test]
+fn ar4_attribute_publication_refreshes_retained_text_control_presentation() {
+    use super::support::{addressing_tab, attributes, element_id, publish_addressing_patches};
+
+    let (mut tab, _) = addressing_tab(
+        "<!doctype html><input id=x type=text value=plain style='width:180px;height:26px'>",
+    );
+    let id = element_id(tab.page.dom.as_deref().unwrap(), "x");
+    let ctx = Context::default();
+
+    let publish = |tab: &mut Tab, kind, value, placeholder| {
+        publish_addressing_patches(
+            tab,
+            vec![attributes(
+                id,
+                &[
+                    ("id", "x"),
+                    ("type", kind),
+                    ("value", value),
+                    ("placeholder", placeholder),
+                    ("style", "width:180px;height:26px"),
+                ],
+            )],
+        )
+        .unwrap();
+    };
+
+    let frame_text = |tab: &mut Tab| {
+        aq5_frame(tab, &ctx, aq2_input(800., 600., 1.))
+            .shapes
+            .into_iter()
+            .filter_map(|shape| match shape.shape {
+                egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+
+    for _ in 0..2 {
+        assert!(frame_text(&mut tab).iter().any(|text| text == "plain"));
+    }
+    assert_eq!(
+        tab.last_render_trace.as_ref().unwrap().layout.kind,
+        RenderPhaseExecutionKind::MaterializedFromRetainedArtifacts
+    );
+
+    for (kind, value, placeholder, shown) in [
+        ("password", "ésecret", "", "•••••••"),
+        ("text", "back", "", "back"),
+        ("text", "", "a new placeholder", "a new placeholder"),
+    ] {
+        publish(&mut tab, kind, value, placeholder);
+        let painted = frame_text(&mut tab);
+        assert!(
+            painted.iter().any(|text| text == shown),
+            "{kind} should display {shown}"
+        );
+        assert!(!painted.iter().any(|text| text.contains("secret")));
+        let trace = tab.last_render_trace.as_ref().unwrap();
+        assert_eq!(
+            trace.style.kind,
+            RenderPhaseExecutionKind::MaterializedFromRetainedArtifacts
+        );
+        assert_eq!(
+            trace.layout.direct_triggers,
+            vec![RenderRebuildTrigger::DomAttributesChanged]
+        );
+    }
+
+    publish(&mut tab, "text", "clean default", "a new placeholder");
+    assert!(
+        frame_text(&mut tab)
+            .iter()
+            .any(|text| text == "clean default")
+    );
+    let trace = tab.last_render_trace.as_ref().unwrap();
+    assert_eq!(
+        trace.layout.kind,
+        RenderPhaseExecutionKind::MaterializedFromRetainedArtifacts
+    );
+    assert_eq!(
+        trace.paint.direct_triggers,
+        vec![RenderRebuildTrigger::InputStateChanged]
+    );
+
+    let target = tab.text_edit_target(id).unwrap();
+    tab.edit_text_control(
+        target,
+        crate::form_controls::TextEditCommand::SetValue("edited"),
+    )
+    .unwrap();
+    assert!(frame_text(&mut tab).iter().any(|text| text == "edited"));
+    publish(&mut tab, "text", "new default", "a new placeholder");
+    assert!(frame_text(&mut tab).iter().any(|text| text == "edited"));
+    assert!(
+        !tab.last_render_trace
+            .as_ref()
+            .unwrap()
+            .triggered_entry_points
+            .contains(&RenderInvalidationEntryPoint::InputStateChanged)
+    );
+}

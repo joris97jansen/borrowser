@@ -453,15 +453,15 @@ pub(crate) fn render_intrinsic_invalidation_request(
     render_invalidation_request(source.entry_point())
 }
 
-/// Attribute changes that alter generated table slots invalidate Layout even
-/// when CSS can reuse its computed styles.
+/// Attributes consumed by Layout invalidate its retained artifacts even when
+/// CSS can reuse computed styles.
 pub(crate) fn render_dom_attribute_invalidation_request(
-    affects_table_slots: bool,
+    affects_layout: bool,
 ) -> RenderInvalidationRequest {
     let mut request = render_intrinsic_invalidation_request(
         IntrinsicRenderInvalidationSource::DomAttributesChanged,
     );
-    if affects_table_slots {
+    if affects_layout {
         request.requested_work.layout =
             PhaseRerunSource::Direct(RenderRebuildTrigger::DomAttributesChanged);
         request.requested_work.paint = PhaseRerunSource::CascadedFrom(RenderingPhase::Layout);

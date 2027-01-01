@@ -12,6 +12,7 @@ mod rendering;
 mod style_cache;
 mod stylesheets;
 mod support;
+mod text_edit;
 
 mod document_addressing;
 mod html_resources;

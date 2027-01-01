@@ -276,9 +276,9 @@ impl DomMutationFacts {
         })
     }
 
-    pub(super) fn table_spans_changed(&self) -> bool {
+    pub(super) fn layout_attributes_changed(&self) -> bool {
         let ExactDomMutationDetails::Complete(mutations) = &self.exact_attributes else {
-            // With incomplete mutation evidence, a span may have been removed.
+            // Incomplete evidence cannot rule out changes to layout-owned attributes.
             return self.attributes.changed();
         };
         fn value<'a>(attrs: &'a [ParserCreatedAttribute], attr: &str) -> Option<&'a str> {
@@ -301,8 +301,10 @@ impl DomMutationFacts {
             {
                 Some("td" | "th") => &["colspan", "rowspan"],
                 Some("col" | "colgroup") => &["span"],
+                Some("input") => &["type", "placeholder"],
+                Some("textarea") => &["placeholder"],
                 Some(_) => return false,
-                None => &["colspan", "rowspan", "span"],
+                None => &["colspan", "rowspan", "span", "type", "placeholder"],
             };
             attrs.iter().any(|attr| {
                 mutation

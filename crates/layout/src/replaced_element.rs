@@ -1,4 +1,4 @@
-use html::Node;
+use html::{Node, internal::InputKind};
 
 use crate::replaced::intrinsic::IntrinsicSize;
 
@@ -38,9 +38,14 @@ impl ImagePresentation {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TextControlPresentation {
     placeholder: Option<String>,
+    mask_value: bool,
 }
 
 impl TextControlPresentation {
+    pub fn masks_value(&self) -> bool {
+        self.mask_value
+    }
+
     pub fn placeholder(&self) -> Option<&str> {
         self.placeholder.as_deref()
     }
@@ -120,6 +125,9 @@ pub(crate) fn replaced_element_presentation(
         ReplacedKind::InputText | ReplacedKind::TextArea => Some(
             ReplacedElementPresentation::TextControl(TextControlPresentation {
                 placeholder: exact_html_attribute(node, "placeholder").map(str::to_owned),
+                mask_value: kind == ReplacedKind::InputText
+                    && InputKind::from_type_attribute(exact_html_attribute(node, "type"))
+                        == InputKind::Password,
             }),
         ),
         ReplacedKind::InputCheckbox | ReplacedKind::InputRadio | ReplacedKind::Button => None,
@@ -156,9 +164,8 @@ pub(crate) fn classify_replaced_kind(node: &Node) -> Option<ReplacedKind> {
             }
 
             if name.eq_ignore_ascii_case("input") {
-                use html::internal::InputKind;
-                match InputKind::from_type_attribute(node.attr("type")) {
-                    InputKind::Text => return Some(ReplacedKind::InputText),
+                match InputKind::from_type_attribute(exact_html_attribute(node, "type")) {
+                    kind if kind.is_text_control() => return Some(ReplacedKind::InputText),
                     InputKind::Checkbox => return Some(ReplacedKind::InputCheckbox),
                     InputKind::Radio => return Some(ReplacedKind::InputRadio),
                     _ => {}

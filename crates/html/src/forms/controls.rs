@@ -21,6 +21,13 @@ pub enum InputKind {
 }
 
 impl InputKind {
+    pub fn is_text_control(self) -> bool {
+        matches!(
+            self,
+            Self::Text | Self::Search | Self::Tel | Self::Url | Self::Email | Self::Password
+        )
+    }
+
     pub fn from_type_attribute(value: Option<&str>) -> Self {
         const TYPES: &[(&str, InputKind)] = &[
             ("search", InputKind::Search),
@@ -182,30 +189,66 @@ impl FormControl {
     }
 
     pub fn initial_editable_value(&self) -> Option<Cow<'_, str>> {
-        let ControlValue::Editable { default, multiple } = &self.value else {
+        let ControlValue::Editable { default, .. } = &self.value else {
             return None;
         };
-        let value = match self.kind {
-            ControlKind::Textarea => normalize_textarea(default),
-            ControlKind::Input(InputKind::Number) if !valid_number(default) => Cow::Borrowed(""),
-            ControlKind::Input(InputKind::Number) => Cow::Borrowed(default.as_str()),
-            ControlKind::Input(InputKind::Email) if *multiple => Cow::Owned(
-                default
-                    .split(',')
-                    .map(trim_html_space)
-                    .collect::<Vec<_>>()
-                    .join(","),
-            ),
+        Some(self.sanitize_editable_value(default))
+    }
+
+    /// The HTML value-mode sanitization shared by initialization and assignment.
+    pub fn sanitize_editable_value<'a>(&self, value: &'a str) -> Cow<'a, str> {
+        match self.kind {
+            ControlKind::Input(InputKind::Number) if !valid_number(value) => Cow::Borrowed(""),
+            ControlKind::Input(InputKind::Number) => Cow::Borrowed(value),
+            ControlKind::Input(InputKind::Email) if self.is_multiple_email() => {
+                trim_email_list(value, value.len()).0
+            }
             ControlKind::Input(InputKind::Url | InputKind::Email) => {
-                let stripped = strip_newlines(default);
-                match stripped {
+                match self.normalize_inserted_text(value) {
                     Cow::Borrowed(value) => Cow::Borrowed(trim_html_space(value)),
                     Cow::Owned(value) => Cow::Owned(trim_html_space(&value).to_owned()),
                 }
             }
-            _ => strip_newlines(default),
-        };
-        Some(value)
+            _ => self.normalize_inserted_text(value),
+        }
+    }
+
+    pub fn normalize_inserted_text<'a>(&self, value: &'a str) -> Cow<'a, str> {
+        if self.kind == ControlKind::Textarea {
+            normalize_textarea(value)
+        } else {
+            strip_newlines(value)
+        }
+    }
+
+    fn is_multiple_email(&self) -> bool {
+        self.kind == ControlKind::Input(InputKind::Email)
+            && matches!(self.value, ControlValue::Editable { multiple: true, .. })
+    }
+
+    pub fn is_text_control(&self) -> bool {
+        match self.kind {
+            ControlKind::Textarea => true,
+            ControlKind::Input(kind) => kind.is_text_control(),
+            _ => false,
+        }
+    }
+
+    pub fn trims_text_value(&self) -> bool {
+        matches!(
+            self.kind,
+            ControlKind::Input(InputKind::Url | InputKind::Email)
+        )
+    }
+
+    /// Apply URL or email whitespace trimming and map the caret through the removed bytes.
+    /// The inserted fragment has already been normalized independently.
+    pub fn trim_text_value<'a>(&self, value: &'a str, caret: usize) -> (Cow<'a, str>, usize) {
+        if self.is_multiple_email() {
+            return trim_email_list(value, caret);
+        }
+        let (trimmed, caret) = trim_with_caret(value, caret);
+        (Cow::Borrowed(trimmed), caret)
     }
 }
 
@@ -439,6 +482,37 @@ fn is_html_space(ch: char) -> bool {
 
 fn trim_html_space(value: &str) -> &str {
     value.trim_matches(is_html_space)
+}
+
+fn trim_with_caret(value: &str, caret: usize) -> (&str, usize) {
+    let leading_trimmed = value.trim_start_matches(is_html_space);
+    let trimmed = leading_trimmed.trim_end_matches(is_html_space);
+    let leading = value.len() - leading_trimmed.len();
+    (trimmed, caret.saturating_sub(leading).min(trimmed.len()))
+}
+
+fn trim_email_list(value: &str, caret: usize) -> (Cow<'_, str>, usize) {
+    if value
+        .split(',')
+        .all(|token| trim_html_space(token) == token)
+    {
+        return (Cow::Borrowed(value), caret);
+    }
+    let mut trimmed = String::with_capacity(value.len());
+    let mut offset = 0;
+    let mut mapped = 0;
+    for (index, token) in value.split(',').enumerate() {
+        if index != 0 {
+            trimmed.push(',');
+            offset += 1;
+            mapped += usize::from(offset <= caret);
+        }
+        let (part, caret_in_part) = trim_with_caret(token, caret.saturating_sub(offset));
+        mapped += caret_in_part;
+        trimmed.push_str(part);
+        offset += token.len();
+    }
+    (Cow::Owned(trimmed), mapped)
 }
 
 fn strip_newlines(value: &str) -> Cow<'_, str> {

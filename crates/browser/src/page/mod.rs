@@ -502,16 +502,19 @@ impl PageState {
         }
     }
 
-    pub(crate) fn reconcile_form_controls(&mut self, input: &mut DocumentInputState) {
+    pub(crate) fn reconcile_form_controls(&mut self, input: &mut DocumentInputState) -> bool {
         let Some(dom) = self.dom.as_deref() else {
-            return;
+            return false;
         };
-        self.form_controls = reconcile_input_state_from_dom(
+        let old_focus = input.interaction.focused_node_id;
+        let (controls, value_changed) = reconcile_input_state_from_dom(
             &mut input.input_values,
             dom,
             Some(&self.form_controls),
             |id| input.interaction.retire_control(id),
         );
+        self.form_controls = controls;
+        value_changed || old_focus != input.interaction.focused_node_id
     }
 }
 
@@ -529,7 +532,7 @@ fn intrinsic_dom_mutation_requests(facts: &DomMutationFacts) -> Vec<RenderInvali
     }
     if facts.attributes().changed() {
         requests.push(render_dom_attribute_invalidation_request(
-            facts.table_spans_changed(),
+            facts.layout_attributes_changed(),
         ));
     }
     if facts.text().changed() {
