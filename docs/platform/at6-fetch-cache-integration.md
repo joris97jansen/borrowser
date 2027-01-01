@@ -61,8 +61,9 @@ and eviction policy. Session reset clears and retires the old cache before
 publishing a new namespace. An already-issued request can finish in its
 captured context while cache writes to that retired namespace are refused.
 
-Cache diagnostics contain the request ID, resource route, cache mode, and
-fixed decisions for bypass, miss, replay, validation and storage. The existing
+Set `BORROWSER_HTTP_CACHE_DEBUG=1` when starting the process to emit cache
+diagnostics on stderr. These records contain the request ID, resource route,
+cache mode, and fixed decisions for bypass, miss, replay, validation and storage. The existing
 revalidation diagnostics show validator choices, response categories and
 updates. These diagnostics omit URLs, header values and body bytes.
 

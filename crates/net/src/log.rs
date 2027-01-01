@@ -1,6 +1,10 @@
 use crate::NetworkErrorKind;
 use core_types::ResourceKind;
-use std::io::Write;
+use std::{io::Write, sync::LazyLock};
+
+static CACHE_DEBUG: LazyLock<bool> = LazyLock::new(|| {
+    std::env::var_os("BORROWSER_HTTP_CACHE_DEBUG").is_some_and(|value| value == "1")
+});
 
 pub(crate) fn log_redirect_decision(
     request_id: u64,
@@ -35,6 +39,9 @@ pub(crate) fn log_cache_decision(
     kind: ResourceKind,
     decision: impl std::fmt::Display,
 ) {
+    if !*CACHE_DEBUG {
+        return;
+    }
     let _ = writeln!(
         std::io::stderr().lock(),
         "[net][req={}][{}][stage=http-cache][mode={}] {decision}",
@@ -49,6 +56,9 @@ pub(crate) fn log_revalidation(
     kind: ResourceKind,
     decision: impl std::fmt::Display,
 ) {
+    if !*CACHE_DEBUG {
+        return;
+    }
     let _ = writeln!(
         std::io::stderr().lock(),
         "[net][req={request_id}][{}][stage=revalidation] {decision}",

@@ -65,6 +65,7 @@ replacement or revocation can also supersede a concurrent metadata refresh
 of the same body. A separately acquired body keeps its cache slot.
 Network and callback execution occurs outside the cache lock.
 
-Revalidation diagnostics report freshness, validator field choices,
+`BORROWSER_HTTP_CACHE_DEBUG=1` enables revalidation diagnostics for the process.
+They report freshness, validator field choices,
 received status or error category, retry reason, and cache update outcome.
 They omit URLs, header values, and body contents.
