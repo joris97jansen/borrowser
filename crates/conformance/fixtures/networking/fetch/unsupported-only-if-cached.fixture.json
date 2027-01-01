@@ -1,0 +1,12 @@
+{
+  "id": "networking/fetch/unsupported-only-if-cached",
+  "requires_javascript": false,
+  "classification": {
+    "kind": "unsupported",
+    "reason": "only-if-cached requires same-origin Fetch request mode and cache-miss error semantics"
+  },
+  "networking": {
+    "kind": "deferred",
+    "feature": "only_if_cached"
+  }
+}

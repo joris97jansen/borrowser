@@ -107,8 +107,9 @@ synthetic bodies are derived from their explicit byte patterns, not captured
 engine output. A changed input must fail an unchanged expectation.
 
 Use UNSUPPORTED with a concrete reason for genuinely deferred behavior. The two
-checked-in examples describe JavaScript Fetch and HTTP cache; they execute
-nothing and contain no expectations. An expected rejection of supported negative
+checked-in examples cover JavaScript Fetch and the deferred `only-if-cached`
+mode. They contain no runtime expectations. [AT6](at6-fetch-cache-integration.md)
+describes the supported modes and cache integration. An expected rejection of supported negative
 input is a PASS. `known_failure` is reserved for demonstrated semantic mismatches:
 XFAIL on mismatch, XPASS on match. Malformed/missing evidence remains ERROR.
 There is no artificial checked-in known failure.

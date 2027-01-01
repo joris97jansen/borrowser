@@ -10,9 +10,10 @@ use crate::{
     StorageKey, headers::is_token_byte,
 };
 
+pub(crate) mod fetch_policy;
 mod http_date;
 mod metadata;
-pub(crate) mod revalidation;
+mod revalidation;
 #[cfg(test)]
 mod tests;
 
@@ -22,6 +23,8 @@ pub use metadata::{
     StaleReason,
 };
 use metadata::{singleton, valid_etag};
+
+const MAX_CACHE_ENTRIES: usize = 16;
 
 pub const MAX_CACHE_BODY_BYTES: usize = 2 * 1024 * 1024;
 pub const MAX_CACHE_ENTRY_BYTES: usize = MAX_CACHE_BODY_BYTES + 32 * 1024;
@@ -138,6 +141,8 @@ pub enum CacheStorageRejection {
     BodyLengthMismatch,
     BodyTooLarge,
     EntryTooLarge,
+    Capacity,
+    Retired,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -165,9 +170,15 @@ pub enum CacheMissReason {
 #[derive(Default)]
 pub struct HttpCache {
     entries: HashMap<HttpCacheKey, Arc<StoredResponse>>,
+    retired: bool,
 }
 
 impl HttpCache {
+    pub(crate) fn retire(&mut self) {
+        self.entries.clear();
+        self.retired = true;
+    }
+
     pub fn lookup(
         &self,
         key: &HttpCacheKey,
@@ -205,6 +216,12 @@ impl HttpCache {
         body: &[u8],
         times: CacheTimes,
     ) -> CacheStorageDecision {
+        if self.retired {
+            return CacheStorageDecision::Rejected(CacheStorageRejection::Retired);
+        }
+        if self.entries.len() >= MAX_CACHE_ENTRIES && !self.entries.contains_key(&key) {
+            return CacheStorageDecision::Rejected(CacheStorageRejection::Capacity);
+        }
         match StoredResponse::new(&key, request_headers, completion, body, times) {
             Ok(response) => {
                 self.entries.insert(key, Arc::new(response));

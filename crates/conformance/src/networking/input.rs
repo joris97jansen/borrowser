@@ -57,7 +57,7 @@ pub(crate) enum NetworkingCase {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum DeferredFeature {
     JavascriptFetch,
-    HttpCache,
+    OnlyIfCached,
 }
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]

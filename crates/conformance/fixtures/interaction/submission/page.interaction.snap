@@ -27,7 +27,7 @@ frame: style=MaterializedFromRetainedArtifacts layout=MaterializedFromRetainedAr
 step=4
 command=submit node=10
 FormSubmission { form=6 submitter=10
-    request=Get { url: BrowserUrl { scheme: "https", username: "", password: None, host_kind: Some("domain"), port: None, path: "<redacted>", query: Some("<redacted>"), fragment: Some("<redacted>"), authority: true, opaque_path: false } } entries=1 action_diagnostics=0
+    request=Get { url: BrowserUrl { scheme: "https", username: "", password: None, host_kind: Some("domain"), port: None, path: "<redacted>", query: Some("<redacted>"), fragment: Some("<redacted>"), authority: true, opaque_path: false } } cache_mode=default entries=1 action_diagnostics=0
     entry source=8
     handoff=Queued(2)
 }

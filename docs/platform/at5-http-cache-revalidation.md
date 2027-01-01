@@ -6,9 +6,9 @@ freshness. Fetch's opt-in `fetch_stream_revalidating` entry point takes a
 caller-owned cache and uses the storage context captured on the request. A
 matching stale representation, including one marked `no-cache`, is eligible
 for revalidation. A miss or fresh match takes the ordinary network path.
-[AT6 #1246](https://github.com/joris97jansen/borrowser/issues/1246) owns
-automatic use by loaders, cache modes, fresh-hit delivery, and insertion on
-a miss.
+[AT6](at6-fetch-cache-integration.md) integrates these validation rules into
+ordinary Fetch, including redirect targets and mode-driven validation of a
+fresh entry.
 
 Fetch adds `If-None-Match` for a valid ASCII ETag and `If-Modified-Since`
 for a valid Last-Modified date. It sends both when available. The conditional
@@ -55,16 +55,17 @@ streams the stored, already decoded bytes under the current route's body
 limit. A direct, fully delivered 200 replaces the selected entry when
 cacheable, or removes it when ineligible. A 200 on an unconditional retry
 can replace the original candidate while that candidate still exists.
-Network errors, incomplete network transfers, other statuses, and redirect
-destinations leave the cache as it stands. The original error or network
-response reaches the caller. Stale-if-error and background revalidation
-are deferred.
+Network errors, incomplete network transfers, and other statuses leave the
+selected entry as it stands. In ordinary Fetch, a redirect destination gets a
+separate cache decision. The original error or network response reaches the
+caller. Stale-if-error and background revalidation are deferred.
 
 A 304 refresh applies to the metadata snapshot that Fetch selected. A full
 replacement or revocation can also supersede a concurrent metadata refresh
 of the same body. A separately acquired body keeps its cache slot.
 Network and callback execution occurs outside the cache lock.
 
-Revalidation diagnostics report the stale reason, validator field choices,
+`BORROWSER_HTTP_CACHE_DEBUG=1` enables revalidation diagnostics for the process.
+They report freshness, validator field choices,
 received status or error category, retry reason, and cache update outcome.
 They omit URLs, header values, and body contents.

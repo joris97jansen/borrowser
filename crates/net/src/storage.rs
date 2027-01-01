@@ -1,5 +1,6 @@
 //! Storage identities and time supplied by the Browser-selected session.
 
+use crate::http_cache::HttpCache;
 use addressing::Origin;
 use std::fmt;
 use std::hash::{Hash, Hasher};
@@ -63,6 +64,11 @@ impl StorageSession {
     /// and clock. A fixed clock in the new namespace starts at its initial time.
     pub fn reset(&self) {
         let mut context = self.0.lock().expect("storage session lock");
+        context
+            .http_cache()
+            .lock()
+            .expect("HTTP cache lock")
+            .retire();
         *context = StorageContext::new(
             context.boundary().profile(),
             context.boundary().mode(),
@@ -82,6 +88,7 @@ pub struct StorageContext(Arc<Context>);
 struct Context {
     boundary: StorageBoundary,
     clock: Clock,
+    http_cache: Arc<Mutex<HttpCache>>,
 }
 
 impl StorageContext {
@@ -89,6 +96,7 @@ impl StorageContext {
         Self(Arc::new(Context {
             boundary: StorageBoundary(Arc::new(Boundary { profile, mode })),
             clock,
+            http_cache: Arc::default(),
         }))
     }
 
@@ -102,6 +110,10 @@ impl StorageContext {
             Clock::System => SystemTime::now(),
             Clock::Fixed { current, .. } => *current.lock().expect("storage clock lock"),
         }
+    }
+
+    pub(crate) fn http_cache(&self) -> &Arc<Mutex<HttpCache>> {
+        &self.0.http_cache
     }
 
     pub(crate) fn clock_kind(&self) -> &'static str {

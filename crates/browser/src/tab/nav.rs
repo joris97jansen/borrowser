@@ -5,7 +5,10 @@ use addressing::{
 };
 use bus::CoreCommand;
 use core_types::{RequestId, ResourceKind};
-use net::{FetchRequest, HttpHeaders, RequestAdmissionError, RequestMethod, StorageRequestContext};
+use net::{
+    CacheMode, FetchRequest, HttpHeaders, RequestAdmissionError, RequestMethod,
+    StorageRequestContext,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NavigationError {
@@ -167,7 +170,10 @@ impl Tab {
                     )
                 })
                 .and_then(|request| {
-                    self.start_fetch(request, HistoryTarget::Existing(self.history_index))
+                    self.start_fetch(
+                        request.with_cache_mode(CacheMode::Reload),
+                        HistoryTarget::Existing(self.history_index),
+                    )
                 })
         } else {
             Ok(())

@@ -24,6 +24,29 @@ impl TryFrom<&str> for RequestMethod {
     }
 }
 
+/// HTTP cache policy for an admitted Fetch operation.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CacheMode {
+    #[default]
+    Default,
+    NoStore,
+    Reload,
+    NoCache,
+    ForceCache,
+}
+
+impl CacheMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::NoStore => "no-store",
+            Self::Reload => "reload",
+            Self::NoCache => "no-cache",
+            Self::ForceCache => "force-cache",
+        }
+    }
+}
+
 /// Follow within Fetch's bounded GET subset. No public policy override.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RedirectPolicy {
@@ -64,6 +87,7 @@ pub struct FetchRequest {
     initiator_url: Option<BrowserUrl>,
     requesting_origin: Option<Origin>,
     redirect_policy: RedirectPolicy,
+    cache_mode: CacheMode,
     storage: Option<(StorageContext, StorageRequestContext)>,
 }
 
@@ -128,8 +152,18 @@ impl FetchRequest {
             initiator_url,
             requesting_origin,
             redirect_policy: RedirectPolicy::Follow,
+            cache_mode: CacheMode::Default,
             storage: None,
         })
+    }
+
+    pub fn with_cache_mode(mut self, mode: CacheMode) -> Self {
+        self.cache_mode = mode;
+        self
+    }
+
+    pub fn cache_mode(&self) -> CacheMode {
+        self.cache_mode
     }
 
     /// Attach the Browser-selected namespace and top-level context at issuance.
@@ -241,6 +275,28 @@ impl FetchRequest {
         Ok(Some(request))
     }
 
+    /// Apply Fetch-owned wire policy to an attempt, after local cache lookup.
+    /// The original request retains its admitted negotiation fields.
+    pub(crate) fn for_network_cache_mode(&self, conditional: Option<Self>) -> Option<Self> {
+        let control: &[u8] = match self.cache_mode {
+            CacheMode::NoCache => b"max-age=0",
+            CacheMode::NoStore | CacheMode::Reload => b"no-cache",
+            CacheMode::Default | CacheMode::ForceCache => return conditional,
+        };
+        let mut request = conditional.unwrap_or_else(|| self.clone());
+        if matches!(self.cache_mode, CacheMode::NoStore | CacheMode::Reload) {
+            request
+                .headers
+                .append("pragma", b"no-cache")
+                .expect("bounded Fetch-generated header");
+        }
+        request
+            .headers
+            .append("cache-control", control)
+            .expect("bounded Fetch-generated header");
+        Some(request)
+    }
+
     /// Derive the next HTTP attempt without changing original correlation or
     /// restoring metadata from an earlier hop. Callers cannot mutate requests.
     pub(crate) fn for_redirect(&self, target: BrowserUrl) -> Result<Self, RequestAdmissionError> {
@@ -299,6 +355,7 @@ impl fmt::Debug for FetchRequest {
             )
             .field("requesting_origin", &self.requesting_origin)
             .field("redirect_policy", &self.redirect_policy)
+            .field("cache_mode", &self.cache_mode.as_str())
             .field("body", &"absent")
             .finish()
     }

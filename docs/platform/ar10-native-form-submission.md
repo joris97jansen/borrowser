@@ -77,8 +77,10 @@ Multipart and plain-text POST, `method=dialog`, non-self browsing targets,
 non-HTTP(S) actions, implicit Enter submission, `dirname` entries, textarea
 hard wrapping, file values and image submit coordinates remain deferred.
 [AR11](ar11-native-form-loading.md) defines document-load handoff and
-replacement, including the POST transport deferral. Submit and formdata
-events and full navigation/history remain deferred.
+replacement, including the POST transport deferral. [AT6](at6-fetch-cache-integration.md)
+supplies the default HTTP cache policy for GET and the no-store policy for
+prepared POST requests. Submit and formdata events and full navigation/history
+remain deferred.
 
 Specification references are the WHATWG HTML Living Standard
 [§4.10.19.6](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-submission-attributes),
