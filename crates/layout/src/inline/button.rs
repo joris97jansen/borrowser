@@ -1,7 +1,4 @@
-use html::{
-    Node,
-    internal::{ButtonKind, InputKind},
-};
+use html::{Node, internal::InputKind};
 
 use super::dom_attrs::get_attr;
 
@@ -26,8 +23,7 @@ pub fn button_label_from_layout(lb: &LayoutBox<'_, '_>) -> String {
     let node = lb.node.node;
     if matches!(node, Node::Element { element } if element.expanded_name().is_html("input")) {
         let default_label = match InputKind::from_type_attribute(get_attr(node, "type")) {
-            InputKind::Button(ButtonKind::Submit) => "Submit",
-            InputKind::Button(ButtonKind::Reset) => "Reset",
+            InputKind::Button(kind) => kind.default_input_label(),
             _ => "",
         };
         return get_attr(node, "value").unwrap_or(default_label).to_owned();

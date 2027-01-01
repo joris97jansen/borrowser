@@ -4,6 +4,7 @@ use crate::{ElementNamespace, Node, types::Id};
 
 mod controls;
 mod grouping;
+mod submission;
 mod validation;
 use controls::OptionScope;
 pub use controls::{
@@ -12,6 +13,10 @@ pub use controls::{
 };
 use grouping::pointer_label;
 pub use grouping::{FormGroup, FormGrouping, FormLabel, LabelAssociation};
+pub use submission::{
+    FormDataEntry, FormDataLimit, FormEnctype, FormMethod, FormSubmissionSettings,
+    SubmissionControl, SubmissionValue, construct_form_data, normalize_form_newlines,
+};
 pub use validation::{
     ControlValidity, ValidationExclusion, ValidityFailure, ValidityFailures, ValidityInput,
 };

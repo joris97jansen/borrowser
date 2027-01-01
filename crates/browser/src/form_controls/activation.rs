@@ -9,13 +9,13 @@ use crate::input_state::DocumentInputState;
 
 /// Result of applying native activation to the current document.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ControlActivation {
+pub(crate) enum ControlEffect {
     NoChange,
     StateChanged,
     Submit { form: Id, submitter: Id },
 }
 
-impl ControlActivation {
+impl ControlEffect {
     fn state_change(changed: bool) -> Self {
         if changed {
             Self::StateChanged
@@ -26,9 +26,9 @@ impl ControlActivation {
 }
 
 impl FormControlIndex {
-    pub(crate) fn activate(&self, input: &mut DocumentInputState, id: Id) -> ControlActivation {
+    pub(crate) fn activate(&self, input: &mut DocumentInputState, id: Id) -> ControlEffect {
         let Some(control) = self.control(id).filter(|control| !control.disabled) else {
-            return ControlActivation::NoChange;
+            return ControlEffect::NoChange;
         };
 
         match control.kind {
@@ -41,7 +41,7 @@ impl FormControlIndex {
                 let changed = self
                     .activate_checkable(input.input_values.inner_mut(), id, kind)
                     .unwrap_or(false);
-                ControlActivation::state_change(changed)
+                ControlEffect::state_change(changed)
             }
             ControlKind::Option => {
                 let ControlValue::Option {
@@ -50,37 +50,33 @@ impl FormControlIndex {
                     ..
                 } = control.value
                 else {
-                    return ControlActivation::NoChange;
+                    return ControlEffect::NoChange;
                 };
                 let Some(parent) = self.control(select) else {
-                    return ControlActivation::NoChange;
+                    return ControlEffect::NoChange;
                 };
                 if parent.disabled
                     || !matches!(parent.value, ControlValue::Select { multiple: false })
                 {
-                    return ControlActivation::NoChange;
+                    return ControlEffect::NoChange;
                 }
                 let previous = input.option_picks.insert(select, id);
-                ControlActivation::state_change(
-                    previous.map_or(!selected, |previous| previous != id),
-                )
+                ControlEffect::state_change(previous.map_or(!selected, |previous| previous != id))
             }
             ControlKind::Button(kind) | ControlKind::Input(InputKind::Button(kind)) => {
                 let Some(form) = self.by_id[&id].owner else {
-                    return ControlActivation::NoChange;
+                    return ControlEffect::NoChange;
                 };
                 match kind {
-                    ButtonKind::Submit => ControlActivation::Submit {
+                    ButtonKind::Submit => ControlEffect::Submit {
                         form,
                         submitter: id,
                     },
-                    ButtonKind::Reset => {
-                        ControlActivation::state_change(self.reset_form(input, form))
-                    }
-                    ButtonKind::Button => ControlActivation::NoChange,
+                    ButtonKind::Reset => ControlEffect::state_change(self.reset_form(input, form)),
+                    ButtonKind::Button => ControlEffect::NoChange,
                 }
             }
-            _ => ControlActivation::NoChange,
+            _ => ControlEffect::NoChange,
         }
     }
 

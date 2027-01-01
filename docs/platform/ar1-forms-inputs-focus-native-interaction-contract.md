@@ -183,6 +183,11 @@ from being barred from validation and from an unsupported constraint.
 
 ## 6. Form data and submission
 
+[AR10](ar10-native-form-submission.md) implements ordered entries and typed
+GET and URL-encoded POST preparation through native submitter activation.
+The AR10 contract describes request limits, rejections and the boundary with
+AR11 loading.
+
 **AR contract.** For a native submit command, Browser identifies the form and
 eligible submitter. Apply HTML's [submission algorithm](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-submission-algorithm),
 including applicable submitter overrides and validation bypass rules. If

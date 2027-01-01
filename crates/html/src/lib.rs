@@ -123,11 +123,13 @@ pub use crate::types::{ElementNode, Node, ProcessingInstructionNode};
 pub mod internal {
     pub use super::focus::parse_tabindex;
     pub use super::forms::{
-        ButtonKind, ControlKind, ControlValidity, ControlValue, FormControl, FormDiscovery,
-        FormElement, FormElementKind, FormGroup, FormGrouping, FormLabel, FormOwnership, InputKind,
-        LabelAssociation, OptionValue, UnsupportedFormElement, ValidationExclusion,
-        ValidityFailure, ValidityFailures, ValidityInput, discover_form_elements,
-        discover_forms_and_controls, is_single_line_select,
+        ButtonKind, ControlKind, ControlValidity, ControlValue, FormControl, FormDataEntry,
+        FormDataLimit, FormDiscovery, FormElement, FormElementKind, FormEnctype, FormGroup,
+        FormGrouping, FormLabel, FormMethod, FormOwnership, FormSubmissionSettings, InputKind,
+        LabelAssociation, OptionValue, SubmissionControl, SubmissionValue, UnsupportedFormElement,
+        ValidationExclusion, ValidityFailure, ValidityFailures, ValidityInput, construct_form_data,
+        discover_form_elements, discover_forms_and_controls, is_single_line_select,
+        normalize_form_newlines,
     };
     #[cfg(feature = "html5")]
     pub use super::html5::shared::{HtmlDecodeReport, Utf8DecodeCounts};

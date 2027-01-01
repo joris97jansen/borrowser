@@ -88,6 +88,17 @@ pub enum ButtonKind {
     Button,
 }
 
+impl ButtonKind {
+    /// Borrowser's default label for an input button with no authored value.
+    pub fn default_input_label(self) -> &'static str {
+        match self {
+            Self::Submit => "Submit",
+            Self::Reset => "Reset",
+            Self::Button => "",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ControlKind {
     Input(InputKind),

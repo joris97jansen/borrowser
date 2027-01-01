@@ -13,6 +13,14 @@ fn activate(tab: &mut Tab, id: &str) -> Activation {
     tab.activate_control(target)
 }
 
+fn assert_submit(tab: &mut Tab, form: &str, submitter: &str) {
+    let Activation::Submit(attempt) = activate(tab, submitter) else {
+        panic!("expected submit activation");
+    };
+    assert_eq!(attempt.form, node(tab, form));
+    assert_eq!(attempt.submitter, node(tab, submitter));
+}
+
 fn checked(tab: &Tab, id: &str) -> bool {
     tab.document_input.input_values.is_checked(node(tab, id))
 }
@@ -81,13 +89,7 @@ fn ar6_effective_disabledness_guards_activation_focus_and_submit_intent() {
     assert!(!checked(&tab, "guarded"));
     assert_eq!(activate(&mut tab, "blocked"), Activation::NoChange);
     assert_eq!(activate(&mut tab, "option"), Activation::NoChange);
-    assert_eq!(
-        activate(&mut tab, "allowed"),
-        Activation::Submit {
-            form: node(&tab, "f"),
-            submitter: node(&tab, "allowed"),
-        }
-    );
+    assert_submit(&mut tab, "f", "allowed");
     let target = tab.text_edit_target(node(&tab, "text")).unwrap();
     assert_eq!(
         tab.edit_text_control(target, TextEditCommand::Insert("x")),
@@ -97,13 +99,7 @@ fn ar6_effective_disabledness_guards_activation_focus_and_submit_intent() {
     publish_addressing_patches(&mut tab, vec![attributes(group, &[("id", "group")])]).unwrap();
     assert_eq!(activate(&mut tab, "caption"), Activation::StateChanged);
     assert!(checked(&tab, "guarded"));
-    assert_eq!(
-        activate(&mut tab, "blocked"),
-        Activation::Submit {
-            form: node(&tab, "f"),
-            submitter: node(&tab, "blocked"),
-        }
-    );
+    assert_submit(&mut tab, "f", "blocked");
 }
 
 #[test]
@@ -307,13 +303,8 @@ fn ar5_buttons_classify_owned_submitters_and_ignore_ineligible_targets() {
          <input id=submit type=SuBmiT form=f>
          <button id=orphan>Orphan</button><input id=reset-orphan type=reset>",
     );
-    let form = node(&tab, "f");
     for id in ["default", "invalid", "submit"] {
-        let submitter = node(&tab, id);
-        assert_eq!(
-            activate(&mut tab, id),
-            Activation::Submit { form, submitter }
-        );
+        assert_submit(&mut tab, "f", id);
     }
     for id in [
         "plain",
