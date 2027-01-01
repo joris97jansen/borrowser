@@ -1,23 +1,13 @@
-use core_types::{DomHandle, DomVersion, RequestId, TabId};
 use html::internal::Id;
 
-use super::Tab;
+use super::{CommittedInputDocument, Tab};
 use crate::form_controls::{TextEditCommand, TextEditError};
-use crate::rendering::{IntrinsicRenderInvalidationSource, render_intrinsic_invalidation_request};
 
 /// An internal command target from one committed tab document revision.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TextEditTarget {
-    document: CommittedDocument,
+    document: CommittedInputDocument,
     node: Id,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct CommittedDocument {
-    tab: TabId,
-    request: RequestId,
-    handle: DomHandle,
-    version: DomVersion,
 }
 
 impl Tab {
@@ -25,7 +15,7 @@ impl Tab {
     pub fn text_edit_target(&self, node: Id) -> Option<TextEditTarget> {
         self.page.form_controls.text_control(node)?;
         Some(TextEditTarget {
-            document: self.text_edit_document()?,
+            document: self.committed_input_document()?,
             node,
         })
     }
@@ -37,7 +27,7 @@ impl Tab {
         target: TextEditTarget,
         command: TextEditCommand<'_>,
     ) -> Result<bool, TextEditError> {
-        if self.text_edit_document() != Some(target.document) {
+        if self.committed_input_document() != Some(target.document) {
             return Err(TextEditError::StaleTarget);
         }
         let changed = self.page.form_controls.edit_text(
@@ -52,20 +42,5 @@ impl Tab {
             self.request_input_state_paint();
         }
         Ok(changed)
-    }
-
-    pub(super) fn request_input_state_paint(&mut self) {
-        self.request_render_work(render_intrinsic_invalidation_request(
-            IntrinsicRenderInvalidationSource::InputStateChanged,
-        ));
-    }
-
-    fn text_edit_document(&self) -> Option<CommittedDocument> {
-        Some(CommittedDocument {
-            tab: self.tab_id,
-            request: self.active_document_request_id()?,
-            handle: self.dom_handle?,
-            version: self.dom_version,
-        })
     }
 }

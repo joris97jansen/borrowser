@@ -1,4 +1,8 @@
+use std::collections::HashMap;
+
 use gfx::input::{InputValueStore, InteractionState};
+
+use html::internal::Id;
 
 /// Document-scoped input state owned by the browser layer.
 ///
@@ -10,6 +14,8 @@ use gfx::input::{InputValueStore, InteractionState};
 pub struct DocumentInputState {
     pub input_values: InputValueStore,
     pub interaction: InteractionState,
+    /// Most recent user choice for a single select, keyed by select node.
+    pub(crate) option_picks: HashMap<Id, Id>,
 }
 
 impl DocumentInputState {
@@ -19,6 +25,7 @@ impl DocumentInputState {
 
     pub fn clear_for_navigation(&mut self) {
         self.input_values.clear();
+        self.option_picks.clear();
         self.interaction.clear_for_navigation();
     }
 }

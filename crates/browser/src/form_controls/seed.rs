@@ -1,4 +1,4 @@
-use super::index::{FormControlIndex, RadioGroupKey};
+use super::index::{FormControlIndex, IndexedControl, RadioGroupIndex, RadioGroupKey};
 use gfx::input::{InputValueStore, to_input_id};
 use html::{
     Node,
@@ -17,33 +17,34 @@ pub(crate) fn reconcile_input_state_from_dom(
     mut retire_target: impl FnMut(Id),
 ) -> (FormControlIndex, bool) {
     let (elements, controls) = discover_forms_and_controls(dom);
-    let mut index = FormControlIndex::default();
+    let mut radio = RadioGroupIndex::default();
     let mut radio_groups = HashMap::new();
-    let mut previous_kinds: HashMap<_, _> = previous
+    let mut previous_controls: HashMap<_, _> = previous
         .into_iter()
         .flat_map(|index| index.controls.iter())
-        .map(|control| (control.node, control.kind))
+        .map(|control| (control.node, control))
         .collect();
     let mut listed = elements.iter();
 
-    let mut text_by_id = HashMap::new();
+    let mut by_id = HashMap::with_capacity(controls.len());
     let mut text_value_changed = false;
     for (position, control) in controls.iter().enumerate() {
         let id = control.node;
-        if previous_kinds
-            .remove(&id)
-            .is_some_and(|kind| kind != control.kind)
-        {
+        let owner = listed
+            .find(|element| element.node == id)
+            .and_then(|element| element.ownership.owner());
+        by_id.insert(id, IndexedControl { position, owner });
+        let previous_control = previous_controls.remove(&id);
+        if previous_control.is_some_and(|previous| previous.kind != control.kind) {
             store.inner_mut().remove(to_input_id(id));
             retire_target(id);
         }
         let is_text = control.is_text_control();
-        if is_text {
-            text_by_id.insert(id, position);
-            if control.disabled {
+        if control.disabled {
+            if is_text {
                 store.blur(id);
-                retire_target(id);
             }
+            retire_target(id);
         }
         if let Some(initial) = control.initial_editable_value() {
             let changed = store
@@ -57,17 +58,20 @@ pub(crate) fn reconcile_input_state_from_dom(
         {
             let input_id = to_input_id(id);
             // Standalone seeding accepts prepopulated state without an earlier publication.
-            let preserve =
+            let live_edit =
                 store.inner().is_checked_dirty(input_id) || (previous.is_none() && store.has(id));
-            if !preserve {
+            let default_unchanged = previous_control.is_some_and(|previous| {
+                previous.kind == control.kind
+                    && matches!(previous.value, ControlValue::DefaultOn { default_checked: old, .. } if old == default_checked)
+            });
+            // A group transition can clear a clean radio. Unchanged markup
+            // supplies no new default when that radio survives publication.
+            if !(live_edit || default_unchanged && store.has(id)) {
                 store
                     .inner_mut()
                     .set_reconciled_checked(input_id, default_checked);
             }
             if control.kind == ControlKind::Input(InputKind::Radio) {
-                let owner = listed
-                    .find(|element| element.node == id)
-                    .and_then(|element| element.ownership.owner());
                 let key = control
                     .name
                     .as_ref()
@@ -76,22 +80,25 @@ pub(crate) fn reconcile_input_state_from_dom(
                         owner,
                         name: name.clone(),
                     });
-                let group_id = index.register_radio(key, id);
+                let group_id = key.map(|key| radio.register(key, id, default_checked));
                 if let Some(group) = group_id
                     && store.is_checked(id)
                 {
-                    reconcile_radio_selection(store, radio_groups.entry(group), id, preserve);
+                    reconcile_radio_selection(store, radio_groups.entry(group), id, live_edit);
                 }
             }
         }
     }
-    for id in previous_kinds.into_keys() {
+    for id in previous_controls.into_keys() {
         store.inner_mut().remove(to_input_id(id));
         retire_target(id);
     }
-    index.elements = elements.into();
-    index.controls = controls.into();
-    index.text_by_id = text_by_id.into();
+    let index = FormControlIndex {
+        elements: elements.into(),
+        controls: controls.into(),
+        by_id: by_id.into(),
+        radio: radio.into(),
+    };
     (index, text_value_changed)
 }
 

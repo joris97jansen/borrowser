@@ -1,9 +1,11 @@
+mod activation;
 mod debug;
 mod dom;
 mod index;
 mod seed;
 mod text_edit;
 
+pub use activation::ControlActivation;
 pub use dom::{InputControlType, input_control_type};
 pub use index::FormControlIndex;
 pub use input_core::TextEditCommand;

@@ -1,12 +1,18 @@
 use std::fmt::Write;
 
-use gfx::input::{InputValueStore, to_input_id};
+use gfx::input::to_input_id;
 use html::internal::{ControlKind, ControlValue, InputKind, OptionValue};
 
 use super::FormControlIndex;
+use crate::input_state::DocumentInputState;
 
 impl FormControlIndex {
-    pub(crate) fn state_debug_snapshot(&self, store: &InputValueStore, max_rows: usize) -> String {
+    pub(crate) fn state_debug_snapshot(
+        &self,
+        input: &DocumentInputState,
+        max_rows: usize,
+    ) -> String {
+        let store = &input.input_values;
         let total = self.controls.len();
         let mut snapshot = format!("FormControlState {{ total={total}\n");
         for control in self.controls.iter().take(max_rows) {
@@ -52,14 +58,19 @@ impl FormControlIndex {
                     redacted(value), default_checked, store.is_checked(id),
                 ),
                 ControlValue::Select { multiple } => write!(snapshot, " multiple={multiple}"),
-                ControlValue::Option { select, value, default_selected, selected } => write!(
-                    snapshot,
-                    " select={select:?} value={} default_selected={default_selected} selected={selected}",
-                    match value {
-                        OptionValue::Attribute(value) => redacted(value),
-                        OptionValue::DescendantText => "descendant-text",
-                    },
-                ),
+                ControlValue::Option { select, value, default_selected, selected } => {
+                    let selected = select
+                        .and_then(|select| input.option_picks.get(&select))
+                        .map_or(*selected, |picked| *picked == id);
+                    write!(
+                        snapshot,
+                        " select={select:?} value={} default_selected={default_selected} selected={selected}",
+                        match value {
+                            OptionValue::Attribute(value) => redacted(value),
+                            OptionValue::DescendantText => "descendant-text",
+                        },
+                    )
+                }
                 ControlValue::Unsupported => Ok(()),
             }.expect("writing to String");
             snapshot.push('\n');

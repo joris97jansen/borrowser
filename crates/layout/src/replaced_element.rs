@@ -168,6 +168,7 @@ pub(crate) fn classify_replaced_kind(node: &Node) -> Option<ReplacedKind> {
                     kind if kind.is_text_control() => return Some(ReplacedKind::InputText),
                     InputKind::Checkbox => return Some(ReplacedKind::InputCheckbox),
                     InputKind::Radio => return Some(ReplacedKind::InputRadio),
+                    InputKind::Button(_) => return Some(ReplacedKind::Button),
                     _ => {}
                 }
             }

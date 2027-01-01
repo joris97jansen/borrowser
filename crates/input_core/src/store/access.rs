@@ -78,6 +78,16 @@ impl InputValueStore {
         self.with_state_mut(id, |state| state.checked = checked);
     }
 
+    /// Restore the resolved default checkedness and clear the dirty flag.
+    pub fn reset_checked(&mut self, id: InputId, checked: bool) -> bool {
+        self.with_state_mut(id, |state| {
+            let changed = state.checked != checked;
+            state.checked = checked;
+            state.dirty_checked = false;
+            changed
+        })
+    }
+
     /// Toggle the checked state for a checkbox/radio input.
     ///
     /// Returns `true` if the state changed (which is always true for toggle).
@@ -121,6 +131,17 @@ impl InputValueStore {
                 true
             }
             Some(_) => false,
+        }
+    }
+
+    /// Restore a sanitized default and allow later default changes to take effect.
+    pub fn reset_value(&mut self, id: InputId, value: &str) -> bool {
+        if self.get(id) == Some(value) {
+            self.with_existing_state_mut(id, |state| state.dirty_value = false);
+            false
+        } else {
+            self.replace_value(id, value.to_owned(), false);
+            true
         }
     }
 
