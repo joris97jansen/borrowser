@@ -87,6 +87,24 @@ pub(crate) fn evaluate(fixture: &Fixture, execution: Execution) -> CaseReport<'_
             comparison = None;
         }
     }
+    if let Execution::InteractionObserved(actual) = &execution {
+        if let Some(IndependentExpectation {
+            expected: Expected::Interaction(expected),
+            ..
+        }) = fixture.independent()
+        {
+            comparison = Some(if actual == expected {
+                Comparison::Match
+            } else {
+                Comparison::Mismatch
+            });
+        } else {
+            execution = Execution::Error(crate::model::HarnessError::new(
+                "expectation.invalid",
+                "interaction snapshot required",
+            ));
+        }
+    }
     if let Execution::AddressingObserved(actual) = &execution {
         let result = (|| {
             let crate::model::FixtureInput::Addressing(input) = fixture.input else {
@@ -228,6 +246,21 @@ impl CaseReport<'_> {
     }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
+    pub(crate) fn into_interaction(
+        self,
+    ) -> Result<(String, &'static str), crate::model::HarnessError> {
+        let status = self.status();
+        match self.execution {
+            Execution::InteractionObserved(snapshot) => Ok((snapshot, status)),
+            Execution::Error(error) => Err(error),
+            _ => Err(crate::model::HarnessError::new(
+                "execution.interaction",
+                "missing interaction observation",
+            )),
+        }
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     pub(crate) fn into_images(
         self,
     ) -> Result<(Box<crate::images::Execution>, ImagesExpectationReport), crate::model::HarnessError>
@@ -285,7 +318,9 @@ impl CaseReport<'_> {
         }
         if matches!(
             &self.execution,
-            Execution::AddressingObserved(_) | Execution::NetworkingObserved(_)
+            Execution::AddressingObserved(_)
+                | Execution::NetworkingObserved(_)
+                | Execution::InteractionObserved(_)
         ) {
             return Some(match (self.comparison, independent.disposition) {
                 (Some(Comparison::Match), Expectation::Match) => "PASS",
@@ -320,7 +355,8 @@ impl CaseReport<'_> {
             | Execution::AddressingObserved(_)
             | Execution::NetworkingObserved(_)
             | Execution::AssemblyObserved(_)
-            | Execution::ImagesObserved(_) => {
+            | Execution::ImagesObserved(_)
+            | Execution::InteractionObserved(_) => {
                 let independent = self.independent_status();
                 if independent == Some("ERROR") {
                     return "ERROR";
@@ -500,6 +536,27 @@ pub(crate) fn write_suite_report(
             writeln!(out, "  reference source: {}", reference.source)?;
         }
         match (&report.execution, report.fixture.independent()) {
+            (
+                Execution::InteractionObserved(actual),
+                Some(IndependentExpectation {
+                    expected: Expected::Interaction(expected),
+                    ..
+                }),
+            ) => {
+                writeln!(
+                    out,
+                    "  interaction snapshot: {}",
+                    serde_json::to_string(actual)?
+                )?;
+                if report.comparison == Some(Comparison::Mismatch) {
+                    let line = actual
+                        .lines()
+                        .zip(expected.lines())
+                        .position(|(actual, expected)| actual != expected)
+                        .unwrap_or_else(|| actual.lines().count().min(expected.lines().count()));
+                    writeln!(out, "  interaction snapshot differs at line {}", line + 1)?;
+                }
+            }
             (Execution::ImagesObserved(actual), _) => {
                 let expectation = report
                     .images

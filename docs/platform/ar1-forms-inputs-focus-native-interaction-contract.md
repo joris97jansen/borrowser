@@ -185,8 +185,8 @@ from being barred from validation and from an unsupported constraint.
 
 [AR10](ar10-native-form-submission.md) implements ordered entries and typed
 GET and URL-encoded POST preparation through native submitter activation.
-The AR10 contract describes request limits, rejections and the boundary with
-AR11 loading.
+The AR10 contract describes request limits and rejections.
+[AR11](ar11-native-form-loading.md) implements GET handoff and replacement.
 
 **AR contract.** For a native submit command, Browser identifies the form and
 eligible submitter. Apply HTML's [submission algorithm](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-submission-algorithm),
@@ -231,12 +231,10 @@ a request issues no I/O by itself.
    apply `formaction`, choose a method or authorize loading. Browser supplies
    the [document URL, active base and origin](../../crates/browser/src/page/addressing.rs#L35-L64).
 2. [AI Fetch](ai10-fetch-http-networking-response-handling-foundation-closeout.md#typed-requests-and-admission)
-   supports bodyless GET. A `FormAction` purpose can be represented, but
-   [route validation](../../crates/net/src/request.rs#L154-L186) admits no
-   execution route for it. The [bus](../../crates/bus/src/lib.rs#L129) checks
-   admission. Never relabel a form as a link, silently substitute GET for
-   POST or bypass rejection. Networking must never traverse the DOM, select
-   a submitter, reinterpret attributes, decide eligibility or construct entries.
+   admits bodyless HTTP(S) GET with `FormAction` purpose through the HTML
+   document route. The bus checks route and attachment. The requesting
+   origin and initiator come from Browser. Fetch never traverses the DOM,
+   selects a submitter, interprets attributes, or constructs entries.
 3. [AJ loading](aj10-static-page-assembly-closeout.md) separates response
    preparation, parsing and publication. Browser correlates admitted work
    with the tab and request generation. Follow [AJ3](aj3-main-document-response-preparation.md#pending-navigation-and-active-document)
@@ -315,13 +313,11 @@ Snapshots are internal regression contracts with no public API guarantee.
 
 Later AR work can extend HTML association and constraints, Controls/UI edits
 and activation, Browser focus navigation and command handling, CSS state
-matching, Layout presentations and Paint primitives. Scoped GET submission
-requires explicit transport and loader support. POST remains deferred pending
-separate support decisions. [AR7](ar7-native-document-focus.md) defines the
+matching, Layout presentations and Paint primitives. AR11 hands scoped GET
+submissions to AJ. POST transport remains deferred. [AR7](ar7-native-document-focus.md) defines the
 implemented focus and autofocus subset. [AR8](ar8-native-state-selectors-and-control-rendering.md)
-defines the implemented selector and control presentation handoff. Future AG-compatible fixtures
-can observe these transitions through Browser and compare independent
-expectations. [AG5's static projections](../conformance/ag5-phase-comparison-projections.md)
+defines the implemented selector and control presentation handoff. AR11 AG-compatible fixtures observe native transitions through Browser
+and compare authored expectations. [AG5's static projections](../conformance/ag5-phase-comparison-projections.md)
 alone cannot establish native interaction conformance.
 
 AR excludes JavaScript execution, DOM event dispatch, scriptable DOM and

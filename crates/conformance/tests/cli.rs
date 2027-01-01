@@ -68,6 +68,11 @@ fn ag8_suites_are_deterministic_in_independent_processes_without_backends() {
             "SUMMARY PASS=7 FAIL=0 XFAIL=0 XPASS=0 UNSUPPORTED=0 SKIP=0 ERROR=0 INCOMPLETE=0",
         ),
         (
+            "interaction",
+            0,
+            "SUMMARY PASS=2 FAIL=0 XFAIL=0 XPASS=0 UNSUPPORTED=0 SKIP=0 ERROR=0 INCOMPLETE=0",
+        ),
+        (
             "extended",
             3,
             "SUMMARY PASS=7 FAIL=0 XFAIL=0 XPASS=0 UNSUPPORTED=2 SKIP=0 ERROR=0 INCOMPLETE=2",
@@ -250,7 +255,7 @@ fn aj10_suite_inventory_and_fresh_process_snapshots() {
         assert!(output.lines().any(|line| line == expected), "{output}");
     }
     assert!(output.ends_with(
-        "SUMMARY PASS=85 FAIL=0 XFAIL=0 XPASS=0 UNSUPPORTED=6 SKIP=0 ERROR=0 INCOMPLETE=2\n"
+        "SUMMARY PASS=87 FAIL=0 XFAIL=0 XPASS=0 UNSUPPORTED=6 SKIP=0 ERROR=0 INCOMPLETE=2\n"
     ));
 }
 

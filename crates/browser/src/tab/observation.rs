@@ -80,6 +80,10 @@ impl<'tab> CompletedPageFrame<'tab> {
         self.draft.image_trace.snapshot()
     }
 
+    pub fn render_trace(&self) -> &RenderFrameExecutionTrace {
+        self.tab.last_render_trace.as_ref().expect("accepted frame")
+    }
+
     pub fn document(&self) -> &Node {
         self.tab.page.dom.as_deref().expect("accepted document")
     }

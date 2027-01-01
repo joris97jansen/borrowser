@@ -196,6 +196,11 @@ fn compare_captured_with(
             {
                 report::Case::unsupported(fixture, crate::addressing::COMPARISON_UNSUPPORTED)
             }
+            FixtureKind::Runnable { .. }
+                if matches!(fixture.input, crate::model::FixtureInput::Interaction(_)) =>
+            {
+                report::Case::interaction(fixture, execute_local(fixture, deadline))?
+            }
             FixtureKind::Runnable { .. } => {
                 let capture = captures
                     .next()

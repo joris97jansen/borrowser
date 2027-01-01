@@ -51,6 +51,7 @@ pub(crate) enum FixtureInput {
     Networking(crate::networking::NetworkingInput),
     Assembly(crate::assembly::input::AssemblyInput),
     Images(crate::images::Input),
+    Interaction(crate::interaction::Input),
 }
 impl Fixture {
     pub(crate) fn phase(self) -> Result<(DocumentInput, ObservationRequest), HarnessError> {
@@ -60,10 +61,12 @@ impl Fixture {
                 "fixture.input",
                 "addressing input is not a phase document",
             )),
-            FixtureInput::Assembly(_) | FixtureInput::Images(_) => Err(HarnessError::new(
-                "fixture.input",
-                "assembly input is not a phase document",
-            )),
+            FixtureInput::Assembly(_) | FixtureInput::Images(_) | FixtureInput::Interaction(_) => {
+                Err(HarnessError::new(
+                    "fixture.input",
+                    "assembly input is not a phase document",
+                ))
+            }
         }
     }
     pub(crate) fn request(self) -> ObservationRequest {
@@ -72,7 +75,8 @@ impl Fixture {
             FixtureInput::Addressing(_)
             | FixtureInput::Networking(_)
             | FixtureInput::Assembly(_)
-            | FixtureInput::Images(_) => ObservationRequest::NONE,
+            | FixtureInput::Images(_)
+            | FixtureInput::Interaction(_) => ObservationRequest::NONE,
         }
     }
     pub(crate) fn source(self) -> &'static str {
@@ -81,7 +85,8 @@ impl Fixture {
             FixtureInput::Addressing(_)
             | FixtureInput::Networking(_)
             | FixtureInput::Assembly(_)
-            | FixtureInput::Images(_) => self.metadata_source,
+            | FixtureInput::Images(_)
+            | FixtureInput::Interaction(_) => self.metadata_source,
         }
     }
     pub(crate) fn provenance(self) -> Option<UpstreamSource> {
@@ -236,6 +241,7 @@ pub(crate) enum Execution {
     NetworkingError(crate::networking::Failure),
     ImagesObserved(Box<crate::images::Execution>),
     AssemblyObserved(Box<crate::assembly::AssemblyExecution>),
+    InteractionObserved(String),
     AssemblyError(Box<crate::assembly::AssemblyFailure>),
     ReferenceObserved {
         test: BorrowserCapture,
@@ -260,6 +266,7 @@ pub(crate) enum Comparison {
 pub(crate) enum Expected {
     Canvas(CanvasColor),
     Projection(&'static str),
+    Interaction(&'static str),
     Addressing(&'static str),
     Networking(&'static str),
     Images(crate::assembly::input::Embedded<&'static str>),
@@ -268,12 +275,14 @@ pub(crate) enum Expected {
 impl Expected {
     pub(crate) fn observations(self) -> Result<ProjectedObservations, HarnessError> {
         match self {
-            Self::Addressing(_) | Self::Networking(_) | Self::Assembly(_) | Self::Images(_) => {
-                Err(HarnessError::new(
-                    "expectation.invalid",
-                    "addressing expectation used as a phase projection",
-                ))
-            }
+            Self::Addressing(_)
+            | Self::Networking(_)
+            | Self::Assembly(_)
+            | Self::Images(_)
+            | Self::Interaction(_) => Err(HarnessError::new(
+                "expectation.invalid",
+                "addressing expectation used as a phase projection",
+            )),
             Self::Canvas(color) => Ok(ProjectedObservations {
                 canvas: Observation::Observed(color),
                 ..Default::default()

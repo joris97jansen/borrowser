@@ -1,0 +1,46 @@
+native-interaction: 1
+step=1
+command=submit node=10
+FormSubmission { form=6 submitter=10
+    blocked=InvalidControls total=1
+    invalid control=8
+    handoff=PreparationRejected
+}
+controls and focus unchanged
+dirty: []
+work: style=ReuseRetainedStyle layout=ReuseRetained paint=ReuseRetained
+frame: style=MaterializedFromRetainedArtifacts layout=MaterializedFromRetainedArtifacts paint=MaterializedFromRetainedArtifacts repaint=Document
+step=2
+command=focus-next changed=true
+before: DocumentFocus { active=None reason=None indexed=true candidates=2 tab_stops=2
+after: DocumentFocus { active=Some(Id(8)) reason=Some(Next) indexed=true candidates=2 tab_stops=2
+dirty: [DirtyEntry { phase: Paint, reason: RuntimeInputState, scope: Viewport }]
+work: style=ReuseRetainedStyle layout=ReuseRetained paint=Viewport
+frame: style=MaterializedFromRetainedArtifacts layout=MaterializedFromRetainedArtifacts paint=Requested repaint=Viewport
+step=3
+command=edit-text node=8 changed=true
+before: node=8 kind=Input(Text) named=true disabled=false readonly=false required=true mode=value default=empty current=empty dirty=false caret=0
+after: node=8 kind=Input(Text) named=true disabled=false readonly=false required=true mode=value default=empty current=redacted dirty=true caret=3
+dirty: [DirtyEntry { phase: Paint, reason: RuntimeInputState, scope: Viewport }]
+work: style=ReuseRetainedStyle layout=ReuseRetained paint=Viewport
+frame: style=MaterializedFromRetainedArtifacts layout=MaterializedFromRetainedArtifacts paint=Requested repaint=Viewport
+step=4
+command=submit node=10
+FormSubmission { form=6 submitter=10
+    request=Get { url: BrowserUrl { scheme: "https", username: "", password: None, host_kind: Some("domain"), port: None, path: "<redacted>", query: Some("<redacted>"), fragment: Some("<redacted>"), authority: true, opaque_path: false } } entries=1 action_diagnostics=0
+    entry source=8
+    handoff=Queued(2)
+}
+fetch: purpose=FormAction method=Get url=matched initiator=matched
+controls and focus unchanged
+dirty: []
+work: style=ReuseRetainedStyle layout=ReuseRetained paint=ReuseRetained
+replacement: request=Some(1)->Some(2) domain=1->2
+replacement controls:
+FormControlState { total=2
+    node=8 kind=Input(Text) named=true disabled=false readonly=false required=false mode=value default=redacted current=redacted dirty=false caret=14
+    node=10 kind=Button(Submit) named=false disabled=false readonly=false required=false mode=default value=empty
+}
+DocumentFocus { active=None reason=None indexed=false candidates=0 tab_stops=0
+}
+frame: style=Requested layout=Requested paint=Requested repaint=Document

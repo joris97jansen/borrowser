@@ -134,6 +134,19 @@ impl Tab {
         ));
     }
 
+    /// Pending native input and retained dirty work before frame preparation.
+    #[cfg(feature = "conformance-observation")]
+    pub fn pending_render_work_plan(&self) -> crate::rendering::RenderWorkPlan {
+        self.page.derive_render_work_plan(&self.pending_render_work)
+    }
+
+    /// The last assigned domain. No identities are live during replacement
+    /// until the new DOM is published.
+    #[cfg(feature = "conformance-observation")]
+    pub fn retained_identity_domain(&self) -> u64 {
+        self.page.retained_layout_key_seed().identity_domain
+    }
+
     /// Inspect committed document/base state and authored HTML/CSS references without
     /// issuing commands. Contents are redacted; this internal regression text is
     /// not a stable public schema or URL serialization interface.

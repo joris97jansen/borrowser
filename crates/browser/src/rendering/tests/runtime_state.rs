@@ -1950,6 +1950,9 @@ fn navigation_reset_clears_page_owned_retained_render_state() {
     );
     drop(style_output);
 
+    let previous_domain = page
+        .retained_render_state_debug_snapshot()
+        .retained_identity_domain;
     page.start_nav("https://example.com/next.html");
 
     assert_eq!(
@@ -1993,7 +1996,7 @@ fn navigation_reset_clears_page_owned_retained_render_state() {
             },
             layout_artifacts: RetainedLayoutArtifactDebugSnapshot {
                 key_seed: layout::RetainedLayoutKeySeed {
-                    identity_domain: 0,
+                    identity_domain: previous_domain.value(),
                     layout_input_generation: 0,
                     layout_style_generation: 0,
                     text_measurement_generation: 0,
@@ -2019,7 +2022,7 @@ fn navigation_reset_clears_page_owned_retained_render_state() {
     assert_eq!(
         page.retained_render_state_debug_snapshot()
             .retained_identity_domain,
-        RetainedRenderIdentityDomain::initial()
+        previous_domain
     );
     assert!(
         page.retained_render_state_debug_snapshot()

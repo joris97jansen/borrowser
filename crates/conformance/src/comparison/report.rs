@@ -189,6 +189,11 @@ enum IndependentReport {
     Phases(Value),
     Images(Box<crate::report::ImagesExpectationReport>),
     Assembly(Box<crate::report::AssemblyExpectationReport>),
+    Interaction {
+        expected: &'static str,
+        metadata: &'static str,
+        status: &'static str,
+    },
     Networking {
         expected: crate::networking::observations::NetworkingObservation,
         metadata: &'static str,
@@ -200,6 +205,7 @@ enum IndependentReport {
 #[derive(Serialize)]
 #[serde(untagged)]
 enum LocalObservations {
+    Interaction { snapshot: String },
     Networking(crate::networking::observations::NetworkingObservation),
     Images(Box<crate::images::Execution>),
     Assembly(Box<crate::assembly::AssemblyExecution>),
@@ -211,7 +217,7 @@ impl IndependentReport {
             Self::Images(v) => Some(v.status),
             Self::Assembly(v) => Some(v.status),
             Self::Phases(v) => v["status"].as_str(),
-            Self::Networking { status, .. } => Some(status),
+            Self::Networking { status, .. } | Self::Interaction { status, .. } => Some(status),
         }
     }
 }
@@ -221,6 +227,7 @@ fn family(fixture: &Fixture) -> &'static str {
         crate::model::FixtureInput::Addressing(_) => "addressing",
         crate::model::FixtureInput::Images(_) => crate::images::FAMILY,
         crate::model::FixtureInput::Assembly(_) => crate::assembly::FAMILY,
+        crate::model::FixtureInput::Interaction(_) => "interaction",
         _ => "phases",
     }
 }
@@ -407,6 +414,32 @@ impl Case {
         case.local_observations = Some(LocalObservations::Assembly(actual));
         case.borrowser_expectation = Some(IndependentReport::Assembly(Box::new(expected)));
         case.assembly_storage = storage;
+        Ok(case)
+    }
+
+    pub(super) fn interaction(
+        fixture: &Fixture,
+        execution: Execution,
+    ) -> Result<Self, HarnessError> {
+        let (snapshot, status) = crate::report::evaluate(fixture, execution).into_interaction()?;
+        let Some(crate::model::Expected::Interaction(expected)) =
+            fixture.independent().map(|value| value.expected)
+        else {
+            return Err(HarnessError::new(
+                "expectation.invalid",
+                "interaction snapshot required",
+            ));
+        };
+        let reason = crate::interaction::CHROMIUM_UNSUPPORTED;
+        let mut case = Self::unsupported(fixture, reason);
+        case.borrowser_status = status;
+        case.coverage = json!({"chromium":{"state":"unsupported","reason":reason}});
+        case.local_observations = Some(LocalObservations::Interaction { snapshot });
+        case.borrowser_expectation = Some(IndependentReport::Interaction {
+            expected,
+            metadata: "match",
+            status,
+        });
         Ok(case)
     }
 

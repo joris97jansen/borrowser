@@ -2592,6 +2592,15 @@ legacy form encodings, implicit submission, image and file inputs,
 `dirname` entries, and textarea hard wrapping remain deferred. AR11 owns the
 document-load handoff. DOM events and full navigation/history remain open.
 
+## AR11 native submission and static document replacement (#1227)
+
+[AR11](platform/ar11-native-form-loading.md) queues supported same-tab
+HTTP(S) GET through AJ, preserves the active document on pre-admission
+failure, and advances the AC identity domain on replacement. AG interaction
+fixtures cover retained input and focus transitions through a successful
+submission. POST transport, additional browsing contexts, form submission
+events and full navigation/session history remain deferred.
+
 ## AQ2 rendering environment (#1207)
 
 Browser tracks [typed rendering environment facts](rendering/aq2-rendering-environment.md)

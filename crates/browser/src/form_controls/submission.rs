@@ -1,6 +1,7 @@
 use std::fmt::{self, Write};
 
 use addressing::{BrowserUrl, Origin, UrlDiagnostic, UrlFailure};
+use core_types::RequestId;
 use html::{
     Node,
     internal::{
@@ -11,7 +12,7 @@ use html::{
 };
 
 use super::FormControlIndex;
-use crate::{input_state::DocumentInputState, page::DocumentAddressState};
+use crate::{input_state::DocumentInputState, page::DocumentAddressState, tab::NavigationError};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum ControlActivation {
@@ -25,6 +26,16 @@ pub struct FormSubmissionAttempt {
     pub form: Id,
     pub submitter: Id,
     pub outcome: Result<NativeFormSubmission, FormSubmissionError>,
+    pub handoff: FormSubmissionHandoff,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FormSubmissionHandoff {
+    PreparationRejected,
+    PostDeferred,
+    NavigationRejected(NavigationError),
+    SameDocument,
+    Queued(RequestId),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -135,6 +146,7 @@ impl FormSubmissionAttempt {
                 writeln!(snapshot, "    blocked={error:?}").expect("writing to String");
             }
         }
+        writeln!(snapshot, "    handoff={:?}", self.handoff).expect("writing to String");
         snapshot.push('}');
         snapshot
     }

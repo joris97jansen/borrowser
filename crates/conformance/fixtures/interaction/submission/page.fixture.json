@@ -1,0 +1,17 @@
+{
+  "id": "interaction/submission",
+  "input": "page.html",
+  "requires_javascript": false,
+  "classification": { "kind": "runnable" },
+  "interaction": {
+    "commands": [
+      { "command": "submit", "target": "send" },
+      { "command": "focus_next" },
+      { "command": "edit_text", "target": "query", "value": "a b" },
+      { "command": "submit", "target": "send", "url": "https://borrowser.invalid/results?q=a+b#complete" }
+    ],
+    "response": "response.html"
+  },
+  "expectation": { "kind": "match" },
+  "expected": { "kind": "interaction", "path": "page.interaction.snap" }
+}

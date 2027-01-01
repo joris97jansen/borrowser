@@ -4,7 +4,7 @@ use addressing::{
     BrowserUrl, Origin, ResourceAddress, ResourceKind as Purpose, UrlFailureKind, UrlParseError,
 };
 use bus::CoreCommand;
-use core_types::ResourceKind;
+use core_types::{RequestId, ResourceKind};
 use net::{FetchRequest, HttpHeaders, RequestAdmissionError, RequestMethod, StorageRequestContext};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,6 +37,7 @@ impl Tab {
     pub fn navigate_to_new(&mut self, input: String) -> Result<(), NavigationError> {
         let result = normalize_address_bar(&input).and_then(|url| {
             self.navigate_url(ResourceAddress::new(url, Purpose::Document), None, None)
+                .map(|_| ())
         });
         self.report_navigation_result(&result);
         result
@@ -62,12 +63,29 @@ impl Tab {
             .addresses
             .as_ref()
             .map(|a| a.document_origin().clone());
-        let result = self.navigate_url(
-            ResourceAddress::new(target, Purpose::Hyperlink),
-            initiator,
-            origin,
-        );
+        let result = self
+            .navigate_url(
+                ResourceAddress::new(target, Purpose::Hyperlink),
+                initiator,
+                origin,
+            )
+            .map(|_| ());
         self.report_navigation_result(&result);
+        result
+    }
+
+    pub(super) fn start_form_get(
+        &mut self,
+        url: BrowserUrl,
+        initiator: BrowserUrl,
+        origin: Origin,
+    ) -> Result<Option<RequestId>, NavigationError> {
+        let result = self.navigate_url(
+            ResourceAddress::new(url, Purpose::FormAction),
+            Some(initiator),
+            Some(origin),
+        );
+        self.report_navigation_result(&result.map(|_| ()));
         result
     }
 
@@ -76,8 +94,11 @@ impl Tab {
         address: ResourceAddress,
         initiator: Option<BrowserUrl>,
         origin: Option<Origin>,
-    ) -> Result<(), NavigationError> {
+    ) -> Result<Option<RequestId>, NavigationError> {
         let url = address.url().as_str().to_owned();
+        let replaces_entry = address.kind() == Purpose::FormAction
+            && self.page.document_url() == Some(address.url())
+            && self.history.get(self.history_index).is_some();
         if let Some((destination, state)) = self
             .same_document_destination(address.url())
             .filter(|target| target.fragment().is_some())
@@ -89,18 +110,29 @@ impl Tab {
                 .as_mut()
                 .expect("same-document address exists")
                 .set_document_url(destination);
-            self.history.truncate(self.history_index + 1);
-            self.history.push(HistoryEntry {
-                url: url.clone(),
-                document_state: Some(state),
-            });
-            self.history_index = self.history.len() - 1;
+            if replaces_entry {
+                self.history[self.history_index].url = url.clone();
+            } else {
+                self.history.truncate(self.history_index + 1);
+                self.history.push(HistoryEntry {
+                    url: url.clone(),
+                    document_state: Some(state),
+                });
+                self.history_index = self.history.len() - 1;
+            }
             self.url = url;
             self.poke_redraw();
-            return Ok(());
+            return Ok(None);
         }
+        let history_target = if replaces_entry {
+            HistoryTarget::Existing(self.history_index)
+        } else {
+            HistoryTarget::Append
+        };
         let request = self.prepare_document_request(address, initiator, origin)?;
-        self.start_fetch(request, HistoryTarget::Append)
+        let id = request.request_id();
+        self.start_fetch(request, history_target)?;
+        Ok(Some(id))
     }
 
     pub fn go_back(&mut self) -> Result<(), NavigationError> {
@@ -237,6 +269,10 @@ impl Tab {
         // A successful submission/action dismisses the previous rejection;
         // older network/parser events cannot erase a newer submission notice.
         let notice = result.as_ref().err().map(NavigationError::status);
+        self.set_navigation_notice(notice);
+    }
+
+    pub(super) fn set_navigation_notice(&mut self, notice: Option<String>) {
         if self.navigation_notice != notice {
             self.navigation_notice = notice;
             self.poke_redraw();

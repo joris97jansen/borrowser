@@ -109,6 +109,9 @@ impl FetchRequest {
                         .map_err(RequestAdmissionError::Headers)?;
                 }
             }
+            "file" if address.kind() == ResourceKind::FormAction => {
+                return Err(RequestAdmissionError::UnsupportedScheme);
+            }
             "file" => {
                 if !headers.is_empty() {
                     return Err(RequestAdmissionError::HeadersNotApplicable);
@@ -256,7 +259,10 @@ impl FetchRequest {
     /// Existing execution/limit routes, not a general Fetch destination model.
     pub fn validate_route(&self, route: ExecutionRoute) -> Result<(), RequestAdmissionError> {
         match (self.address.kind(), route) {
-            (ResourceKind::Document | ResourceKind::Hyperlink, ExecutionRoute::Html)
+            (
+                ResourceKind::Document | ResourceKind::Hyperlink | ResourceKind::FormAction,
+                ExecutionRoute::Html,
+            )
             | (ResourceKind::Stylesheet, ExecutionRoute::Css)
             | (ResourceKind::Image, ExecutionRoute::Image) => Ok(()),
             _ => Err(RequestAdmissionError::IncompatibleExecutionRoute),

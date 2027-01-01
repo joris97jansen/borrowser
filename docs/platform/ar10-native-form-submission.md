@@ -9,9 +9,9 @@ rejection.
 HTML supplies the effective submission attributes and constructs entries
 using the committed form owner and live facts supplied by Browser. Browser
 applies AR9 validation, supplies the document address and origin, and builds
-the intent for subsequent loading work. AH resolves the action and replaces
-the query for GET. Activation leaves the active document, history and
-network bus untouched.
+the intent consumed by [AR11 loading](ar11-native-form-loading.md). AH
+resolves the action and replaces the query for GET. Request preparation
+leaves the active document, history and network bus untouched.
 
 ## Successful controls and validation
 
@@ -76,9 +76,9 @@ sources or validation failures. Names, values and encoded payload stay redacted.
 Multipart and plain-text POST, `method=dialog`, non-self browsing targets,
 non-HTTP(S) actions, implicit Enter submission, `dirname` entries, textarea
 hard wrapping, file values and image submit coordinates remain deferred.
-AR11 owns document-load handoff and replacement. Fetch admission, network
-execution, submit and formdata events, and full navigation/history are
-outside this issue.
+[AR11](ar11-native-form-loading.md) defines document-load handoff and
+replacement, including the POST transport deferral. Submit and formdata
+events and full navigation/history remain deferred.
 
 Specification references are the WHATWG HTML Living Standard
 [§4.10.19.6](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-submission-attributes),

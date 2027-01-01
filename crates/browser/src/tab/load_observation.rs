@@ -768,15 +768,26 @@ impl Tab {
 }
 
 fn write_request_summary(output: &mut String, label: &str, request: Option<&net::FetchRequest>) {
-    match request {
-        None => writeln!(output, "  {label}: absent").unwrap(),
-        Some(request) => writeln!(
+    let Some(request) = request else {
+        writeln!(output, "  {label}: absent").unwrap();
+        return;
+    };
+    let purpose = request.address().kind();
+    writeln!(
+        output,
+        "  {label}: original=present purpose={purpose:?} method={:?} route=Html",
+        request.method()
+    )
+    .unwrap();
+    if purpose == addressing::ResourceKind::FormAction {
+        writeln!(
             output,
-            "  {label}: original=present purpose={:?} method={:?} route=Html",
-            request.address().kind(),
-            request.method()
+            "    original={:?} initiator={:?} requesting_origin={:?}",
+            request.original_url(),
+            request.initiator_url(),
+            request.requesting_origin(),
         )
-        .unwrap(),
+        .unwrap();
     }
 }
 
