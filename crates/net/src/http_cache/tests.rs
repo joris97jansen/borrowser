@@ -40,6 +40,7 @@ fn times() -> CacheTimes {
     CacheTimes {
         stored_at: UNIX_EPOCH,
         response_time: None,
+        request_time: None,
     }
 }
 
@@ -148,24 +149,35 @@ fn stores_completed_get_with_response_metadata_and_matches_only_the_full_key() {
     let times = CacheTimes {
         response_time: Some(clock.now()),
         stored_at: session.advance_clock(Duration::from_secs(2)).unwrap(),
+        request_time: None,
     };
+    let request_headers = HttpHeaders::new();
     let mut cache = HttpCache::default();
-    assert!(matches!(cache.lookup(&target), CacheLookup::Miss));
+    assert!(matches!(
+        cache.lookup(&target, &request_headers, clock.now()),
+        CacheLookup::Miss(CacheMissReason::NoEntry)
+    ));
     assert_eq!(
-        cache.store(
-            target.clone(),
-            &HttpHeaders::new(),
-            &completion,
-            body,
-            times
-        ),
+        cache.store(target.clone(), &request_headers, &completion, body, times),
         CacheStorageDecision::Stored
     );
 
     let matching = scoped_key(&format!("{URL}#client-fragment"), TOP);
-    let CacheLookup::Hit(entry) = cache.lookup(&matching) else {
+    let CacheLookup::Hit {
+        entry,
+        freshness,
+        vary_fields_matched,
+    } = cache.lookup(&matching, &request_headers, clock.now())
+    else {
         panic!("same partition and retrieval URL should hit");
     };
+    assert_eq!(vary_fields_matched, 2);
+    assert_eq!(freshness.current_age, Duration::from_secs(7));
+    assert_eq!(freshness.state, FreshnessState::Stale(StaleReason::NoCache));
+    assert_eq!(
+        freshness.lifetime,
+        FreshnessLifetime::MaxAge(Duration::from_secs(120))
+    );
     assert_eq!(entry.key(), &target);
     assert_eq!(entry.status().code(), 200);
     assert_eq!(entry.body(), body);
@@ -186,6 +198,14 @@ fn stores_completed_get_with_response_metadata_and_matches_only_the_full_key() {
                 .sum::<usize>()
     );
     assert!(entry.requires_revalidation());
+    assert_eq!(entry.etag(), Some(b"W/\"secret-tag\"".as_slice()));
+    assert_eq!(
+        entry.last_modified(),
+        Some((
+            UNIX_EPOCH - Duration::from_secs(60),
+            b"Wed, 31 Dec 1969 23:59:00 GMT".as_slice(),
+        ))
+    );
     assert_eq!(
         entry.etag_fields().collect::<Vec<_>>(),
         [b"W/\"secret-tag\""]
@@ -205,12 +225,15 @@ fn stores_completed_get_with_response_metadata_and_matches_only_the_full_key() {
         scoped_key(URL, "https://other-top.test/"),
         key(&another_session, URL, TOP),
     ] {
-        assert!(matches!(cache.lookup(&other), CacheLookup::Miss));
+        assert!(matches!(
+            cache.lookup(&other, &request_headers, clock.now()),
+            CacheLookup::Miss(CacheMissReason::NoEntry)
+        ));
     }
     session.reset();
     assert!(matches!(
-        cache.lookup(&scoped_key(URL, TOP)),
-        CacheLookup::Miss
+        cache.lookup(&scoped_key(URL, TOP), &request_headers, clock.now()),
+        CacheLookup::Miss(CacheMissReason::NoEntry)
     ));
 }
 
@@ -292,7 +315,7 @@ fn rejects_policy_and_status_failures_without_replacing_a_stored_entry() {
             CacheStorageDecision::Rejected(reason)
         );
     }
-    let CacheLookup::Hit(entry) = cache.lookup(&key) else {
+    let CacheLookup::Hit { entry, .. } = cache.lookup(&key, &empty, UNIX_EPOCH) else {
         panic!("failed replacements must preserve the admitted entry");
     };
     assert_eq!(entry.body(), b"keep");
@@ -344,7 +367,10 @@ fn rejects_incomplete_mismatched_and_unattributable_responses() {
             CacheStorageDecision::Rejected(reason)
         );
     }
-    assert!(matches!(cache.lookup(&key), CacheLookup::Miss));
+    assert!(matches!(
+        cache.lookup(&key, &empty, UNIX_EPOCH),
+        CacheLookup::Miss(CacheMissReason::NoEntry)
+    ));
 }
 
 #[test]
@@ -378,7 +404,7 @@ fn body_and_total_entry_limits_are_independent_and_inclusive() {
             decision
         );
     }
-    let CacheLookup::Hit(entry) = cache.lookup(&key) else {
+    let CacheLookup::Hit { entry, .. } = cache.lookup(&key, &empty, UNIX_EPOCH) else {
         panic!("entry at both limits should be stored");
     };
     assert_eq!(
@@ -387,6 +413,25 @@ fn body_and_total_entry_limits_are_independent_and_inclusive() {
             body_bytes: MAX_CACHE_BODY_BYTES,
             entry_bytes: MAX_CACHE_ENTRY_BYTES,
         }
+    );
+
+    let response_headers = fields(&[("vary", b"Accept")]);
+    let request_headers = fields(&[("accept", b"text/html")]);
+    let target_at_limit = format!(
+        "{target}{}",
+        "a".repeat(padding - response_headers.byte_count())
+    );
+    let terminal = done(
+        response(200, response_headers, Some(target_at_limit)),
+        body.len(),
+    );
+    assert_eq!(
+        cache.store(key.clone(), &request_headers, &terminal, &body, times()),
+        CacheStorageDecision::Rejected(CacheStorageRejection::EntryTooLarge)
+    );
+    assert_eq!(
+        cache.store(key, &empty, &terminal, &body, times()),
+        CacheStorageDecision::Stored
     );
 }
 
@@ -397,14 +442,21 @@ fn cache_decision_debug_snapshot_is_stable_and_content_redacted() {
     let empty = HttpHeaders::new();
     let body = b"body-secret";
     let request = fields(&[("authorization", b"auth-secret")]);
-    let headers = fields(&[("etag", b"validator-secret")]);
+    let headers = fields(&[
+        ("etag", b"\"validator-secret\""),
+        ("vary", b"Accept-Language"),
+        ("cache-control", b"max-age=20"),
+        ("age", b"4"),
+    ]);
     let terminal = done(response(200, headers, Some(URL.into())), body.len());
     let rejected = cache.store(key.clone(), &request, &terminal, body, times());
-    let miss = format!("{:?}", cache.lookup(&key));
-    let stored = cache.store(key.clone(), &empty, &terminal, body, times());
+    let miss = format!("{:?}", cache.lookup(&key, &empty, UNIX_EPOCH));
+    let varied_request = fields(&[("accept-language", b"request-secret")]);
+    let stored = cache.store(key.clone(), &varied_request, &terminal, body, times());
     let snapshot = format!(
-        "key={key:?}\nstorage={rejected:?}\nlookup={miss}\nstorage={stored:?}\nlookup={:?}",
-        cache.lookup(&key)
+        "key={key:?}\nstorage={rejected:?}\nlookup={miss}\nstorage={stored:?}\nlookup={:?}\nlookup={:?}",
+        cache.lookup(&key, &empty, UNIX_EPOCH),
+        cache.lookup(&key, &varied_request, UNIX_EPOCH + Duration::from_secs(16))
     );
     assert_eq!(
         snapshot,
@@ -414,9 +466,331 @@ fn cache_decision_debug_snapshot_is_stable_and_content_redacted() {
             "top_level_origin: Origin { kind: \"tuple\", scheme: \"https\", host_kind: \"domain\", port: None } }, ",
             "origin: Origin { kind: \"tuple\", scheme: \"https\", host_kind: \"domain\", port: None } }, ",
             "method: Get, request_url: ResourceIdentityKey { url: \"<redacted>\" }, key_bytes: 81 }\n",
-            "storage=Rejected(Authorization)\nlookup=Miss\nstorage=Stored\n",
-            "lookup=Hit(HttpCacheEntry { status: HttpStatus(200), size: CacheEntrySize { ",
-            "body_bytes: 11, entry_bytes: 154 }, requires_revalidation: false, .. })",
+            "storage=Rejected(Authorization)\nlookup=Miss(NoEntry)\nstorage=Stored\n",
+            "lookup=Miss(VaryMismatch { field: \"accept-language\" })\n",
+            "lookup=Hit { entry: HttpCacheEntry { status: HttpStatus(200), size: CacheEntrySize { ",
+            "body_bytes: 11, entry_bytes: 247 }, requires_revalidation: false, .. }, ",
+            "freshness: CacheFreshness { state: Stale(Expired), lifetime: MaxAge(20s), current_age: 20s, ",
+            "apparent_age: 0ns, age_field: Value(4s), response_delay: 0ns, resident_time: 16s }, ",
+            "vary_fields_matched: 1 }",
         )
     );
+}
+
+#[test]
+fn max_age_uses_the_larger_initial_age_and_adds_residence_since_receipt() {
+    let seconds = Duration::from_secs;
+    let request_headers = HttpHeaders::new();
+    let key = key(&session(), URL, TOP);
+    let mut cache = HttpCache::default();
+    let times = CacheTimes {
+        request_time: Some(UNIX_EPOCH + seconds(1)),
+        response_time: Some(UNIX_EPOCH + seconds(4)),
+        stored_at: UNIX_EPOCH + seconds(5),
+    };
+    for (date, apparent_age, initial_age) in [
+        (b"Thu, 01 Jan 1970 00:00:00 GMT".as_slice(), 4, 5),
+        (b"Wed, 31 Dec 1969 23:59:58 GMT", 6, 6),
+        (b"Thu, 01 Jan 1970 00:01:00 GMT", 0, 5),
+    ] {
+        let terminal = done(
+            response(
+                200,
+                fields(&[
+                    ("cache-control", b"MAX-age=\"10\", must-revalidate, public"),
+                    ("expires", b"0"),
+                    ("age", b"2, 200"),
+                    ("age", b"999"),
+                    ("date", date),
+                ]),
+                Some(URL.into()),
+            ),
+            0,
+        );
+        assert_eq!(
+            cache.store(key.clone(), &request_headers, &terminal, b"", times),
+            CacheStorageDecision::Stored
+        );
+        for (now, resident, expected) in [
+            (0, 1, FreshnessState::Fresh),
+            (13 - initial_age, 9 - initial_age, FreshnessState::Fresh),
+            (
+                14 - initial_age,
+                10 - initial_age,
+                FreshnessState::Stale(StaleReason::Expired),
+            ),
+        ] {
+            let CacheLookup::Hit {
+                entry, freshness, ..
+            } = cache.lookup(&key, &request_headers, UNIX_EPOCH + seconds(now))
+            else {
+                panic!("expected matching cache entry");
+            };
+            let control = entry.freshness_metadata().cache_control;
+            assert!(control.must_revalidate && control.public);
+            assert_eq!(freshness.lifetime, FreshnessLifetime::MaxAge(seconds(10)));
+            assert_eq!(freshness.apparent_age, seconds(apparent_age));
+            assert_eq!(freshness.response_delay, seconds(3));
+            assert_eq!(freshness.age_field, CacheField::Value(seconds(2)));
+            assert_eq!(freshness.resident_time, seconds(resident));
+            assert_eq!(freshness.current_age, seconds(initial_age + resident));
+            assert_eq!(freshness.state, expected);
+        }
+    }
+}
+
+#[test]
+fn expires_uses_origin_date_or_receipt_time_and_past_expiration_is_stale() {
+    let seconds = Duration::from_secs;
+    let request_headers = HttpHeaders::new();
+    let key = key(&session(), URL, TOP);
+    let mut cache = HttpCache::default();
+    let times = CacheTimes {
+        stored_at: UNIX_EPOCH + seconds(10),
+        ..times()
+    };
+    for (headers, now, lifetime, state) in [
+        (
+            fields(&[("expires", b"thu, 01 jan 1970 00:00:20 gmt")]),
+            19,
+            10,
+            FreshnessState::Fresh,
+        ),
+        (
+            fields(&[("expires", b"Thu, 01 Jan 1970 00:00:20 GMT")]),
+            20,
+            10,
+            FreshnessState::Stale(StaleReason::Expired),
+        ),
+        (
+            fields(&[
+                ("date", b"Wed, 31 Dec 1969 23:59:30 GMT"),
+                ("expires", b"Thu, 01 Jan 1970 00:00:20 GMT"),
+                ("age", b"-1"),
+            ]),
+            10,
+            50,
+            FreshnessState::Fresh,
+        ),
+        (
+            fields(&[("expires", b"Wed, 31 Dec 1969 23:59:59 GMT")]),
+            10,
+            0,
+            FreshnessState::Stale(StaleReason::Expired),
+        ),
+    ] {
+        let terminal = done(response(200, headers, Some(URL.into())), 0);
+        assert_eq!(
+            cache.store(key.clone(), &request_headers, &terminal, b"", times),
+            CacheStorageDecision::Stored
+        );
+        let CacheLookup::Hit { freshness, .. } =
+            cache.lookup(&key, &request_headers, UNIX_EPOCH + seconds(now))
+        else {
+            panic!("expected matching cache entry");
+        };
+        assert_eq!(
+            freshness.lifetime,
+            FreshnessLifetime::Expires(seconds(lifetime))
+        );
+        assert_eq!(freshness.state, state);
+    }
+}
+
+#[test]
+fn invalid_freshness_metadata_does_not_create_fresh_entries() {
+    use FreshnessLifetime::*;
+    use StaleReason::*;
+
+    let seconds = Duration::from_secs;
+    let request_headers = HttpHeaders::new();
+    let key = key(&session(), URL, TOP);
+    let mut cache = HttpCache::default();
+    for (headers, lifetime, reason) in [
+        (
+            fields(&[
+                ("cache-control", b"max-age=+10"),
+                ("expires", b"Thu, 01 Jan 1970 00:00:20 GMT"),
+            ]),
+            InvalidMaxAge,
+            InvalidLifetime,
+        ),
+        (
+            fields(&[
+                ("cache-control", b"max-age=30"),
+                ("cache-control", b"max-age=30"),
+            ]),
+            InvalidMaxAge,
+            InvalidLifetime,
+        ),
+        (
+            fields(&[("expires", b"0")]),
+            InvalidExpires,
+            InvalidLifetime,
+        ),
+        (
+            fields(&[
+                ("expires", b"Thu, 01 Jan 1970 00:00:20 GMT"),
+                ("expires", b"Thu, 01 Jan 1970 00:00:20 GMT"),
+            ]),
+            InvalidExpires,
+            InvalidLifetime,
+        ),
+        (
+            fields(&[
+                ("date", b"Thu, 29 Feb 1900 00:00:00 GMT"),
+                ("cache-control", b"max-age=30"),
+            ]),
+            MaxAge(seconds(30)),
+            InvalidDate,
+        ),
+        (
+            fields(&[
+                ("date", b"Thu, 01 Jan 1970 00:00:00 GMT"),
+                ("date", b"Thu, 01 Jan 1970 00:00:01 GMT"),
+                ("cache-control", b"max-age=30"),
+            ]),
+            MaxAge(seconds(30)),
+            InvalidDate,
+        ),
+        (
+            fields(&[
+                ("last-modified", b"Tue, 29 Feb 2000 00:00:00 GMT"),
+                ("cache-control", b"immutable, stale-while-revalidate=30"),
+            ]),
+            Unspecified,
+            NoExplicitLifetime,
+        ),
+    ] {
+        let terminal = done(response(200, headers, Some(URL.into())), 0);
+        assert_eq!(
+            cache.store(key.clone(), &request_headers, &terminal, b"", times()),
+            CacheStorageDecision::Stored
+        );
+        let CacheLookup::Hit { freshness, .. } = cache.lookup(&key, &request_headers, UNIX_EPOCH)
+        else {
+            panic!("expected matching cache entry");
+        };
+        assert_eq!(freshness.state, FreshnessState::Stale(reason));
+        assert_eq!(freshness.lifetime, lifetime);
+    }
+}
+
+#[test]
+fn overflowing_age_saturates_and_malformed_validators_are_unavailable() {
+    let request_headers = HttpHeaders::new();
+    let key = key(&session(), URL, TOP);
+    let mut cache = HttpCache::default();
+    let headers = fields(&[
+        ("cache-control", b"max-age=99999999999999999999999999999"),
+        ("age", b"99999999999999999999999999999"),
+        ("etag", b"\"a\""),
+        ("etag", b"\"b\""),
+        ("last-modified", b"Fri, 01 Jan 1970 00:00:00 GMT"),
+    ]);
+    let terminal = done(response(200, headers, Some(URL.into())), 0);
+    assert_eq!(
+        cache.store(key.clone(), &request_headers, &terminal, b"", times()),
+        CacheStorageDecision::Stored
+    );
+    let CacheLookup::Hit {
+        entry, freshness, ..
+    } = cache.lookup(&key, &request_headers, UNIX_EPOCH)
+    else {
+        panic!("expected matching cache entry");
+    };
+    assert_eq!(freshness.current_age, Duration::from_secs(1 << 31));
+    assert_eq!(freshness.state, FreshnessState::Stale(StaleReason::Expired));
+    assert_eq!(entry.etag(), None);
+    assert_eq!(entry.last_modified(), None);
+}
+
+#[test]
+fn vary_selects_admitted_fields_in_occurrence_order_and_distinguishes_absence() {
+    let key = key(&session(), URL, TOP);
+    let mut cache = HttpCache::default();
+    let request_headers = fields(&[
+        ("Accept", b" text/html\t"),
+        ("accept", b"text/plain"),
+        ("x-irrelevant", b"a"),
+    ]);
+    let terminal = done(
+        response(
+            200,
+            fields(&[("Vary", b" Accept,,"), ("vary", b"accept-Language, ACCEPT")]),
+            Some(URL.into()),
+        ),
+        0,
+    );
+    assert_eq!(
+        cache.store(key.clone(), &request_headers, &terminal, b"", times()),
+        CacheStorageDecision::Stored
+    );
+    let matching = fields(&[
+        ("accept", b"text/html"),
+        ("ACCEPT", b"text/plain"),
+        ("x-irrelevant", b"b"),
+    ]);
+    assert!(matches!(
+        cache.lookup(&key, &matching, UNIX_EPOCH),
+        CacheLookup::Hit {
+            vary_fields_matched: 2,
+            ..
+        }
+    ));
+    for (headers, mismatch) in [
+        (
+            fields(&[("accept", b"text/plain"), ("accept", b"text/html")]),
+            "accept",
+        ),
+        (fields(&[("accept", b"text/html, text/plain")]), "accept"),
+        (
+            fields(&[
+                ("accept", b"text/html"),
+                ("accept", b"text/plain"),
+                ("accept-language", b""),
+            ]),
+            "accept-language",
+        ),
+        (fields(&[("accept", b"text/html")]), "accept"),
+    ] {
+        assert!(matches!(
+            cache.lookup(&key, &headers, UNIX_EPOCH),
+            CacheLookup::Miss(CacheMissReason::VaryMismatch { field }) if field == mismatch
+        ));
+    }
+}
+
+#[test]
+fn unmatchable_vary_and_ambiguous_cache_control_are_rejected() {
+    use CacheStorageRejection::*;
+
+    let key = key(&session(), URL, TOP);
+    let request_headers = HttpHeaders::new();
+    let mut cache = HttpCache::default();
+    for (headers, reason) in [
+        (fields(&[("vary", b"Accept"), ("vary", b"*")]), VaryStar),
+        (
+            fields(&[("vary", b"accept-encoding")]),
+            UnsupportedVaryField,
+        ),
+        (fields(&[("vary", b"Accept Language")]), MalformedVary),
+        (
+            fields(&[(
+                "cache-control",
+                b"max-age=30, extension=\"unterminated, no-store",
+            )]),
+            MalformedCacheControl,
+        ),
+    ] {
+        let terminal = done(response(200, headers, Some(URL.into())), 0);
+        assert_eq!(
+            cache.store(key.clone(), &request_headers, &terminal, b"", times()),
+            CacheStorageDecision::Rejected(reason)
+        );
+        assert!(matches!(
+            cache.lookup(&key, &request_headers, UNIX_EPOCH),
+            CacheLookup::Miss(CacheMissReason::NoEntry)
+        ));
+    }
 }

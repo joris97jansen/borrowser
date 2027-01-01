@@ -4,7 +4,10 @@ use net::{
     FetchRequest, HttpHeaders, HttpStatus, NetEvent, NetworkErrorKind, RequestAdmissionError,
     RequestMethod, StorageMode, StorageProfileId, StorageRequestContext, StorageSession,
     fake::{FakeFixtureError, FakeNetwork, FakeNetworkBuilder, FakeResponse},
-    http_cache::{CacheLookup, CacheStorageDecision, CacheTimes, HttpCache, HttpCacheKey},
+    http_cache::{
+        CacheLookup, CacheMissReason, CacheStorageDecision, CacheTimes, FreshnessState, HttpCache,
+        HttpCacheKey, StaleReason,
+    },
 };
 use std::sync::{
     Arc,
@@ -16,7 +19,7 @@ use std::time::{Duration, Instant};
 const URL: &str = "https://fixture.invalid/data";
 
 #[test]
-fn http_cache_stores_a_completed_fetch_representation() {
+fn http_cache_selects_and_ages_a_completed_fetch_representation() {
     let session = StorageSession::with_fixed_clock(
         StorageProfileId(1),
         StorageMode::Ephemeral,
@@ -25,7 +28,19 @@ fn http_cache_stores_a_completed_fetch_representation() {
     let context = session.capture();
     let request = request(URL, Route::Html, 1)
         .with_storage_context(context.clone(), StorageRequestContext::TopLevelNavigation);
-    let network = network(URL, reply(200, b"completed fetch".to_vec()));
+    let mut headers = HttpHeaders::new();
+    headers.append("cache-control", b"max-age=10").unwrap();
+    headers.append("vary", b"accept").unwrap();
+    headers.append("age", b"2").unwrap();
+    let network = network(
+        URL,
+        FakeResponse::new(
+            HttpStatus::try_from(200).unwrap(),
+            headers,
+            b"completed fetch".to_vec(),
+            Some(URL.into()),
+        ),
+    );
     let events = collect(&network, request.clone(), Route::Html, CancelAt::Never);
     let body = events
         .iter()
@@ -46,16 +61,37 @@ fn http_cache_stores_a_completed_fetch_representation() {
             &body,
             CacheTimes {
                 stored_at: context.now(),
-                response_time: None
+                response_time: None,
+                request_time: None,
             },
         ),
         CacheStorageDecision::Stored
     );
-    let CacheLookup::Hit(entry) = cache.lookup(&key) else {
+    let CacheLookup::Hit {
+        entry,
+        freshness,
+        vary_fields_matched,
+    } = cache.lookup(&key, request.headers(), context.now())
+    else {
         panic!("completed Fetch response should be present");
     };
+    assert_eq!(vary_fields_matched, 1);
+    assert_eq!(freshness.state, FreshnessState::Fresh);
     assert_eq!(entry.body(), b"completed fetch");
     assert_eq!(entry.response_url().as_str(), URL);
+
+    let mut different_accept = HttpHeaders::new();
+    different_accept.append("accept", b"text/css").unwrap();
+    assert!(matches!(
+        cache.lookup(&key, &different_accept, context.now()),
+        CacheLookup::Miss(CacheMissReason::VaryMismatch { field: "accept" })
+    ));
+    session.advance_clock(Duration::from_secs(8)).unwrap();
+    assert!(matches!(
+        cache.lookup(&key, request.headers(), context.now()),
+        CacheLookup::Hit { freshness, .. }
+            if freshness.state == FreshnessState::Stale(StaleReason::Expired)
+    ));
 }
 
 #[test]
