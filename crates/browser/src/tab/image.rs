@@ -157,11 +157,16 @@ impl Tab {
         };
         let tab_id = self.tab_id;
         let tx = self.cmd_tx.as_ref();
+        let storage_session = &self.storage_session;
         self.resources.dispatch(
             generation,
             self.image_bindings.epoch,
             addresses.document_origin(),
             |request| {
+                let request = request.with_storage_context(
+                    storage_session.capture(),
+                    net::StorageRequestContext::TopLevelDocument,
+                );
                 let command = CoreCommand::try_fetch_stream(
                     tab_id,
                     None,

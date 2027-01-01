@@ -6,6 +6,29 @@ use net::NetworkResponseInfo;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
+#[test]
+fn shell_tabs_issue_in_one_persistent_session() {
+    let mut app = ShellApp::new();
+    let (tx, rx) = mpsc::channel();
+    app.set_bus_sender(tx);
+    app.add_tab();
+
+    let mut keys = Vec::new();
+    for tab in &mut app.tabs {
+        tab.navigate_to_new("https://page.test/".into()).unwrap();
+        let CoreCommand::FetchStream { request, .. } = rx.try_recv().unwrap() else {
+            panic!("expected document fetch");
+        };
+        keys.push(request.storage_key().unwrap());
+    }
+    assert_eq!(keys.len(), 2);
+    assert_eq!(keys[0], keys[1]);
+    assert_eq!(
+        keys[0].partition().boundary().mode(),
+        net::StorageMode::Persistent
+    );
+}
+
 fn response(
     purpose: addressing::ResourceKind,
     url: &str,

@@ -8,6 +8,7 @@ use app_api::{RepaintHandle, UiApp};
 use bus::{CoreCommand, CoreEvent};
 use core_types::{BrowserInput, TabId};
 use gfx::ui::toolbar::navigation_widgets;
+use net::{StorageMode, StorageProfileId, StorageSession};
 
 use crate::tab::Tab;
 
@@ -22,6 +23,7 @@ pub struct ShellApp {
     repaint: Option<RepaintHandle>,
 
     next_tab_id: TabId,
+    storage_session: StorageSession,
 }
 
 impl ShellApp {
@@ -32,6 +34,10 @@ impl ShellApp {
             cmd_tx: None,
             repaint: None,
             next_tab_id: 1,
+            storage_session: StorageSession::new(
+                StorageProfileId::default(),
+                StorageMode::Persistent,
+            ),
         };
         s.add_tab();
         s
@@ -45,7 +51,7 @@ impl ShellApp {
 
     pub fn add_tab(&mut self) {
         let id = self.alloc_tab_id();
-        let mut t = Tab::new(id);
+        let mut t = Tab::with_storage_session(id, self.storage_session.clone());
 
         if let Some(tx) = &self.cmd_tx {
             t.set_bus_sender(tx.clone());

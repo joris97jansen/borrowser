@@ -269,6 +269,7 @@ impl StylesheetLoadPhase {
 }
 pub struct Tab {
     pub tab_id: TabId,
+    pub(super) storage_session: net::StorageSession,
 
     pub url: String,
     pub(crate) history: Vec<HistoryEntry>,
@@ -300,8 +301,19 @@ pub struct Tab {
 
 impl Tab {
     pub fn new(tab_id: TabId) -> Self {
+        Self::with_storage_session(
+            tab_id,
+            net::StorageSession::new(
+                net::StorageProfileId::default(),
+                net::StorageMode::Persistent,
+            ),
+        )
+    }
+
+    pub fn with_storage_session(tab_id: TabId, storage_session: net::StorageSession) -> Self {
         Self {
             tab_id,
+            storage_session,
             url: String::new(),
             history: Vec::new(),
             history_index: 0,

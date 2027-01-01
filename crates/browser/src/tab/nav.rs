@@ -5,7 +5,7 @@ use addressing::{
 };
 use bus::CoreCommand;
 use core_types::ResourceKind;
-use net::{FetchRequest, HttpHeaders, RequestAdmissionError, RequestMethod};
+use net::{FetchRequest, HttpHeaders, RequestAdmissionError, RequestMethod, StorageRequestContext};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NavigationError {
@@ -158,6 +158,12 @@ impl Tab {
             initiator,
             origin,
         )
+        .map(|request| {
+            request.with_storage_context(
+                self.storage_session.capture(),
+                StorageRequestContext::TopLevelNavigation,
+            )
+        })
         .map_err(NavigationError::Request)
     }
 
