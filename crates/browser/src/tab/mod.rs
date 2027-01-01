@@ -113,6 +113,17 @@ impl Tab {
         self.page.dom.as_ref()?;
         Some(self.page.form_controls.ownership_debug_snapshot(max_rows))
     }
+
+    /// Observe typed control state in tree order with at most `max_rows` rows.
+    /// This internal diagnostic redacts names and values.
+    pub fn form_control_state_debug_snapshot(&self, max_rows: usize) -> Option<String> {
+        self.page.dom.as_ref()?;
+        Some(
+            self.page
+                .form_controls
+                .state_debug_snapshot(&self.document_input.input_values, max_rows),
+        )
+    }
 }
 
 #[cfg(feature = "conformance-observation")]

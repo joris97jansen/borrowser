@@ -2459,6 +2459,16 @@ indirect form exposure through labels, legends and options, `object` and
 state, disabled propagation, label activation, validation, and submission
 have their own AR scope.
 
+## AR3 typed form control state (#1219)
+
+[AR3](platform/ar3-form-control-state.md) initializes typed control values,
+checks and selections from the committed HTML tree. Current editable values
+and checkedness use the document input store. Diagnostics show their state
+with authored names and values redacted. Native editing and selection,
+fieldset disabled propagation, constraint validation, reset, submission and
+control-specific presentation remain later AR work. Recognized input types
+outside the supported subset are represented without live values.
+
 ## AQ2 rendering environment (#1207)
 
 Browser tracks [typed rendering environment facts](rendering/aq2-rendering-environment.md)

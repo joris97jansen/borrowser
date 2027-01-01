@@ -150,6 +150,66 @@ fn form_ownership_is_rebuilt_from_published_id_and_form_attribute_changes() {
     );
 }
 
+#[test]
+fn form_control_radio_defaults_reconcile_across_publications() {
+    use html::{DomPatch, PatchKey};
+
+    let (mut tab, _) =
+        addressing_tab("<!doctype html><body id=body><input id=first type=radio name=g checked>");
+    let dom = tab.page.dom.as_deref().unwrap();
+    let first = element_id(dom, "first");
+    let body = element_id(dom, "body");
+    let later = PatchKey(1000);
+    assert!(tab.document_input.input_values.is_checked(first));
+    publish_addressing_patches(
+        &mut tab,
+        vec![
+            DomPatch::CreateElement {
+                key: later,
+                name: html::internal::html_name("input"),
+                attributes: [
+                    ("id", "later"),
+                    ("type", "radio"),
+                    ("name", "g"),
+                    ("checked", ""),
+                ]
+                .into_iter()
+                .map(|(key, value)| html::internal::unqualified_attribute(key, value))
+                .collect(),
+            },
+            DomPatch::AppendChild {
+                parent: PatchKey::from_id(body),
+                child: later,
+            },
+        ],
+    )
+    .unwrap();
+    let second = element_id(tab.page.dom.as_deref().unwrap(), "later");
+    let values = &mut tab.document_input.input_values;
+    assert!(!values.is_checked(first));
+    assert!(values.is_checked(second));
+    assert!(tab.page.form_controls.click_radio(values, first));
+
+    publish_addressing_patches(
+        &mut tab,
+        vec![attributes(
+            second,
+            &[
+                ("type", "radio"),
+                ("name", "g"),
+                ("checked", ""),
+                ("id", "changed"),
+            ],
+        )],
+    )
+    .unwrap();
+    let values = &tab.document_input.input_values;
+    assert!(values.is_checked(first));
+    assert!(!values.is_checked(second));
+    publish_addressing_patches(&mut tab, vec![DomPatch::RemoveNode { key: later }]).unwrap();
+    assert!(!tab.document_input.input_values.has(second));
+}
+
 fn view(tab: &Tab) -> ParsedDocumentObservation<'_> {
     ParsedDocumentObservation::for_test(tab)
 }
@@ -1086,4 +1146,155 @@ fn aj5_actual_file_runtime_preserves_opaque_origin_lifetime() {
             Err(mpsc::RecvTimeoutError::Disconnected)
         ));
     }
+}
+
+#[test]
+fn form_control_state_snapshot_observes_publication_and_live_edits() {
+    assert!(Tab::new(1).form_control_state_debug_snapshot(3).is_none());
+    let (mut tab, _) = addressing_tab(
+        "<!doctype html><input id=x name=private-name value=private-value required>
+         <input id=c type=checkbox checked><select><option>private-option</select>
+         <input type=password value=private-password>",
+    );
+    let dom = tab.page.dom.as_deref().unwrap();
+    let input = element_id(dom, "x");
+    let checkbox = element_id(dom, "c");
+    let select = find_element(dom, "select").unwrap().id();
+    let option = find_element(dom, "option").unwrap().id();
+    let initial = format!(
+        "FormControlState {{ total=5
+    node={} kind=Input(Text) named=true disabled=false readonly=false required=true mode=value default=redacted current=redacted dirty=false
+    node={} kind=Input(Checkbox) named=false disabled=false readonly=false required=false mode=default/on value=redacted default_checked=true checked=true
+    node={} kind=Select named=false disabled=false readonly=false required=false multiple=false
+    node={} kind=Option named=false disabled=false readonly=false required=false select=Some({select:?}) value=descendant-text default_selected=false selected=true
+    omitted=1
+}}", input.0, checkbox.0, select.0, option.0,
+    );
+    assert_eq!(
+        tab.form_control_state_debug_snapshot(4).as_deref(),
+        Some(initial.as_str())
+    );
+    assert_eq!(
+        tab.form_control_state_debug_snapshot(0).as_deref(),
+        Some("FormControlState { total=5\n    omitted=5\n}")
+    );
+    assert!(
+        !tab.form_control_state_debug_snapshot(usize::MAX)
+            .unwrap()
+            .contains("private-")
+    );
+
+    assert!(!format!("{:?}", tab.document_input.input_values).contains("private-"));
+    assert!(!format!("{:?}", tab.page.form_controls).contains("private-"));
+
+    publish_addressing_patches(
+        &mut tab,
+        vec![attributes(input, &[("id", "x"), ("value", "new-default")])],
+    )
+    .unwrap();
+    assert_eq!(
+        tab.document_input.input_values.get(input),
+        Some("new-default")
+    );
+    assert!(
+        tab.form_control_state_debug_snapshot(1)
+            .unwrap()
+            .contains("dirty=false")
+    );
+
+    let values = &mut tab.document_input.input_values;
+    values.insert_text(input, "!");
+    values.backspace(input);
+    assert_eq!(values.get(input), Some("new-default"));
+    assert!(values.set_checked(checkbox, false));
+    publish_addressing_patches(
+        &mut tab,
+        vec![attributes(
+            input,
+            &[("id", "x"), ("value", "later-default"), ("readonly", "")],
+        )],
+    )
+    .unwrap();
+    assert_eq!(
+        tab.document_input.input_values.get(input),
+        Some("new-default")
+    );
+    let snapshot = tab.form_control_state_debug_snapshot(2).unwrap();
+    assert!(snapshot.contains(
+        "readonly=true required=false mode=value default=redacted current=redacted dirty=true"
+    ));
+    assert!(snapshot.contains("default_checked=true checked=false"));
+    assert!(!snapshot.contains("new-default") && !snapshot.contains("later-default"));
+
+    publish_addressing_patches(
+        &mut tab,
+        vec![attributes(
+            input,
+            &[("type", "hidden"), ("value", "private-hidden")],
+        )],
+    )
+    .unwrap();
+    assert!(!tab.document_input.input_values.has(input));
+    assert!(
+        tab.form_control_state_debug_snapshot(1)
+            .unwrap()
+            .contains("kind=Input(Hidden)")
+    );
+}
+
+#[test]
+fn form_control_kind_change_retires_focus_press_and_drag() {
+    use gfx::input::{ActiveTarget, InputDragState};
+    use layout::{HitKind, Rectangle};
+
+    let (mut tab, _) = addressing_tab("<!doctype html><input id=x value=original>");
+    let id = element_id(tab.page.dom.as_deref().unwrap(), "x");
+    let rect = Rectangle {
+        x: 0.,
+        y: 0.,
+        width: 100.,
+        height: 20.,
+    };
+    let interaction = &mut tab.document_input.interaction;
+    interaction.set_focus(id, HitKind::Input, rect);
+    interaction.active = Some(ActiveTarget {
+        id,
+        kind: HitKind::Input,
+    });
+    interaction.input_drag = Some(InputDragState { input_id: id, rect });
+    interaction.hover = Some(id);
+    interaction.hover_kind = Some(HitKind::Input);
+
+    publish_addressing_patches(
+        &mut tab,
+        vec![attributes(id, &[("id", "x"), ("value", "changed")])],
+    )
+    .unwrap();
+    assert_eq!(tab.document_input.interaction.focused_node_id, Some(id));
+    publish_addressing_patches(
+        &mut tab,
+        vec![attributes(id, &[("id", "x"), ("type", "hidden")])],
+    )
+    .unwrap();
+    let interaction = &tab.document_input.interaction;
+    assert!(interaction.focused_node_id.is_none());
+    assert!(interaction.focused_kind.is_none());
+    assert!(interaction.focused_input_rect.is_none());
+    assert!(interaction.active.is_none());
+    assert!(interaction.input_drag.is_none());
+    assert!(interaction.hover.is_none());
+    assert!(interaction.hover_kind.is_none());
+    assert!(!tab.document_input.input_values.has(id));
+
+    publish_addressing_patches(
+        &mut tab,
+        vec![attributes(id, &[("id", "x"), ("value", "restored")])],
+    )
+    .unwrap();
+    assert_eq!(tab.document_input.input_values.get(id), Some("restored"));
+    assert!(
+        tab.form_control_state_debug_snapshot(1)
+            .unwrap()
+            .contains("dirty=false")
+    );
 }

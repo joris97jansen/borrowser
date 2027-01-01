@@ -29,8 +29,8 @@ absent, the nearest HTML `form` ancestor is the owner, if any.
 without direct ownership. Indirect form exposure through a labeled control,
 the parent fieldset of a legend, or the select of an option is deferred.
 An explicit owner on a fieldset applies to the fieldset itself. Each child
-control resolves its own owner. Fieldset disabled propagation and select
-option state are later AR work. `output` has ownership coverage here and
+control resolves its own owner. Fieldset disabled propagation is later AR work.
+[AR3](ar3-form-control-state.md) defines select and option state. `output` has ownership coverage here and
 its value and reset behavior remain deferred.
 
 `object` and `img` are HTML form-associated elements with deferred ownership.
@@ -55,8 +55,8 @@ part of existing input seeding. [Radio groups](https://html.spec.whatwg.org/mult
 use resolved owner identity and exact nonempty names. Two otherwise matching
 radios without owners share the document's unowned group. Browser's
 checked-state seeding and interaction policy consume those groups. Control
-state, validation, submission, and style/layout/paint integration are later
-AR work.
+state continues in [AR3](ar3-form-control-state.md). Validation, submission
+and rendering integration are later AR work.
 
 ## Diagnostic contract
 

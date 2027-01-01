@@ -1,12 +1,27 @@
 use gfx::input::{FormControlHandler, InputValueStore, from_input_id, to_input_id};
-use html::internal::{FormElement, Id};
+use html::internal::{FormControl, FormElement, Id};
 use input_core::{InputId, InputStore};
-use std::{collections::HashMap, fmt::Write, sync::Arc};
+use std::{
+    collections::HashMap,
+    fmt::{self, Write},
+    sync::Arc,
+};
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub struct FormControlIndex {
     pub(super) radio: RadioGroupIndex,
     pub(super) elements: Arc<Vec<FormElement>>,
+    pub(super) controls: Arc<Vec<FormControl>>,
+}
+
+impl fmt::Debug for FormControlIndex {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("FormControlIndex")
+            .field("element_count", &self.elements.len())
+            .field("control_count", &self.controls.len())
+            .finish_non_exhaustive()
+    }
 }
 
 impl FormControlIndex {

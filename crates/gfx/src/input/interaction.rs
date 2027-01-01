@@ -43,6 +43,28 @@ impl InteractionState {
         self.textarea.clear_focus();
     }
 
+    /// Release cached interaction references to a retired control identity.
+    pub fn retire_control(&mut self, id: Id) {
+        if self.focused_node_id == Some(id) {
+            self.clear_focus();
+        }
+        if self.hover == Some(id) {
+            self.hover = None;
+            self.hover_kind = None;
+        }
+        if self.active.is_some_and(|target| target.id == id) {
+            self.active = None;
+        }
+        if self
+            .input_drag
+            .as_ref()
+            .is_some_and(|drag| drag.input_id == id)
+        {
+            self.input_drag = None;
+        }
+        self.textarea.retire_control(id);
+    }
+
     pub fn clear_for_navigation(&mut self) {
         self.hover = None;
         self.hover_kind = None;

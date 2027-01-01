@@ -810,3 +810,28 @@ fn ao2_computed_advanced_display_preserves_outer_box_roles() {
         );
     }
 }
+
+#[test]
+fn input_box_classification_uses_the_effective_html_type() {
+    use crate::replaced_element::classify_replaced_kind;
+
+    for (attribute, expected) in [
+        (" radio ", Some(ReplacedKind::InputText)),
+        ("future-input-type", Some(ReplacedKind::InputText)),
+        ("CHECKBOX", Some(ReplacedKind::InputCheckbox)),
+        ("RaDiO", Some(ReplacedKind::InputRadio)),
+        ("password", None),
+        ("hidden", None),
+        ("file", None),
+    ] {
+        let input = element_with_attributes(
+            1,
+            html::ElementNamespace::Html,
+            "input",
+            vec![("type", attribute)],
+            Vec::new(),
+            Vec::new(),
+        );
+        assert_eq!(classify_replaced_kind(&input), expected, "{attribute:?}");
+    }
+}

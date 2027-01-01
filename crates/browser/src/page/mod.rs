@@ -25,7 +25,8 @@ pub(crate) use style_cache::{
 #[allow(unused_imports)]
 pub(crate) use stylesheets::PageStylesheetReconcile;
 
-use crate::form_controls::{FormControlIndex, seed_input_state_from_dom};
+use crate::form_controls::{FormControlIndex, reconcile_input_state_from_dom};
+use crate::input_state::DocumentInputState;
 use crate::rendering::environment::{EnvironmentUpdateError, RenderingEnvironment};
 use crate::rendering::{
     CssStyleInvalidationSource, IntrinsicRenderInvalidationSource, PendingRenderWork,
@@ -34,7 +35,6 @@ use crate::rendering::{
     render_dom_attribute_invalidation_request, render_intrinsic_invalidation_request,
 };
 use crate::tab::image_intrinsic::{ImageChanges, ImageInputs};
-use gfx::input::InputValueStore;
 #[cfg(any(test, feature = "conformance-observation"))]
 use gfx::paint::PaintArtifact;
 use html::{
@@ -502,11 +502,16 @@ impl PageState {
         }
     }
 
-    pub fn seed_input_values_from_dom(&mut self, store: &mut InputValueStore) {
+    pub(crate) fn reconcile_form_controls(&mut self, input: &mut DocumentInputState) {
         let Some(dom) = self.dom.as_deref() else {
             return;
         };
-        self.form_controls = seed_input_state_from_dom(store, dom);
+        self.form_controls = reconcile_input_state_from_dom(
+            &mut input.input_values,
+            dom,
+            Some(&self.form_controls),
+            |id| input.interaction.retire_control(id),
+        );
     }
 }
 

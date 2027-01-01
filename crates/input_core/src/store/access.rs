@@ -61,9 +61,21 @@ impl InputValueStore {
     pub fn set_checked(&mut self, id: InputId, checked: bool) -> bool {
         self.with_state_mut(id, |state| {
             let changed = state.checked != checked;
+            state.dirty_checked = true;
             state.checked = checked;
             changed
         })
+    }
+
+    pub fn is_checked_dirty(&self, id: InputId) -> bool {
+        self.values
+            .get(&id)
+            .is_some_and(|state| state.dirty_checked)
+    }
+
+    /// Write checkedness while resolving markup defaults and radio conflicts.
+    pub fn set_reconciled_checked(&mut self, id: InputId, checked: bool) {
+        self.with_state_mut(id, |state| state.checked = checked);
     }
 
     /// Toggle the checked state for a checkbox/radio input.
@@ -73,6 +85,7 @@ impl InputValueStore {
         self.with_state_mut(id, |state| {
             let new_value = !state.checked;
             let changed = state.checked != new_value;
+            state.dirty_checked = true;
             state.checked = new_value;
             changed
         })
@@ -92,8 +105,34 @@ impl InputValueStore {
     ///
     /// This resets the caret to the end and clears any selection.
     pub fn set(&mut self, id: InputId, value: String) {
-        let caret = clamp_to_char_boundary(&value, value.len());
-        let checked = self.values.get(&id).is_some_and(|state| state.checked);
+        self.replace_value(id, value, true);
+    }
+
+    /// Use the current default for a value that has never been edited.
+    pub fn reconcile_default_value(&mut self, id: InputId, value: &str) {
+        match self.values.get(&id) {
+            None => self.ensure_initial(id, value.to_owned()),
+            Some(state) if !state.dirty_value && state.value != value => {
+                self.replace_value(id, value.to_owned(), false);
+            }
+            Some(_) => {}
+        }
+    }
+
+    pub fn is_value_dirty(&self, id: InputId) -> bool {
+        self.values.get(&id).is_some_and(|state| state.dirty_value)
+    }
+
+    pub fn remove(&mut self, id: InputId) {
+        self.values.remove(&id);
+    }
+
+    fn replace_value(&mut self, id: InputId, value: String, dirty_value: bool) {
+        let caret = value.len();
+        let (checked, dirty_checked) = self
+            .values
+            .get(&id)
+            .map_or((false, false), |state| (state.checked, state.dirty_checked));
         let value_rev = self
             .values
             .get(&id)
@@ -103,8 +142,10 @@ impl InputValueStore {
             id,
             InputState {
                 value,
+                dirty_value,
                 value_rev,
                 checked,
+                dirty_checked,
                 caret,
                 selection_anchor: None,
                 scroll_x: 0.0,
@@ -118,8 +159,10 @@ impl InputValueStore {
         let caret = clamp_to_char_boundary(&initial, initial.len());
         self.values.entry(id).or_insert(InputState {
             value: initial,
+            dirty_value: false,
             value_rev: 0,
             checked: false,
+            dirty_checked: false,
             caret,
             selection_anchor: None,
             scroll_x: 0.0,
