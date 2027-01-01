@@ -19,6 +19,7 @@ mod css;
 mod discovery;
 mod dom_style;
 mod events;
+mod form_activation;
 mod html;
 mod image;
 pub(crate) mod image_intrinsic;
@@ -40,6 +41,7 @@ pub use crate::stylesheet_fetch::{
     StylesheetResponseEvidence, StylesheetResponsePolicy, StylesheetResponseRejection,
     StylesheetRetentionFailure, StylesheetSourceFailure,
 };
+pub use form_activation::ControlActivationTarget;
 #[cfg(feature = "conformance-observation")]
 pub use state::CssRuntimeProgress;
 pub use static_stylesheet_observation::{
@@ -101,7 +103,34 @@ pub use self::state::{HistoryEntry, Tab};
 pub use self::ui::PageFrameStatus;
 pub use dom_style::{inherited_color, page_background};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct CommittedInputDocument {
+    tab: core_types::TabId,
+    request: core_types::RequestId,
+    handle: core_types::DomHandle,
+    version: core_types::DomVersion,
+}
+
 impl Tab {
+    fn committed_input_document(&self) -> Option<CommittedInputDocument> {
+        Some(CommittedInputDocument {
+            tab: self.tab_id,
+            request: self.active_document_request_id()?,
+            handle: self.dom_handle?,
+            version: self.dom_version,
+        })
+    }
+
+    fn request_input_state_paint(&mut self) {
+        use crate::rendering::{
+            IntrinsicRenderInvalidationSource, render_intrinsic_invalidation_request,
+        };
+
+        self.request_render_work(render_intrinsic_invalidation_request(
+            IntrinsicRenderInvalidationSource::InputStateChanged,
+        ));
+    }
+
     /// Inspect committed document/base state and authored HTML/CSS references without
     /// issuing commands. Contents are redacted; this internal regression text is
     /// not a stable public schema or URL serialization interface.
@@ -123,7 +152,7 @@ impl Tab {
         Some(
             self.page
                 .form_controls
-                .state_debug_snapshot(&self.document_input.input_values, max_rows),
+                .state_debug_snapshot(&self.document_input, max_rows),
         )
     }
 }

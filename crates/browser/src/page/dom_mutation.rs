@@ -301,10 +301,20 @@ impl DomMutationFacts {
             {
                 Some("td" | "th") => &["colspan", "rowspan"],
                 Some("col" | "colgroup") => &["span"],
-                Some("input") => &["type", "placeholder"],
+                Some("input") => {
+                    let kind = html::internal::InputKind::from_type_attribute(value(
+                        &mutation.after,
+                        "type",
+                    ));
+                    if matches!(kind, html::internal::InputKind::Button(_)) {
+                        &["type", "value"]
+                    } else {
+                        &["type", "placeholder"]
+                    }
+                }
                 Some("textarea") => &["placeholder"],
                 Some(_) => return false,
-                None => &["colspan", "rowspan", "span", "type", "placeholder"],
+                None => &["colspan", "rowspan", "span", "type", "placeholder", "value"],
             };
             attrs.iter().any(|attr| {
                 mutation

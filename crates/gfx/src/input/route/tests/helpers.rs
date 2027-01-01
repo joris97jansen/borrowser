@@ -3,7 +3,7 @@ use crate::text_measurer::EguiTextMeasurer;
 use egui::{CentralPanel, Context, Event, Pos2, RawInput, Rect, Sense, Vec2};
 use html::{Node, internal::Id};
 use input_core::{
-    InputId, InputStore, InputValueStore, caret_from_x_with_boundaries, rebuild_cursor_boundaries,
+    InputStore, InputValueStore, caret_from_x_with_boundaries, rebuild_cursor_boundaries,
 };
 use layout::inline::{InlineAction, InlineActionKind, InlineFragment};
 use layout::{LayoutBox, Rectangle, TextMeasurer, content_height, content_x_and_width, content_y};
@@ -37,8 +37,17 @@ impl<S: InputStore + ?Sized> FormControlHandler<S> for TestFormControls {
         store.value_revision(id) != revision
     }
 
-    fn on_radio_clicked(&self, store: &mut S, radio_id: InputId) -> bool {
-        store.set_checked(radio_id, true)
+    fn accepts_control_press(&self, _: Id) -> bool {
+        true
+    }
+
+    fn on_checkable_activated(&self, store: &mut S, id: Id, kind: layout::HitKind) -> Option<bool> {
+        let id = to_input_id(id);
+        match kind {
+            layout::HitKind::Checkbox => Some(store.toggle_checked(id)),
+            layout::HitKind::Radio => Some(store.set_checked(id, true)),
+            _ => None,
+        }
     }
 }
 

@@ -317,7 +317,9 @@ fn control_from_node(
         ),
         FormElementKind::Button => {
             let kind = match InputKind::from_type_attribute(node.attr("type")) {
+                _ if scope.select.is_some() => ButtonKind::Button,
                 InputKind::Button(kind) => kind,
+                _ if node.has_attr("command") || node.has_attr("commandfor") => ButtonKind::Button,
                 _ => ButtonKind::Submit,
             };
             (

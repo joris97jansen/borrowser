@@ -74,7 +74,13 @@ pub(super) fn handle_pointer_press<S: InputStore + ?Sized, F: super::FormControl
     }
 
     let pressed_hit = hit_at_pointer(resp, ui, content_rect, origin, layout_root, measurer, true)
-        .filter(|hit| hit.kind != HitKind::Input || form_controls.accepts_text_focus(hit.node_id));
+        .filter(|hit| match hit.kind {
+            HitKind::Input => form_controls.accepts_text_focus(hit.node_id),
+            HitKind::Checkbox | HitKind::Radio | HitKind::Button => {
+                form_controls.accepts_control_press(hit.node_id)
+            }
+            _ => true,
+        });
     interaction.active = pressed_hit.as_ref().map(|h| ActiveTarget {
         id: h.node_id,
         kind: h.kind,

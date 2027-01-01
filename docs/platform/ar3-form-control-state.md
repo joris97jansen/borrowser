@@ -51,9 +51,8 @@ retires the prior value and its focus, press and drag references. Eligible
 replacement navigation resets document input state. Clean checkbox and radio state follows markup across publications. Store
 assignments and toggles preserve live checkedness across compatible
 publications. A retained checked radio takes precedence over a new default
-within its group. Complete HTML checkedness transitions and reset rules
-remain later work. Option selectedness
-is initialized from each committed tree until option activation is introduced.
+within its group. [AR5](ar5-native-control-activation.md) adds native activation
+and reset, including live single-select option picks.
 
 `Tab::form_control_state_debug_snapshot(max_rows)` observes current state in
 committed tree order. It reports control kinds, flags, value modes, selection
@@ -63,6 +62,6 @@ It is an internal regression format.
 
 Disabledness covers direct attributes and option inheritance from optgroups.
 Readonly and required flags apply to the relevant supported types. Disabled
-fieldset propagation, constraint validation, selection APIs, reset, button
-activation, submission, dynamic control styling and customizable select
+fieldset propagation, constraint validation, selection APIs,
+submission, dynamic control styling and customizable select
 presentation are separate AR work.

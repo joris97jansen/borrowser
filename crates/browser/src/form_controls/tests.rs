@@ -1,5 +1,3 @@
-use crate::form_controls::index::RadioGroupKey;
-
 use super::*;
 use gfx::input::InputValueStore;
 use html::{Node, internal::Id};
@@ -371,28 +369,29 @@ fn click_radio_without_name_does_not_uncheck_others() {
 
 #[test]
 fn moving_radio_between_groups_removes_stale_membership() {
+    let dom = |name| {
+        doc(vec![
+            elem(
+                1,
+                "input",
+                vec![
+                    ("type", Some("radio")),
+                    ("name", Some(name)),
+                    ("checked", None),
+                ],
+                vec![],
+            ),
+            elem(
+                2,
+                "input",
+                vec![("type", Some("radio")), ("name", Some("g1"))],
+                vec![],
+            ),
+        ])
+    };
     let mut store = InputValueStore::new();
-    let mut index = FormControlIndex::default();
-
-    let g1 = RadioGroupKey {
-        owner: None,
-        name: "g1".to_string(),
-    };
-    let g2 = RadioGroupKey {
-        owner: None,
-        name: "g2".to_string(),
-    };
-
-    index.register_radio(Some(g1.clone()), Id(1));
-    index.register_radio(Some(g1), Id(2));
-
-    store.ensure_initial_checked(Id(1), true);
-    store.ensure_initial_checked(Id(2), false);
-
-    // Move radio 1 to a different group; stale membership must be cleaned up.
-    index.register_radio(Some(g2), Id(1));
-
-    // Clicking radio 2 in the original group must not uncheck radio 1 that moved.
+    let index = seed_input_state_from_dom(&mut store, &dom("g1"));
+    let (index, _) = reconcile_input_state_from_dom(&mut store, &dom("g2"), Some(&index), |_| {});
     assert!(index.click_radio(&mut store, Id(2)));
     assert!(store.is_checked(Id(2)));
     assert!(store.is_checked(Id(1)));

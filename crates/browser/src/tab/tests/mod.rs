@@ -3,6 +3,7 @@ mod css_resources;
 mod document_lifecycle;
 mod dom_patches;
 mod fetch_requests;
+mod form_activation;
 mod load_observation;
 mod navigation;
 mod network;
