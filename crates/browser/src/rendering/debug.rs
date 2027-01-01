@@ -207,6 +207,7 @@ pub fn render_phase_boundary_debug_snapshot(
     viewport_changed: bool,
 ) -> Result<Option<RenderPhaseBoundaryDebugSnapshot>, ComputedStyleResolutionError> {
     let environment = page.environment_work();
+    let fragmentation = page.layout_fragmentation();
     let Some((style_output, action)) = page.build_style_output_with_action()? else {
         return Ok(None);
     };
@@ -216,7 +217,8 @@ pub fn render_phase_boundary_debug_snapshot(
         available_width,
         measurer,
         replaced_info,
-    );
+    )
+    .with_fragmentation(fragmentation);
     let layout_input_snapshot = layout_input.to_debug_snapshot();
     let layout_output = layout_document(layout_input);
     let paint_input = PaintPhaseInput::new(&layout_output);

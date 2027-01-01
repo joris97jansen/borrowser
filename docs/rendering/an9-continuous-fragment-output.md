@@ -54,7 +54,9 @@ without exposing text content.
 
 ## Extension points
 
-A fragmented flow needs a fragmentainer sequence with available extents,
+[AQ9](aq9-single-page-print-output.md) reuses the AN9 projection inside a
+single page-area fragmentainer. Multi-page flow needs a fragmentainer
+sequence with available extents,
 break propagation and selection, continuation state, and physical placement
 of each resulting box fragment. It can reuse generated box identities and
 the line fragment contract. Fragmentation-specific handling of floats,

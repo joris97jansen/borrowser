@@ -7,7 +7,7 @@ use html::Node;
 use crate::{
     AnonymousBoxKind, BlockFormattingParticipation, BoxId, BoxKind, BoxSource, ContainingBlockId,
     ContainingBlockReference, DisplayBoxBehavior, FlexFormattingParticipation, FlowParticipation,
-    FormattingContextId, FormattingContextKind, InlineFormattingContextId,
+    FormattingContextId, FormattingContextKind, FragmentationContext, InlineFormattingContextId,
     InlineFormattingParticipation, LayoutBox, LayoutPhaseInput, LayoutPhaseOutput, ListMarker,
     PositionedContainingBlockId, PositioningScheme, Rectangle, ReplacedKind,
     flex::input::FlexFormattingContext,
@@ -24,6 +24,7 @@ impl<'style_tree, 'dom, 'runtime> LayoutPhaseInput<'style_tree, 'dom, 'runtime> 
         writeln!(&mut out, "layout-phase-input").expect("write snapshot");
         writeln!(&mut out, "available-width: {:.2}", self.available_width())
             .expect("write snapshot");
+        append_print_fragmentainer(&mut out, self.fragmentation_context());
         writeln!(&mut out, "style-root-id: {}", self.style_root().node_id.0)
             .expect("write snapshot");
         writeln!(
@@ -61,6 +62,7 @@ impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
             rectangle_debug_label(self.document_rect())
         )
         .expect("write snapshot");
+        append_print_fragmentainer(&mut out, self.fragmentation_context());
         writeln!(
             &mut out,
             "layout-boxes: {}",
@@ -96,14 +98,14 @@ impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
 
     /// Internal AN9 snapshot of physical fragments and candidate break boundaries.
     pub fn to_fragmentation_debug_snapshot(&self, measurer: &dyn crate::TextMeasurer) -> String {
-        use crate::{BreakOpportunity, FragmentationContext};
+        use crate::BreakOpportunity;
 
         let fragments = self.fragments(measurer);
         let mut out = String::from("version: 1\nlayout-fragmentation\n");
-        match fragments.context {
-            FragmentationContext::Continuous => {
-                out.push_str("context: continuous\nfragmentainers: 0\n");
-            }
+        if fragments.context == FragmentationContext::Continuous {
+            out.push_str("context: continuous\nfragmentainers: 0\n");
+        } else {
+            append_print_fragmentainer(&mut out, fragments.context);
         }
         let space_label = |space: Option<crate::BoxId>| {
             space.map_or_else(|| "document".to_owned(), box_id_debug_label)
@@ -349,6 +351,25 @@ fn count_styled_nodes(node: &StyledNode<'_>) -> usize {
         .iter()
         .map(|child| count_styled_nodes(child))
         .sum::<usize>()
+}
+
+fn append_print_fragmentainer(out: &mut String, context: FragmentationContext) {
+    match context {
+        FragmentationContext::Continuous => {}
+        FragmentationContext::PrintWithoutPage => {
+            out.push_str("context: print-without-page\nfragmentainers: 0\n");
+        }
+        FragmentationContext::SinglePage(page) => {
+            out.push_str("context: print-single-page\nfragmentainers: 1\n");
+            writeln!(
+                out,
+                "page-fragment page=1 box=({}) area=({}) breaks=metadata-only",
+                rectangle_debug_label(page.page_box()),
+                rectangle_debug_label(page.content_area()),
+            )
+            .expect("write snapshot");
+        }
+    }
 }
 
 fn count_layout_boxes(layout: &LayoutBox<'_, '_>) -> usize {

@@ -5,8 +5,8 @@ use css::{Display, Length, TextDecorationStyle};
 use html::internal::Id;
 use layout::inline::{InlineFragment, InlineTextDecorations, layout_inline_paint_fragments};
 use layout::{
-    BoxFragmentGeometry, LayoutBox, LayoutPhaseOutput, ListMarker, Rectangle, ReplacedKind,
-    TextMeasurer,
+    BoxFragmentGeometry, LayoutBox, LayoutPhaseOutput, ListMarker, PageFragment, Rectangle,
+    ReplacedKind, TextMeasurer,
 };
 
 use super::PaintPhaseInput;
@@ -74,6 +74,9 @@ impl<'layout, 'style_tree, 'dom> PaintInput<'layout, 'style_tree, 'dom> {
             rectangle_debug_label(self.layout.document_rect())
         )
         .expect("write paint input snapshot");
+        self.artifact
+            .append_page_debug_snapshot(&mut out)
+            .expect("write paint input snapshot");
         self.tree()
             .append_debug_snapshot(&mut out)
             .expect("write paint input snapshot");
@@ -312,6 +315,7 @@ struct DecorationBudget {
 /// meaning.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PaintArtifact {
+    page: Option<PageFragment>,
     tree: PaintTree,
     stacking_contexts: StackingContextTree,
 }
@@ -322,6 +326,7 @@ impl PaintArtifact {
         measurer: &dyn TextMeasurer,
     ) -> Self {
         Self {
+            page: input.layout().fragmentation_context().page(),
             tree: PaintTree::from_layout(
                 input.layout_root(),
                 measurer,
@@ -329,6 +334,22 @@ impl PaintArtifact {
             ),
             stacking_contexts: StackingContextTree::from_layout(input.layout_root()),
         }
+    }
+
+    pub fn page(&self) -> Option<PageFragment> {
+        self.page
+    }
+
+    fn append_page_debug_snapshot(&self, out: &mut String) -> std::fmt::Result {
+        if let Some(page) = self.page {
+            writeln!(
+                out,
+                "page-paint background=#ffffffff box=({}) content-area=({})",
+                rectangle_debug_label(page.page_box()),
+                rectangle_debug_label(page.content_area()),
+            )?;
+        }
+        Ok(())
     }
 
     pub fn tree(&self) -> &PaintTree {
@@ -343,6 +364,8 @@ impl PaintArtifact {
         let mut out = String::new();
         writeln!(&mut out, "version: 1").expect("write paint artifact snapshot");
         writeln!(&mut out, "paint-artifact").expect("write paint artifact snapshot");
+        self.append_page_debug_snapshot(&mut out)
+            .expect("write paint artifact snapshot");
         self.tree
             .append_debug_snapshot(&mut out)
             .expect("write paint artifact snapshot");

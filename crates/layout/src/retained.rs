@@ -6,10 +6,10 @@ use html::internal::Id;
 use crate::{
     AvailableSize, BlockFlowBlockPlacement, BlockFormattingParticipation, BoxId, BoxKind,
     BoxSource, ContainingBlockId, CssPx, DisplayBoxBehavior, FlexFormattingParticipation,
-    FlowParticipation, FormattingContextId, FormattingContextKind, InitialContainingBlock,
-    InlineFormattingContextId, InlineFormattingParticipation, LayoutBox, LayoutPhaseOutput,
-    ListMarker, OverflowPolicy, PositionedContainingBlockId, PositioningScheme, Rectangle,
-    ReplacedElementPresentation, ReplacedKind, UsedContentSize,
+    FlowParticipation, FormattingContextId, FormattingContextKind, FragmentationContext,
+    InitialContainingBlock, InlineFormattingContextId, InlineFormattingParticipation, LayoutBox,
+    LayoutPhaseInput, LayoutPhaseOutput, ListMarker, OverflowPolicy, PositionedContainingBlockId,
+    PositioningScheme, Rectangle, ReplacedElementPresentation, ReplacedKind, UsedContentSize,
     flex::{
         FlexContainerCrossAxisLayout, FlexContainerMainAxisLayout, FlexItemCrossAxisLayout,
         FlexItemMainAxisLayout,
@@ -50,6 +50,41 @@ impl RetainedLayoutKeySeed {
         self.for_viewport(block.width().get(), block.height().definite_value())
     }
 
+    pub fn for_layout_input(self, input: &LayoutPhaseInput<'_, '_, '_>) -> RetainedLayoutKey {
+        self.for_fragmentation(
+            input.initial_containing_block(),
+            input.fragmentation_context(),
+        )
+    }
+
+    pub fn for_fragmentation(
+        self,
+        block: InitialContainingBlock,
+        fragmentation: FragmentationContext,
+    ) -> RetainedLayoutKey {
+        let mut key = self.for_initial_containing_block(block);
+        key.fragmentation = match fragmentation {
+            FragmentationContext::Continuous => RetainedFragmentationKey::Continuous,
+            FragmentationContext::PrintWithoutPage => RetainedFragmentationKey::PrintWithoutPage,
+            FragmentationContext::SinglePage(page) => {
+                let sheet = page.page_box();
+                let area = page.content_area();
+                RetainedFragmentationKey::SinglePage(
+                    [
+                        sheet.width,
+                        sheet.height,
+                        area.x,
+                        area.y,
+                        area.width,
+                        area.height,
+                    ]
+                    .map(f32::to_bits),
+                )
+            }
+        };
+        key
+    }
+
     pub fn for_viewport(self, width: f32, height: Option<CssPx>) -> RetainedLayoutKey {
         RetainedLayoutKey {
             identity_domain: self.identity_domain,
@@ -57,6 +92,7 @@ impl RetainedLayoutKeySeed {
             layout_style_generation: self.layout_style_generation,
             viewport_width: RetainedViewportWidthKey::from_css_px(width),
             viewport_height_bits: height.map(|h| h.get().to_bits()),
+            fragmentation: RetainedFragmentationKey::Continuous,
             text_measurement_generation: self.text_measurement_generation,
             replaced_metadata_generation: self.replaced_metadata_generation,
         }
@@ -70,8 +106,16 @@ pub struct RetainedLayoutKey {
     pub layout_style_generation: u64,
     pub viewport_width: RetainedViewportWidthKey,
     viewport_height_bits: Option<u32>,
+    fragmentation: RetainedFragmentationKey,
     pub text_measurement_generation: u64,
     pub replaced_metadata_generation: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RetainedFragmentationKey {
+    Continuous,
+    PrintWithoutPage,
+    SinglePage([u32; 6]),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,6 +143,7 @@ pub struct RetainedLayoutFrameResult {
 #[derive(Clone, Debug)]
 pub struct RetainedLayoutArtifact {
     initial_containing_block: InitialContainingBlock,
+    fragmentation: FragmentationContext,
     key: RetainedLayoutKey,
     root: RetainedLayoutBox,
 }
@@ -115,6 +160,7 @@ impl RetainedLayoutArtifact {
             key,
             root: RetainedLayoutBox::from_layout(output.root()),
             initial_containing_block: output.initial_containing_block(),
+            fragmentation: output.fragmentation_context(),
         }
     }
 
@@ -125,6 +171,10 @@ impl RetainedLayoutArtifact {
 
     pub fn initial_containing_block(&self) -> InitialContainingBlock {
         self.initial_containing_block
+    }
+
+    pub fn fragmentation_context(&self) -> FragmentationContext {
+        self.fragmentation
     }
 
     pub fn key(&self) -> RetainedLayoutKey {
@@ -140,8 +190,12 @@ impl RetainedLayoutArtifact {
         let root = self.root.materialize(&anchors)?;
         Ok(LayoutPhaseOutput::with_initial_containing_block(
             root,
-            self.key.viewport_width.value() as f32 / 2.0,
+            self.fragmentation.page().map_or_else(
+                || self.key.viewport_width.value() as f32 / 2.0,
+                |page| page.content_area().width,
+            ),
             self.initial_containing_block,
+            self.fragmentation,
         ))
     }
 

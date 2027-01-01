@@ -17,7 +17,7 @@ distinct. CSS evaluates type-only
 `all` matches both targets. Print size features and media orientation use the
 supplied box. A square is portrait. Margins do not enter this media projection.
 Printer resolution remains unavailable. Classic viewport units retain their
-print fallback pending a first page-area basis. HTML stylesheet media
+print fallback pending a first-page-area basis in CSS. HTML stylesheet media
 attributes keep the AJ8 eligibility rules.
 
 Changed medium, box or margins advance the environment generation and request
@@ -76,7 +76,8 @@ size, orientation and margins remain available as typed CSS data for a future
 page cascade. They do not change the supplied query box, element styles or
 resource requests. The physical sheet, the CSS page box and the margin-reduced
 page area serve different roles. Layout will own used page geometry and
-fragmentation. Paint will consume that geometry when paged output is supported.
+fragmentation. [AQ9](aq9-single-page-print-output.md) derives a single used
+page area from supplied facts and passes it to Paint.
 
 The internal CSS model v2 snapshot includes typed page items and ignored or
 deferred reasons. The AF5 v3 element rule collection labels page rules
@@ -86,8 +87,8 @@ and supplied margins, including unavailable fields. These observations carry
 no rendering authority.
 
 Author page cascade and defaults, selection of named or pseudo-pages,
-margin-box execution, post-layout `page-orientation`, used page area,
-fragmentation, pagination, print UI and print output remain deferred.
+margin-box execution, post-layout `page-orientation`, multi-page pagination,
+print UI and export remain deferred.
 
 The page model and ownership follow the applicable references in
 [AQ1](aq1-responsive-rendering-contract.md#layout-and-print) and

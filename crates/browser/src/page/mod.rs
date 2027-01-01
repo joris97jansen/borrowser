@@ -314,6 +314,10 @@ impl PageState {
         );
     }
 
+    pub(crate) fn layout_fragmentation(&self) -> layout::FragmentationContext {
+        self.rendering.layout_fragmentation()
+    }
+
     pub(crate) fn environment_generation(
         &self,
     ) -> Option<crate::rendering::environment::EnvironmentGeneration> {
@@ -378,21 +382,24 @@ impl PageState {
     ) -> bool {
         let retained = &self.rendering;
         let initial = draft.layout.initial_containing_block();
+        let fragmentation = self.layout_fragmentation();
+        let width_matches = if fragmentation.page().is_some() {
+            draft.layout_viewport_width == initial.width().get()
+        } else {
+            layout::RetainedViewportWidthKey::from_css_px(draft.layout_viewport_width)
+                == draft.layout.key().viewport_width
+        };
         self.environment_generation() == Some(draft.environment_generation)
             && draft.layout.key()
                 == retained
                     .retained_layout_key_seed()
-                    .for_initial_containing_block(initial)
+                    .for_fragmentation(initial, fragmentation)
             && !retained.style_dirty()
             && !retained.layout_dirty()
             && !retained.paint_dirty()
             && retained.style_cache_matches_current_key()
             && draft.style_key == retained.current_style_artifact_key()
-            && draft.layout.key()
-                == retained.retained_layout_key_seed().for_viewport(
-                    draft.layout_viewport_width,
-                    initial.height().definite_value(),
-                )
+            && width_matches
             && retained
                 .retained_layout_artifact()
                 .is_some_and(|a| a.key() == draft.layout.key())

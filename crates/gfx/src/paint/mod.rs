@@ -182,9 +182,19 @@ pub(crate) fn paint_recorded(
     args: PaintArgs<'_>,
     image_trace: Option<&RefCell<ImageTrace>>,
 ) -> bool {
+    let mut sheet = None;
+    let mut origin = args.origin;
+    let mut page_painter = None;
+    if let Some(page) = artifact.page() {
+        let page_box = backend_rect_from_layout_rect(page.page_box(), args.origin);
+        let area = backend_rect_from_layout_rect(page.content_area(), args.origin);
+        sheet = Some(page_box);
+        origin = area.min;
+        page_painter = Some(args.painter.with_clip_rect(page_box.intersect(area)));
+    }
     let ctx = PaintCtx {
-        painter: args.painter,
-        origin: args.origin,
+        painter: page_painter.as_ref().unwrap_or(args.painter),
+        origin,
         measurer: args.measurer,
         resources: args.resources,
         input_values: args.input_values,
@@ -199,6 +209,10 @@ pub(crate) fn paint_recorded(
 
     let origin = [ctx.origin.x, ctx.origin.y];
     let resolved = sequence::walk(input.layout_root(), artifact, origin, false, |_, event| {
+        // The sequence emits only after validating the retained tree.
+        if let Some(sheet) = sheet.take() {
+            args.painter.rect_filled(sheet, 0.0, Color32::WHITE);
+        }
         let sequence::Event::Draw {
             primitive,
             layout,
@@ -1681,10 +1695,84 @@ mod tests {
             .find_map(|child| find_layout_by_direct_node_id(child, id))
     }
 
+    #[test]
+    fn aq9_single_sheet_background_and_content_clip_reach_the_backend() {
+        let block = |id, size: [f32; 2], color: &str, children| {
+            html::internal::node_element_from_parts(
+                Id(id),
+                html::internal::html_name("div"),
+                Vec::new(),
+                vec![
+                    ("display".into(), "block".into()),
+                    ("width".into(), format!("{}px", size[0])),
+                    ("height".into(), format!("{}px", size[1])),
+                    ("background-color".into(), color.into()),
+                    ("overflow".into(), "hidden".into()),
+                ],
+                children,
+            )
+        };
+        let dom = Node::Document {
+            id: Id(1),
+            doctype: None,
+            children: vec![block(
+                2,
+                [40.0, 65.0],
+                "red",
+                vec![block(3, [80.0, 80.0], "blue", vec![])],
+            )],
+        };
+        let page = layout::FragmentationContext::for_print(
+            Some([100.0, 60.0].map(|px| layout::CssPx::new(px).unwrap())),
+            [10.0, 20.0, 15.0, 5.0].map(|px| layout::SignedCssPx::new(px).unwrap()),
+        );
+        let shapes = paint_shapes_for_fragmentation(&dom, page);
+        let fills: Vec<_> = shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                Shape::Rect(rect) if rect.fill != Color32::TRANSPARENT => {
+                    Some((rect.fill, rect.rect, shape.clip_rect))
+                }
+                _ => None,
+            })
+            .collect();
+
+        let rect = |x, y, w, h| Rect::from_min_size(Pos2::new(x, y), Vec2::new(w, h));
+        assert_eq!(
+            fills,
+            [
+                (
+                    Color32::WHITE,
+                    rect(0.0, 0.0, 100.0, 60.0),
+                    rect(-100.0, -100.0, 400.0, 400.0)
+                ),
+                (
+                    Color32::RED,
+                    rect(5.0, 10.0, 40.0, 65.0),
+                    rect(5.0, 10.0, 75.0, 35.0)
+                ),
+                (
+                    Color32::BLUE,
+                    rect(5.0, 10.0, 80.0, 80.0),
+                    rect(5.0, 10.0, 40.0, 35.0)
+                ),
+            ],
+        );
+    }
+
     fn paint_shapes_for_dom(dom: &Node) -> Vec<egui::epaint::ClippedShape> {
+        paint_shapes_for_fragmentation(dom, layout::FragmentationContext::Continuous)
+    }
+
+    fn paint_shapes_for_fragmentation(
+        dom: &Node,
+        fragmentation: layout::FragmentationContext,
+    ) -> Vec<egui::epaint::ClippedShape> {
         let styled = css::build_style_tree(dom, None);
-        let layout =
-            layout::layout_document(LayoutPhaseInput::new(&styled, 500.0, &TestMeasurer, None));
+        let layout = layout::layout_document(
+            LayoutPhaseInput::new(&styled, 500.0, &TestMeasurer, None)
+                .with_fragmentation(fragmentation),
+        );
         let input_values = InputValueStore::new();
         let resources = NoopImageProvider;
         let ctx = egui::Context::default();
