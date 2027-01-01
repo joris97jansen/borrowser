@@ -9,6 +9,9 @@ capabilities. AI remains the executable baseline, including inert
 `Set-Cookie` response fields and the existing request admission rules.
 [AI closeout](ai10-fetch-http-networking-response-handling-foundation-closeout.md)
 
+[AT7](at7-cookie-storage.md) enables bounded, session-owned response-cookie
+storage for the scoped HTTP(S) Fetch paths.
+
 The contract applies to admitted HTTP(S) fetches. Other routes retain their
 existing addressing, admission and completion contracts. Later AT work must
 qualify each new behavior at the owning boundary before enabling it.

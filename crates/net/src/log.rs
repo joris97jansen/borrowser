@@ -6,6 +6,28 @@ static CACHE_DEBUG: LazyLock<bool> = LazyLock::new(|| {
     std::env::var_os("BORROWSER_HTTP_CACHE_DEBUG").is_some_and(|value| value == "1")
 });
 
+static COOKIE_DEBUG: LazyLock<bool> =
+    LazyLock::new(|| std::env::var_os("BORROWSER_COOKIE_DEBUG").is_some_and(|value| value == "1"));
+
+pub(crate) fn cookie_debug_enabled() -> bool {
+    *COOKIE_DEBUG
+}
+
+pub(crate) fn log_cookie_decision(
+    request_id: u64,
+    kind: ResourceKind,
+    decision: impl std::fmt::Display,
+) {
+    if !cookie_debug_enabled() {
+        return;
+    }
+    let _ = writeln!(
+        std::io::stderr().lock(),
+        "[net][req={request_id}][{}][stage=cookies] {decision}",
+        kind.as_str(),
+    );
+}
+
 pub(crate) fn log_redirect_decision(
     request_id: u64,
     kind: ResourceKind,

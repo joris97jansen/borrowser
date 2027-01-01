@@ -11,6 +11,8 @@ mod body;
 mod content_disposition;
 mod content_length;
 mod content_type;
+mod cookies;
+mod date;
 mod event;
 pub mod fake;
 mod fetch;

@@ -18,7 +18,10 @@ use crate::{
         CacheTimes, HttpCache, MAX_CACHE_BODY_BYTES,
         fetch_policy::{CacheExchange, CachePlan},
     },
-    log::{log_cache_decision, log_network_error, log_redirect_decision, log_revalidation},
+    log::{
+        cookie_debug_enabled, log_cache_decision, log_cookie_decision, log_network_error,
+        log_redirect_decision, log_revalidation,
+    },
     redirect::next_target,
     stream::{StreamFailure, http_body_reader, stream_reader, verify_empty_body},
 };
@@ -240,6 +243,9 @@ pub(crate) fn fetch_http<B: HttpResponseBackend>(
                 });
                 return;
             }
+            if !response_info.was_cached() && !cancel_token.load(Ordering::Relaxed) {
+                store_response_cookies(&request, kind, &response_info);
+            }
             if let Some((active, times)) = exchange.as_ref().zip(times)
                 && active.is_revalidating()
             {
@@ -458,6 +464,47 @@ pub(crate) fn fetch_http<B: HttpResponseBackend>(
         callback(done);
     });
     Ok(())
+}
+
+fn store_response_cookies(
+    request: &FetchRequest,
+    kind: ResourceKind,
+    response: &crate::NetworkResponseInfo,
+) {
+    let mut fields = response.headers().values("set-cookie").peekable();
+    if fields.peek().is_none() {
+        return;
+    }
+    let log = |decision| log_cookie_decision(request.request_id(), kind, decision);
+    let Some((storage, key)) = request.storage_context().zip(request.storage_key()) else {
+        log("skipped=missing-storage-key");
+        return;
+    };
+    // AT7 accepts navigations and same-origin document resources. The current
+    // top-level origin is derived anew for each admitted navigation attempt.
+    if key.origin() != key.partition().top_level_origin() {
+        log("skipped=cross-origin");
+        return;
+    }
+    let Some(Ok(source)) = response.response_url() else {
+        return;
+    };
+    if source.url.retrieval_serialization() != request.current_url().retrieval_serialization() {
+        log("skipped=response-url-mismatch");
+        return;
+    }
+    let mut decisions = cookie_debug_enabled().then(Vec::new);
+    {
+        let mut jar = storage.cookie_jar().lock().expect("cookie jar lock");
+        jar.store_response(&key, &source.url, storage.now(), fields, |decision| {
+            if let Some(decisions) = &mut decisions {
+                decisions.push(decision);
+            }
+        });
+    }
+    for decision in decisions.into_iter().flatten() {
+        log_cookie_decision(request.request_id(), kind, format_args!("{decision:?}"));
+    }
 }
 
 /// Observe decoded bytes without changing the normal stream or retaining a
