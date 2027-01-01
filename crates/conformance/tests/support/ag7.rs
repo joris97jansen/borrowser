@@ -332,6 +332,14 @@ pub fn declarations(root: &Path) -> BTreeMap<String, Value> {
                             _ => expected,
                         }
                     }
+                    Some("interaction") => Value::String(
+                        std::fs::read_to_string(
+                            path.parent()
+                                .unwrap()
+                                .join(m["expected"]["path"].as_str().unwrap()),
+                        )
+                        .unwrap(),
+                    ),
                     Some("canvas") => json!({"dom":{"state":"not_requested"},"styles":[],
                         "layout":{"state":"not_requested"},"canvas":{"state":"observed","value":m["expected"]["rgb8"]}}),
                     None => Value::Null,
@@ -479,6 +487,35 @@ pub fn assert_assembly_case(c: &Value, expected: &Value) {
     );
 }
 
+pub fn assert_interaction_case(c: &Value, snapshot: &Value) {
+    let id = c["test_id"].as_str().unwrap();
+    assert!(snapshot.is_string(), "{id}: authored interaction snapshot");
+    assert_eq!(c["family"], "interaction");
+    assert_eq!(c["status"], "incomplete");
+    assert_eq!(c["borrowser_status"], "PASS");
+    assert_eq!(c["coverage"]["chromium"]["state"], "unsupported");
+    assert_eq!(c["fields"], json!([]));
+    for key in [
+        "descriptor",
+        "captures",
+        "projections",
+        "reference_document",
+        "relationships",
+    ] {
+        assert!(c[key].is_null(), "{id}: unexpected phase data in {key}");
+    }
+    assert_eq!(
+        c["borrowser_expectation"],
+        json!({"expected": snapshot, "metadata": "match", "status": "PASS"}),
+        "{id}: authored expectation",
+    );
+    assert_eq!(
+        c["local_observations"],
+        json!({"snapshot": snapshot}),
+        "{id}: observed interaction snapshot",
+    );
+}
+
 pub fn assert_catalogue(
     report: &Value,
     exit: i32,
@@ -529,6 +566,10 @@ pub fn assert_catalogue(
             assert!(c["upstream_assertion"].is_null());
         }
 
+        if !m["interaction"].is_null() && classification == "runnable" {
+            assert_interaction_case(c, &m["authored_expected"]);
+            continue;
+        }
         if !m["images"].is_null() && classification == "runnable" {
             assert_images_case(c, &m["authored_expected"]);
             continue;
