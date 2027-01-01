@@ -1,9 +1,9 @@
 {
   "id": "interaction/submission",
-  "input": "page.html",
   "requires_javascript": false,
   "classification": { "kind": "runnable" },
   "interaction": {
+    "document": "page.html",
     "commands": [
       { "command": "submit", "target": "send" },
       { "command": "focus_next" },

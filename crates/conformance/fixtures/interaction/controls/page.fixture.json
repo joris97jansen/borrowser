@@ -1,9 +1,9 @@
 {
   "id": "interaction/controls",
-  "input": "page.html",
   "requires_javascript": false,
   "classification": { "kind": "runnable" },
   "interaction": {
+    "document": "page.html",
     "commands": [
       { "command": "focus_next" },
       { "command": "edit_text", "target": "query", "value": "a b" },

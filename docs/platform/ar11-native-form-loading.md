@@ -57,10 +57,13 @@ impact. Paint-only work can reuse retained style and layout.
 `make conformance-interaction` runs two AG fixtures through the production
 native command, parser and frame paths. They cover text entry, checkbox and
 radio changes, option selection, sequential focus, validation, an encoded
-GET and replacement HTML. The fixture response is local supplied transport
-evidence. The Browser loopback test independently exercises pointer
-activation, HTTP and the runtime parser. Existing AR8 tests cover CSS
-focus and control-dependent style and paint.
+GET and replacement HTML. Each fixture declares its initial HTML and optional
+replacement HTML inside its `interaction` metadata. The Chromium artifact
+inventory lists static phase inputs.
+
+The fixtures supply local response evidence. The Browser loopback test
+independently exercises pointer activation, HTTP and the runtime parser.
+Existing AR8 tests cover CSS focus and control-dependent style and paint.
 
 Snapshots record the command, changed control/focus rows, pending dirty
 state and work plan, actual frame execution, submission handoff and

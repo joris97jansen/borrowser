@@ -45,6 +45,7 @@ struct FixtureMetadata {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct InteractionMetadata {
+    document: String,
     commands: Vec<serde_json::Value>,
     response: Option<String>,
 }
@@ -896,6 +897,7 @@ fn compile_interaction(
     files: &BTreeSet<String>,
 ) -> Result<(String, String, Vec<String>), String> {
     if metadata.requires_javascript
+        || metadata.input.is_some()
         || metadata.observations.is_some()
         || metadata.addressing.is_some()
         || metadata.networking.is_some()
@@ -924,15 +926,7 @@ fn compile_interaction(
         references.push(p);
         Ok(source)
     };
-    let html = asset(
-        metadata
-            .input
-            .as_deref()
-            .ok_or("interaction HTML required")?,
-        ".html",
-        16 * 1024,
-        false,
-    )?;
+    let html = asset(&case.document, ".html", 16 * 1024, false)?;
     let response = match &case.response {
         Some(name) => format!("Some({})", asset(name, ".html", 16 * 1024, false)?),
         None => "None".into(),
