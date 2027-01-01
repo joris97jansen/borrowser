@@ -10,6 +10,7 @@ mod fetch;
 mod limits;
 mod redirects;
 mod request_adapter;
+mod revalidation;
 mod status;
 mod support;
 mod tls;

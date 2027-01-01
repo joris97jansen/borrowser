@@ -30,6 +30,18 @@ fn redirect_message(
     )
 }
 
+pub(crate) fn log_revalidation(
+    request_id: u64,
+    kind: ResourceKind,
+    decision: impl std::fmt::Display,
+) {
+    let _ = writeln!(
+        std::io::stderr().lock(),
+        "[net][req={request_id}][{}][stage=revalidation] {decision}",
+        kind.as_str(),
+    );
+}
+
 pub(crate) fn log_network_error(
     request_id: u64,
     kind: ResourceKind,

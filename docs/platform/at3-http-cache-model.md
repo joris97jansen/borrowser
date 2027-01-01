@@ -44,9 +44,9 @@ under the same key.
 AT3 established one candidate per exact key. [AT4 freshness and representation
 selection](at4-http-cache-freshness.md) now checks the candidate's `Vary` fields
 and classifies matches by freshness. It also accounts for retained selecting
-request values in the entry limit. AT5 adds conditional revalidation, and
-AT6 connects the store to Fetch and the loaders, including decisions based on
-request headers and replay of delivered representations. Aggregate quotas,
+request values in the entry limit. [AT5](at5-http-cache-revalidation.md) adds
+opt-in conditional revalidation. AT6 connects cache policy and fresh-response
+replay to Fetch and the loaders. Aggregate quotas,
 eviction, clearing, and persistence are AT9 work. AT3 exercises the component
 through deterministic networking tests. Debug output exposes keys, hit or miss,
 and storage rejections using redacted identities and fixed decision labels.

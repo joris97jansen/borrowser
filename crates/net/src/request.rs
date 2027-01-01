@@ -219,6 +219,25 @@ impl FetchRequest {
         self.current_url.retrieval_key()
     }
 
+    /// Fetch adds validators only to the selected HTTP attempt. Public request
+    /// admission remains limited to producer-supplied negotiation fields.
+    pub(crate) fn for_revalidation(
+        &self,
+        etag: Option<&[u8]>,
+        modified: Option<&[u8]>,
+    ) -> Result<Option<Self>, HeaderError> {
+        if etag.is_none() && modified.is_none() {
+            return Ok(None);
+        }
+        let mut request = self.clone();
+        for (name, value) in [("if-none-match", etag), ("if-modified-since", modified)] {
+            if let Some(value) = value {
+                request.headers.append(name, value)?;
+            }
+        }
+        Ok(Some(request))
+    }
+
     /// Derive the next HTTP attempt without changing original correlation or
     /// restoring metadata from an earlier hop. Callers cannot mutate requests.
     pub(crate) fn for_redirect(&self, target: BrowserUrl) -> Result<Self, RequestAdmissionError> {

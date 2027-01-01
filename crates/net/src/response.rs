@@ -103,6 +103,7 @@ struct ResponseFacts {
     reported_response_url: Option<String>,
     response_url: Option<Result<UrlParseOutcome, UrlFailure>>,
     status: Option<HttpStatus>,
+    revalidated: bool,
     headers: HttpHeaders,
     local_content_type: Option<String>,
     content_type: ResponseContentType,
@@ -185,6 +186,7 @@ impl NetworkResponseInfo {
                 reported_response_url,
                 response_url,
                 status,
+                revalidated: false,
                 headers,
                 local_content_type,
                 content_type,
@@ -242,7 +244,29 @@ impl NetworkResponseInfo {
     pub fn status_code(&self) -> Option<u16> {
         self.facts.status.map(HttpStatus::code)
     }
-    /// Admitted producer fields, not a claim of a byte-preserving wire capture.
+    /// This effective representation was supplied by the cache after an HTTP 304.
+    pub fn was_revalidated(&self) -> bool {
+        self.facts.revalidated
+    }
+
+    pub(crate) fn with_revalidated_representation(
+        mut self,
+        status: HttpStatus,
+        headers: HttpHeaders,
+    ) -> Self {
+        debug_assert_eq!(self.status_code(), Some(304));
+        let facts = Arc::make_mut(&mut self.facts);
+        facts.status = Some(status);
+        facts.revalidated = true;
+        facts.content_type = ResponseContentType::extract(&headers);
+        facts.content_disposition = ResponseContentDisposition::extract(&headers);
+        facts.declared_content_length = DeclaredContentLength::extract(&headers);
+        facts.headers = headers;
+        self
+    }
+
+    /// Effective response fields. After validation these include stored
+    /// representation fields and the merged 304 metadata.
     pub fn headers(&self) -> &HttpHeaders {
         &self.facts.headers
     }

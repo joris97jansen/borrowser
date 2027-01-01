@@ -676,8 +676,12 @@ and redacted decisions. AT4 (#1244) adds [explicit freshness, validators,
 and `Vary` matching](platform/at4-http-cache-freshness.md) for
 `Accept` and `Accept-Language` with one representation per partitioned key.
 Heuristic freshness, obsolete HTTP-date formats, leap seconds, `immutable`,
-and stale-serving extensions remain deferred. AT5 covers revalidation,
-and AT6 covers Fetch reuse. Cookie and credential policy remain later AT work.
+and stale-serving extensions remain deferred. AT5 (#1245) adds [opt-in
+conditional Fetch revalidation and bounded 304 updates](platform/at5-http-cache-revalidation.md)
+for one matching stale representation. Cache modes, fresh-hit delivery, and
+automatic cache use in loaders remain AT6 work. General 304 header updating,
+multiple variants, stale-if-error, and background revalidation remain deferred.
+Cookie and credential policy remain later AT work.
 
 AJ4 implementation candidate (#1135):
 
