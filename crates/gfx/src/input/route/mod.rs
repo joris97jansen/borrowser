@@ -7,8 +7,8 @@ mod text_input;
 mod textarea;
 mod types;
 
-pub use types::FormControlHandler;
 pub(crate) use types::FrameInputCtx;
+pub use types::{DocumentFocusHandler, FormControlHandler};
 
 use super::{InteractionState, PageAction};
 use egui::Rect;
@@ -27,7 +27,7 @@ pub(crate) struct FrameInputResult {
 }
 
 pub(crate) fn route_frame_input<S: InputStore + ?Sized, F: FormControlHandler<S>>(
-    ctx: FrameInputCtx<'_, '_, '_, S, F>,
+    ctx: FrameInputCtx<'_, '_, '_, '_, S, F>,
 ) -> FrameInputResult {
     let FrameInputCtx {
         ui,
@@ -42,9 +42,11 @@ pub(crate) fn route_frame_input<S: InputStore + ?Sized, F: FormControlHandler<S>
         input_values,
         form_controls,
         interaction,
+        mut document_focus,
     } = ctx;
 
     let mut request_repaint = false;
+    let focus_before_pointer = interaction.focused_node_id;
 
     refresh_focused_input_rect(interaction, fragment_rects, layout_changed);
     hover::update_hover_and_cursor(hover::HoverCtx {
@@ -70,6 +72,7 @@ pub(crate) fn route_frame_input<S: InputStore + ?Sized, F: FormControlHandler<S>
         input_values,
         form_controls,
         interaction,
+        document_focus.as_deref(),
     );
 
     request_repaint |= pointer::handle_pointer_drag(
@@ -100,23 +103,46 @@ pub(crate) fn route_frame_input<S: InputStore + ?Sized, F: FormControlHandler<S>
         input_values,
         form_controls,
         interaction,
+        document_focus.as_deref(),
     );
     request_repaint |= release.request_repaint;
     let action = release.action;
 
-    if let Some(egui_focus_id) =
-        focus::maintain_egui_focus_bridge(ui, content_rect, origin, layout_root, interaction)
-        && ui.memory(|mem| mem.has_focus(egui_focus_id))
+    if focus_before_pointer != interaction.focused_node_id {
+        if let Some(focus) = &mut document_focus {
+            focus.pointer_focus_changed();
+        }
+        request_repaint = true;
+    }
+
+    let has_tab_stops = document_focus
+        .as_ref()
+        .is_some_and(|focus| focus.has_tab_stops());
+    let consumed_tab = if interaction.accepts_page_keys(ui.ctx()) && ui.input(|input| input.focused)
     {
-        request_repaint |= keyboard::handle_focused_keyboard_input(
+        let (keyboard_repaint, consumed_tab) = keyboard::route_keyboard_input(
             ui,
             layout_root,
             measurer,
             input_values,
             form_controls,
             interaction,
+            document_focus,
         );
-    }
+        request_repaint |= keyboard_repaint;
+        consumed_tab
+    } else {
+        false
+    };
+    focus::maintain_egui_focus_bridge(
+        ui,
+        content_rect,
+        origin,
+        layout_root,
+        interaction,
+        has_tab_stops,
+        consumed_tab,
+    );
 
     FrameInputResult {
         action,

@@ -171,6 +171,7 @@ impl Tab {
                     self.document_load.diagnostics = diagnostics;
                     self.document_load.decode_report = decode_report;
                     self.document_load.parse_status = DocumentParseStatus::Complete;
+                    self.document_input.focus.autofocus_ready = true;
                     let settlement = self.update_loading();
                     self.update_document_progress(settlement);
                     self.poke_redraw();
@@ -454,7 +455,12 @@ impl Tab {
         if document_replaced {
             self.document_input.clear_for_navigation();
         }
+        let old_focus = self.document_input.interaction.focused_node_id;
         let text_presentation_changed = self.page.reconcile_form_controls(&mut self.document_input);
+        self.document_input.focus.invalidate_index();
+        if old_focus != self.document_input.interaction.focused_node_id {
+            self.document_input.focus.reason = Some(crate::focus::FocusReason::Ineligible);
+        }
         self.page.update_visible_text_cache();
         self.dispatch_stylesheets(request_id, styles.fetches);
         self.request_optional_render_work(styles.render_invalidation);

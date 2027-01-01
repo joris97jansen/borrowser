@@ -64,7 +64,7 @@ input, button, textarea {
     display: inline-block;
 }
 
-head, title, meta, link, style, script {
+head, title, meta, link, style, script, datalist, template, [hidden] {
     display: none;
 }
 "#;

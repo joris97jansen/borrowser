@@ -26,7 +26,7 @@ where
                 .href
                 .as_deref()
                 .and_then(|href| resolve_relative_url(base_url, href).map(PageAction::Navigate));
-            interaction.clear_focus();
+            interaction.change_focus(input_values, None);
             ActivationResult {
                 action,
                 request_repaint: false,
@@ -44,14 +44,14 @@ where
             ),
         },
         HitKind::Button => {
-            interaction.clear_focus();
+            interaction.change_focus(input_values, None);
             ActivationResult {
                 action: Some(PageAction::ActivateControl(hit.node_id)),
                 request_repaint: true,
             }
         }
         _ => {
-            interaction.clear_focus();
+            interaction.change_focus(input_values, None);
             ActivationResult {
                 action: None,
                 request_repaint: false,
@@ -71,6 +71,6 @@ pub(super) fn activate_checkable<S: InputStore + ?Sized, F: super::FormControlHa
     let Some(changed) = form_controls.on_checkable_activated(input_values, node, kind) else {
         return false;
     };
-    interaction.set_focus(node, kind, rect);
+    interaction.change_focus(input_values, Some((node, Some(kind), Some(rect))));
     changed
 }

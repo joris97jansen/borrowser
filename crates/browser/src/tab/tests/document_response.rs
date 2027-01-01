@@ -386,11 +386,12 @@ fn aj3_no_content_preserves_actual_document_history_and_artifacts() {
         for refresh in [false, true] {
             let (mut tab, commands) = active_with_markup(b"<!doctype html><base href=\"https://fixture.invalid/frozen/\"><input id=field><p>document</p>");
             let field = super::support::element_id(tab.page.dom.as_deref().unwrap(), "field");
+            let target = tab.focus_target(field).unwrap().unwrap();
+            assert!(tab.focus_element(target).unwrap());
             tab.document_input
                 .input_values
                 .set(field, "PRIVATE_EDIT".into());
             tab.document_input.input_values.select_all(field);
-            tab.document_input.interaction.focused_node_id = Some(field);
             let edited_input =
                 tab.document_input.input_values.get_state(field).map(
                     |(text, caret, selection, x, y)| (text.to_owned(), caret, selection, x, y),

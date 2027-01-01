@@ -19,6 +19,7 @@ mod css;
 mod discovery;
 mod dom_style;
 mod events;
+mod focus;
 mod form_activation;
 mod html;
 mod image;
@@ -98,9 +99,11 @@ pub use addressing_observation::{
     DocumentAddressObservation,
 };
 
+pub use self::focus::FocusTarget;
 pub use self::nav::NavigationError;
 pub use self::state::{HistoryEntry, Tab};
 pub use self::ui::PageFrameStatus;
+pub use crate::focus::FocusDirection;
 pub use dom_style::{inherited_color, page_background};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

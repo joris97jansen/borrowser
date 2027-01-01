@@ -209,6 +209,7 @@ pub(super) fn run_frame<S: InputStore + ?Sized, F: FormControlHandler<S>>(
                 input_values,
                 form_controls,
                 interaction,
+                document_focus: None,
             });
             *action_cell.borrow_mut() = result.action;
         });

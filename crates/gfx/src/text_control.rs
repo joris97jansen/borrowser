@@ -126,13 +126,6 @@ pub(crate) fn set_input_caret_from_viewport_x<S: InputStore + ?Sized>(
     caret
 }
 
-pub(crate) fn consume_focus_nav_keys(i: &mut egui::InputState) {
-    // Prevent egui / other widgets from hijacking these while a DOM input is focused:
-    i.consume_key(egui::Modifiers::NONE, egui::Key::Tab);
-    i.consume_key(egui::Modifiers::SHIFT, egui::Key::Tab);
-    i.consume_key(egui::Modifiers::NONE, egui::Key::Escape);
-}
-
 pub(crate) fn find_layout_box_by_id<'layout, 'dom>(
     root: &'layout LayoutBox<'layout, 'dom>,
     id: Id,

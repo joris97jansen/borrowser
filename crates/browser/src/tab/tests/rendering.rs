@@ -2829,3 +2829,50 @@ fn ar5_input_button_label_publication_refreshes_retained_layout() {
     .unwrap();
     assert!(paints_label(&mut tab, "Restore default values"));
 }
+
+#[test]
+fn ar7_focus_rechecks_checkbox_eligibility_between_press_and_release() {
+    use super::support::{addressing_tab, attributes, element_id, publish_addressing_patches};
+
+    let (mut tab, _) = addressing_tab(
+        "<!doctype html><style>body{margin:0} input{width:24px;height:24px}</style>
+         <div id=group><input id=check type=checkbox></div>",
+    );
+    let dom = tab.page.dom.as_deref().unwrap();
+    let group = element_id(dom, "group");
+    let checkbox = element_id(dom, "check");
+    let ctx = Context::default();
+    aq5_frame(&mut tab, &ctx, aq2_input(800., 600., 1.));
+    let rect = retained_border_box(
+        tab.page.retained_layout_artifact().unwrap().root(),
+        checkbox,
+    )
+    .unwrap();
+    let pos = egui::pos2(rect.x + rect.width * 0.5, rect.y + rect.height * 0.5);
+    let pointer = |pressed| {
+        let mut input = aq2_input(800., 600., 1.);
+        input.events = vec![
+            egui::Event::PointerMoved(pos),
+            egui::Event::PointerButton {
+                pos,
+                pressed,
+                button: egui::PointerButton::Primary,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ];
+        input
+    };
+    aq5_frame(&mut tab, &ctx, pointer(true));
+    assert_eq!(
+        tab.document_input.interaction.focused_node_id,
+        Some(checkbox)
+    );
+    publish_addressing_patches(
+        &mut tab,
+        vec![attributes(group, &[("id", "group"), ("inert", "")])],
+    )
+    .unwrap();
+    aq5_frame(&mut tab, &ctx, pointer(false));
+    assert_eq!(tab.document_input.interaction.focused_node_id, None);
+    assert!(!tab.document_input.input_values.is_checked(checkbox));
+}
