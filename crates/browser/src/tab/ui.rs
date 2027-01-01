@@ -63,6 +63,11 @@ impl Tab {
                     // the returned typed cause is not another lifecycle owner.
                     let _reported_submission = self.activate_link(&href);
                 }
+                crate::view::PageAction::ActivateButton(id) => {
+                    if let Some(target) = self.control_activation_target(id) {
+                        self.activate_control(target);
+                    }
+                }
             }
         }
         Ok(status)

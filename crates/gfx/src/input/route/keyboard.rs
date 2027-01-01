@@ -49,14 +49,7 @@ pub(super) fn handle_focused_keyboard_input<
             height: 0.0,
         });
 
-    ui.input_mut(|i| {
-        consume_focus_nav_keys(i);
-
-        if matches!(focused_kind, Some(HitKind::Checkbox | HitKind::Radio)) {
-            i.consume_key(egui::Modifiers::NONE, Key::Space);
-            i.consume_key(egui::Modifiers::SHIFT, Key::Space);
-        }
-    });
+    ui.input_mut(consume_focus_nav_keys);
 
     // Vertical caret movement can shape text. Never re-enter egui's Context
     // while holding its input lock, even on a nominal cache hit.
@@ -131,70 +124,38 @@ pub(super) fn handle_focused_keyboard_input<
                     }
                 }
             }
-            Some(HitKind::Checkbox) => {
-                if handled_activation {
-                    continue;
-                }
-                match evt {
-                    Event::Text(t) if t == " " => {
-                        handled_activation = true;
-                        non_text_state_changed |= super::actions::activate_checkbox(
-                            input_values,
-                            focus_id,
-                            interaction,
-                            activation_rect,
-                        );
-                    }
-                    Event::Key {
-                        key: Key::Space,
-                        pressed: true,
-                        ..
-                    } => {
-                        handled_activation = true;
-                        non_text_state_changed |= super::actions::activate_checkbox(
-                            input_values,
-                            focus_id,
-                            interaction,
-                            activation_rect,
-                        );
-                    }
-                    _ => {}
-                }
-            }
-            Some(HitKind::Radio) => {
-                if handled_activation {
-                    continue;
-                }
-                match evt {
-                    Event::Text(t) if t == " " => {
-                        handled_activation = true;
-                        non_text_state_changed |= super::actions::activate_radio(
-                            form_controls,
-                            input_values,
-                            focus_id,
-                            interaction,
-                            activation_rect,
-                        );
-                    }
-                    Event::Key {
-                        key: Key::Space,
-                        pressed: true,
-                        ..
-                    } => {
-                        handled_activation = true;
-                        non_text_state_changed |= super::actions::activate_radio(
-                            form_controls,
-                            input_values,
-                            focus_id,
-                            interaction,
-                            activation_rect,
-                        );
-                    }
-                    _ => {}
+            Some(kind @ (HitKind::Checkbox | HitKind::Radio)) => {
+                let space = matches!(evt, Event::Text(text) if text == " ")
+                    || matches!(
+                        evt,
+                        Event::Key {
+                            key: Key::Space,
+                            ..
+                        }
+                    );
+                if space && !handled_activation {
+                    handled_activation = true;
+                    non_text_state_changed |= super::actions::activate_checkable(
+                        form_controls,
+                        input_values,
+                        focus_id,
+                        kind,
+                        interaction,
+                        activation_rect,
+                    );
                 }
             }
             _ => {}
         }
+    }
+
+    // egui removes consumed key events from the input list. Let the control
+    // see them before preventing other widgets from handling Space.
+    if matches!(focused_kind, Some(HitKind::Checkbox | HitKind::Radio)) {
+        ui.input_mut(|i| {
+            i.consume_key(egui::Modifiers::NONE, Key::Space);
+            i.consume_key(egui::Modifiers::SHIFT, Key::Space);
+        });
     }
 
     let changed = value_changed || caret_or_selection_changed || non_text_state_changed;

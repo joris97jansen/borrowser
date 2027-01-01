@@ -513,6 +513,7 @@ impl PageState {
             Some(&self.form_controls),
             |id| input.interaction.retire_control(id),
         );
+        controls.reconcile_option_picks(&mut input.option_picks);
         self.form_controls = controls;
         value_changed || old_focus != input.interaction.focused_node_id
     }

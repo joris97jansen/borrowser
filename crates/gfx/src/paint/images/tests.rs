@@ -1459,11 +1459,16 @@ impl crate::input::FormControlHandler<input_core::InputValueStore> for Provider 
         unreachable!()
     }
 
-    fn on_radio_clicked(
+    fn accepts_control_press(&self, _: Id) -> bool {
+        unreachable!()
+    }
+
+    fn on_checkable_activated(
         &self,
         _: &mut input_core::InputValueStore,
-        _: input_core::InputId,
-    ) -> bool {
+        _: Id,
+        _: layout::HitKind,
+    ) -> Option<bool> {
         unreachable!()
     }
 }

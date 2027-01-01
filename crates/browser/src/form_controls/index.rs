@@ -1,6 +1,7 @@
-use gfx::input::{FormControlHandler, InputValueStore, from_input_id, to_input_id};
-use html::internal::{FormControl, FormElement, Id};
-use input_core::{InputId, InputStore, InputValueStore as CoreInputValueStore, TextEditCommand};
+use gfx::input::{FormControlHandler, InputValueStore, to_input_id};
+use html::internal::{ControlKind, FormControl, FormElement, Id, InputKind};
+use input_core::{InputValueStore as CoreInputValueStore, TextEditCommand};
+use layout::HitKind;
 use std::{
     collections::HashMap,
     fmt::{self, Write},
@@ -9,10 +10,15 @@ use std::{
 
 #[derive(Clone, Default)]
 pub struct FormControlIndex {
-    pub(super) radio: RadioGroupIndex,
+    pub(super) radio: Arc<RadioGroupIndex>,
     pub(super) elements: Arc<Vec<FormElement>>,
     pub(super) controls: Arc<Vec<FormControl>>,
-    pub(super) text_by_id: Arc<HashMap<Id, usize>>,
+    pub(super) by_id: Arc<HashMap<Id, IndexedControl>>,
+}
+
+pub(super) struct IndexedControl {
+    pub(super) position: usize,
+    pub(super) owner: Option<Id>,
 }
 
 impl fmt::Debug for FormControlIndex {
@@ -27,11 +33,39 @@ impl fmt::Debug for FormControlIndex {
 
 impl FormControlIndex {
     pub(crate) fn text_control(&self, id: Id) -> Option<&FormControl> {
-        self.text_by_id.get(&id).map(|&index| &self.controls[index])
+        self.control(id).filter(|control| control.is_text_control())
+    }
+
+    pub(crate) fn control(&self, id: Id) -> Option<&FormControl> {
+        self.by_id
+            .get(&id)
+            .map(|entry| &self.controls[entry.position])
     }
 
     pub fn click_radio(&self, store: &mut InputValueStore, radio_id: Id) -> bool {
-        self.radio.click(store, radio_id)
+        self.activate_checkable(store.inner_mut(), radio_id, HitKind::Radio)
+            .unwrap_or(false)
+    }
+
+    pub(super) fn activate_checkable(
+        &self,
+        store: &mut CoreInputValueStore,
+        id: Id,
+        kind: HitKind,
+    ) -> Option<bool> {
+        let control = self.control(id)?;
+        if control.disabled {
+            return None;
+        }
+        match (control.kind, kind) {
+            (ControlKind::Input(InputKind::Checkbox), HitKind::Checkbox) => {
+                Some(store.toggle_checked(to_input_id(id)))
+            }
+            (ControlKind::Input(InputKind::Radio), HitKind::Radio) => {
+                Some(self.radio.select(store, id))
+            }
+            _ => None,
+        }
     }
 
     pub(crate) fn ownership_debug_snapshot(&self, max_rows: usize) -> String {
@@ -51,14 +85,6 @@ impl FormControlIndex {
         snapshot.push('}');
         snapshot
     }
-
-    pub(super) fn register_radio(
-        &mut self,
-        key: Option<RadioGroupKey>,
-        radio_id: Id,
-    ) -> Option<usize> {
-        key.map(|key| self.radio.register(key, radio_id))
-    }
 }
 
 impl FormControlHandler<CoreInputValueStore> for FormControlIndex {
@@ -76,9 +102,17 @@ impl FormControlHandler<CoreInputValueStore> for FormControlIndex {
         self.edit_text(store, id, command).unwrap_or(false)
     }
 
-    fn on_radio_clicked(&self, store: &mut CoreInputValueStore, radio_id: InputId) -> bool {
-        // Convert InputId to html::internal::Id for group lookup, then use InputId for store operations
-        self.radio.click_with_core(store, radio_id)
+    fn accepts_control_press(&self, id: Id) -> bool {
+        self.control(id).is_some_and(|control| !control.disabled)
+    }
+
+    fn on_checkable_activated(
+        &self,
+        store: &mut CoreInputValueStore,
+        id: Id,
+        kind: HitKind,
+    ) -> Option<bool> {
+        self.activate_checkable(store, id, kind)
     }
 }
 
@@ -88,84 +122,57 @@ pub(super) struct RadioGroupKey {
     pub(super) name: String,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Debug, Default)]
 pub(super) struct RadioGroupIndex {
     group_by_key: HashMap<RadioGroupKey, usize>,
     group_by_radio: HashMap<Id, usize>,
-    groups: Vec<Vec<Id>>,
+    groups: Vec<RadioGroup>,
+}
+
+#[derive(Debug, Default)]
+struct RadioGroup {
+    members: Vec<Id>,
+    default_checked: Option<Id>,
 }
 
 impl RadioGroupIndex {
-    fn ensure_group_id(&mut self, key: RadioGroupKey) -> usize {
-        if let Some(id) = self.group_by_key.get(&key) {
-            return *id;
+    /// Each radio is registered once while visiting the committed tree in order.
+    pub(super) fn register(
+        &mut self,
+        key: RadioGroupKey,
+        radio_id: Id,
+        default_checked: bool,
+    ) -> usize {
+        let group_id = *self.group_by_key.entry(key).or_insert_with(|| {
+            let group_id = self.groups.len();
+            self.groups.push(RadioGroup::default());
+            group_id
+        });
+        self.group_by_radio.insert(radio_id, group_id);
+        let group = &mut self.groups[group_id];
+        group.members.push(radio_id);
+        if default_checked {
+            group.default_checked = Some(radio_id);
         }
-
-        let id = self.groups.len();
-        self.groups.push(Vec::new());
-        self.group_by_key.insert(key, id);
-        id
-    }
-
-    pub(super) fn register(&mut self, key: RadioGroupKey, radio_id: Id) -> usize {
-        let group_id = self.ensure_group_id(key);
-        self.add_radio_to_group(group_id, radio_id);
         group_id
     }
 
-    fn add_radio_to_group(&mut self, group_id: usize, radio_id: Id) {
-        // Map the radio -> group (last write wins). If the radio was previously in a different
-        // group, remove it there so stale membership vectors cannot desync toggling behavior.
-        let prev = self.group_by_radio.insert(radio_id, group_id);
-
-        if let Some(old_group) = prev.filter(|old| *old != group_id)
-            && let Some(old_members) = self.groups.get_mut(old_group)
-        {
-            old_members.retain(|&id| id != radio_id);
-        }
-
-        // Only push into members list the first time we see this radio in this group.
-        if prev != Some(group_id)
-            && let Some(members) = self.groups.get_mut(group_id)
-        {
-            members.push(radio_id);
-        }
+    pub(super) fn default_checked(&self, id: Id, authored: bool) -> bool {
+        self.group_by_radio.get(&id).map_or(authored, |&group| {
+            self.groups[group].default_checked == Some(id)
+        })
     }
 
-    pub(super) fn click(&self, store: &mut InputValueStore, radio_id: Id) -> bool {
-        let Some(group_id) = self.group_by_radio.get(&radio_id).copied() else {
-            return store.set_checked(radio_id, true);
-        };
-
-        let Some(members) = self.groups.get(group_id) else {
-            return store.set_checked(radio_id, true);
-        };
-
-        let mut changed = false;
-        for &id in members {
-            changed |= store.set_checked(id, id == radio_id);
-        }
-        changed
-    }
-
-    /// Version of `click` that works with `InputStore` trait and `InputId`.
-    ///
-    /// Converts `InputId` to `html::internal::Id` for group lookup, then uses the
-    /// `InputStore` trait methods with `InputId` for store operations.
-    pub(super) fn click_with_core<S: InputStore>(&self, store: &mut S, radio_id: InputId) -> bool {
-        let html_id = from_input_id(radio_id);
-        let Some(group_id) = self.group_by_radio.get(&html_id).copied() else {
-            return store.set_checked(radio_id, true);
-        };
-
-        let Some(members) = self.groups.get(group_id) else {
-            return store.set_checked(radio_id, true);
-        };
-
-        let mut changed = false;
-        for &id in members {
-            let member_input_id = to_input_id(id);
-            changed |= store.set_checked(member_input_id, id == html_id);
+    fn select(&self, store: &mut CoreInputValueStore, id: Id) -> bool {
+        let mut changed = store.set_checked(to_input_id(id), true);
+        if let Some(&group) = self.group_by_radio.get(&id) {
+            for &peer in &self.groups[group].members {
+                let input = to_input_id(peer);
+                if peer != id && store.is_checked(input) {
+                    store.set_reconciled_checked(input, false);
+                    changed = true;
+                }
+            }
         }
         changed
     }

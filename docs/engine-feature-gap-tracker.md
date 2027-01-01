@@ -2479,7 +2479,7 @@ have their own AR scope.
 checks and selections from the committed HTML tree. Current editable values
 and checkedness use the document input store. Diagnostics show their state
 with authored names and values redacted. Fieldset disabled propagation,
-constraint validation, reset and submission remain later AR work. Recognized input types
+constraint validation, and submission remain later AR work. Recognized input types
 outside the supported subset are represented without live values.
 
 ## AR4 native text control editing (#1220)
@@ -2491,6 +2491,16 @@ text is masked in Paint, and textarea supports multiline values. Full
 selection APIs, grapheme-aware editing, IME, clipboard, spellcheck, undo,
 DOM events, input-specific affordances and textarea submission wrapping
 remain deferred.
+
+## AR5 native control activation (#1221)
+
+[AR5](platform/ar5-native-control-activation.md) adds checkbox and radio
+activation, single-select option picking, button classification, and reset
+of supported owned controls. Live results reach control diagnostics and
+retained paint invalidation. Multiple-select interaction, select picker and
+customizable select presentation, command and popover actions, fieldset
+disabledness, focus navigation, CSS state selectors, validation, submission
+and DOM events remain deferred.
 
 ## AQ2 rendering environment (#1207)
 

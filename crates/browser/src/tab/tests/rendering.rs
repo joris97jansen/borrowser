@@ -1978,8 +1978,7 @@ fn al3_text_mutations_rebuild_then_reuse_normalized_frames() {
 fn al9_normal_flow_repaints_current_geometry_and_reuses_no_op_frames() {
     use super::support::{element_id, publish_addressing_patches};
     use crate::rendering::RetainedLayoutArtifactAction;
-    use html::{DomPatch, PatchKey, internal::Id};
-    use layout::RetainedBoxView;
+    use html::{DomPatch, PatchKey};
 
     #[derive(Debug, PartialEq)]
     struct Painted {
@@ -1987,13 +1986,6 @@ fn al9_normal_flow_repaints_current_geometry_and_reuses_no_op_frames() {
         images: Vec<egui::Rect>,
         following: egui::Rect,
         snapshot: String,
-    }
-
-    fn border_box(node: RetainedBoxView<'_>, id: Id) -> Option<layout::Rectangle> {
-        if node.direct_node_id() == Some(id) {
-            return node.border_box();
-        }
-        node.children().find_map(|child| border_box(child, id))
     }
 
     let mut tab = tab_with_render_document(include_str!(
@@ -2018,7 +2010,7 @@ fn al9_normal_flow_repaints_current_geometry_and_reuses_no_op_frames() {
             .try_into()
             .expect("single following block fill");
         let layout = tab.page.retained_layout_artifact().unwrap();
-        let rect = border_box(layout.root(), following).unwrap();
+        let rect = retained_border_box(layout.root(), following).unwrap();
         assert_eq!(
             following_shape,
             egui::Rect::from_min_size(
@@ -2593,4 +2585,142 @@ fn ar4_attribute_publication_refreshes_retained_text_control_presentation() {
             .triggered_entry_points
             .contains(&RenderInvalidationEntryPoint::InputStateChanged)
     );
+}
+
+fn retained_border_box(
+    node: layout::RetainedBoxView<'_>,
+    id: html::internal::Id,
+) -> Option<layout::Rectangle> {
+    if node.direct_node_id() == Some(id) {
+        return node.border_box();
+    }
+    node.children()
+        .find_map(|child| retained_border_box(child, id))
+}
+
+#[test]
+fn ar5_pointer_and_keyboard_activation_reach_retained_control_paint() {
+    use super::support::element_id;
+
+    let mut tab = aq5_settled_document(
+        "<!doctype html><style>body{margin:0} input[type=checkbox]{width:24px;height:24px}</style>
+         <form><div><input id=disabled type=checkbox disabled></div>
+         <div><input id=check type=checkbox></div>
+         <input type=reset value='Restore controls'></form>",
+    );
+    let dom = tab.page.dom.as_deref().unwrap();
+    let checkbox = element_id(dom, "check");
+    let disabled = element_id(dom, "disabled");
+    let ctx = Context::default();
+    let input = || aq2_input(800., 600., 1.);
+    let first = aq5_frame(&mut tab, &ctx, input());
+    let layout = tab.page.retained_layout_artifact().unwrap();
+    let center = |id| {
+        let rect = retained_border_box(layout.root(), id).unwrap();
+        egui::pos2(rect.x + rect.width * 0.5, rect.y + rect.height * 0.5)
+    };
+    let disabled_pos = center(disabled);
+    let checkbox_pos = center(checkbox);
+    let reset_pos = first
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::Shape::Text(text) if text.galley.text() == "Restore controls" => {
+                Some(text.visual_bounding_rect().center())
+            }
+            _ => None,
+        })
+        .expect("input reset is painted with its authored label");
+    let click = |tab: &mut Tab, pos| {
+        let mut clicked = input();
+        clicked.events.push(egui::Event::PointerMoved(pos));
+        clicked
+            .events
+            .extend([true, false].map(|pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            }));
+        aq5_frame(tab, &ctx, clicked);
+    };
+    let marks = |output: &egui::FullOutput| {
+        output
+            .shapes
+            .iter()
+            .filter(|shape| matches!(shape.shape, egui::Shape::LineSegment { .. }))
+            .count()
+    };
+
+    click(&mut tab, disabled_pos);
+    assert!(!tab.document_input.input_values.is_checked(disabled));
+    assert_ne!(
+        tab.document_input.interaction.focused_node_id,
+        Some(disabled)
+    );
+    assert!(tab.pending_render_work.is_empty());
+
+    click(&mut tab, checkbox_pos);
+    assert!(tab.document_input.input_values.is_checked(checkbox));
+    assert!(tab.pending_render_work.requests().iter().any(|request| {
+        request.entry_point() == RenderInvalidationEntryPoint::InputStateChanged
+    }));
+    let toggled = aq5_frame(&mut tab, &ctx, input());
+    assert_eq!(marks(&toggled), marks(&first) + 2);
+    let trace = tab.last_render_trace.as_ref().unwrap();
+    assert_eq!(
+        trace.layout.kind,
+        RenderPhaseExecutionKind::MaterializedFromRetainedArtifacts
+    );
+    assert_eq!(
+        trace.paint.direct_triggers,
+        vec![RenderRebuildTrigger::InputStateChanged]
+    );
+
+    let mut space = input();
+    space.events.extend(aq5_keys(egui::Key::Space, false));
+    aq5_frame(&mut tab, &ctx, space.clone());
+    assert!(!tab.document_input.input_values.is_checked(checkbox));
+    aq5_frame(&mut tab, &ctx, space);
+    assert!(tab.document_input.input_values.is_checked(checkbox));
+
+    click(&mut tab, reset_pos);
+    assert!(!tab.document_input.input_values.is_checked(checkbox));
+    let reset = aq5_frame(&mut tab, &ctx, input());
+    assert_eq!(marks(&reset), marks(&first));
+}
+
+#[test]
+fn ar5_input_button_label_publication_refreshes_retained_layout() {
+    use super::support::{addressing_tab, attributes, element_id, publish_addressing_patches};
+
+    let (mut tab, _) =
+        addressing_tab("<!doctype html><input id=reset type=reset value='Restore controls'>");
+    let reset_button = element_id(tab.page.dom.as_deref().unwrap(), "reset");
+    let ctx = Context::default();
+    let paints_label = |tab: &mut Tab, label| {
+        aq5_frame(tab, &ctx, aq2_input(800., 600., 1.))
+            .shapes
+            .iter()
+            .any(|shape| {
+                matches!(
+                    &shape.shape, egui::Shape::Text(text) if text.galley.text() == label
+                )
+            })
+    };
+    assert!(paints_label(&mut tab, "Restore controls"));
+
+    publish_addressing_patches(
+        &mut tab,
+        vec![attributes(
+            reset_button,
+            &[
+                ("id", "reset"),
+                ("type", "reset"),
+                ("value", "Restore default values"),
+            ],
+        )],
+    )
+    .unwrap();
+    assert!(paints_label(&mut tab, "Restore default values"));
 }
