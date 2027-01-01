@@ -1,0 +1,52 @@
+version: 3
+layout-inline-items
+context=b3 source=dom(9) items=7
+  box=b4 source=dom(10) text bytes=1 source-bytes=2..3 size=16px transform=uppercase shaping=ScalarMapping white-space=normal normalization=text original="a" processed="A"
+  box=b4 source=dom(10) space source-bytes=3..4 white-space=normal normalization=collapsed wrap=true original=" " processed=" "
+  box=b5 source=dom(11) box-start
+  box=b6 source=dom(12) text bytes=3 source-bytes=0..3 size=16px transform=uppercase shaping=DeferredUnicode white-space=normal normalization=text original="b\u{301}" processed="B\u{301}"
+  box=b5 source=dom(11) box-end
+  box=b7 source=dom(13) space source-bytes=0..1 white-space=normal normalization=collapsed wrap=true original=" " processed=" "
+  box=b7 source=dom(13) text bytes=2 source-bytes=2..4 size=16px transform=uppercase shaping=ScalarMapping white-space=normal normalization=text original="ß" processed="SS"
+context=b8 source=dom(15) items=7
+  box=b9 source=dom(16) text bytes=1 source-bytes=0..1 size=16px transform=none shaping=ScalarMapping white-space=pre normalization=text original="A" processed="A"
+  box=b9 source=dom(16) text bytes=1 source-bytes=1..2 size=16px transform=none shaping=ScalarMapping white-space=pre normalization=preserved original=" " processed=" "
+  box=b9 source=dom(16) text bytes=1 source-bytes=2..3 size=16px transform=none shaping=ScalarMapping white-space=pre normalization=text original="A" processed="A"
+  box=b9 source=dom(16) text bytes=1 source-bytes=3..4 size=16px transform=none shaping=ScalarMapping white-space=pre normalization=preserved original=" " processed=" "
+  box=b9 source=dom(16) text bytes=1 source-bytes=4..5 size=16px transform=none shaping=ScalarMapping white-space=pre normalization=text original="A" processed="A"
+  box=b9 source=dom(16) forced-break source-bytes=5..6 white-space=pre normalization=segment-break original="\n" processed="\n"
+  box=b9 source=dom(16) text bytes=1 source-bytes=6..7 size=16px transform=none shaping=ScalarMapping white-space=pre normalization=text original="B" processed="B"
+context=b10 source=dom(18) items=7
+  box=b11 source=dom(19) text bytes=1 source-bytes=0..1 size=16px transform=none shaping=ScalarMapping white-space=pre-wrap normalization=text original="A" processed="A"
+  box=b11 source=dom(19) text bytes=1 source-bytes=1..2 size=16px transform=none shaping=ScalarMapping white-space=pre-wrap normalization=preserved original=" " processed=" "
+  box=b11 source=dom(19) text bytes=1 source-bytes=2..3 size=16px transform=none shaping=ScalarMapping white-space=pre-wrap normalization=text original="A" processed="A"
+  box=b11 source=dom(19) text bytes=1 source-bytes=3..4 size=16px transform=none shaping=ScalarMapping white-space=pre-wrap normalization=preserved original=" " processed=" "
+  box=b11 source=dom(19) text bytes=1 source-bytes=4..5 size=16px transform=none shaping=ScalarMapping white-space=pre-wrap normalization=text original="A" processed="A"
+  box=b11 source=dom(19) forced-break source-bytes=5..6 white-space=pre-wrap normalization=segment-break original="\n" processed="\n"
+  box=b11 source=dom(19) text bytes=1 source-bytes=6..7 size=16px transform=none shaping=ScalarMapping white-space=pre-wrap normalization=text original="B" processed="B"
+context=b12 source=dom(21) items=5
+  box=b13 source=dom(22) text bytes=1 source-bytes=0..1 size=16px transform=none shaping=ScalarMapping white-space=pre-line normalization=text original="A" processed="A"
+  box=b13 source=dom(22) space source-bytes=1..2 white-space=pre-line normalization=collapsed wrap=true original=" " processed=" "
+  box=b13 source=dom(22) text bytes=1 source-bytes=4..5 size=16px transform=none shaping=ScalarMapping white-space=pre-line normalization=text original="B" processed="B"
+  box=b13 source=dom(22) forced-break source-bytes=5..6 white-space=pre-line normalization=segment-break original="\n" processed="\n"
+  box=b13 source=dom(22) text bytes=1 source-bytes=7..8 size=16px transform=none shaping=ScalarMapping white-space=pre-line normalization=text original="C" processed="C"
+
+version: 1
+layout-inline-breaks
+context=b3
+  possible token=3 byte=0 kind=collapsed-space
+  possible token=6 byte=0 kind=collapsed-space
+context=b8
+  possible token=5 byte=0 kind=forced
+  selected line=0 token=5 byte=0 kind=forced
+context=b10
+  possible token=2 byte=0 kind=preserved-space
+  possible token=4 byte=0 kind=preserved-space
+  possible token=5 byte=0 kind=forced
+  selected line=0 token=2 byte=0 kind=preserved-space
+  selected line=1 token=4 byte=0 kind=preserved-space
+  selected line=2 token=5 byte=0 kind=forced
+context=b12
+  possible token=2 byte=0 kind=collapsed-space
+  possible token=3 byte=0 kind=forced
+  selected line=0 token=3 byte=0 kind=forced

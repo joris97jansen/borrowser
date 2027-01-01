@@ -347,7 +347,8 @@ Major missing families remain:
     support is part of the issue scope
 - fonts and text: [AM2 property foundation](css/am2-typography-property-foundation.md)
   defines inherited computed font, line-height, whitespace, wrapping, alignment
-  and transform inputs, plus the non-inherited underline subset.
+  and transform inputs. See the [AM typography closeout](rendering/am10-typography-closeout.md)
+  for the delivered document subset and regression coverage.
   - deferred font CSS includes the `font` shorthand and system font shorthand
     keywords, relative and keyword font sizes, relative font weights,
     explicit oblique angles, font stretch and variant longhands, and
@@ -2657,3 +2658,27 @@ The [AL closeout](rendering/al10-normal-flow-layout-closeout.md) links the
 block and inline contracts, Layout snapshots and AG fixtures, and identifies
 where subsequent milestones extend the foundation. The
 [Layout gaps](#layout) track the outstanding features and edge cases.
+
+## AM10 typography closeout (#1171)
+
+The [AM closeout](rendering/am10-typography-closeout.md) links the font,
+whitespace, wrapping, alignment and decoration contracts, the Layout/Paint
+handoff, and the four AG typography fixtures. The AG projections cover
+computed font sizes and selected colors. Local regressions cover exact block
+geometry, face matching and metrics, text processing, line fitting, placement
+and semantic painting.
+
+- Font acquisition and rasterization still need web font loading, host font
+  discovery, full glyph and cluster fallback, variable and color font
+  support, and a desktop handoff that measures and paints the same resolved
+  face and glyph positions.
+- International typography still needs full OpenType shaping, a HarfBuzz or
+  equivalent integration, bidi, vertical writing modes, ruby, advanced
+  Unicode and language-tailored line breaking, dictionary segmentation,
+  hyphenation and full justification.
+- Text decorations still have the propagation, stroke styles and skip-ink
+  gaps listed under [CSS property coverage](#css-property-coverage). The supported origins and Paint operations
+  are specified in the [AM9 decoration contract](rendering/am9-text-decoration.md).
+- Document text selection, contenteditable and other document editing, IME
+  for document editing, and accessibility text navigation still need
+  source-to-cluster, caret and interaction contracts.

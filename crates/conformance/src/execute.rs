@@ -202,11 +202,14 @@ pub(crate) fn publish_document(
     Ok(())
 }
 
-pub(crate) fn execute_fixture(
-    html: &[u8],
-    request: crate::projection::ObservationRequest,
-) -> Result<crate::projection::BorrowserCapture, HarnessError> {
-    crate::projection::validate_request(request)?;
+struct LoadedFixture {
+    tab: Tab,
+    commands: Receiver<CoreCommand>,
+    parser: Sender<CoreCommand>,
+    request_id: core_types::RequestId,
+}
+
+fn load_fixture(html: &[u8]) -> Result<LoadedFixture, HarnessError> {
     let (commands, command_rx) = mpsc::channel();
     let (parser, parser_rx) = mpsc::channel();
     let (events, event_rx) = mpsc::channel();
@@ -226,6 +229,15 @@ pub(crate) fn execute_fixture(
     publish_document(&mut tab, html, response, request_id, &event_rx, |_| {
         forward_commands(&command_rx, &parser)
     })?;
+    Ok(LoadedFixture {
+        tab,
+        commands: command_rx,
+        parser,
+        request_id,
+    })
+}
+
+fn fixture_frame_inputs() -> (egui::Context, RawInput) {
     let ctx = egui::Context::default();
     ctx.set_zoom_factor(1.0);
     let mut input = RawInput {
@@ -238,20 +250,45 @@ pub(crate) fn execute_fixture(
         .get_mut(&egui::ViewportId::ROOT)
         .expect("root viewport")
         .native_pixels_per_point = Some(1.0);
+    (ctx, input)
+}
+
+pub(crate) fn observe_fixture<T>(
+    html: &[u8],
+    inspect: impl FnOnce(
+        &browser::tab::CompletedPageFrame<'_>,
+        &egui::Context,
+    ) -> Result<T, HarnessError>,
+) -> Result<T, HarnessError> {
+    let mut page = load_fixture(html)?;
+    let (ctx, input) = fixture_frame_inputs();
+    let frame = page
+        .tab
+        .render_observed_frame(&ctx, input)
+        .map_err(|e| HarnessError::new("render.observation", format!("{e:?}")))?;
+    let observation = inspect(&frame, &ctx)?;
+    drop(frame);
+    forward_commands(&page.commands, &page.parser)?;
+    Ok(observation)
+}
+
+pub(crate) fn execute_fixture(
+    html: &[u8],
+    request: crate::projection::ObservationRequest,
+) -> Result<crate::projection::BorrowserCapture, HarnessError> {
+    crate::projection::validate_request(request)?;
     if request.needs_frame() {
-        let frame = tab
-            .render_observed_frame(&ctx, input)
-            .map_err(|e| HarnessError::new("render.observation", format!("{e:?}")))?;
-        let owned = crate::projection::from_frame(&frame, request)?;
-        drop(frame);
-        forward_commands(&command_rx, &parser)?;
-        return Ok(owned);
+        return observe_fixture(html, |frame, _| {
+            crate::projection::from_frame(frame, request)
+        });
     }
+    let mut page = load_fixture(html)?;
+    let (ctx, input) = fixture_frame_inputs();
     ctx.begin_pass(input);
-    let frame = tab.ui_content(&ctx);
+    let frame = page.tab.ui_content(&ctx);
     let output = ctx.end_pass();
-    forward_commands(&command_rx, &parser)?;
-    if tab.active_document_request_id() != Some(request_id) {
+    forward_commands(&page.commands, &page.parser)?;
+    if page.tab.active_document_request_id() != Some(page.request_id) {
         return Err(HarnessError::new(
             "execution.navigation",
             "navigation changed during rendering",

@@ -293,3 +293,68 @@ fn extreme_font_sizes_keep_metrics_and_normal_line_height_bounded() {
     assert_eq!(extracted.descent, limit);
     assert_eq!(extracted.underline_position, -limit);
 }
+
+#[test]
+fn am10_computed_font_selection_and_measurement_snapshot() {
+    use std::fmt::Write as _;
+    use text::fonts::{FontRequest, font_selection_debug_snapshot};
+
+    let parsed = html::parse_document(
+        include_bytes!("../../conformance/fixtures/typography/font-selection.html"),
+        html::HtmlParseOptions::default(),
+    )
+    .unwrap();
+    let styled = css::build_style_tree_with_stylesheets(
+        &parsed.document,
+        css::SelectorMatchingEnvironment::new(parsed.document_mode),
+        &[],
+    )
+    .unwrap();
+    let mut substitute = test_face(2, FontStyle::Oblique, 500.0);
+    substitute.family = "Fixture Mono".into();
+    let mut heavier = test_face(3, FontStyle::Normal, 700.0);
+    heavier.family = "Fixture Mono".into();
+    let fonts = FontCatalog::with_face_data(
+        [
+            (
+                test_face(1, FontStyle::Normal, 400.0),
+                Some(FontFaceData::parse(FONT.to_vec(), 0).unwrap()),
+            ),
+            (substitute, None),
+            (heavier, None),
+        ],
+        [
+            (GenericFontFamily::SansSerif, "Test Metrics".into()),
+            (GenericFontFamily::Monospace, "Fixture Mono".into()),
+        ],
+    )
+    .unwrap();
+    fn find<'a, 'dom>(
+        node: &'a css::StyledNode<'dom>,
+        id: &str,
+    ) -> Option<&'a css::StyledNode<'dom>> {
+        if node.node.attr("id") == Some(id) {
+            return Some(node);
+        }
+        node.children.iter().find_map(|child| find(child, id))
+    }
+
+    let mut snapshot = String::new();
+    for id in ["named", "generic", "default"] {
+        let node = find(&styled, id).expect("fixture text host");
+        let [html::Node::Text { text, .. }] = node.node.children().unwrap() else {
+            panic!("expected one text node for #{id}");
+        };
+        let style = &node.style;
+        writeln!(snapshot, "#{id} {text:?}").unwrap();
+        snapshot.push_str(&font_selection_debug_snapshot(
+            FontRequest::from(style),
+            &fonts,
+        ));
+        snapshot.push_str(&text_measurement_debug_snapshot(&fonts, style, text));
+    }
+    assert_eq!(
+        snapshot,
+        include_str!("../../conformance/fixtures/typography/font-selection.snap")
+    );
+}

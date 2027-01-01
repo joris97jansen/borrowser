@@ -1,0 +1,22 @@
+{
+  "dom": { "state": "not_requested" },
+  "styles": [
+    {
+      "target": "named",
+      "property": "font-size",
+      "value": { "state": "observed", "value": { "state": "present", "value": { "kind": "css_px", "value": 20.0 } } }
+    },
+    {
+      "target": "generic",
+      "property": "font-size",
+      "value": { "state": "observed", "value": { "state": "present", "value": { "kind": "css_px", "value": 10.0 } } }
+    },
+    {
+      "target": "default",
+      "property": "font-size",
+      "value": { "state": "observed", "value": { "state": "present", "value": { "kind": "css_px", "value": 10.0 } } }
+    }
+  ],
+  "layout": { "state": "not_requested" },
+  "canvas": { "state": "not_requested" }
+}

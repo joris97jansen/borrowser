@@ -235,12 +235,16 @@ fn aj10_suite_inventory_and_fresh_process_snapshots() {
         "layout/float-clear-paint",
         "layout/grid-sizing",
         "layout/positioning-paint",
+        "typography/alignment-decoration",
+        "typography/font-selection",
+        "typography/whitespace",
+        "typography/wrapping",
     ] {
         let expected = format!("PASS {id}");
         assert!(output.lines().any(|line| line == expected), "{output}");
     }
     assert!(output.ends_with(
-        "SUMMARY PASS=75 FAIL=0 XFAIL=0 XPASS=0 UNSUPPORTED=6 SKIP=0 ERROR=0 INCOMPLETE=2\n"
+        "SUMMARY PASS=79 FAIL=0 XFAIL=0 XPASS=0 UNSUPPORTED=6 SKIP=0 ERROR=0 INCOMPLETE=2\n"
     ));
 }
 

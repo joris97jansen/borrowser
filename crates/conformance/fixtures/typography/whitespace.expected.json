@@ -1,0 +1,27 @@
+{
+  "dom": { "state": "not_requested" },
+  "styles": [
+    {
+      "target": "normal",
+      "property": "font-size",
+      "value": { "state": "observed", "value": { "state": "present", "value": { "kind": "css_px", "value": 16.0 } } }
+    },
+    {
+      "target": "pre",
+      "property": "font-size",
+      "value": { "state": "observed", "value": { "state": "present", "value": { "kind": "css_px", "value": 16.0 } } }
+    },
+    {
+      "target": "pre-wrap",
+      "property": "font-size",
+      "value": { "state": "observed", "value": { "state": "present", "value": { "kind": "css_px", "value": 16.0 } } }
+    },
+    {
+      "target": "pre-line",
+      "property": "font-size",
+      "value": { "state": "observed", "value": { "state": "present", "value": { "kind": "css_px", "value": 16.0 } } }
+    }
+  ],
+  "layout": { "state": "not_requested" },
+  "canvas": { "state": "not_requested" }
+}

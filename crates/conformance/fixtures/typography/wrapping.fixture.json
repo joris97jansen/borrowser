@@ -1,0 +1,17 @@
+{
+  "id": "typography/wrapping",
+  "input": "wrapping.html",
+  "requires_javascript": false,
+  "classification": { "kind": "runnable" },
+  "observations": {
+    "styles": [
+      { "target": "ordinary", "property": "font-size", "selection": { "kind": "compare" } },
+      { "target": "overflow", "property": "font-size", "selection": { "kind": "compare" } },
+      { "target": "anywhere", "property": "font-size", "selection": { "kind": "compare" } },
+      { "target": "break-word", "property": "font-size", "selection": { "kind": "compare" } },
+      { "target": "break-all", "property": "font-size", "selection": { "kind": "compare" } }
+    ]
+  },
+  "expectation": { "kind": "match" },
+  "expected": { "kind": "projection", "path": "wrapping.expected.json" }
+}
