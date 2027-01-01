@@ -2,8 +2,9 @@ use addressing::{BrowserUrl, ResourceAddress, ResourceKind as Purpose};
 use core_types::ResourceKind as Route;
 use net::{
     FetchRequest, HttpHeaders, HttpStatus, NetEvent, NetworkErrorKind, RequestAdmissionError,
-    RequestMethod,
+    RequestMethod, StorageMode, StorageProfileId, StorageRequestContext, StorageSession,
     fake::{FakeFixtureError, FakeNetwork, FakeNetworkBuilder, FakeResponse},
+    http_cache::{CacheLookup, CacheStorageDecision, CacheTimes, HttpCache, HttpCacheKey},
 };
 use std::sync::{
     Arc,
@@ -13,6 +14,49 @@ use std::sync::{
 use std::time::{Duration, Instant};
 
 const URL: &str = "https://fixture.invalid/data";
+
+#[test]
+fn http_cache_stores_a_completed_fetch_representation() {
+    let session = StorageSession::with_fixed_clock(
+        StorageProfileId(1),
+        StorageMode::Ephemeral,
+        std::time::UNIX_EPOCH,
+    );
+    let context = session.capture();
+    let request = request(URL, Route::Html, 1)
+        .with_storage_context(context.clone(), StorageRequestContext::TopLevelNavigation);
+    let network = network(URL, reply(200, b"completed fetch".to_vec()));
+    let events = collect(&network, request.clone(), Route::Html, CancelAt::Never);
+    let body = events
+        .iter()
+        .filter_map(|event| match event {
+            NetEvent::Chunk { chunk, .. } => Some(chunk.as_slice()),
+            _ => None,
+        })
+        .flatten()
+        .copied()
+        .collect::<Vec<_>>();
+    let key = HttpCacheKey::for_request(&request).unwrap();
+    let mut cache = HttpCache::default();
+    assert_eq!(
+        cache.store(
+            key.clone(),
+            request.headers(),
+            events.last().unwrap(),
+            &body,
+            CacheTimes {
+                stored_at: context.now(),
+                response_time: None
+            },
+        ),
+        CacheStorageDecision::Stored
+    );
+    let CacheLookup::Hit(entry) = cache.lookup(&key) else {
+        panic!("completed Fetch response should be present");
+    };
+    assert_eq!(entry.body(), b"completed fetch");
+    assert_eq!(entry.response_url().as_str(), URL);
+}
 
 #[test]
 fn ai8_fake_length_outcomes_do_not_claim_http_framing() {
