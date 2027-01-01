@@ -37,16 +37,14 @@ An entry carries the response status, admitted header fields, delivered body,
 final URL, explicit stored time, optional response time, and byte counts.
 Delivered bytes follow the AI completion contract. Stored `Content-Encoding`
 and `Content-Length` fields remain facts about the acquired response. The
-entry exposes raw ETag, Last-Modified and Vary field occurrences in order.
-The response headers retain Cache-Control, Date, Age and Expires for future
-freshness calculation. The store replaces a previous entry only after a new
-entry qualifies under the same key.
+entry exposes raw ETag, Last-Modified, Vary, and freshness field occurrences in
+order. The store replaces a previous entry only after a new entry qualifies
+under the same key.
 
-A typed hit reports the presence of one candidate for an exact key. Fetch
-reuse requires the separate selection and validation rules in
-[RFC 9111 §§4–4.1](https://www.rfc-editor.org/rfc/rfc9111.html#section-4).
-AT4 adds age and freshness calculation, validator interpretation, and
-`Vary` matching including `Vary: *`. AT5 adds conditional revalidation, and
+AT3 established one candidate per exact key. [AT4 freshness and representation
+selection](at4-http-cache-freshness.md) now checks the candidate's `Vary` fields
+and classifies matches by freshness. It also accounts for retained selecting
+request values in the entry limit. AT5 adds conditional revalidation, and
 AT6 connects the store to Fetch and the loaders, including decisions based on
 request headers and replay of delivered representations. Aggregate quotas,
 eviction, clearing, and persistence are AT9 work. AT3 exercises the component

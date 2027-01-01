@@ -1,6 +1,5 @@
-//! Partitioned storage for completed HTTP representations. Lookup reports
-//! presence in the store. Fetch will decide reuse after freshness and variant
-//! selection are implemented.
+//! Partitioned storage, variant selection and freshness for completed HTTP
+//! representations. Fetch owns the decision to reuse or revalidate a match.
 
 use std::{collections::HashMap, fmt, time::SystemTime};
 
@@ -8,11 +7,20 @@ use addressing::{BrowserUrl, ResourceIdentityKey};
 
 use crate::{
     FetchRequest, HttpHeaders, HttpStatus, NetEvent, RequestMethod, StorageKey,
-    headers::split_header_value,
+    headers::is_token_byte,
 };
 
+mod http_date;
+mod metadata;
 #[cfg(test)]
 mod tests;
+
+use http_date::parse_http_date;
+pub use metadata::{
+    CacheControl, CacheField, CacheFreshness, FreshnessLifetime, FreshnessMetadata, FreshnessState,
+    StaleReason,
+};
+use metadata::{singleton, valid_etag};
 
 pub const MAX_CACHE_BODY_BYTES: usize = 2 * 1024 * 1024;
 pub const MAX_CACHE_ENTRY_BYTES: usize = MAX_CACHE_BODY_BYTES + 32 * 1024;
@@ -100,6 +108,7 @@ impl HttpCacheKey {
 pub struct CacheTimes {
     pub stored_at: SystemTime,
     pub response_time: Option<SystemTime>,
+    pub request_time: Option<SystemTime>,
 }
 
 /// Logical bytes retained for the body and the full representation.
@@ -117,6 +126,10 @@ pub enum CacheStorageRejection {
     RequestNoStore,
     ResponseNoStore,
     PrivateResponse,
+    MalformedCacheControl,
+    VaryStar,
+    UnsupportedVaryField,
+    MalformedVary,
     SetCookie,
     PartialRepresentation,
     InvalidResponseUrl,
@@ -134,8 +147,18 @@ pub enum CacheStorageDecision {
 
 #[derive(Debug)]
 pub enum CacheLookup<'a> {
-    Hit(HttpCacheEntry<'a>),
-    Miss,
+    Hit {
+        entry: HttpCacheEntry<'a>,
+        freshness: CacheFreshness,
+        vary_fields_matched: usize,
+    },
+    Miss(CacheMissReason),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CacheMissReason {
+    NoEntry,
+    VaryMismatch { field: &'static str },
 }
 
 #[derive(Default)]
@@ -144,10 +167,26 @@ pub struct HttpCache {
 }
 
 impl HttpCache {
-    pub fn lookup(&self, key: &HttpCacheKey) -> CacheLookup<'_> {
-        match self.entries.get_key_value(key) {
-            Some((key, response)) => CacheLookup::Hit(HttpCacheEntry { key, response }),
-            None => CacheLookup::Miss,
+    pub fn lookup(
+        &self,
+        key: &HttpCacheKey,
+        request_headers: &HttpHeaders,
+        now: SystemTime,
+    ) -> CacheLookup<'_> {
+        let Some((key, response)) = self.entries.get_key_value(key) else {
+            return CacheLookup::Miss(CacheMissReason::NoEntry);
+        };
+        if let Some(field) = response
+            .vary
+            .iter()
+            .find(|field| !field.matches(request_headers))
+        {
+            return CacheLookup::Miss(CacheMissReason::VaryMismatch { field: field.name });
+        }
+        CacheLookup::Hit {
+            entry: HttpCacheEntry { key, response },
+            freshness: response.freshness.evaluate(response.times, now),
+            vary_fields_matched: response.vary.len(),
         }
     }
 
@@ -177,7 +216,10 @@ struct StoredResponse {
     body: Box<[u8]>,
     response_url: BrowserUrl,
     times: CacheTimes,
-    requires_revalidation: bool,
+    freshness: FreshnessMetadata,
+    has_etag: bool,
+    last_modified: Option<SystemTime>,
+    vary: Vec<VaryField>,
     size: CacheEntrySize,
 }
 
@@ -206,21 +248,20 @@ impl StoredResponse {
         if request_headers.values("authorization").next().is_some() {
             return Err(Authorization);
         }
-        if cache_directives(request_headers).any(|name| name.eq_ignore_ascii_case(b"no-store")) {
+        let (request_control, malformed_request_control) = CacheControl::parse(request_headers);
+        if request_control.no_store {
             return Err(RequestNoStore);
         }
         let headers = response.headers();
-        let mut private = false;
-        let mut requires_revalidation = false;
-        for name in cache_directives(headers) {
-            if name.eq_ignore_ascii_case(b"no-store") {
-                return Err(ResponseNoStore);
-            }
-            private |= name.eq_ignore_ascii_case(b"private");
-            requires_revalidation |= name.eq_ignore_ascii_case(b"no-cache");
+        let (control, malformed_control) = CacheControl::parse(headers);
+        if control.no_store {
+            return Err(ResponseNoStore);
         }
-        if private {
+        if control.private {
             return Err(PrivateResponse);
+        }
+        if malformed_request_control || malformed_control {
+            return Err(MalformedCacheControl);
         }
         if headers.values("set-cookie").next().is_some() {
             return Err(SetCookie);
@@ -240,13 +281,32 @@ impl StoredResponse {
         if body.len() > MAX_CACHE_BODY_BYTES {
             return Err(BodyTooLarge);
         }
-        let entry_bytes = (key.key_bytes + headers.byte_count() + body.len())
+        let vary_names = vary_names(headers)?;
+        let vary_bytes: usize = vary_names
+            .iter()
+            .flat_map(|&name| {
+                request_headers
+                    .values(name)
+                    .map(move |value| name.len() + value.trim_ascii().len() + 4)
+            })
+            .sum();
+        let entry_bytes = (key.key_bytes + headers.byte_count() + body.len() + vary_bytes)
             .checked_add(response_url.as_str().len())
             .filter(|&bytes| bytes <= MAX_CACHE_ENTRY_BYTES)
             .ok_or(EntryTooLarge)?;
         if response_url.retrieval_serialization() != key.request_url.as_str() {
             return Err(ResponseUrlMismatch);
         }
+        let vary = vary_names
+            .into_iter()
+            .map(|name| VaryField {
+                name,
+                values: request_headers
+                    .values(name)
+                    .map(|value| value.trim_ascii().into())
+                    .collect(),
+            })
+            .collect();
 
         Ok(Self {
             status,
@@ -254,7 +314,13 @@ impl StoredResponse {
             body: body.into(),
             response_url: response_url.clone(),
             times,
-            requires_revalidation,
+            freshness: FreshnessMetadata::parse(headers, control),
+            has_etag: singleton(headers, "etag", valid_etag) == CacheField::Value(()),
+            last_modified: match singleton(headers, "last-modified", parse_http_date) {
+                CacheField::Value(time) => Some(time),
+                _ => None,
+            },
+            vary,
             size: CacheEntrySize {
                 body_bytes: body.len(),
                 entry_bytes,
@@ -263,12 +329,46 @@ impl StoredResponse {
     }
 }
 
-fn cache_directives(headers: &HttpHeaders) -> impl Iterator<Item = &[u8]> {
-    headers
-        .values("cache-control")
-        .flat_map(split_header_value)
-        .filter_map(|member| member.split(|&byte| byte == b'=').next())
-        .map(<[u8]>::trim_ascii_end)
+fn vary_names(headers: &HttpHeaders) -> Result<Vec<&'static str>, CacheStorageRejection> {
+    use CacheStorageRejection::*;
+
+    let mut names = Vec::new();
+    for member in headers
+        .values("vary")
+        .flat_map(|value| value.split(|&byte| byte == b','))
+        .map(<[u8]>::trim_ascii)
+        .filter(|member| !member.is_empty())
+    {
+        let name = if member.eq_ignore_ascii_case(b"accept") {
+            "accept"
+        } else if member.eq_ignore_ascii_case(b"accept-language") {
+            "accept-language"
+        } else if member == b"*" {
+            return Err(VaryStar);
+        } else if member.iter().copied().all(is_token_byte) {
+            return Err(UnsupportedVaryField);
+        } else {
+            return Err(MalformedVary);
+        };
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    Ok(names)
+}
+
+struct VaryField {
+    name: &'static str,
+    values: Vec<Box<[u8]>>,
+}
+
+impl VaryField {
+    fn matches(&self, headers: &HttpHeaders) -> bool {
+        self.values
+            .iter()
+            .map(AsRef::as_ref)
+            .eq(headers.values(self.name).map(<[u8]>::trim_ascii))
+    }
 }
 
 /// An entry borrows its complete key and stored representation from the cache.
@@ -321,10 +421,29 @@ impl HttpCacheEntry<'_> {
         self.headers().values("vary")
     }
 
-    /// Records response `no-cache`. Raw freshness fields remain in the headers
-    /// for the later age and freshness policy.
+    pub fn freshness_metadata(&self) -> FreshnessMetadata {
+        self.response.freshness
+    }
+
+    /// Validated entity tag, including the weak prefix when present.
+    pub fn etag(&self) -> Option<&[u8]> {
+        self.response
+            .has_etag
+            .then(|| self.etag_fields().next().map(<[u8]>::trim_ascii))
+            .flatten()
+    }
+
+    /// Parsed modification time and its original validator value (without OWS).
+    pub fn last_modified(&self) -> Option<(SystemTime, &[u8])> {
+        Some((
+            self.response.last_modified?,
+            self.last_modified_fields().next()?.trim_ascii(),
+        ))
+    }
+
+    /// Records response `no-cache`. See lookup freshness for other stale cases.
     pub fn requires_revalidation(&self) -> bool {
-        self.response.requires_revalidation
+        self.response.freshness.cache_control.no_cache
     }
 }
 

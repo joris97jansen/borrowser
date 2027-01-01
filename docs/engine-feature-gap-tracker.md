@@ -672,9 +672,12 @@ UI and web storage APIs are still deferred.
 
 AT3 (#1243) adds [typed HTTP cache storage and lookup](platform/at3-http-cache-model.md)
 for completed GET 200 responses with partitioned keys, per-entry byte limits,
-and redacted decisions. Freshness and `Vary` matching fall under AT4,
-revalidation under AT5, and Fetch reuse under AT6. Cookie and credential
-policy remain later AT work.
+and redacted decisions. AT4 (#1244) adds [explicit freshness, validators,
+and `Vary` matching](platform/at4-http-cache-freshness.md) for
+`Accept` and `Accept-Language` with one representation per partitioned key.
+Heuristic freshness, obsolete HTTP-date formats, leap seconds, `immutable`,
+and stale-serving extensions remain deferred. AT5 covers revalidation,
+and AT6 covers Fetch reuse. Cookie and credential policy remain later AT work.
 
 AJ4 implementation candidate (#1135):
 
