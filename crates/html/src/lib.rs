@@ -120,7 +120,9 @@ pub use crate::types::{ElementNode, Node, ProcessingInstructionNode};
 #[cfg(feature = "internal-api")]
 pub mod internal {
     pub use super::forms::{
-        FormElement, FormElementKind, FormOwnership, UnsupportedFormElement, discover_form_elements,
+        ButtonKind, ControlKind, ControlValue, FormControl, FormElement, FormElementKind,
+        FormOwnership, InputKind, OptionValue, UnsupportedFormElement, discover_form_elements,
+        discover_forms_and_controls,
     };
     #[cfg(feature = "html5")]
     pub use super::html5::shared::{HtmlDecodeReport, Utf8DecodeCounts};

@@ -151,34 +151,16 @@ pub(crate) fn classify_replaced_kind(node: &Node) -> Option<ReplacedKind> {
                 return None;
             }
             let name = element.name();
-            let attributes = element.attributes();
             if name.eq_ignore_ascii_case("img") || element.expanded_name().is_html("video") {
                 return Some(ReplacedKind::Img);
             }
 
             if name.eq_ignore_ascii_case("input") {
-                // Phase 1: basic <input> replaced controls.
-                let mut ty: Option<&str> = None;
-                for attribute in attributes {
-                    if attribute.namespace() == html::AttributeNamespace::None
-                        && attribute.local_name().eq_ignore_ascii_case("type")
-                    {
-                        ty = Some(str::trim(attribute.value())).filter(|s| !s.is_empty());
-                        break;
-                    }
-                }
-
-                match ty {
-                    None => return Some(ReplacedKind::InputText),
-                    Some(t) if t.eq_ignore_ascii_case("text") => {
-                        return Some(ReplacedKind::InputText);
-                    }
-                    Some(t) if t.eq_ignore_ascii_case("checkbox") => {
-                        return Some(ReplacedKind::InputCheckbox);
-                    }
-                    Some(t) if t.eq_ignore_ascii_case("radio") => {
-                        return Some(ReplacedKind::InputRadio);
-                    }
+                use html::internal::InputKind;
+                match InputKind::from_type_attribute(node.attr("type")) {
+                    InputKind::Text => return Some(ReplacedKind::InputText),
+                    InputKind::Checkbox => return Some(ReplacedKind::InputCheckbox),
+                    InputKind::Radio => return Some(ReplacedKind::InputRadio),
                     _ => {}
                 }
             }

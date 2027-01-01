@@ -5,10 +5,13 @@
 /// Internal state for a single input element.
 ///
 /// This is not exposed publicly; it is managed by [`InputValueStore`](crate::InputValueStore).
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub(crate) struct InputState {
     /// The current text value.
     pub value: String,
+
+    /// Whether a value assignment or actual text edit has occurred.
+    pub dirty_value: bool,
 
     /// Monotonic revision counter, incremented on any text change.
     /// Useful for cache invalidation.
@@ -16,6 +19,9 @@ pub(crate) struct InputState {
 
     /// For checkbox/radio inputs: whether the control is checked.
     pub checked: bool,
+
+    /// Whether a checked state was assigned through the interaction store.
+    pub dirty_checked: bool,
 
     /// Caret position as a byte index into `value` (always on a UTF-8 char boundary).
     pub caret: usize,
@@ -36,8 +42,10 @@ impl Default for InputState {
     fn default() -> Self {
         Self {
             value: String::new(),
+            dirty_value: false,
             value_rev: 0,
             checked: false,
+            dirty_checked: false,
             caret: 0,
             selection_anchor: None,
             scroll_x: 0.0,

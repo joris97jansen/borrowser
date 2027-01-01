@@ -6,7 +6,7 @@
 
 use crate::id::InputId;
 use crate::state::InputState;
-use std::collections::HashMap;
+use std::{collections::HashMap, fmt};
 
 mod access;
 mod caret;
@@ -48,9 +48,18 @@ use state_utils::{clamp_state, clear_selection};
 ///
 /// assert_eq!(store.get(id), Some("Hello World"));
 /// ```
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub struct InputValueStore {
     pub(super) values: HashMap<InputId, InputState>,
+}
+
+impl fmt::Debug for InputValueStore {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("InputValueStore")
+            .field("entry_count", &self.values.len())
+            .finish_non_exhaustive()
+    }
 }
 
 impl InputValueStore {

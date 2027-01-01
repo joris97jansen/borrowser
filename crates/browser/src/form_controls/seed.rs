@@ -1,188 +1,110 @@
-use super::dom::{
-    InputControlType, attr, collect_text, has_attr, input_control_type, normalize_textarea_newlines,
-};
 use super::index::{FormControlIndex, RadioGroupKey};
-use gfx::input::InputValueStore;
+use gfx::input::{InputValueStore, to_input_id};
 use html::{
     Node,
-    internal::{FormElementKind, Id, discover_form_elements},
+    internal::{ControlKind, ControlValue, Id, InputKind, discover_forms_and_controls},
 };
-use std::collections::HashMap;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum RadioGroupSelection {
-    Locked(Id),
-    Seeded(Id),
-}
+use std::collections::{HashMap, hash_map::Entry};
 
 pub fn seed_input_state_from_dom(store: &mut InputValueStore, dom: &Node) -> FormControlIndex {
-    let mut index = FormControlIndex::default();
-    let mut radio_groups: HashMap<usize, RadioGroupSelection> = HashMap::new();
-    let mut elements = Vec::new();
+    reconcile_input_state_from_dom(store, dom, None, |_| {})
+}
 
-    for (node, element) in discover_form_elements(dom) {
-        match element.kind {
-            FormElementKind::Input => handle_input(
-                store,
-                node,
-                element.ownership.owner(),
-                &mut index,
-                &mut radio_groups,
-            ),
-            FormElementKind::Textarea => {
-                handle_textarea(store, node, node.children().unwrap_or_default());
-            }
-            _ => {}
+pub(crate) fn reconcile_input_state_from_dom(
+    store: &mut InputValueStore,
+    dom: &Node,
+    previous: Option<&FormControlIndex>,
+    mut retire_target: impl FnMut(Id),
+) -> FormControlIndex {
+    let (elements, controls) = discover_forms_and_controls(dom);
+    let mut index = FormControlIndex::default();
+    let mut radio_groups = HashMap::new();
+    let mut previous_kinds: HashMap<_, _> = previous
+        .into_iter()
+        .flat_map(|index| index.controls.iter())
+        .map(|control| (control.node, control.kind))
+        .collect();
+    let mut listed = elements.iter();
+
+    for control in &controls {
+        let id = control.node;
+        if previous_kinds
+            .remove(&id)
+            .is_some_and(|kind| kind != control.kind)
+        {
+            store.inner_mut().remove(to_input_id(id));
+            retire_target(id);
         }
-        elements.push(element);
+        if let Some(initial) = control.initial_editable_value() {
+            store
+                .inner_mut()
+                .reconcile_default_value(to_input_id(id), &initial);
+        }
+        if let ControlValue::DefaultOn {
+            default_checked, ..
+        } = control.value
+        {
+            let input_id = to_input_id(id);
+            // Standalone seeding accepts prepopulated state without an earlier publication.
+            let preserve =
+                store.inner().is_checked_dirty(input_id) || (previous.is_none() && store.has(id));
+            if !preserve {
+                store
+                    .inner_mut()
+                    .set_reconciled_checked(input_id, default_checked);
+            }
+            if control.kind == ControlKind::Input(InputKind::Radio) {
+                let owner = listed
+                    .find(|element| element.node == id)
+                    .and_then(|element| element.ownership.owner());
+                let key = control
+                    .name
+                    .as_ref()
+                    .filter(|name| !name.is_empty())
+                    .map(|name| RadioGroupKey {
+                        owner,
+                        name: name.clone(),
+                    });
+                let group_id = index.register_radio(key, id);
+                if let Some(group) = group_id
+                    && store.is_checked(id)
+                {
+                    reconcile_radio_selection(store, radio_groups.entry(group), id, preserve);
+                }
+            }
+        }
+    }
+    for id in previous_kinds.into_keys() {
+        store.inner_mut().remove(to_input_id(id));
+        retire_target(id);
     }
     index.elements = elements.into();
+    index.controls = controls.into();
     index
 }
 
-fn handle_input(
+fn reconcile_radio_selection(
     store: &mut InputValueStore,
-    node: &Node,
-    owner: Option<Id>,
-    index: &mut FormControlIndex,
-    radio_groups: &mut HashMap<usize, RadioGroupSelection>,
+    entry: Entry<'_, usize, (Id, bool)>,
+    id: Id,
+    preserve: bool,
 ) {
-    let id = node.id();
-    let already_present = store.has(id);
-
-    match input_control_type(node) {
-        InputControlType::Text => {
-            if already_present {
-                return;
-            }
-            let initial = value_attr(node).unwrap_or("").to_string();
-            store.ensure_initial(id, initial);
+    match entry {
+        Entry::Vacant(entry) => {
+            entry.insert((id, preserve));
         }
-
-        InputControlType::Checkbox => {
-            if already_present {
-                return;
-            }
-            store.ensure_initial_checked(id, checked_attr(node));
-        }
-
-        InputControlType::Radio => {
-            handle_radio(store, node, owner, already_present, index, radio_groups)
-        }
-
-        InputControlType::Other => {}
-    }
-}
-
-fn handle_radio(
-    store: &mut InputValueStore,
-    node: &Node,
-    owner: Option<Id>,
-    already_present: bool,
-    index: &mut FormControlIndex,
-    radio_groups: &mut HashMap<usize, RadioGroupSelection>,
-) {
-    let id = node.id();
-    let group_id = index.register_radio(radio_group_key(node, owner), id);
-
-    if already_present {
-        let wants_checked = store.is_checked(id);
-        apply_radio_selection_policy(store, radio_groups, group_id, id, wants_checked, true);
-        return;
-    }
-
-    let wants_checked = checked_attr(node);
-    store.ensure_initial_checked(id, wants_checked);
-
-    apply_radio_selection_policy(store, radio_groups, group_id, id, wants_checked, false);
-}
-
-fn handle_textarea(store: &mut InputValueStore, node: &Node, children: &[Node]) {
-    let id = node.id();
-    if store.has(id) {
-        return;
-    }
-
-    let mut initial = String::new();
-    collect_text(children, &mut initial);
-    // Parser-defined initial-LF suppression belongs to HTML tree construction.
-    // Runtime seeding only preserves the supplied DOM text while performing
-    // independent newline-representation normalization.
-    let initial = normalize_textarea_newlines(&initial);
-
-    store.ensure_initial(id, initial);
-}
-
-fn radio_group_key(node: &Node, owner: Option<Id>) -> Option<RadioGroupKey> {
-    let name = attr(node, "name")?;
-    if name.is_empty() {
-        return None;
-    }
-    Some(RadioGroupKey {
-        owner,
-        name: name.to_string(),
-    })
-}
-
-fn apply_radio_selection_policy(
-    store: &mut InputValueStore,
-    radio_groups: &mut HashMap<usize, RadioGroupSelection>,
-    group_id: Option<usize>,
-    radio_id: Id,
-    wants_checked: bool,
-    already_present: bool,
-) {
-    let Some(group_id) = group_id else {
-        return;
-    };
-
-    if already_present {
-        if !wants_checked {
-            return;
-        }
-
-        match radio_groups.get(&group_id).copied() {
-            Some(RadioGroupSelection::Seeded(prev)) => {
-                // User state wins over HTML default selection.
-                store.set_checked(prev, false);
-                radio_groups.insert(group_id, RadioGroupSelection::Locked(radio_id));
-            }
-            Some(RadioGroupSelection::Locked(prev)) => {
-                // Keep the first observed locked selection to maintain exclusivity.
-                if prev != radio_id {
-                    store.set_checked(radio_id, false);
-                }
-            }
-            None => {
-                radio_groups.insert(group_id, RadioGroupSelection::Locked(radio_id));
-            }
-        }
-        return;
-    }
-
-    match radio_groups.get(&group_id).copied() {
-        Some(RadioGroupSelection::Locked(_)) => {
-            // Preserve existing (user) group selection over HTML defaults.
-            store.set_checked(radio_id, false);
-        }
-        Some(RadioGroupSelection::Seeded(prev)) => {
-            if wants_checked {
-                store.set_checked(prev, false);
-                radio_groups.insert(group_id, RadioGroupSelection::Seeded(radio_id));
-            }
-        }
-        None => {
-            if wants_checked {
-                radio_groups.insert(group_id, RadioGroupSelection::Seeded(radio_id));
-            }
+        Entry::Occupied(mut entry) => {
+            let (selected, locked) = *entry.get();
+            // Live selection wins over defaults. Among defaults, the last authored check wins.
+            let unchecked = if locked {
+                id
+            } else {
+                entry.insert((id, preserve));
+                selected
+            };
+            store
+                .inner_mut()
+                .set_reconciled_checked(to_input_id(unchecked), false);
         }
     }
-}
-
-fn value_attr(node: &Node) -> Option<&str> {
-    attr(node, "value")
-}
-
-fn checked_attr(node: &Node) -> bool {
-    has_attr(node, "checked")
 }

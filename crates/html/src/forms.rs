@@ -2,6 +2,13 @@ use std::collections::HashMap;
 
 use crate::{ElementNamespace, Node, types::Id};
 
+mod controls;
+use controls::OptionScope;
+pub use controls::{
+    ButtonKind, ControlKind, ControlValue, FormControl, InputKind, OptionValue,
+    discover_forms_and_controls,
+};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FormElementKind {
     Form,
@@ -96,13 +103,13 @@ pub struct FormElement {
 /// ordinary tree used for ID lookup. Parser-only associations that are absent
 /// from the materialized tree cannot be recovered here.
 pub fn discover_form_elements(root: &Node) -> impl Iterator<Item = (&Node, FormElement)> {
+    discovered_elements(root).map(|(node, element, _)| (node, element))
+}
+
+fn discovered_elements(root: &Node) -> impl Iterator<Item = (&Node, FormElement, OptionScope)> {
     let mut id_targets = None;
-    ordinary_tree(root).filter_map(move |(node, ancestor_form)| {
-        let element = node.element()?;
-        if element.namespace() != ElementNamespace::Html {
-            return None;
-        }
-        let kind = FormElementKind::from_html_name(element.name())?;
+    ordinary_tree(root).filter_map(move |(node, ancestor_form, option_scope)| {
+        let kind = FormElementKind::from_html_name(html_name(node)?)?;
         let ownership = if kind.is_supported_listed() {
             match node.attr("form") {
                 None => ancestor_form.map_or(FormOwnership::NoAncestor, FormOwnership::Ancestor),
@@ -125,17 +132,18 @@ pub fn discover_form_elements(root: &Node) -> impl Iterator<Item = (&Node, FormE
         Some((
             node,
             FormElement {
-                node: element.id(),
+                node: node.id(),
                 kind,
                 ownership,
             },
+            option_scope,
         ))
     })
 }
 
 fn first_id_targets(root: &Node) -> HashMap<&str, Option<Id>> {
     let mut targets = HashMap::new();
-    for (node, _) in ordinary_tree(root) {
+    for (node, _, _) in ordinary_tree(root) {
         if let Some(id) = node.attr("id").filter(|id| !id.is_empty()) {
             // A foreign or non-form element can block a later form with this ID.
             targets.entry(id).or_insert_with(|| html_form_id(node));
@@ -144,21 +152,30 @@ fn first_id_targets(root: &Node) -> HashMap<&str, Option<Id>> {
     targets
 }
 
-fn html_form_id(node: &Node) -> Option<Id> {
+fn html_name(node: &Node) -> Option<&str> {
     let element = node.element()?;
-    (element.namespace() == ElementNamespace::Html && element.name() == "form")
-        .then(|| element.id())
+    (element.namespace() == ElementNamespace::Html).then(|| element.name())
 }
 
-fn ordinary_tree(root: &Node) -> impl Iterator<Item = (&Node, Option<Id>)> {
-    let mut pending = vec![(root, None)];
+fn html_form_id(node: &Node) -> Option<Id> {
+    (html_name(node) == Some("form")).then(|| node.id())
+}
+
+fn ordinary_tree(root: &Node) -> impl Iterator<Item = (&Node, Option<Id>, OptionScope)> {
+    let mut pending = vec![(root, None, OptionScope::default())];
     std::iter::from_fn(move || {
-        let (node, ancestor_form) = pending.pop()?;
+        let (node, ancestor_form, option_scope) = pending.pop()?;
         if let Some(children) = node.children() {
             let child_form = html_form_id(node).or(ancestor_form);
-            pending.extend(children.iter().rev().map(|child| (child, child_form)));
+            let child_scope = option_scope.for_children(node);
+            pending.extend(
+                children
+                    .iter()
+                    .rev()
+                    .map(|child| (child, child_form, child_scope)),
+            );
         }
-        Some((node, ancestor_form))
+        Some((node, ancestor_form, option_scope))
     })
 }
 

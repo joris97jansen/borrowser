@@ -29,6 +29,16 @@ impl TextareaState {
         self.preferred_x = None;
     }
 
+    pub(crate) fn retire_control(&mut self, id: Id) {
+        if self
+            .layout_cache
+            .as_ref()
+            .is_some_and(|cache| cache.input_id == id)
+        {
+            self.layout_cache = None;
+        }
+    }
+
     pub(crate) fn clear_for_navigation(&mut self) {
         self.layout_cache = None;
         self.preferred_x = None;

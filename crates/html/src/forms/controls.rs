@@ -1,0 +1,482 @@
+use std::{borrow::Cow, collections::HashMap, fmt};
+
+use super::{FormElement, FormElementKind, discovered_elements, html_name};
+use crate::{Node, types::Id};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InputKind {
+    Text,
+    Search,
+    Tel,
+    Url,
+    Email,
+    Password,
+    Number,
+    Checkbox,
+    Radio,
+    Hidden,
+    Button(ButtonKind),
+    /// A recognized HTML input state outside the supported subset.
+    Unsupported,
+}
+
+impl InputKind {
+    pub fn from_type_attribute(value: Option<&str>) -> Self {
+        const TYPES: &[(&str, InputKind)] = &[
+            ("search", InputKind::Search),
+            ("tel", InputKind::Tel),
+            ("url", InputKind::Url),
+            ("email", InputKind::Email),
+            ("password", InputKind::Password),
+            ("number", InputKind::Number),
+            ("checkbox", InputKind::Checkbox),
+            ("radio", InputKind::Radio),
+            ("hidden", InputKind::Hidden),
+            ("submit", InputKind::Button(ButtonKind::Submit)),
+            ("reset", InputKind::Button(ButtonKind::Reset)),
+            ("button", InputKind::Button(ButtonKind::Button)),
+        ];
+        const UNSUPPORTED: &[&str] = &[
+            "date",
+            "month",
+            "week",
+            "time",
+            "datetime-local",
+            "range",
+            "color",
+            "file",
+            "image",
+        ];
+        let Some(value) = value else {
+            return Self::Text;
+        };
+        if let Some((_, kind)) = TYPES
+            .iter()
+            .find(|(name, _)| value.eq_ignore_ascii_case(name))
+        {
+            return *kind;
+        }
+        if UNSUPPORTED
+            .iter()
+            .any(|name| value.eq_ignore_ascii_case(name))
+        {
+            return Self::Unsupported;
+        }
+        // Missing and invalid keywords, including padded keywords, use Text.
+        Self::Text
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ButtonKind {
+    Submit,
+    Reset,
+    Button,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ControlKind {
+    Input(InputKind),
+    Textarea,
+    Button(ButtonKind),
+    Select,
+    Option,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct FormControl {
+    pub node: Id,
+    pub kind: ControlKind,
+    pub name: Option<String>,
+    pub disabled: bool,
+    pub readonly: bool,
+    pub required: bool,
+    pub value: ControlValue,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub enum ControlValue {
+    /// HTML value mode. The runtime keeps the separately sanitized live value.
+    Editable {
+        default: String,
+        multiple: bool,
+    },
+    /// Attribute-reflected value or button value, with no separate dirty value.
+    Default(String),
+    /// Input default/on mode. The runtime keeps the live checkedness.
+    DefaultOn {
+        value: String,
+        default_checked: bool,
+    },
+    /// The select's values are its associated options with live selectedness.
+    Select {
+        multiple: bool,
+    },
+    Option {
+        select: Option<Id>,
+        value: OptionValue,
+        default_selected: bool,
+        selected: bool,
+    },
+    Unsupported,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub enum OptionValue {
+    Attribute(String),
+    DescendantText,
+}
+
+impl fmt::Debug for ControlValue {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Editable { multiple, .. } => formatter
+                .debug_struct("Editable")
+                .field("multiple", multiple)
+                .finish_non_exhaustive(),
+            Self::Default(_) => formatter.debug_struct("Default").finish_non_exhaustive(),
+            Self::DefaultOn {
+                default_checked, ..
+            } => formatter
+                .debug_struct("DefaultOn")
+                .field("default_checked", default_checked)
+                .finish_non_exhaustive(),
+            Self::Select { multiple } => formatter
+                .debug_struct("Select")
+                .field("multiple", multiple)
+                .finish(),
+            Self::Option {
+                select,
+                value,
+                default_selected,
+                selected,
+            } => formatter
+                .debug_struct("Option")
+                .field("select", select)
+                .field("default_selected", default_selected)
+                .field("selected", selected)
+                .field(
+                    "value_from_attribute",
+                    &matches!(value, OptionValue::Attribute(_)),
+                )
+                .finish_non_exhaustive(),
+            Self::Unsupported => formatter.write_str("Unsupported"),
+        }
+    }
+}
+
+impl FormControl {
+    /// Resolve an option value with its source node from the same committed tree.
+    /// Descendant text is read on demand so nested options never duplicate it in retained state.
+    pub fn option_value<'a>(&'a self, option: &Node) -> Option<Cow<'a, str>> {
+        let ControlValue::Option { value, .. } = &self.value else {
+            return None;
+        };
+        if option.id() != self.node || html_name(option) != Some("option") {
+            return None;
+        }
+        Some(match value {
+            OptionValue::Attribute(value) => Cow::Borrowed(value.as_str()),
+            OptionValue::DescendantText => Cow::Owned(option_text(option)),
+        })
+    }
+
+    pub fn initial_editable_value(&self) -> Option<Cow<'_, str>> {
+        let ControlValue::Editable { default, multiple } = &self.value else {
+            return None;
+        };
+        let value = match self.kind {
+            ControlKind::Textarea => normalize_textarea(default),
+            ControlKind::Input(InputKind::Number) if !valid_number(default) => Cow::Borrowed(""),
+            ControlKind::Input(InputKind::Number) => Cow::Borrowed(default.as_str()),
+            ControlKind::Input(InputKind::Email) if *multiple => Cow::Owned(
+                default
+                    .split(',')
+                    .map(trim_html_space)
+                    .collect::<Vec<_>>()
+                    .join(","),
+            ),
+            ControlKind::Input(InputKind::Url | InputKind::Email) => {
+                let stripped = strip_newlines(default);
+                match stripped {
+                    Cow::Borrowed(value) => Cow::Borrowed(trim_html_space(value)),
+                    Cow::Owned(value) => Cow::Owned(trim_html_space(&value).to_owned()),
+                }
+            }
+            _ => strip_newlines(default),
+        };
+        Some(value)
+    }
+}
+
+/// Form relationships and control defaults from the same committed-tree walk.
+pub fn discover_forms_and_controls(root: &Node) -> (Vec<FormElement>, Vec<FormControl>) {
+    let mut elements = Vec::new();
+    let mut controls: Vec<FormControl> = Vec::new();
+    let mut single_selections: HashMap<Id, usize> = HashMap::new();
+    for (node, element, scope) in discovered_elements(root) {
+        elements.push(element);
+        let Some(mut control) = control_from_node(node, element.kind, scope) else {
+            continue;
+        };
+        if let ControlValue::Option { selected, .. } = &mut control.value
+            && let Some(select) = scope.select
+            && !select.multiple
+            && (*selected
+                || (select.auto_select
+                    && !control.disabled
+                    && !single_selections.contains_key(&select.id)))
+        {
+            // An authored selection supersedes both implicit selection and earlier defaults.
+            if let Some(previous) = single_selections.insert(select.id, controls.len())
+                && let ControlValue::Option { selected, .. } = &mut controls[previous].value
+            {
+                *selected = false;
+            }
+            *selected = true;
+        }
+        controls.push(control);
+    }
+    (elements, controls)
+}
+
+fn control_from_node(
+    node: &Node,
+    kind: FormElementKind,
+    scope: OptionScope,
+) -> Option<FormControl> {
+    let value = node.attr("value");
+    let (kind, state) = match kind {
+        FormElementKind::Input => {
+            let kind = InputKind::from_type_attribute(node.attr("type"));
+            let state = match kind {
+                InputKind::Checkbox | InputKind::Radio => ControlValue::DefaultOn {
+                    value: value.unwrap_or("on").to_owned(),
+                    default_checked: node.has_attr("checked"),
+                },
+                InputKind::Button(_) | InputKind::Hidden => {
+                    ControlValue::Default(value.unwrap_or_default().to_owned())
+                }
+                InputKind::Unsupported => ControlValue::Unsupported,
+                _ => ControlValue::Editable {
+                    default: value.unwrap_or_default().to_owned(),
+                    multiple: kind == InputKind::Email && node.has_attr("multiple"),
+                },
+            };
+            (ControlKind::Input(kind), state)
+        }
+        FormElementKind::Textarea => (
+            ControlKind::Textarea,
+            ControlValue::Editable {
+                default: textarea_default(node),
+                multiple: false,
+            },
+        ),
+        FormElementKind::Button => {
+            let kind = match InputKind::from_type_attribute(node.attr("type")) {
+                InputKind::Button(kind) => kind,
+                _ => ButtonKind::Submit,
+            };
+            (
+                ControlKind::Button(kind),
+                ControlValue::Default(value.unwrap_or_default().to_owned()),
+            )
+        }
+        FormElementKind::Select => (
+            ControlKind::Select,
+            ControlValue::Select {
+                multiple: node.has_attr("multiple"),
+            },
+        ),
+        FormElementKind::Option => {
+            let default_selected = node.has_attr("selected");
+            let value = value.map_or(OptionValue::DescendantText, |value| {
+                OptionValue::Attribute(value.to_owned())
+            });
+            (
+                ControlKind::Option,
+                ControlValue::Option {
+                    select: scope.select.map(|select| select.id),
+                    value,
+                    default_selected,
+                    selected: default_selected,
+                },
+            )
+        }
+        _ => return None,
+    };
+    Some(FormControl {
+        node: node.id(),
+        kind,
+        name: if kind != ControlKind::Option {
+            node.attr("name").map(str::to_owned)
+        } else {
+            None
+        },
+        disabled: node.has_attr("disabled")
+            || (kind == ControlKind::Option && scope.optgroup_disabled.unwrap_or(false)),
+        readonly: matches!(state, ControlValue::Editable { .. }) && node.has_attr("readonly"),
+        required: matches!(
+            state,
+            ControlValue::Editable { .. }
+                | ControlValue::DefaultOn { .. }
+                | ControlValue::Select { .. }
+        ) && node.has_attr("required"),
+        value: state,
+    })
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct OptionScope {
+    select: Option<SelectAncestor>,
+    optgroup_disabled: Option<bool>,
+}
+
+#[derive(Clone, Copy)]
+struct SelectAncestor {
+    id: Id,
+    multiple: bool,
+    auto_select: bool,
+}
+
+impl OptionScope {
+    pub(super) fn for_children(self, node: &Node) -> Self {
+        match html_name(node) {
+            Some("select") => Self {
+                select: Some(SelectAncestor {
+                    id: node.id(),
+                    multiple: node.has_attr("multiple"),
+                    auto_select: display_size_is_one(node.attr("size")),
+                }),
+                optgroup_disabled: None,
+            },
+            Some("optgroup") => Self {
+                select: self.select.filter(|_| self.optgroup_disabled.is_none()),
+                optgroup_disabled: Some(node.has_attr("disabled")),
+            },
+            Some("datalist" | "hr" | "option") => Self::default(),
+            Some("selectedcontent") => Self {
+                select: None,
+                ..self
+            },
+            _ => self,
+        }
+    }
+}
+
+fn display_size_is_one(size: Option<&str>) -> bool {
+    let size = size.unwrap_or_default().trim_start_matches(is_html_space);
+    let negative = size.starts_with('-');
+    let unsigned = size.strip_prefix(['+', '-']).unwrap_or(size);
+    let mut digits = unsigned.bytes().take_while(u8::is_ascii_digit).peekable();
+    if digits.peek().is_none() {
+        return true; // An invalid or absent size uses the single-select default.
+    }
+    let mut significant = digits.skip_while(|digit| *digit == b'0');
+    match significant.next() {
+        None => false, // Zero, including -0, is a successfully parsed size.
+        Some(_) if negative => true,
+        Some(b'1') => significant.next().is_none(),
+        Some(_) => false,
+    }
+}
+
+fn textarea_default(node: &Node) -> String {
+    node.children()
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|child| match child {
+            Node::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn option_text(node: &Node) -> String {
+    let mut result = String::new();
+    let mut pending_space = false;
+    let mut pending = vec![node.children().unwrap_or_default().iter()];
+    while let Some(children) = pending.last_mut() {
+        match children.next() {
+            Some(Node::Text { text, .. }) => {
+                for ch in text.chars() {
+                    if is_html_space(ch) {
+                        pending_space = !result.is_empty();
+                    } else {
+                        if pending_space {
+                            result.push(' ');
+                            pending_space = false;
+                        }
+                        result.push(ch);
+                    }
+                }
+            }
+            Some(child)
+                if !(child.element().is_some_and(|element| {
+                    element.name() == "script"
+                        && matches!(
+                            element.namespace(),
+                            crate::ElementNamespace::Html | crate::ElementNamespace::Svg
+                        )
+                })) =>
+            {
+                if let Some(children) = child.children() {
+                    pending.push(children.iter());
+                }
+            }
+            Some(_) => {}
+            None => {
+                pending.pop();
+            }
+        }
+    }
+    result
+}
+
+fn is_html_space(ch: char) -> bool {
+    matches!(ch, '\t' | '\n' | '\x0c' | '\r' | ' ')
+}
+
+fn trim_html_space(value: &str) -> &str {
+    value.trim_matches(is_html_space)
+}
+
+fn strip_newlines(value: &str) -> Cow<'_, str> {
+    if value.contains(['\n', '\r']) {
+        Cow::Owned(value.replace(['\n', '\r'], ""))
+    } else {
+        Cow::Borrowed(value)
+    }
+}
+
+fn normalize_textarea(value: &str) -> Cow<'_, str> {
+    if value.contains('\r') {
+        Cow::Owned(value.replace("\r\n", "\n").replace('\r', "\n"))
+    } else {
+        Cow::Borrowed(value)
+    }
+}
+
+fn valid_number(value: &str) -> bool {
+    let value = value.strip_prefix('-').unwrap_or(value);
+    let mantissa = match value.split_once(['e', 'E']) {
+        Some((mantissa, exponent)) => {
+            let exponent = exponent.strip_prefix(['+', '-']).unwrap_or(exponent);
+            if !ascii_digits(exponent) {
+                return false;
+            }
+            mantissa
+        }
+        None => value,
+    };
+    match mantissa.split_once('.') {
+        Some((integer, fraction)) => {
+            (integer.is_empty() || ascii_digits(integer)) && ascii_digits(fraction)
+        }
+        None => ascii_digits(mantissa),
+    }
+}
+
+fn ascii_digits(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|byte| byte.is_ascii_digit())
+}

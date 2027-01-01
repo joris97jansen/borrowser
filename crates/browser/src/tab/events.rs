@@ -436,7 +436,7 @@ impl Tab {
                     slot,
                 } => DocumentCommitFailure::StylesheetParserIntegrity { owner, slot },
             })?;
-        let image_replacement =
+        let document_replaced =
             mutation_facts.document_replaced() || self.dom_handle != Some(handle);
         self.page.addresses = Some(addresses);
         self.dom_store = staged_store;
@@ -446,13 +446,15 @@ impl Tab {
             .install_dom_publication(dom, document_mode, &mutation_facts);
         // No rejectable DOM work remains. Freeze the final picture/owner
         // facts before CSS classifies this entire publication exactly once.
-        let images = self.reconcile_image_publication(image_replacement);
+        let images = self.reconcile_image_publication(document_replaced);
         let render_work = self.page.finalize_dom_publication(mutation_facts, images);
         let styles = self.page.commit_document_stylesheets(prepared_styles);
         self.retire_stylesheet_requests(styles.retired);
         self.page.update_head_metadata();
-        self.page
-            .seed_input_values_from_dom(&mut self.document_input.input_values);
+        if document_replaced {
+            self.document_input.clear_for_navigation();
+        }
+        self.page.reconcile_form_controls(&mut self.document_input);
         self.page.update_visible_text_cache();
         self.dispatch_stylesheets(request_id, styles.fetches);
         self.request_optional_render_work(styles.render_invalidation);

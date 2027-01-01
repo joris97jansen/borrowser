@@ -215,3 +215,29 @@ fn checked_mutators_return_changed() {
     assert!(store.toggle_checked(id));
     assert!(!store.is_checked(id));
 }
+
+#[test]
+fn input_value_dirtiness_is_independent_of_revision_and_value_equality() {
+    let mut store = InputValueStore::new();
+    let id = InputId::from_raw(1);
+    store.reconcile_default_value(id, "first");
+    store.reconcile_default_value(id, "second");
+    let revision = store.value_revision(id);
+    assert!(revision > 0);
+    assert!(!store.is_value_dirty(id));
+    store.delete(id);
+    store.insert_text(id, "\n");
+    assert!(!store.is_value_dirty(id));
+    assert_eq!(store.value_revision(id), revision);
+
+    store.insert_text(id, "!");
+    store.backspace(id);
+    assert!(store.is_value_dirty(id));
+    store.reconcile_default_value(id, "third");
+    assert_eq!(store.get(id), Some("second"));
+
+    store.remove(id);
+    assert!(!store.has(id));
+    store.set(id, "fourth".into());
+    assert!(store.is_value_dirty(id));
+}
