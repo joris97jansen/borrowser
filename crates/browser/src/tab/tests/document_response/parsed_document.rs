@@ -1256,7 +1256,10 @@ fn form_control_kind_change_retires_focus_press_and_drag() {
         height: 20.,
     };
     let interaction = &mut tab.document_input.interaction;
-    interaction.set_focus(id, HitKind::Input, rect);
+    interaction.change_focus(
+        tab.document_input.input_values.inner_mut(),
+        Some((id, Some(HitKind::Input), Some(rect))),
+    );
     interaction.active = Some(ActiveTarget::Hit {
         id,
         kind: HitKind::Input,

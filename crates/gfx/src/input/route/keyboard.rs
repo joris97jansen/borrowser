@@ -1,21 +1,97 @@
 use super::super::InteractionState;
 use crate::EguiTextMeasurer;
-use crate::text_control::consume_focus_nav_keys;
 use egui::{Event, Key, Ui};
 use input_core::{InputStore, TextEditCommand};
 use layout::{HitKind, LayoutBox, Rectangle, ReplacedKind};
 
-pub(super) fn handle_focused_keyboard_input<
-    S: InputStore + ?Sized,
-    F: super::FormControlHandler<S>,
->(
+pub(super) fn route_keyboard_input<S: InputStore + ?Sized, F: super::FormControlHandler<S>>(
     ui: &mut Ui,
     layout_root: &LayoutBox<'_, '_>,
     measurer: &EguiTextMeasurer,
     input_values: &mut S,
     form_controls: &F,
     interaction: &mut InteractionState,
+    mut document_focus: Option<&mut dyn super::DocumentFocusHandler<S>>,
+) -> (bool, bool) {
+    let tabs_belong_to_page = document_focus
+        .as_ref()
+        .is_some_and(|focus| focus.has_tab_stops());
+    if !tabs_belong_to_page && interaction.focused_node_id.is_none() {
+        return (false, false);
+    }
+
+    // Shape text and move focus outside egui's input lock. Each run of
+    // events goes to the element focused before the next Tab key.
+    let events = ui.input_mut(|input| {
+        let events: Vec<_> = input
+            .events
+            .iter()
+            .filter(|event| matches!(event, Event::Text(_) | Event::Key { pressed: true, .. }))
+            .cloned()
+            .collect();
+        if tabs_belong_to_page {
+            input.events.retain(|event| tab_direction(event).is_none());
+        }
+        events
+    });
+
+    let mut start = 0;
+    let mut repaint = false;
+    if tabs_belong_to_page && let Some(focus) = &mut document_focus {
+        for (position, event) in events.iter().enumerate() {
+            if let Some(backward) = tab_direction(event) {
+                repaint |= handle_focused_keyboard_input(
+                    ui,
+                    layout_root,
+                    measurer,
+                    input_values,
+                    form_controls,
+                    interaction,
+                    &events[start..position],
+                );
+                repaint |= focus.step(input_values, interaction, backward);
+                start = position + 1;
+            }
+        }
+    }
+    repaint |= handle_focused_keyboard_input(
+        ui,
+        layout_root,
+        measurer,
+        input_values,
+        form_controls,
+        interaction,
+        &events[start..],
+    );
+    (repaint, start != 0)
+}
+
+fn tab_direction(event: &Event) -> Option<bool> {
+    match event {
+        Event::Key {
+            key: Key::Tab,
+            pressed: true,
+            modifiers,
+            ..
+        } if !(modifiers.alt || modifiers.ctrl || modifiers.command || modifiers.mac_cmd) => {
+            Some(modifiers.shift)
+        }
+        _ => None,
+    }
+}
+
+fn handle_focused_keyboard_input<S: InputStore + ?Sized, F: super::FormControlHandler<S>>(
+    ui: &mut Ui,
+    layout_root: &LayoutBox<'_, '_>,
+    measurer: &EguiTextMeasurer,
+    input_values: &mut S,
+    form_controls: &F,
+    interaction: &mut InteractionState,
+    events: &[Event],
 ) -> bool {
+    if events.is_empty() {
+        return false;
+    }
     let Some(focus_id) = interaction.focused_node_id else {
         return false;
     };
@@ -49,21 +125,9 @@ pub(super) fn handle_focused_keyboard_input<
             height: 0.0,
         });
 
-    ui.input_mut(consume_focus_nav_keys);
+    ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, Key::Escape));
 
-    // Vertical caret movement can shape text. Never re-enter egui's Context
-    // while holding its input lock, even on a nominal cache hit.
-    let mut cursor = 0;
-    while let Some(event) = ui.input(|input| {
-        while let Some(event) = input.events.get(cursor) {
-            cursor += 1;
-            if matches!(event, Event::Text(_) | Event::Key { pressed: true, .. }) {
-                return Some(event.clone());
-            }
-        }
-        None
-    }) {
-        let evt = &event;
+    for (position, evt) in events.iter().enumerate() {
         match focused_kind {
             Some(HitKind::Input) => {
                 let edit = match evt {
@@ -80,14 +144,10 @@ pub(super) fn handle_focused_keyboard_input<
                     } if is_textarea => {
                         // Hosts can send a text newline immediately after the Enter key.
                         // Pair these events without swallowing an independent multiline insert.
-                        let paired_newline = ui.input(|input| {
-                            input.events[cursor..].iter().find(|event| matches!(
-                                event,
-                                Event::Text(_) | Event::Key { pressed: true, .. }
-                            )).is_some_and(|event| matches!(
-                                event, Event::Text(text) if matches!(text.as_str(), "\n" | "\r" | "\r\n")
-                            ))
-                        });
+                        let paired_newline = matches!(
+                            events.get(position + 1),
+                            Some(Event::Text(text)) if matches!(text.as_str(), "\n" | "\r" | "\r\n")
+                        );
                         (!paired_newline).then_some(TextEditCommand::Insert("\n"))
                     }
                     _ => None,

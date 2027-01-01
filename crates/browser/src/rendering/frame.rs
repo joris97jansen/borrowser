@@ -41,6 +41,7 @@ pub(crate) struct PreparedPageFrame<'a> {
     fragmentation: layout::FragmentationContext,
     #[cfg(feature = "conformance-observation")]
     style_key: super::RetainedStyleArtifactKey,
+    style_revision: u64,
     pub(crate) style_output: StylePhaseOutput<'a>,
     pub(crate) page_background: Option<(u8, u8, u8, u8)>,
     pub(crate) work_plan: RenderWorkPlan,
@@ -54,6 +55,7 @@ pub(crate) struct PreparedPageFrame<'a> {
     image_sources:
         &'a std::collections::HashMap<html::internal::Id, crate::page::ImageSourceBinding>,
     form_controls: FormControlIndex,
+    styles_settled: bool,
 }
 
 #[derive(Default)]
@@ -83,6 +85,7 @@ pub(crate) fn prepare_page_frame(
     let environment_generation = page.environment_generation();
     let fragmentation = page.layout_fragmentation();
     let form_controls = page.form_controls.clone();
+    let styles_settled = page.pending_count() == 0;
 
     let prepared_style = match page.prepare_style_phase_for_frame(&pending_work)? {
         Some(prepared_style) => prepared_style,
@@ -99,6 +102,7 @@ pub(crate) fn prepare_page_frame(
         fragmentation,
         #[cfg(feature = "conformance-observation")]
         style_key: prepared_style.style_key,
+        style_revision: prepared_style.style_revision,
         style_output: prepared_style.style_output,
         page_background,
         work_plan: prepared_style.work_plan,
@@ -111,7 +115,18 @@ pub(crate) fn prepare_page_frame(
         image_inputs: prepared_style.image_inputs,
         image_sources: prepared_style.image_sources,
         form_controls,
+        styles_settled,
     }))
+}
+
+impl PreparedPageFrame<'_> {
+    pub(crate) fn reconcile_focus(&self, input: &mut DocumentInputState) -> bool {
+        input.reconcile_focus(
+            self.style_revision,
+            self.style_output.root(),
+            &self.form_controls,
+        )
+    }
 }
 
 #[cfg(test)]
@@ -210,11 +225,20 @@ pub(crate) fn execute_prepared_page_frame(
         &mut Option<crate::tab::observation::FrameDraft>,
     >,
 ) -> OrchestratedFrameOutcome {
+    let mut focus_changed = false;
+    if prepared.fragmentation.page().is_none() {
+        focus_changed |= prepared.reconcile_focus(input_state);
+        if prepared.styles_settled {
+            focus_changed |= input_state.run_autofocus();
+        }
+    }
+
     let PreparedPageFrame {
         environment_generation,
         fragmentation,
         #[cfg(feature = "conformance-observation")]
         style_key,
+        style_revision: _,
         style_output,
         page_background: _page_background,
         work_plan,
@@ -227,6 +251,7 @@ pub(crate) fn execute_prepared_page_frame(
         image_inputs,
         image_sources,
         form_controls,
+        styles_settled: _,
     } = prepared;
     let replaced_info = BrowserReplacedElementInfo {
         image_sources,
@@ -255,6 +280,7 @@ pub(crate) fn execute_prepared_page_frame(
             &form_controls,
             &mut input_state.interaction,
         )
+        .with_document_focus(&mut input_state.focus)
         .with_fragmentation(fragmentation)
         .with_repaint_policy(repaint_policy)
         .with_retained_layout(ViewportRetainedLayout {
@@ -330,9 +356,12 @@ pub(crate) fn execute_prepared_page_frame(
             .map(|result| result.action),
         paint: retained_paint_result.as_ref().map(|result| result.action),
     });
-    let followup_render_request = viewport_result.requested_followup_render.then(|| {
-        render_intrinsic_invalidation_request(IntrinsicRenderInvalidationSource::InputStateChanged)
-    });
+    let followup_render_request = (focus_changed || viewport_result.requested_followup_render)
+        .then(|| {
+            render_intrinsic_invalidation_request(
+                IntrinsicRenderInvalidationSource::InputStateChanged,
+            )
+        });
 
     #[cfg(feature = "conformance-observation")]
     if let Some(observation) = observation {

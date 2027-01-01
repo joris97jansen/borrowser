@@ -80,6 +80,7 @@ pub(super) fn handle_pointer_press<S: InputStore + ?Sized, F: super::FormControl
     input_values: &mut S,
     form_controls: &F,
     interaction: &mut InteractionState,
+    document_focus: Option<&dyn super::DocumentFocusHandler<S>>,
 ) -> bool {
     let PointerCtx {
         ui,
@@ -95,10 +96,15 @@ pub(super) fn handle_pointer_press<S: InputStore + ?Sized, F: super::FormControl
 
     let pressed_hit = hit_at_pointer(resp, ui, content_rect, origin, layout_root, measurer, true)
         .filter(|hit| match hit.kind {
-            HitKind::Input => form_controls.accepts_text_focus(hit.node_id),
-            HitKind::Checkbox | HitKind::Radio | HitKind::Button => {
-                form_controls.accepts_control_press(hit.node_id)
+            HitKind::Input => {
+                form_controls.accepts_text_focus(hit.node_id)
+                    && document_focus.is_none_or(|focus| focus.accepts_focus(hit.node_id))
             }
+            HitKind::Checkbox | HitKind::Radio => {
+                form_controls.accepts_control_press(hit.node_id)
+                    && document_focus.is_none_or(|focus| focus.accepts_focus(hit.node_id))
+            }
+            HitKind::Button => form_controls.accepts_control_press(hit.node_id),
             _ => true,
         });
     interaction.active = pressed_hit
@@ -226,6 +232,7 @@ pub(super) fn handle_pointer_release<S: InputStore + ?Sized, F: super::FormContr
     input_values: &mut S,
     form_controls: &F,
     interaction: &mut InteractionState,
+    document_focus: Option<&dyn super::DocumentFocusHandler<S>>,
 ) -> PointerReleaseOutcome {
     let PointerCtx {
         ui,
@@ -242,8 +249,6 @@ pub(super) fn handle_pointer_release<S: InputStore + ?Sized, F: super::FormContr
         };
     }
 
-    let prev_focus = interaction.focused_node_id;
-    let prev_focus_kind = interaction.focused_kind;
     let drag_input_id = interaction.input_drag.as_ref().map(|d| d.input_id);
     interaction.input_drag = None;
 
@@ -271,7 +276,7 @@ pub(super) fn handle_pointer_release<S: InputStore + ?Sized, F: super::FormContr
         match release_hit {
             None => {
                 if !gesture_started_in_toggle_control {
-                    interaction.clear_focus();
+                    interaction.change_focus(input_values, None);
                 }
             }
             Some(hit) => {
@@ -280,7 +285,9 @@ pub(super) fn handle_pointer_release<S: InputStore + ?Sized, F: super::FormContr
                 if was_active == Some(released) {
                     if let ActiveTarget::Label(label) = released {
                         action = Some(PageAction::ActivateControl(label));
-                    } else {
+                    } else if !matches!(hit.kind, HitKind::Checkbox | HitKind::Radio)
+                        || document_focus.is_none_or(|focus| focus.accepts_focus(hit.node_id))
+                    {
                         let activation = super::actions::activate_release_target(
                             hit,
                             base_url,
@@ -297,19 +304,12 @@ pub(super) fn handle_pointer_release<S: InputStore + ?Sized, F: super::FormContr
                         HitKind::Input | HitKind::Checkbox | HitKind::Radio
                     )
                 {
-                    interaction.clear_focus();
+                    interaction.change_focus(input_values, None);
                 }
             }
         }
     }
 
-    focus::finalize_focus_change_after_release(
-        ui,
-        input_values,
-        prev_focus,
-        prev_focus_kind,
-        interaction,
-    );
     interaction.active = None;
 
     PointerReleaseOutcome {

@@ -5,7 +5,7 @@ mod store;
 
 pub use action::PageAction;
 pub use interaction::{ActiveTarget, InputDragState, InteractionState};
-pub use route::FormControlHandler;
+pub use route::{DocumentFocusHandler, FormControlHandler};
 pub(crate) use route::{FrameInputCtx, route_frame_input};
 pub use store::{InputValueStore, SelectionRange, from_input_id, to_input_id};
 

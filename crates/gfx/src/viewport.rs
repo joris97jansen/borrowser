@@ -1,7 +1,7 @@
 use crate::EguiTextMeasurer;
 use crate::input::{
-    FormControlHandler, FrameInputCtx, InputValueStore, InteractionState, PageAction,
-    route_frame_input,
+    DocumentFocusHandler, FormControlHandler, FrameInputCtx, InputValueStore, InteractionState,
+    PageAction, route_frame_input,
 };
 use crate::paint::{
     ImageProvider, ImageTrace, PaintArgs, PaintArtifact, PaintPhaseInput, paint_recorded,
@@ -50,6 +50,7 @@ pub struct ViewportCtx<'ui, 'style, R, F> {
     pub interaction: &'ui mut InteractionState,
     pub config: ViewportConfig,
     fragmentation: FragmentationContext,
+    document_focus: Option<&'ui mut dyn DocumentFocusHandler<CoreInputValueStore>>,
     pub repaint_policy: ViewportRepaintPolicy,
     pub retained_layout: Option<ViewportRetainedLayout<'ui>>,
     pub retained_paint: Option<ViewportRetainedPaint<'ui>>,
@@ -100,10 +101,19 @@ impl<'ui, 'style, R, F> ViewportCtx<'ui, 'style, R, F> {
             interaction,
             config: ViewportConfig::default(),
             fragmentation: FragmentationContext::Continuous,
+            document_focus: None,
             repaint_policy: ViewportRepaintPolicy::default(),
             retained_layout: None,
             retained_paint: None,
         }
+    }
+
+    pub fn with_document_focus(
+        mut self,
+        focus: &'ui mut dyn DocumentFocusHandler<CoreInputValueStore>,
+    ) -> Self {
+        self.document_focus = Some(focus);
+        self
     }
 
     pub fn with_fragmentation(mut self, fragmentation: FragmentationContext) -> Self {
@@ -205,6 +215,7 @@ pub fn execute_viewport_frame<R: ImageProvider, F: FormControlHandler<CoreInputV
         interaction,
         config,
         fragmentation,
+        document_focus,
         repaint_policy,
         retained_layout,
         retained_paint,
@@ -494,6 +505,7 @@ pub fn execute_viewport_frame<R: ImageProvider, F: FormControlHandler<CoreInputV
                     input_values: input_values.inner_mut(),
                     form_controls,
                     interaction,
+                    document_focus,
                 });
                 (input_result.action, input_result.requested_followup_render)
             } else {

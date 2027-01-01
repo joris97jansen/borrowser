@@ -20,6 +20,7 @@ pub(crate) struct PreparedStylePhaseForFrame<'a> {
         &'a std::collections::HashMap<html::internal::Id, super::ImageSourceBinding>,
     #[cfg(feature = "conformance-observation")]
     pub(crate) style_key: crate::rendering::RetainedStyleArtifactKey,
+    pub(crate) style_revision: u64,
     pub(crate) action: RetainedStyleArtifactAction,
     pub(crate) style_output: StylePhaseOutput<'a>,
     pub(crate) work_plan: RenderWorkPlan,
@@ -113,6 +114,8 @@ impl PageState {
                     image_sources: &self.image_sources,
                     #[cfg(feature = "conformance-observation")]
                     style_key: cache.key,
+                    // Media-dependent recomputation can preserve the artifact key.
+                    style_revision: self.rendering.style_artifact_stats.recompute_count,
                     style_output,
                     work_plan,
                     retained_layout_key_seed,

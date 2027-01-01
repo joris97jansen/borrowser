@@ -310,8 +310,9 @@ Snapshots are internal regression contracts with no public API guarantee.
 Later AR work can extend HTML association and constraints, Controls/UI edits
 and activation, Browser focus navigation and command handling, CSS state
 matching, Layout presentations and Paint primitives. Scoped GET submission
-requires explicit transport and loader support. POST and autofocus remain
-deferred pending separate support decisions. Future AG-compatible fixtures
+requires explicit transport and loader support. POST remains deferred pending
+separate support decisions. [AR7](ar7-native-document-focus.md) defines the
+implemented focus and autofocus subset. Future AG-compatible fixtures
 can observe these transitions through Browser and compare independent
 expectations. [AG5's static projections](../conformance/ag5-phase-comparison-projections.md)
 alone cannot establish native interaction conformance.

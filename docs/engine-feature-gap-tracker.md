@@ -2508,7 +2508,7 @@ activation, single-select option picking, button classification, and reset
 of supported owned controls. Live results reach control diagnostics and
 retained paint invalidation. Multiple-select interaction, select picker and
 customizable select presentation, command and popover actions,
-focus navigation, CSS state selectors, validation, submission
+CSS state selectors, validation, submission
 and DOM events remain deferred.
 
 ## AR6 form labels and fieldsets (#1222)
@@ -2520,6 +2520,16 @@ Grouping diagnostics expose the associations and effective disabledness.
 Label-driven focus transfer, accessible names and accessibility APIs,
 fieldset-specific rendering, and label pointer coverage beyond existing
 layout hit regions remain deferred.
+
+## AR7 native document focus (#1223)
+
+[AR7](platform/ar7-native-document-focus.md) implements explicit active
+element state, direct focus, deterministic tab order and document autofocus.
+Focus uses effective disabledness and supported hidden/rendering facts.
+Focus changes request viewport paint and expose bounded diagnostics. AR8
+owns `:focus` and general focus-ring rendering. Cross-scope navigation,
+platform-specific tab behavior, focus-driven scrolling, and DOM focus
+events and APIs remain deferred.
 
 ## AQ2 rendering environment (#1207)
 

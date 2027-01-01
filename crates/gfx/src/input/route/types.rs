@@ -22,7 +22,15 @@ pub trait FormControlHandler<S: InputStore + ?Sized> {
     fn on_checkable_activated(&self, store: &mut S, id: Id, kind: HitKind) -> Option<bool>;
 }
 
-pub(crate) struct FrameInputCtx<'a, 'layout, 'dom, S: InputStore + ?Sized, F> {
+/// Browser-owned document focus policy used by native input routing.
+pub trait DocumentFocusHandler<S: InputStore + ?Sized> {
+    fn accepts_focus(&self, id: Id) -> bool;
+    fn has_tab_stops(&self) -> bool;
+    fn step(&mut self, store: &mut S, interaction: &mut InteractionState, backward: bool) -> bool;
+    fn pointer_focus_changed(&mut self);
+}
+
+pub(crate) struct FrameInputCtx<'a, 'layout, 'dom, 'focus, S: InputStore + ?Sized, F> {
     pub ui: &'a mut Ui,
     pub resp: egui::Response,
     pub content_rect: Rect,
@@ -35,4 +43,5 @@ pub(crate) struct FrameInputCtx<'a, 'layout, 'dom, S: InputStore + ?Sized, F> {
     pub input_values: &'a mut S,
     pub form_controls: &'a F,
     pub interaction: &'a mut InteractionState,
+    pub document_focus: Option<&'focus mut dyn DocumentFocusHandler<S>>,
 }

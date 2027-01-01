@@ -1,5 +1,6 @@
 mod document_style;
 pub mod dom_store;
+mod focus;
 pub mod form_controls;
 pub mod input_state;
 pub mod page;

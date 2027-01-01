@@ -11,6 +11,8 @@ pub mod dom_diff;
 pub mod dom_snapshot;
 pub mod dom_utils;
 #[cfg(feature = "internal-api")]
+mod focus;
+#[cfg(feature = "internal-api")]
 mod forms;
 pub mod golden_corpus;
 pub mod head;
@@ -119,6 +121,7 @@ pub use crate::types::{ElementNode, Node, ProcessingInstructionNode};
 
 #[cfg(feature = "internal-api")]
 pub mod internal {
+    pub use super::focus::parse_tabindex;
     pub use super::forms::{
         ButtonKind, ControlKind, ControlValue, FormControl, FormDiscovery, FormElement,
         FormElementKind, FormGroup, FormGrouping, FormLabel, FormOwnership, InputKind,
