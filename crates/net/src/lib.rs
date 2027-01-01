@@ -32,7 +32,7 @@ pub use content_disposition::ResponseContentDisposition;
 pub use content_length::DeclaredContentLength;
 pub use content_type::{ContentType, InvalidContentType, ResponseContentType};
 pub use event::{NetEvent, NetworkErrorKind, ResourceLimitKind};
-pub use fetch::fetch_stream;
+pub use fetch::{fetch_stream, fetch_stream_revalidating};
 pub use headers::{HeaderError, HttpHeaders};
 pub use policy::{HttpClientPolicy, HttpTimeoutPolicy, TlsTrustStore};
 pub use redirect::{RedirectError, RedirectHop};

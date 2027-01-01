@@ -1,5 +1,6 @@
-use std::sync::Arc;
+use std::io::{self, Cursor, Read};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread;
 
 use crate::{
@@ -13,7 +14,8 @@ use crate::{
         AcquiredHttpResponse, HttpAcquireError, HttpResponseBackend, UreqBackend, backend_failure,
     },
     file::fetch_file_url,
-    log::{log_network_error, log_redirect_decision},
+    http_cache::{CacheTimes, HttpCache, MAX_CACHE_BODY_BYTES, revalidation::Revalidation},
+    log::{log_network_error, log_redirect_decision, log_revalidation},
     redirect::next_target,
     stream::{StreamFailure, http_body_reader, stream_reader, verify_empty_body},
 };
@@ -30,6 +32,26 @@ pub fn fetch_stream(
         HttpClientPolicy::default(),
         cancel_token,
         callback,
+    )
+}
+
+/// Execute HTTP Fetch with opt-in revalidation of a matching stale entry.
+/// Misses and fresh matches use ordinary network Fetch. The caller supplies
+/// the cache and the request's issuance-bound storage context.
+pub fn fetch_stream_revalidating(
+    request: FetchRequest,
+    kind: ResourceKind,
+    cache: Arc<Mutex<HttpCache>>,
+    cancel_token: Arc<AtomicBool>,
+    callback: Arc<dyn Fn(NetEvent) + Send + Sync>,
+) -> Result<(), RequestAdmissionError> {
+    fetch_http(
+        request,
+        kind,
+        UreqBackend::new(HttpClientPolicy::default()),
+        cancel_token,
+        callback,
+        Some(cache),
     )
 }
 
@@ -74,14 +96,25 @@ pub(crate) fn fetch_stream_with_policy(
     )
 }
 
-/// Shared production HTTP lifecycle. There is no file dispatch or real-backend
-/// fallback here; the concrete acquisition implementation is supplied by value.
 pub(crate) fn fetch_http_with_backend<B: HttpResponseBackend>(
     request: FetchRequest,
     kind: ResourceKind,
     backend: B,
     cancel_token: Arc<AtomicBool>,
     callback: Arc<dyn Fn(NetEvent) + Send + Sync>,
+) -> Result<(), RequestAdmissionError> {
+    fetch_http(request, kind, backend, cancel_token, callback, None)
+}
+
+/// Shared production HTTP lifecycle. The concrete acquisition implementation
+/// is supplied by value, including when Fetch is validating a cache entry.
+pub(crate) fn fetch_http<B: HttpResponseBackend>(
+    request: FetchRequest,
+    kind: ResourceKind,
+    backend: B,
+    cancel_token: Arc<AtomicBool>,
+    callback: Arc<dyn Fn(NetEvent) + Send + Sync>,
+    cache: Option<Arc<Mutex<HttpCache>>>,
 ) -> Result<(), RequestAdmissionError> {
     request.validate_route(kind)?;
     if !matches!(request.current_url().scheme(), "http" | "https") {
@@ -90,15 +123,23 @@ pub(crate) fn fetch_http_with_backend<B: HttpResponseBackend>(
     let url = request.legacy_issued_url(kind)?;
     let request_id = request.request_id();
     thread::spawn(move || {
+        let (revalidation, mut conditional) =
+            match cache.and_then(|cache| Revalidation::prepare(cache, &request, kind)) {
+                Some((revalidation, conditional)) => (Some(revalidation), conditional),
+                None => (None, None),
+            };
         let mut request = request;
         let mut history = Vec::new();
         let mut pending: Option<crate::RedirectHop> = None;
         let mut last_response: Option<crate::NetworkResponseInfo> = None;
         let zero = BodyProgress::try_new(kind, 0).expect("zero body progress");
-        let AcquiredHttpResponse {
-            metadata: response_info,
-            mut reader,
-        } = loop {
+        let (
+            AcquiredHttpResponse {
+                metadata: response_info,
+                mut reader,
+            },
+            replacement_times,
+        ) = loop {
             // Includes the checkpoint after dropping an intermediate reader.
             // An admitted pending target is not yet acquisition history.
             if cancel_token.load(Ordering::Relaxed) {
@@ -117,7 +158,20 @@ pub(crate) fn fetch_http_with_backend<B: HttpResponseBackend>(
             // Materialize the entered transition on either returned outcome,
             // before interpreting the result. Nothing publishes history while
             // this synchronous acquisition is blocked.
-            let acquired = backend.acquire(&request, kind);
+            let active = revalidation
+                .as_ref()
+                .filter(|_| history.is_empty() && pending.is_none());
+            let request_time = active.map(|state| state.clock().now());
+            let validation_request = conditional.take();
+            let acquired = backend.acquire(validation_request.as_ref().unwrap_or(&request), kind);
+            let times = active.map(|state| {
+                let received = state.clock().now();
+                CacheTimes {
+                    stored_at: received,
+                    response_time: Some(received),
+                    request_time,
+                }
+            });
             if let Some(hop) = pending.take() {
                 let status = hop.status();
                 history.push(hop);
@@ -137,6 +191,13 @@ pub(crate) fn fetch_http_with_backend<B: HttpResponseBackend>(
                         HttpAcquireError::Network { kind, error } => (kind, error),
                     };
                     log_network_error(request_id, kind, "acquisition", error_kind);
+                    if active.is_some() {
+                        log_revalidation(
+                            request_id,
+                            kind,
+                            format_args!("error={error_kind:?} update=none"),
+                        );
+                    }
                     callback(NetEvent::Error {
                         request_id,
                         url,
@@ -161,6 +222,56 @@ pub(crate) fn fetch_http_with_backend<B: HttpResponseBackend>(
                     error: error.to_string(),
                 });
                 return;
+            }
+            if let Some((active, times)) = active.zip(times) {
+                let status = response_info.status_code();
+                log_revalidation(request_id, kind, format_args!("response status={status:?}"));
+                if status == Some(304)
+                    && let Some(sent) = validation_request
+                {
+                    drop(reader);
+                    if cancel_token.load(Ordering::Relaxed) {
+                        log_network_error(
+                            request_id,
+                            kind,
+                            "revalidation",
+                            NetworkErrorKind::Cancelled,
+                        );
+                        callback(NetEvent::Error {
+                            request_id,
+                            url,
+                            error_kind: NetworkErrorKind::Cancelled,
+                            response: Some(response_info),
+                            body: Some(zero),
+                            error: "cancelled".into(),
+                        });
+                        return;
+                    }
+                    match active.refresh(&request, &sent, response_info, times) {
+                        Ok((metadata, body, stored)) => {
+                            log_revalidation(
+                                request_id,
+                                kind,
+                                format_args!("update=refreshed stored={stored}"),
+                            );
+                            break (
+                                AcquiredHttpResponse {
+                                    metadata,
+                                    reader: Box::new(Cursor::new(body)),
+                                },
+                                None,
+                            );
+                        }
+                        Err(reason) => {
+                            log_revalidation(
+                                request_id,
+                                kind,
+                                format_args!("retry=unconditional reason={reason}"),
+                            );
+                            continue;
+                        }
+                    }
+                }
             }
             let candidate = response_info.status().is_some_and(HttpStatus::is_redirect)
                 && response_info.headers().values("location").next().is_some();
@@ -209,10 +320,17 @@ pub(crate) fn fetch_http_with_backend<B: HttpResponseBackend>(
                     if let Some(status) = response_info.status().filter(|s| s.is_redirection()) {
                         log_redirect_decision(request_id, kind, history.len(), status, "selected");
                     }
-                    break AcquiredHttpResponse {
-                        metadata: response_info,
-                        reader,
-                    };
+                    let replacement = times.filter(|_| {
+                        response_info.status_code() == Some(200)
+                            && active.is_some_and(|state| state.matches_target(&response_info))
+                    });
+                    break (
+                        AcquiredHttpResponse {
+                            metadata: response_info,
+                            reader,
+                        },
+                        replacement,
+                    );
                 }
             }
         };
@@ -220,7 +338,7 @@ pub(crate) fn fetch_http_with_backend<B: HttpResponseBackend>(
         let null_body = response_info
             .status()
             .is_some_and(HttpStatus::has_null_body);
-        let coding = if null_body {
+        let coding = if null_body || response_info.was_revalidated() {
             // 204/304 are head-terminated; 205 verifies framed raw content.
             // Representation metadata never selects a decoder for these statuses.
             Ok(ContentCoding::Identity)
@@ -255,6 +373,7 @@ pub(crate) fn fetch_http_with_backend<B: HttpResponseBackend>(
 
         // 205 has no content but still owns its actual framing reader. 204/304
         // are head-terminated and must never drain a nonexistent message body.
+        let mut replacement_body = replacement_times.map(|_| Vec::new());
         let transfer = if cancel_token.load(Ordering::Relaxed) {
             // flate2 parses the first header during construction. Preserve the
             // existing cancellation checkpoint before that first source read.
@@ -279,14 +398,28 @@ pub(crate) fn fetch_http_with_backend<B: HttpResponseBackend>(
                 &mut std::io::empty(),
             )
         } else {
-            let mut reader = http_body_reader(reader, kind, coding);
+            let mut reader = if response_info.was_revalidated() {
+                reader
+            } else {
+                http_body_reader(reader, kind, coding)
+            };
+            let mut capture;
+            let mut source: &mut dyn Read = if replacement_body.is_some() {
+                capture = CaptureBody {
+                    reader,
+                    bytes: &mut replacement_body,
+                };
+                &mut capture
+            } else {
+                &mut reader
+            };
             stream_reader(
                 request_id,
                 &url,
                 kind,
                 &cancel_token,
                 &callback,
-                &mut reader,
+                &mut source,
             )
         };
         let body = match transfer {
@@ -304,13 +437,45 @@ pub(crate) fn fetch_http_with_backend<B: HttpResponseBackend>(
                 return;
             }
         };
-        callback(NetEvent::Done {
+        let done = NetEvent::Done {
             request_id,
             response: response_info,
             body,
-        });
+        };
+        if let Some((active, mut times)) = revalidation.zip(replacement_times) {
+            times.stored_at = active.clock().now();
+            let (result, updated) =
+                active.replace(&request, &done, replacement_body.as_deref(), times);
+            log_revalidation(
+                request_id,
+                kind,
+                format_args!("update=replacement result={result:?} changed={updated}"),
+            );
+        }
+        callback(done);
     });
     Ok(())
+}
+
+/// Observe decoded bytes without changing the normal stream or retaining a
+/// replacement that exceeds the cache's body budget.
+struct CaptureBody<'a> {
+    reader: Box<dyn Read>,
+    bytes: &'a mut Option<Vec<u8>>,
+}
+
+impl Read for CaptureBody<'_> {
+    fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
+        let count = self.reader.read(output)?;
+        if let Some(bytes) = self.bytes {
+            if bytes.len() + count <= MAX_CACHE_BODY_BYTES {
+                bytes.extend_from_slice(&output[..count]);
+            } else {
+                *self.bytes = None;
+            }
+        }
+        Ok(count)
+    }
 }
 
 fn admission_kind(error: ResponseAdmissionError) -> NetworkErrorKind {

@@ -1,17 +1,18 @@
 //! Partitioned storage, variant selection and freshness for completed HTTP
 //! representations. Fetch owns the decision to reuse or revalidate a match.
 
-use std::{collections::HashMap, fmt, time::SystemTime};
+use std::{collections::HashMap, fmt, sync::Arc, time::SystemTime};
 
 use addressing::{BrowserUrl, ResourceIdentityKey};
 
 use crate::{
-    FetchRequest, HttpHeaders, HttpStatus, NetEvent, RequestMethod, StorageKey,
-    headers::is_token_byte,
+    FetchRequest, HttpHeaders, HttpStatus, NetEvent, NetworkResponseInfo, RequestMethod,
+    StorageKey, headers::is_token_byte,
 };
 
 mod http_date;
 mod metadata;
+pub(crate) mod revalidation;
 #[cfg(test)]
 mod tests;
 
@@ -163,7 +164,7 @@ pub enum CacheMissReason {
 
 #[derive(Default)]
 pub struct HttpCache {
-    entries: HashMap<HttpCacheKey, StoredResponse>,
+    entries: HashMap<HttpCacheKey, Arc<StoredResponse>>,
 }
 
 impl HttpCache {
@@ -177,6 +178,7 @@ impl HttpCache {
             return CacheLookup::Miss(CacheMissReason::NoEntry);
         };
         if let Some(field) = response
+            .metadata
             .vary
             .iter()
             .find(|field| !field.matches(request_headers))
@@ -185,8 +187,11 @@ impl HttpCache {
         }
         CacheLookup::Hit {
             entry: HttpCacheEntry { key, response },
-            freshness: response.freshness.evaluate(response.times, now),
-            vary_fields_matched: response.vary.len(),
+            freshness: response
+                .metadata
+                .freshness
+                .evaluate(response.metadata.times, now),
+            vary_fields_matched: response.metadata.vary.len(),
         }
     }
 
@@ -202,7 +207,7 @@ impl HttpCache {
     ) -> CacheStorageDecision {
         match StoredResponse::new(&key, request_headers, completion, body, times) {
             Ok(response) => {
-                self.entries.insert(key, response);
+                self.entries.insert(key, Arc::new(response));
                 CacheStorageDecision::Stored
             }
             Err(reason) => CacheStorageDecision::Rejected(reason),
@@ -211,9 +216,13 @@ impl HttpCache {
 }
 
 struct StoredResponse {
+    metadata: StoredMetadata,
+    body: Arc<[u8]>,
+}
+
+struct StoredMetadata {
     status: HttpStatus,
     headers: HttpHeaders,
-    body: Box<[u8]>,
     response_url: BrowserUrl,
     times: CacheTimes,
     freshness: FreshnessMetadata,
@@ -241,6 +250,32 @@ impl StoredResponse {
         else {
             return Err(IncompleteResponse);
         };
+        let metadata = StoredMetadata::new(
+            key,
+            request_headers,
+            response,
+            body.len(),
+            progress.delivered_bytes(),
+            times,
+        )?;
+        Ok(Self {
+            metadata,
+            body: body.into(),
+        })
+    }
+}
+
+impl StoredMetadata {
+    fn new(
+        key: &HttpCacheKey,
+        request_headers: &HttpHeaders,
+        response: &NetworkResponseInfo,
+        body_len: usize,
+        delivered_bytes: usize,
+        times: CacheTimes,
+    ) -> Result<Self, CacheStorageRejection> {
+        use CacheStorageRejection::*;
+
         let status = response
             .status()
             .filter(|status| status.code() == 200)
@@ -275,10 +310,10 @@ impl StoredResponse {
             Some(Ok(parsed)) => &parsed.url,
             _ => return Err(InvalidResponseUrl),
         };
-        if body.len() != progress.delivered_bytes() {
+        if body_len != delivered_bytes {
             return Err(BodyLengthMismatch);
         }
-        if body.len() > MAX_CACHE_BODY_BYTES {
+        if body_len > MAX_CACHE_BODY_BYTES {
             return Err(BodyTooLarge);
         }
         let vary_names = vary_names(headers)?;
@@ -290,7 +325,7 @@ impl StoredResponse {
                     .map(move |value| name.len() + value.trim_ascii().len() + 4)
             })
             .sum();
-        let entry_bytes = (key.key_bytes + headers.byte_count() + body.len() + vary_bytes)
+        let entry_bytes = (key.key_bytes + headers.byte_count() + body_len + vary_bytes)
             .checked_add(response_url.as_str().len())
             .filter(|&bytes| bytes <= MAX_CACHE_ENTRY_BYTES)
             .ok_or(EntryTooLarge)?;
@@ -311,7 +346,6 @@ impl StoredResponse {
         Ok(Self {
             status,
             headers: headers.clone(),
-            body: body.into(),
             response_url: response_url.clone(),
             times,
             freshness: FreshnessMetadata::parse(headers, control),
@@ -322,7 +356,7 @@ impl StoredResponse {
             },
             vary,
             size: CacheEntrySize {
-                body_bytes: body.len(),
+                body_bytes: body_len,
                 entry_bytes,
             },
         })
@@ -374,7 +408,7 @@ impl VaryField {
 /// An entry borrows its complete key and stored representation from the cache.
 pub struct HttpCacheEntry<'a> {
     key: &'a HttpCacheKey,
-    response: &'a StoredResponse,
+    response: &'a Arc<StoredResponse>,
 }
 
 impl HttpCacheEntry<'_> {
@@ -383,13 +417,13 @@ impl HttpCacheEntry<'_> {
     }
 
     pub fn status(&self) -> HttpStatus {
-        self.response.status
+        self.response.metadata.status
     }
 
-    /// Original admitted fields. Wire length and coding describe the acquired
-    /// response, while the stored body contains delivered bytes.
+    /// Stored representation fields, including any successful cache update.
+    /// Length and coding describe the acquired body before decoding.
     pub fn headers(&self) -> &HttpHeaders {
-        &self.response.headers
+        &self.response.metadata.headers
     }
 
     pub fn body(&self) -> &[u8] {
@@ -397,15 +431,15 @@ impl HttpCacheEntry<'_> {
     }
 
     pub fn response_url(&self) -> &BrowserUrl {
-        &self.response.response_url
+        &self.response.metadata.response_url
     }
 
     pub fn times(&self) -> CacheTimes {
-        self.response.times
+        self.response.metadata.times
     }
 
     pub fn size(&self) -> CacheEntrySize {
-        self.response.size
+        self.response.metadata.size
     }
 
     /// Raw validator and Vary field occurrences retain their admitted order.
@@ -422,12 +456,13 @@ impl HttpCacheEntry<'_> {
     }
 
     pub fn freshness_metadata(&self) -> FreshnessMetadata {
-        self.response.freshness
+        self.response.metadata.freshness
     }
 
     /// Validated entity tag, including the weak prefix when present.
     pub fn etag(&self) -> Option<&[u8]> {
         self.response
+            .metadata
             .has_etag
             .then(|| self.etag_fields().next().map(<[u8]>::trim_ascii))
             .flatten()
@@ -436,14 +471,14 @@ impl HttpCacheEntry<'_> {
     /// Parsed modification time and its original validator value (without OWS).
     pub fn last_modified(&self) -> Option<(SystemTime, &[u8])> {
         Some((
-            self.response.last_modified?,
+            self.response.metadata.last_modified?,
             self.last_modified_fields().next()?.trim_ascii(),
         ))
     }
 
     /// Records response `no-cache`. See lookup freshness for other stale cases.
     pub fn requires_revalidation(&self) -> bool {
-        self.response.freshness.cache_control.no_cache
+        self.response.metadata.freshness.cache_control.no_cache
     }
 }
 

@@ -65,6 +65,6 @@ A missing key or a representation mismatch returns a typed miss, including the
 first mismatched name from the supported request fields. A match returns the
 entry with its freshness state, lifetime source, age inputs and matched field
 count. The same decision types provide deterministic debug output without URL
-contents, request values, validator values or body bytes. AT5
-covers conditional requests and 304 updates. AT6 covers Fetch cache modes and
-delivery of fresh representations.
+contents, request values, validator values or body bytes.
+[AT5](at5-http-cache-revalidation.md) covers conditional requests and 304 updates.
+AT6 covers Fetch cache modes and delivery of fresh representations.
