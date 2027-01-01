@@ -1,10 +1,10 @@
 //! Storage identities and time supplied by the Browser-selected session.
 
-use crate::http_cache::HttpCache;
+use crate::{cookies::CookieJar, http_cache::HttpCache};
 use addressing::Origin;
 use std::fmt;
 use std::hash::{Hash, Hasher};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
 #[cfg(test)]
@@ -15,7 +15,7 @@ pub struct StorageProfileId(pub u64);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum StorageMode {
-    /// State is eligible for future persistence. AT2 uses memory only.
+    /// State is eligible for future persistence and currently held in memory.
     Persistent,
     /// State belongs to a private lifetime without profile writeback.
     Ephemeral,
@@ -23,7 +23,20 @@ pub enum StorageMode {
 
 /// Shared runtime session. Cloning shares its current boundary across tabs.
 #[derive(Clone)]
-pub struct StorageSession(Arc<Mutex<StorageContext>>);
+pub struct StorageSession(Arc<Session>);
+
+struct Session {
+    current: Mutex<StorageContext>,
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.current
+            .get_mut()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retire_cookie_jar();
+    }
+}
 
 impl StorageSession {
     pub fn new(profile: StorageProfileId, mode: StorageMode) -> Self {
@@ -39,18 +52,18 @@ impl StorageSession {
     }
 
     fn with_clock(profile: StorageProfileId, mode: StorageMode, clock: Clock) -> Self {
-        Self(Arc::new(Mutex::new(StorageContext::new(
-            profile, mode, clock,
-        ))))
+        Self(Arc::new(Session {
+            current: Mutex::new(StorageContext::new(profile, mode, clock)),
+        }))
     }
 
     /// Capture the current namespace for one issued operation.
     pub fn capture(&self) -> StorageContext {
-        self.0.lock().expect("storage session lock").clone()
+        self.0.current.lock().expect("storage session lock").clone()
     }
 
     pub fn advance_clock(&self, by: Duration) -> Result<SystemTime, ClockAdvanceError> {
-        let context = self.0.lock().expect("storage session lock");
+        let context = self.0.current.lock().expect("storage session lock");
         let Clock::Fixed { current, .. } = &context.0.clock else {
             return Err(ClockAdvanceError::SystemClock);
         };
@@ -63,12 +76,13 @@ impl StorageSession {
     /// Retire the current namespace. Issued requests retain their old identity
     /// and clock. A fixed clock in the new namespace starts at its initial time.
     pub fn reset(&self) {
-        let mut context = self.0.lock().expect("storage session lock");
+        let mut context = self.0.current.lock().expect("storage session lock");
         context
             .http_cache()
             .lock()
             .expect("HTTP cache lock")
             .retire();
+        context.retire_cookie_jar();
         *context = StorageContext::new(
             context.boundary().profile(),
             context.boundary().mode(),
@@ -89,6 +103,7 @@ struct Context {
     boundary: StorageBoundary,
     clock: Clock,
     http_cache: Arc<Mutex<HttpCache>>,
+    cookie_jar: Mutex<CookieJar>,
 }
 
 impl StorageContext {
@@ -97,6 +112,7 @@ impl StorageContext {
             boundary: StorageBoundary(Arc::new(Boundary { profile, mode })),
             clock,
             http_cache: Arc::default(),
+            cookie_jar: Mutex::default(),
         }))
     }
 
@@ -114,6 +130,17 @@ impl StorageContext {
 
     pub(crate) fn http_cache(&self) -> &Arc<Mutex<HttpCache>> {
         &self.0.http_cache
+    }
+
+    pub(crate) fn cookie_jar(&self) -> &Mutex<CookieJar> {
+        &self.0.cookie_jar
+    }
+
+    fn retire_cookie_jar(&self) {
+        self.cookie_jar()
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retire();
     }
 
     pub(crate) fn clock_kind(&self) -> &'static str {

@@ -58,8 +58,11 @@ timeouts and cancellation.
 Reset replaces the current namespace for every holder of the session. The new
 namespace uses the original profile and mode and restarts a fixed clock at its
 initial instant. Previously issued requests retain the retired identity and
-clock. Their keys cannot match entries in the new namespace. [AT6](at6-fetch-cache-integration.md) clears the old HTTP cache and refuses late
-writes to it. Cookie jar reset belongs to the jar's integration.
+clock. Their keys cannot match entries in the new namespace. Reset retires
+both the [HTTP cache](at6-fetch-cache-integration.md) and the
+[Cookie Jar](at7-cookie-storage.md), clearing entries and rejecting late writes.
+Release of the final session handle also retires the jar. Captured contexts
+can keep its retired namespace alive until issued work finishes.
 
 `FetchRequest::storage_debug_snapshot` reports the captured profile, mode,
 context, structural key facts and Unix time. It omits origin host values,

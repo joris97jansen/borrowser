@@ -665,8 +665,8 @@ Notes:
 AT2 (#1242) introduces [session-scoped storage keys, network partitions and
 explicit time](platform/at2-storage-boundaries-and-time.md) for Browser-issued
 Fetch requests. Partitioning uses the exact top-level HTTP(S) origin. A fixed
-clock and namespace reset support deterministic tests. Cookie-state cleanup,
-expanded quotas, eviction and disk persistence remain later AT work. Schemeful
+clock and namespace reset support deterministic tests. Expanded quotas,
+quota eviction and disk persistence remain later AT work. Schemeful
 registrable-domain sites, nested context partitioning, profile
 UI and web storage APIs are still deferred.
 
@@ -683,8 +683,14 @@ loader integration](platform/at6-fetch-cache-integration.md), including fresh-hi
 delivery and session cache retirement. AR10 prepares default GET and no-store
 POST policy, and AR11 owns submission dispatch. Only-if-cached, caching redirect
 responses, general 304 header updating, multiple variants, stale-if-error, and
-background revalidation remain deferred. Cookie and credential policy remain
-later AT work.
+background revalidation remain deferred.
+
+AT7 (#1247) adds [bounded partitioned cookie storage](platform/at7-cookie-storage.md)
+from eligible wire response heads, with typed attributes, deterministic expiry
+and redacted decisions. Cookie header construction, credential modes and
+SameSite request selection remain AT8 work. AT9 owns selective clearing,
+expanded quotas and persistence policy. Full cookie compatibility, CHIPS,
+schemeful-site partitioning and script access remain deferred.
 
 AJ4 implementation candidate (#1135):
 

@@ -10,6 +10,7 @@ core_types = { path = "../core_types" }
 
 ureq = { workspace = true }
 flate2 = { workspace = true }
+psl = "2.1"
 rustls = { version = "0.23.32", default-features = false, features = ["std", "ring", "tls12"] }
 rustls-native-certs = "0.8.1"
 
