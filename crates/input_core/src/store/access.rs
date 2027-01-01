@@ -109,18 +109,28 @@ impl InputValueStore {
     }
 
     /// Use the current default for a value that has never been edited.
-    pub fn reconcile_default_value(&mut self, id: InputId, value: &str) {
+    /// Returns whether an existing current value changed.
+    pub fn reconcile_default_value(&mut self, id: InputId, value: &str) -> bool {
         match self.values.get(&id) {
-            None => self.ensure_initial(id, value.to_owned()),
+            None => {
+                self.ensure_initial(id, value.to_owned());
+                false
+            }
             Some(state) if !state.dirty_value && state.value != value => {
                 self.replace_value(id, value.to_owned(), false);
+                true
             }
-            Some(_) => {}
+            Some(_) => false,
         }
     }
 
     pub fn is_value_dirty(&self, id: InputId) -> bool {
         self.values.get(&id).is_some_and(|state| state.dirty_value)
+    }
+
+    /// Assigning the current value still disconnects it from the authored default.
+    pub fn mark_value_dirty(&mut self, id: InputId) {
+        self.with_existing_state_mut(id, |state| state.dirty_value = true);
     }
 
     pub fn remove(&mut self, id: InputId) {

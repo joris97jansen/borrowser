@@ -1,6 +1,6 @@
 use gfx::input::{FormControlHandler, InputValueStore, from_input_id, to_input_id};
 use html::internal::{FormControl, FormElement, Id};
-use input_core::{InputId, InputStore};
+use input_core::{InputId, InputStore, InputValueStore as CoreInputValueStore, TextEditCommand};
 use std::{
     collections::HashMap,
     fmt::{self, Write},
@@ -12,6 +12,7 @@ pub struct FormControlIndex {
     pub(super) radio: RadioGroupIndex,
     pub(super) elements: Arc<Vec<FormElement>>,
     pub(super) controls: Arc<Vec<FormControl>>,
+    pub(super) text_by_id: Arc<HashMap<Id, usize>>,
 }
 
 impl fmt::Debug for FormControlIndex {
@@ -25,6 +26,10 @@ impl fmt::Debug for FormControlIndex {
 }
 
 impl FormControlIndex {
+    pub(crate) fn text_control(&self, id: Id) -> Option<&FormControl> {
+        self.text_by_id.get(&id).map(|&index| &self.controls[index])
+    }
+
     pub fn click_radio(&self, store: &mut InputValueStore, radio_id: Id) -> bool {
         self.radio.click(store, radio_id)
     }
@@ -56,8 +61,22 @@ impl FormControlIndex {
     }
 }
 
-impl<S: InputStore> FormControlHandler<S> for FormControlIndex {
-    fn on_radio_clicked(&self, store: &mut S, radio_id: InputId) -> bool {
+impl FormControlHandler<CoreInputValueStore> for FormControlIndex {
+    fn accepts_text_focus(&self, id: Id) -> bool {
+        self.text_control(id)
+            .is_some_and(|control| !control.disabled)
+    }
+
+    fn on_text_edit(
+        &self,
+        store: &mut CoreInputValueStore,
+        id: Id,
+        command: TextEditCommand<'_>,
+    ) -> bool {
+        self.edit_text(store, id, command).unwrap_or(false)
+    }
+
+    fn on_radio_clicked(&self, store: &mut CoreInputValueStore, radio_id: InputId) -> bool {
         // Convert InputId to html::internal::Id for group lookup, then use InputId for store operations
         self.radio.click_with_core(store, radio_id)
     }

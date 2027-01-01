@@ -820,7 +820,12 @@ fn input_box_classification_uses_the_effective_html_type() {
         ("future-input-type", Some(ReplacedKind::InputText)),
         ("CHECKBOX", Some(ReplacedKind::InputCheckbox)),
         ("RaDiO", Some(ReplacedKind::InputRadio)),
-        ("password", None),
+        ("password", Some(ReplacedKind::InputText)),
+        ("search", Some(ReplacedKind::InputText)),
+        ("email", Some(ReplacedKind::InputText)),
+        ("url", Some(ReplacedKind::InputText)),
+        ("tel", Some(ReplacedKind::InputText)),
+        ("number", None),
         ("hidden", None),
         ("file", None),
     ] {

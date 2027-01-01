@@ -7,7 +7,7 @@ use html::{
 use std::collections::{HashMap, hash_map::Entry};
 
 pub fn seed_input_state_from_dom(store: &mut InputValueStore, dom: &Node) -> FormControlIndex {
-    reconcile_input_state_from_dom(store, dom, None, |_| {})
+    reconcile_input_state_from_dom(store, dom, None, |_| {}).0
 }
 
 pub(crate) fn reconcile_input_state_from_dom(
@@ -15,7 +15,7 @@ pub(crate) fn reconcile_input_state_from_dom(
     dom: &Node,
     previous: Option<&FormControlIndex>,
     mut retire_target: impl FnMut(Id),
-) -> FormControlIndex {
+) -> (FormControlIndex, bool) {
     let (elements, controls) = discover_forms_and_controls(dom);
     let mut index = FormControlIndex::default();
     let mut radio_groups = HashMap::new();
@@ -26,7 +26,9 @@ pub(crate) fn reconcile_input_state_from_dom(
         .collect();
     let mut listed = elements.iter();
 
-    for control in &controls {
+    let mut text_by_id = HashMap::new();
+    let mut text_value_changed = false;
+    for (position, control) in controls.iter().enumerate() {
         let id = control.node;
         if previous_kinds
             .remove(&id)
@@ -35,10 +37,19 @@ pub(crate) fn reconcile_input_state_from_dom(
             store.inner_mut().remove(to_input_id(id));
             retire_target(id);
         }
+        let is_text = control.is_text_control();
+        if is_text {
+            text_by_id.insert(id, position);
+            if control.disabled {
+                store.blur(id);
+                retire_target(id);
+            }
+        }
         if let Some(initial) = control.initial_editable_value() {
-            store
+            let changed = store
                 .inner_mut()
                 .reconcile_default_value(to_input_id(id), &initial);
+            text_value_changed |= is_text && changed;
         }
         if let ControlValue::DefaultOn {
             default_checked, ..
@@ -80,7 +91,8 @@ pub(crate) fn reconcile_input_state_from_dom(
     }
     index.elements = elements.into();
     index.controls = controls.into();
-    index
+    index.text_by_id = text_by_id.into();
+    (index, text_value_changed)
 }
 
 fn reconcile_radio_selection(

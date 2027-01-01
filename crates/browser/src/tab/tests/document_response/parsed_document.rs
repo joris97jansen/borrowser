@@ -1163,7 +1163,7 @@ fn form_control_state_snapshot_observes_publication_and_live_edits() {
     let option = find_element(dom, "option").unwrap().id();
     let initial = format!(
         "FormControlState {{ total=5
-    node={} kind=Input(Text) named=true disabled=false readonly=false required=true mode=value default=redacted current=redacted dirty=false
+    node={} kind=Input(Text) named=true disabled=false readonly=false required=true mode=value default=redacted current=redacted dirty=false caret=13
     node={} kind=Input(Checkbox) named=false disabled=false readonly=false required=false mode=default/on value=redacted default_checked=true checked=true
     node={} kind=Select named=false disabled=false readonly=false required=false multiple=false
     node={} kind=Option named=false disabled=false readonly=false required=false select=Some({select:?}) value=descendant-text default_selected=false selected=true

@@ -368,10 +368,9 @@ pub fn execute_viewport_frame<R: ImageProvider, F: FormControlHandler<CoreInputV
                     Some(ReplacedKind::InputText) => {
                         sync_input_scroll_for_caret(
                             input_values.inner_mut(),
-                            focus_id,
+                            lb,
                             viewport.width.max(1.0),
                             &measurer,
-                            lb.style,
                         );
                     }
                     Some(ReplacedKind::TextArea) => {

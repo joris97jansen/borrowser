@@ -55,9 +55,10 @@ pub(super) fn hit_at_pointer(
     hit_test(layout_root, (lx, ly), measurer)
 }
 
-pub(super) fn handle_pointer_press<S: InputStore + ?Sized>(
+pub(super) fn handle_pointer_press<S: InputStore + ?Sized, F: super::FormControlHandler<S>>(
     ctx: PointerCtx<'_, '_, '_>,
     input_values: &mut S,
+    form_controls: &F,
     interaction: &mut InteractionState,
 ) -> bool {
     let PointerCtx {
@@ -72,7 +73,8 @@ pub(super) fn handle_pointer_press<S: InputStore + ?Sized>(
         return false;
     }
 
-    let pressed_hit = hit_at_pointer(resp, ui, content_rect, origin, layout_root, measurer, true);
+    let pressed_hit = hit_at_pointer(resp, ui, content_rect, origin, layout_root, measurer, true)
+        .filter(|hit| hit.kind != HitKind::Input || form_controls.accepts_text_focus(hit.node_id));
     interaction.active = pressed_hit.as_ref().map(|h| ActiveTarget {
         id: h.node_id,
         kind: h.kind,
@@ -170,14 +172,7 @@ pub(super) fn handle_pointer_drag<S: InputStore + ?Sized>(
 
     match lb.replaced {
         Some(ReplacedKind::InputText) => {
-            super::text_input::drag_selection(
-                input_values,
-                drag_input_id,
-                local_x,
-                rect.width,
-                measurer,
-                lb.style,
-            );
+            super::text_input::drag_selection(input_values, local_x, rect.width, measurer, lb);
             true
         }
         Some(ReplacedKind::TextArea) => {

@@ -1446,6 +1446,19 @@ impl layout::ReplacedElementInfoProvider for Provider {
 }
 
 impl crate::input::FormControlHandler<input_core::InputValueStore> for Provider {
+    fn accepts_text_focus(&self, _: Id) -> bool {
+        unreachable!()
+    }
+
+    fn on_text_edit(
+        &self,
+        _: &mut input_core::InputValueStore,
+        _: Id,
+        _: input_core::TextEditCommand<'_>,
+    ) -> bool {
+        unreachable!()
+    }
+
     fn on_radio_clicked(
         &self,
         _: &mut input_core::InputValueStore,

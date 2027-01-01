@@ -1,7 +1,7 @@
 use std::fmt::Write;
 
 use gfx::input::{InputValueStore, to_input_id};
-use html::internal::{ControlValue, OptionValue};
+use html::internal::{ControlKind, ControlValue, InputKind, OptionValue};
 
 use super::FormControlIndex;
 
@@ -23,13 +23,28 @@ impl FormControlIndex {
             )
             .expect("writing to String");
             match &control.value {
-                ControlValue::Editable { default, .. } => write!(
-                    snapshot,
-                    " mode=value default={} current={} dirty={}",
-                    redacted(default),
-                    store.get(id).map_or("absent", redacted),
-                    store.inner().is_value_dirty(to_input_id(id)),
-                ),
+                ControlValue::Editable { default, .. } => {
+                    let current = store.get(id);
+                    write!(
+                        snapshot,
+                        " mode=value default={} current={} dirty={}",
+                        redacted(default),
+                        current.map_or("absent", redacted),
+                        store.inner().is_value_dirty(to_input_id(id)),
+                    ).expect("writing to String");
+                    if control.is_text_control() {
+                        match store.caret(id) {
+                            Some(_) if control.kind == ControlKind::Input(InputKind::Password)
+                                && current.is_some_and(|value| !value.is_empty()) => {
+                                write!(snapshot, " caret=redacted")
+                            }
+                            Some(caret) => write!(snapshot, " caret={caret}"),
+                            None => write!(snapshot, " caret=absent"),
+                        }
+                    } else {
+                        Ok(())
+                    }
+                }
                 ControlValue::Default(value) => write!(snapshot, " mode=default value={}", redacted(value)),
                 ControlValue::DefaultOn { value, default_checked } => write!(
                     snapshot,

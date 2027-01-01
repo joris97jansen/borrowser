@@ -50,7 +50,7 @@ pub(super) fn handle_focusable_pointer_press<S: InputStore + ?Sized>(
                 input_values,
                 hit,
                 measurer,
-                lb.style,
+                lb,
                 selecting,
             ),
             Some(ReplacedKind::TextArea) => super::textarea::place_caret_from_pointer_hit(

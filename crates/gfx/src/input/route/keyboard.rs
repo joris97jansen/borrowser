@@ -1,8 +1,8 @@
-use super::super::{InteractionState, to_input_id};
+use super::super::InteractionState;
 use crate::EguiTextMeasurer;
 use crate::text_control::consume_focus_nav_keys;
 use egui::{Event, Key, Ui};
-use input_core::InputStore;
+use input_core::{InputStore, TextEditCommand};
 use layout::{HitKind, LayoutBox, Rectangle, ReplacedKind};
 
 pub(super) fn handle_focused_keyboard_input<
@@ -26,17 +26,22 @@ pub(super) fn handle_focused_keyboard_input<
     let mut handled_activation = false;
 
     let focused_kind = interaction.focused_kind;
-    let focused_replaced_kind = crate::text_control::find_layout_box_by_id(layout_root, focus_id)
-        .and_then(|lb| lb.replaced);
-    let is_textarea = matches!(focused_replaced_kind, Some(ReplacedKind::TextArea));
-
-    let mut enter_pressed = false;
-    let mut saw_text_newline = false;
+    let focused_layout = crate::text_control::find_layout_box_by_id(layout_root, focus_id);
+    let is_textarea = focused_layout.is_some_and(|lb| lb.replaced == Some(ReplacedKind::TextArea));
+    let text_layout = focused_layout.filter(|lb| {
+        matches!(
+            lb.replaced,
+            Some(ReplacedKind::InputText | ReplacedKind::TextArea)
+        )
+    });
+    if focused_kind == Some(HitKind::Input)
+        && (text_layout.is_none() || !form_controls.accepts_text_focus(focus_id))
+    {
+        return false;
+    }
     let activation_rect = interaction
         .focused_input_rect
-        .or_else(|| {
-            crate::text_control::find_layout_box_by_id(layout_root, focus_id).map(|lb| lb.rect)
-        })
+        .or_else(|| focused_layout.map(|lb| lb.rect))
         .unwrap_or(Rectangle {
             x: 0.0,
             y: 0.0,
@@ -67,35 +72,51 @@ pub(super) fn handle_focused_keyboard_input<
     }) {
         let evt = &event;
         match focused_kind {
-            Some(HitKind::Input) => match evt {
-                Event::Text(t) => {
-                    if is_textarea {
-                        interaction.textarea.clear_preferred_x();
-                        saw_text_newline |= t.contains('\n') || t.contains('\r');
-                        input_values.insert_text_multiline(to_input_id(focus_id), t.as_str());
-                    } else {
-                        input_values.insert_text(to_input_id(focus_id), t.as_str());
+            Some(HitKind::Input) => {
+                let edit = match evt {
+                    Event::Text(text) => Some(TextEditCommand::Insert(text)),
+                    Event::Key {
+                        key: Key::Backspace,
+                        ..
+                    } => Some(TextEditCommand::Backspace),
+                    Event::Key {
+                        key: Key::Delete, ..
+                    } => Some(TextEditCommand::Delete),
+                    Event::Key {
+                        key: Key::Enter, ..
+                    } if is_textarea => {
+                        // Hosts can send a text newline immediately after the Enter key.
+                        // Pair these events without swallowing an independent multiline insert.
+                        let paired_newline = ui.input(|input| {
+                            input.events[cursor..].iter().find(|event| matches!(
+                                event,
+                                Event::Text(_) | Event::Key { pressed: true, .. }
+                            )).is_some_and(|event| matches!(
+                                event, Event::Text(text) if matches!(text.as_str(), "\n" | "\r" | "\r\n")
+                            ))
+                        });
+                        (!paired_newline).then_some(TextEditCommand::Insert("\n"))
                     }
-                    value_changed = true;
-                }
-                Event::Key {
-                    key,
-                    pressed: true,
-                    modifiers,
-                    ..
-                } => {
+                    _ => None,
+                };
+                if let Some(command) = edit {
+                    let changed = form_controls.on_text_edit(input_values, focus_id, command);
+                    value_changed |= changed;
+                    if changed {
+                        interaction.text_edit_applied(focus_id);
+                    }
+                } else if let Event::Key { key, modifiers, .. } = evt {
+                    let moved = super::text_input::handle_caret_key(
+                        input_values,
+                        focus_id,
+                        *key,
+                        *modifiers,
+                    );
+                    caret_or_selection_changed |= moved;
                     if is_textarea {
-                        let (value, caret, enter) = super::textarea::handle_linear_key_event(
-                            input_values,
-                            interaction,
-                            focus_id,
-                            *key,
-                            *modifiers,
-                        );
-                        value_changed |= value;
-                        caret_or_selection_changed |= caret;
-                        enter_pressed |= enter;
-                        if !caret && matches!(key, Key::ArrowUp | Key::ArrowDown) {
+                        if moved {
+                            interaction.textarea.clear_preferred_x();
+                        } else if matches!(key, Key::ArrowUp | Key::ArrowDown) {
                             let delta = if *key == Key::ArrowUp { -1 } else { 1 };
                             caret_or_selection_changed |= super::textarea::move_caret_vertically(
                                 input_values,
@@ -107,19 +128,9 @@ pub(super) fn handle_focused_keyboard_input<
                                 *modifiers,
                             );
                         }
-                    } else {
-                        let (value, caret) = super::text_input::handle_key_event(
-                            input_values,
-                            focus_id,
-                            *key,
-                            *modifiers,
-                        );
-                        value_changed |= value;
-                        caret_or_selection_changed |= caret;
                     }
                 }
-                _ => {}
-            },
+            }
             Some(HitKind::Checkbox) => {
                 if handled_activation {
                     continue;
@@ -186,35 +197,15 @@ pub(super) fn handle_focused_keyboard_input<
         }
     }
 
-    if is_textarea && enter_pressed && !saw_text_newline {
-        interaction.textarea.clear_preferred_x();
-        input_values.insert_text_multiline(to_input_id(focus_id), "\n");
-        value_changed = true;
-    }
-
     let changed = value_changed || caret_or_selection_changed || non_text_state_changed;
     let needs_text_scroll_sync = value_changed || caret_or_selection_changed;
 
-    if changed
-        && needs_text_scroll_sync
-        && matches!(focused_kind, Some(HitKind::Input))
-        && let Some(lb) =
-            crate::text_control::find_layout_box_by_id(layout_root, focus_id).filter(|lb| {
-                matches!(
-                    lb.replaced,
-                    Some(ReplacedKind::InputText | ReplacedKind::TextArea)
-                )
-            })
-    {
+    if needs_text_scroll_sync && let Some(lb) = text_layout {
         let viewport = lb.rect;
         match lb.replaced {
-            Some(ReplacedKind::InputText) => super::text_input::sync_after_edit(
-                input_values,
-                focus_id,
-                viewport.width,
-                measurer,
-                lb.style,
-            ),
+            Some(ReplacedKind::InputText) => {
+                super::text_input::sync_after_edit(input_values, viewport.width, measurer, lb)
+            }
             Some(ReplacedKind::TextArea) => super::textarea::sync_after_edit(
                 input_values,
                 interaction,

@@ -43,6 +43,13 @@ impl InteractionState {
         self.textarea.clear_focus();
     }
 
+    /// Reset vertical caret navigation after an edit to the focused control.
+    pub fn text_edit_applied(&mut self, id: Id) {
+        if self.focused_node_id == Some(id) {
+            self.textarea.clear_preferred_x();
+        }
+    }
+
     /// Release cached interaction references to a retired control identity.
     pub fn retire_control(&mut self, id: Id) {
         if self.focused_node_id == Some(id) {

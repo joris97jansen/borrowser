@@ -454,7 +454,7 @@ impl Tab {
         if document_replaced {
             self.document_input.clear_for_navigation();
         }
-        self.page.reconcile_form_controls(&mut self.document_input);
+        let text_presentation_changed = self.page.reconcile_form_controls(&mut self.document_input);
         self.page.update_visible_text_cache();
         self.dispatch_stylesheets(request_id, styles.fetches);
         self.request_optional_render_work(styles.render_invalidation);
@@ -462,6 +462,9 @@ impl Tab {
         let settlement = self.update_loading();
         self.update_document_progress(settlement);
         self.request_dom_publication_render_work(render_work);
+        if text_presentation_changed {
+            self.request_input_state_paint();
+        }
         Ok(())
     }
 

@@ -25,6 +25,7 @@ pub(crate) mod image_intrinsic;
 mod load_observation;
 mod static_stylesheet_observation;
 mod stylesheet_fetch_observation;
+mod text_edit;
 #[cfg(feature = "conformance-observation")]
 pub use crate::document_style::{
     CssRuntimeReceipt, HostEligibility, InlineType, SheetTitle, StylesheetDecodingOutcome,
@@ -50,6 +51,7 @@ pub use stylesheet_fetch_observation::{
     StylesheetFetchEntry, StylesheetFetchObservation, StylesheetFetchObservationError,
     StylesheetLiveAcquisition,
 };
+pub use text_edit::TextEditTarget;
 mod parsed_document_observation;
 pub use crate::page::image_discovery::debug::ImageDiscoverySnapshotError;
 pub use crate::page::stylesheet_discovery::StylesheetDiscoverySnapshotError;

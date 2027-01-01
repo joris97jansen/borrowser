@@ -15,6 +15,28 @@ pub(super) use crate::input::to_input_id;
 pub(super) struct TestFormControls;
 
 impl<S: InputStore + ?Sized> FormControlHandler<S> for TestFormControls {
+    fn accepts_text_focus(&self, _: Id) -> bool {
+        true
+    }
+
+    fn on_text_edit(
+        &self,
+        store: &mut S,
+        id: Id,
+        command: input_core::TextEditCommand<'_>,
+    ) -> bool {
+        use input_core::TextEditCommand;
+        let id = to_input_id(id);
+        let revision = store.value_revision(id);
+        match command {
+            TextEditCommand::Insert(text) => store.insert_text(id, text),
+            TextEditCommand::Backspace => store.backspace(id),
+            TextEditCommand::Delete => store.delete(id),
+            _ => unreachable!("keyboard only emits editing commands"),
+        }
+        store.value_revision(id) != revision
+    }
+
     fn on_radio_clicked(&self, store: &mut S, radio_id: InputId) -> bool {
         store.set_checked(radio_id, true)
     }

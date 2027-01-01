@@ -68,6 +68,7 @@ pub(crate) fn route_frame_input<S: InputStore + ?Sized, F: FormControlHandler<S>
             measurer,
         },
         input_values,
+        form_controls,
         interaction,
     );
 

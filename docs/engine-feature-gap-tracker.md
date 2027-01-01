@@ -2464,10 +2464,19 @@ have their own AR scope.
 [AR3](platform/ar3-form-control-state.md) initializes typed control values,
 checks and selections from the committed HTML tree. Current editable values
 and checkedness use the document input store. Diagnostics show their state
-with authored names and values redacted. Native editing and selection,
-fieldset disabled propagation, constraint validation, reset, submission and
-control-specific presentation remain later AR work. Recognized input types
+with authored names and values redacted. Fieldset disabled propagation,
+constraint validation, reset and submission remain later AR work. Recognized input types
 outside the supported subset are represented without live values.
+
+## AR4 native text control editing (#1220)
+
+[AR4](platform/ar4-native-text-editing.md) supports basic native editing for
+text-like inputs and textarea with UTF-8 caret positions, value sanitization,
+direct disabled/readonly enforcement and retained viewport repaint. Password
+text is masked in Paint, and textarea supports multiline values. Full
+selection APIs, grapheme-aware editing, IME, clipboard, spellcheck, undo,
+DOM events, input-specific affordances and textarea submission wrapping
+remain deferred.
 
 ## AQ2 rendering environment (#1207)
 
