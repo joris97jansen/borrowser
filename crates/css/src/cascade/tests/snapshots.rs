@@ -108,6 +108,8 @@ fn resolved_document_style_debug_snapshot_is_stable() {
             "    text-decoration-thickness: initial(auto)\n",
             "    text-underline-offset: initial(auto)\n",
             "    text-underline-position: initial(auto)\n",
+            "    justify-items: initial(normal)\n",
+            "    justify-self: initial(auto)\n",
         )
     );
 }
@@ -235,6 +237,8 @@ fn document_style_resolution_debug_snapshot_covers_override_inheritance_and_defa
             "    text-decoration-thickness: initial(auto)\n",
             "    text-underline-offset: initial(auto)\n",
             "    text-underline-position: initial(auto)\n",
+            "    justify-items: initial(normal)\n",
+            "    justify-self: initial(auto)\n",
             "element[1]: selector-id=2 namespace=html name=\"div\"\n",
             "  inheritance-parent: selector-id=1\n",
             "  cascade-evaluation\n",
@@ -344,6 +348,8 @@ fn document_style_resolution_debug_snapshot_covers_override_inheritance_and_defa
             "    text-decoration-thickness: initial(auto)\n",
             "    text-underline-offset: inherited\n",
             "    text-underline-position: inherited\n",
+            "    justify-items: initial(normal)\n",
+            "    justify-self: initial(auto)\n",
         )
     );
 }

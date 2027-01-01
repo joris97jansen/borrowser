@@ -1,6 +1,6 @@
 version: 1
 property-value-boundaries
-properties: 92
+properties: 94
 property[0]: BackgroundColor (background-color)
   specified-value: color
   computed-value: absolute-color
@@ -553,3 +553,15 @@ property[91]: TextUnderlinePosition (text-underline-position)
   inheritance: inherited
   initial: auto
   conversion: keyword-to-computed-enum
+property[92]: JustifyItems (justify-items)
+  specified-value: item-alignment
+  computed-value: item-alignment
+  inheritance: not-inherited
+  initial: normal
+  conversion: normalize-advanced-layout-components
+property[93]: JustifySelf (justify-self)
+  specified-value: item-alignment
+  computed-value: item-alignment
+  inheritance: not-inherited
+  initial: auto
+  conversion: normalize-advanced-layout-components

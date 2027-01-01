@@ -14,6 +14,7 @@ use crate::{
 };
 
 mod flex;
+mod grid;
 
 use super::engine::measure_document_lines;
 use super::intrinsic::intrinsic_sizes_for_layout_box;
@@ -41,6 +42,7 @@ struct ForcedAxisSizes {
     image_range: ImageRange,
     block_definite: bool,
     measure_auto_block: bool,
+    grid_item: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -80,6 +82,7 @@ pub fn refine_layout_with_inline<'style_tree, 'dom>(
         return;
     }
     let initial = InitialContainingBlock::new(layout_root.rect.width, None);
+    grid::clear_measurements(layout_root);
     refine_layout_with_containing_block(measurer, layout_root, initial);
 }
 
@@ -157,8 +160,9 @@ fn layout_box<'style_tree, 'dom>(
             node.replaced_intrinsic.unwrap_or_default(),
             match sizing {
                 BoxSizing::Flow(_)
-                    if node.flex_formatting_participation()
-                        == FlexFormattingParticipation::FlexItem =>
+                    if forced_sizes.grid_item
+                        || node.flex_formatting_participation()
+                            == FlexFormattingParticipation::FlexItem =>
                 {
                     ConstraintSpace::from_containing_size(constraints.containing_size())
                 }
@@ -180,7 +184,13 @@ fn layout_box<'style_tree, 'dom>(
         measurer,
         node,
         constraints,
-        forced_sizes.inline.is_none(),
+        forced_sizes.inline.is_none()
+            && (node.grid.is_none()
+                || matches!(
+                    mode,
+                    NormalFlowSizingMode::AtomicInline | NormalFlowSizingMode::Float
+                )
+                || matches!(sizing, BoxSizing::Absolute(sizing) if sizing.shrink_to_fit_inline)),
     );
     if forced_sizes.measure_auto_block {
         let style = sizing_input.style();
@@ -237,6 +247,22 @@ fn layout_box<'style_tree, 'dom>(
             return finish_resolved_size(node, inline_size, block_size);
         }
 
+        let forced_block = forced_block.map(|block| {
+            (
+                block,
+                forced_sizes.block_definite || matches!(sizing, BoxSizing::Absolute(_)),
+            )
+        });
+        if node.grid.is_some() {
+            return grid::layout_grid_container(
+                measurer,
+                node,
+                sizing_input,
+                inline_size,
+                content_box,
+                forced_block,
+            );
+        }
         if node.display_behavior() == DisplayBoxBehavior::FlexContainer {
             return layout_flex_container(
                 measurer,
@@ -244,12 +270,7 @@ fn layout_box<'style_tree, 'dom>(
                 sizing_input,
                 inline_size,
                 content_box,
-                forced_block.map(|block| {
-                    (
-                        block,
-                        forced_sizes.block_definite || matches!(sizing, BoxSizing::Absolute(_)),
-                    )
-                }),
+                forced_block,
             );
         }
 
@@ -674,18 +695,8 @@ fn size_resolution_input_for_layout_box(
     constraint_space: ConstraintSpace,
     measure_intrinsic: bool,
 ) -> SizeResolutionInput {
-    let style = if node.is_anonymous() {
-        StyleSizeInputs::auto_zero()
-    } else if node.is_image() {
-        crate::replaced::size::flex_image_inputs(
-            node.style,
-            constraint_space.containing_size().inline_size(),
-        )
-    } else {
-        StyleSizeInputs::from_computed_style(node.style)
-            .expect("computed style must materialize deterministic sizing inputs")
-    };
-
+    let style =
+        style_size_inputs_for_layout_box(node, constraint_space.containing_size().inline_size());
     let intrinsic = if !measure_intrinsic
         || (node.is_anonymous()
             && node.flex_formatting_participation() != FlexFormattingParticipation::FlexItem)
@@ -695,6 +706,20 @@ fn size_resolution_input_for_layout_box(
         intrinsic_sizes_for_layout_box(measurer, node).0
     };
     SizeResolutionInput::new(constraint_space, style, intrinsic)
+}
+
+pub(super) fn style_size_inputs_for_layout_box(
+    node: &LayoutBox<'_, '_>,
+    inline_basis: AvailableSize,
+) -> StyleSizeInputs {
+    if node.is_anonymous() {
+        StyleSizeInputs::auto_zero()
+    } else if node.is_image() {
+        crate::replaced::size::flex_image_inputs(node.style, inline_basis)
+    } else {
+        StyleSizeInputs::from_computed_style(node.style)
+            .expect("computed style must materialize deterministic sizing inputs")
+    }
 }
 
 fn resolve_block_axis_size(

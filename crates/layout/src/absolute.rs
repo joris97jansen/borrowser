@@ -1,4 +1,6 @@
-use crate::containing_block::{absolute_reference, flow_reference_for_children, resolve_inset};
+use crate::containing_block::{
+    absolute_reference, flow_reference_for_box, flow_reference_for_children, resolve_inset,
+};
 use crate::relative::place_relative_box;
 use crate::{
     AvailableSize, AvailableSpace, BoxId, BoxKind, ConstraintSpace, ContainingBlock,
@@ -103,7 +105,8 @@ fn place_box(
         return;
     }
 
-    context.translation = place_relative_box(layout, context.flow, context.translation);
+    let flow = flow_reference_for_box(layout, context.flow);
+    context.translation = place_relative_box(layout, flow, context.translation);
     if layout.children.is_empty() {
         return;
     }

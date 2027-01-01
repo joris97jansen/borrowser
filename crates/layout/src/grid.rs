@@ -1,16 +1,17 @@
 //! Grid track definitions and item placement in logical grid coordinates.
 
 mod placement;
+pub(crate) mod sizing;
 
 use std::ops::Range;
 
 use css::values::{
     ComputedAdvancedLayoutValue as GridValue, GridAutoFlow, GridTrack, GridTrackListItem,
-    GridTracks,
+    GridTracks, ItemAlignment,
 };
 use css::{ComputedStyle, ComputedValue, LengthPercentage, PropertyId};
 
-use crate::{AnonymousBoxKind, BoxSource, LayoutBox};
+use crate::{AnonymousBoxKind, BoxSource, IntrinsicSizes, LayoutBox};
 
 type Track = GridTrack<LengthPercentage, f32>;
 
@@ -156,7 +157,7 @@ pub(crate) fn item_source<'a, 'style_tree, 'dom>(
     }
 }
 
-fn computed(style: Option<&ComputedStyle>, property: PropertyId) -> GridValue {
+pub(crate) fn computed(style: Option<&ComputedStyle>, property: PropertyId) -> GridValue {
     let value = style.map_or_else(
         || ComputedValue::from_initial(property),
         |style| style.get(property).value(),
@@ -165,4 +166,23 @@ fn computed(style: Option<&ComputedStyle>, property: PropertyId) -> GridValue {
         unreachable!("grid inputs come from advanced layout properties");
     };
     value
+}
+
+#[derive(Debug)]
+pub(crate) struct GridLayout {
+    pub columns: sizing::AxisLayout,
+    pub rows: sizing::AxisLayout,
+    pub items: Vec<GridItemLayout>,
+}
+
+#[derive(Debug)]
+pub(crate) struct GridItemLayout {
+    /// Width-independent text and replaced sizing inputs for this layout.
+    pub intrinsic: IntrinsicSizes,
+    pub contributions: [sizing::Contribution; 2],
+    pub alignment: [ItemAlignment; 2],
+    pub stretched: [bool; 2],
+    pub inset: [f64; 2],
+    /// Inline basis and border height of the natural block measurement.
+    pub measured: Option<[f64; 2]>,
 }

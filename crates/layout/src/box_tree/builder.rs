@@ -373,7 +373,19 @@ impl<'style_tree, 'dom> BoxTreeBuilder<'style_tree, 'dom> {
                 principal,
                 styled,
                 parent.is_none(),
-            ),
+            )
+            .or_else(|| {
+                (flow_participation.contributes_to_parent_flow()
+                    && matches!(
+                        principal.behavior(),
+                        DisplayBoxBehavior::Block | DisplayBoxBehavior::ListItem
+                    )
+                    && parent.is_some_and(|parent| {
+                        self.node(parent).establishes_formatting_context()
+                            == Some(FormattingContextKind::Grid)
+                    }))
+                .then_some(FormattingContextKind::Block)
+            }),
             block_formatting_participation: principal_block_formatting_participation(principal),
             flex_formatting_participation,
             inline_formatting_context: self.inline_formatting_context_for_child(parent, principal),

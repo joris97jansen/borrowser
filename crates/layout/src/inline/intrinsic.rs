@@ -2,6 +2,7 @@ use crate::flex::{
     input::{FlexFormattingContext, FlexItem, length_basis, resolve_gap},
     lines::gutters,
 };
+use crate::grid::sizing::{Contribution, SizingSpace, TrackItem, takes_content_minimum};
 use crate::replaced::length::Range as ImageRange;
 use crate::replaced::size::{flex_image_basis, flex_image_inputs, image_space, intrinsic_image};
 use crate::sizing::axis_constraints;
@@ -14,8 +15,8 @@ use html::Node;
 
 use crate::{
     AspectRatio, AvailableSize, BlockFormattingParticipation, BoxKind, CssPx, DisplayBoxBehavior,
-    IntrinsicSizes, LayoutBox, ReplacedKind, SizeAxis, StylePreferredSize, StyleSizeInputs,
-    TextMeasurer,
+    IntrinsicSizes, LayoutBox, ReplacedKind, SizeAxis, StyleMinimumSize, StylePreferredSize,
+    StyleSizeInputs, TextMeasurer,
 };
 
 use super::breaks::{SoftBreak, prepare, visible_text};
@@ -115,6 +116,25 @@ fn intrinsic_contributions_for_layout_box(
                 return replaced_intrinsic_contributions(measurer, node);
             }
 
+            if let Some(grid) = &node.grid {
+                let items: Vec<_> = grid
+                    .items
+                    .iter()
+                    .map(|item| {
+                        let child = &node.children[item.source_index];
+                        let span = grid.columns.indices(&item.columns);
+                        let takes_minimum =
+                            takes_content_minimum(&grid.columns, span.clone(), None);
+                        let (contribution, _) =
+                            grid_inline_contribution(measurer, child, takes_minimum);
+                        TrackItem { span, contribution }
+                    })
+                    .collect();
+                let min = grid.columns.intrinsic_size(&items, SizingSpace::MinContent);
+                let max = grid.columns.intrinsic_size(&items, SizingSpace::MaxContent);
+                return InlineContributions::new(min, css_px_max(min, max));
+            }
+
             if node.display_behavior() == DisplayBoxBehavior::FlexContainer {
                 return flex_inline_contributions(measurer, node);
             }
@@ -144,6 +164,50 @@ fn intrinsic_contributions_for_layout_box(
             inline.max_with(block_children)
         }
     }
+}
+
+/// Grid track contributions are outer sizes in the item's intrinsic
+/// constraint space. Area-dependent item widths resolve in final layout.
+pub(super) fn grid_inline_contribution(
+    measurer: &dyn TextMeasurer,
+    child: &LayoutBox<'_, '_>,
+    takes_content_minimum: bool,
+) -> (Contribution, IntrinsicSizes) {
+    let (intrinsic, _) = intrinsic_sizes_for_layout_box(measurer, child);
+    let style = super::refine::style_size_inputs_for_layout_box(child, AvailableSize::Indefinite);
+    let axis = style.inline();
+    let bounds = axis_constraints(axis, AvailableSize::Indefinite);
+    let margins = child.flow_margins();
+    let edges = if child.is_image() {
+        style.box_metrics().image_inline_edges()
+    } else {
+        f64::from(style.box_metrics().inline_edges().get())
+    } + f64::from(margins.inline_start().get())
+        + f64::from(margins.inline_end().get());
+    let outer = |content| (f64::from(bounds.clamp(content).get()) + edges).max(0.0);
+    let preferred = match axis.preferred() {
+        StylePreferredSize::Length(size) => Some(size),
+        _ => None,
+    };
+    let min_content = outer(preferred.unwrap_or(intrinsic.min_content_inline_size()));
+    let max_content = outer(preferred.unwrap_or(intrinsic.max_content_inline_size()));
+    let minimum = if preferred.is_some()
+        || (takes_content_minimum
+            && axis.min() == StyleMinimumSize::Auto
+            && !child.overflow_policy.inline().creates_scroll_container())
+    {
+        min_content
+    } else {
+        outer(CssPx::ZERO)
+    };
+    (
+        Contribution {
+            minimum,
+            min_content,
+            max_content,
+        },
+        intrinsic,
+    )
 }
 
 /// Inline intrinsic contributions in the supported flex subset. A wrapping

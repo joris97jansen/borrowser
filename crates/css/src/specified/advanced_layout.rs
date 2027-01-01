@@ -244,7 +244,9 @@ fn parse_item_alignment(
     let second = second.as_ref().map(CssKeywordValue::canonical);
     if second.is_none() {
         match first {
-            "auto" if property == PropertyId::AlignSelf => return Ok(ItemAlignment::Auto),
+            "auto" if matches!(property, PropertyId::AlignSelf | PropertyId::JustifySelf) => {
+                return Ok(ItemAlignment::Auto);
+            }
             "normal" => return Ok(ItemAlignment::Normal),
             "stretch" => return Ok(ItemAlignment::Stretch),
             _ => {}
@@ -254,7 +256,8 @@ fn parse_item_alignment(
         return Ok(ItemAlignment::Baseline(value));
     }
     if let Some((overflow, position)) = alignment_position(first, second)
-        && !matches!(position, AlignmentPosition::Left | AlignmentPosition::Right)
+        && (!matches!(position, AlignmentPosition::Left | AlignmentPosition::Right)
+            || matches!(property, PropertyId::JustifyItems | PropertyId::JustifySelf))
     {
         return Ok(ItemAlignment::Position(overflow, position));
     }

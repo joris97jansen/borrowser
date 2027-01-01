@@ -51,3 +51,9 @@ by separate AO issues.
 - [CSS Grid Level 1 §§7–8](https://www.w3.org/TR/2025/CRD-css-grid-1-20250326/#grid-definition)
 - [CSS 2.2 §§17.2–17.6](https://www.w3.org/TR/CSS22/tables.html)
 - [CSS Multi-Column Level 1 §§3–5, 7](https://www.w3.org/TR/2024/CR-css-multicol-1-20240516/#the-number-and-width-of-columns)
+
+
+[AO6](../rendering/ao6-grid-sizing.md) adds typed `justify-items` and
+`justify-self` through the same item alignment value family. Their initial
+values are `normal` and `auto` respectively. The supported inline positions
+include `left` and `right`.

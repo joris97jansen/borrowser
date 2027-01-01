@@ -1,6 +1,6 @@
 version: 1
 property-value-parsing
-properties: 92
+properties: 94
 property[0]: background-color
   property: background-color
   specified-contract: color
@@ -829,3 +829,21 @@ property[91]: text-underline-position
   specified: from-font
   computed-kind: text-underline-position
   computed: from-font
+property[92]: justify-items
+  property: justify-items
+  specified-contract: item-alignment
+  computed-contract: item-alignment
+  conversion: normalize-advanced-layout-components
+  specified-kind: item-alignment
+  specified: safe right
+  computed-kind: item-alignment
+  computed: safe right
+property[93]: justify-self
+  property: justify-self
+  specified-contract: item-alignment
+  computed-contract: item-alignment
+  conversion: normalize-advanced-layout-components
+  specified-kind: item-alignment
+  specified: auto
+  computed-kind: item-alignment
+  computed: auto

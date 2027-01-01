@@ -1,6 +1,6 @@
 version: 1
 property-invalidation-classification
-properties: 92
+properties: 94
 property[0]: background-color
   css-impact: paint
   computed-style-projection: paint-only
@@ -1380,4 +1380,34 @@ property[91]: text-underline-position
   affects-future-compositor: false
   conservative: false
   runtime-requires-layout: false
+  runtime-requires-paint: true
+property[92]: justify-items
+  css-impact: layout+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
+  runtime-requires-paint: true
+property[93]: justify-self
+  css-impact: layout+paint
+  computed-style-projection: layout-affecting
+  affects-inherited-style: false
+  affects-box-tree: false
+  affects-layout: true
+  affects-text-metrics: false
+  affects-paint: true
+  affects-paint-order: false
+  affects-overflow-clip: false
+  affects-fragmentation: false
+  affects-future-compositor: false
+  conservative: false
+  runtime-requires-layout: true
   runtime-requires-paint: true

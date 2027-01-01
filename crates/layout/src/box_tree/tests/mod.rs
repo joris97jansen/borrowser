@@ -11,6 +11,7 @@ mod formatting;
 mod fragmentation;
 mod generation;
 mod grid_placement;
+mod grid_sizing;
 mod image_sizing;
 mod inline_items;
 mod inline_lines;

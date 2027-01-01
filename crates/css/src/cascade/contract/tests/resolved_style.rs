@@ -172,6 +172,8 @@ fn resolve_cascade_style_marks_inherited_properties_only_when_parent_is_present(
             "  text-decoration-thickness: initial(auto)\n",
             "  text-underline-offset: inherited\n",
             "  text-underline-position: inherited\n",
+            "  justify-items: initial(normal)\n",
+            "  justify-self: initial(auto)\n",
         )
     );
 }
@@ -369,6 +371,8 @@ fn resolve_initial_style_materializes_total_canonical_initial_style() {
             "  text-decoration-thickness: initial(auto)\n",
             "  text-underline-offset: initial(auto)\n",
             "  text-underline-position: initial(auto)\n",
+            "  justify-items: initial(normal)\n",
+            "  justify-self: initial(auto)\n",
         )
     );
 }
@@ -951,6 +955,8 @@ fn resolved_style_builder_is_deterministic_and_property_sorted() {
             "  text-decoration-thickness: initial(auto)\n",
             "  text-underline-offset: initial(auto)\n",
             "  text-underline-position: initial(auto)\n",
+            "  justify-items: initial(normal)\n",
+            "  justify-self: initial(auto)\n",
         )
     );
 }

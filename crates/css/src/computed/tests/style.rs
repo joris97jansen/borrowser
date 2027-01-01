@@ -137,6 +137,8 @@ fn computed_style_initial_snapshot_is_total_and_canonical() {
             "  text-decoration-thickness: auto\n",
             "  text-underline-offset: auto\n",
             "  text-underline-position: auto\n",
+            "  justify-items: normal\n",
+            "  justify-self: auto\n",
         )
     );
 }
@@ -704,6 +706,14 @@ fn computed_style_get_round_trips_all_builder_supported_properties_losslessly() 
         (
             PropertyId::AlignSelf,
             normalized_value(PropertyId::AlignSelf, "align-self: stretch"),
+        ),
+        (
+            PropertyId::JustifyItems,
+            normalized_value(PropertyId::JustifyItems, "justify-items: safe right"),
+        ),
+        (
+            PropertyId::JustifySelf,
+            normalized_value(PropertyId::JustifySelf, "justify-self: center"),
         ),
         (
             PropertyId::RowGap,

@@ -323,6 +323,8 @@ fn computed_value_normalization_matches_property_metadata_for_supported_subset()
         (PropertyId::AlignContent, "align-content: last baseline"),
         (PropertyId::AlignItems, "align-items: safe center"),
         (PropertyId::AlignSelf, "align-self: stretch"),
+        (PropertyId::JustifyItems, "justify-items: safe right"),
+        (PropertyId::JustifySelf, "justify-self: auto"),
         (PropertyId::RowGap, "row-gap: normal"),
         (PropertyId::ColumnGap, "column-gap: 12%"),
         (
