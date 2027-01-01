@@ -1,0 +1,15 @@
+{
+  "id": "responsive/media-viewport",
+  "input": "media-viewport.html",
+  "requires_javascript": false,
+  "classification": { "kind": "runnable" },
+  "observations": {
+    "styles": [
+      { "target": "panel", "property": "color", "selection": { "kind": "compare" } },
+      { "target": "panel", "property": "background-color", "selection": { "kind": "compare" } }
+    ],
+    "layout": { "kind": "compare", "targets": ["panel"] }
+  },
+  "expectation": { "kind": "match" },
+  "expected": { "kind": "projection", "path": "media-viewport.expected.json" }
+}

@@ -581,20 +581,24 @@ mod tests {
     }
 
     #[test]
-    fn aq9_supplied_print_context() {
+    fn aq10_print_page_fixture_tracks_supplied_context() {
         use crate::rendering::{RelayoutExecution, RepaintExecution, RetainedStyleArtifactAction};
+        use css::model::{Rule, serialize_rule_for_snapshot};
+        use std::fmt::Write as _;
 
-        let mut page = page_for_frame(concat!(
-            "<!doctype html><style>html,body{margin:0}",
-            "@page {size:400px 900px; margin:91px; @top-left {content:'ignored';margin-left:92px}}",
-            "#sample{display:block;width:40px;height:20px;margin-left:3px;background-color:black}",
-            "@media screen{#sample{width:60px;background-color:red}}</style>",
-            "<style>@media print{#sample{width:80px;background-color:blue;",
-            "page-break-before:always;break-after:right;break-inside:avoid-page}}",
-            "@media print and (min-width:700px) and (orientation:landscape){",
-            "#sample{width:120px;background-color:green}}",
-            "</style><div id=sample></div>",
+        let mut page = page_for_frame(include_str!(
+            "../../conformance/fixtures/responsive/print-page.html"
         ));
+        let [first_sheet, _] = page.css_stylesheets() else {
+            panic!("two authored stylesheets");
+        };
+        let page_rule = first_sheet
+            .stylesheet
+            .rules
+            .iter()
+            .find(|rule| matches!(rule, Rule::At(rule) if rule.page.is_some()))
+            .unwrap();
+        let mut snapshot = serialize_rule_for_snapshot(&first_sheet.input, page_rule);
         let ctx = Context::default();
         let mut pending = PendingRenderWork::default();
         let mut input = DocumentInputState::new();
@@ -612,9 +616,10 @@ mod tests {
             .stylesheet_generation;
         let screen = (RenderingTarget::Screen, 60.0, (255, 0, 0, 255));
         let print = (print_with_margins, 120.0, (0, 128, 0, 255));
-        for (index, ((target, width, color), generation)) in [
-            (screen, 1),
+        for (index, (label, (target, width, color), generation)) in [
+            ("screen", screen, 1),
             (
+                "print without a page box",
                 (
                     RenderingTarget::Print {
                         page: PageContext::default(),
@@ -625,6 +630,7 @@ mod tests {
                 2,
             ),
             (
+                "print without margins",
                 (
                     RenderingTarget::Print {
                         page: PageContext::new(Some(landscape_box), None),
@@ -634,9 +640,9 @@ mod tests {
                 ),
                 3,
             ),
-            (print, 4),
-            (print, 4),
-            (screen, 5),
+            ("print with margins", print, 4),
+            ("unchanged print", print, 4),
+            ("back to screen", screen, 5),
         ]
         .into_iter()
         .enumerate()
@@ -743,9 +749,17 @@ mod tests {
             let painted = background(paint.artifact.tree().root(), owner).unwrap();
             assert_eq!(painted.color, gfx::paint::PaintColor::from_rgba(color));
             assert_eq!(painted.rect.width, width);
+            writeln!(snapshot, "\n## {label}").unwrap();
+            if index == 0 || margin_only {
+                snapshot.push_str(&paint.artifact.to_debug_snapshot());
+            }
             let result = record_frame(&mut page, &mut pending, outcome);
             assert_eq!(result.status, PageFrameStatus::Rendered);
-            let execution = result.trace.unwrap().environment.unwrap();
+            let trace = result.trace.unwrap();
+            if index == 1 || margin_only || repeat {
+                snapshot.push_str(&trace.to_debug_snapshot());
+            }
+            let execution = trace.environment.unwrap();
             assert_eq!(
                 execution.style == RetainedStyleArtifactAction::Reused,
                 repeat || margin_only
@@ -764,20 +778,26 @@ mod tests {
                 retained.generations.stylesheet_generation,
                 stylesheet_generation
             );
-            let snapshot = retained.to_debug_snapshot();
-            if target == print_with_margins {
-                assert!(snapshot.contains("medium: print basis=page-box orientation=landscape"));
-                assert!(snapshot.contains("page-box-css-px: 750x500"));
-                assert!(
-                    snapshot.contains("page-margins-css-px: top=20 right=50 bottom=30 left=60")
+            retained
+                .environment
+                .unwrap()
+                .write_snapshot(&mut snapshot)
+                .unwrap();
+            if index == 0 || margin_only {
+                let layout = page.retained_layout_artifact().unwrap().clone();
+                let style = page.build_style_phase_output().unwrap().unwrap();
+                snapshot.push_str(
+                    &layout
+                        .materialize(style.root())
+                        .unwrap()
+                        .to_fragmentation_debug_snapshot(&gfx::EguiTextMeasurer::new(&ctx)),
                 );
-                assert!(snapshot.contains("changed: page-margins\n"));
-            } else if target == RenderingTarget::Screen {
-                assert!(!snapshot.contains("page-margins-css-px:"));
-            } else {
-                assert!(snapshot.contains("page-margins-css-px: unavailable"));
             }
         }
+        assert_eq!(
+            snapshot,
+            include_str!("../../conformance/fixtures/responsive/print-page.snap")
+        );
     }
 
     #[test]

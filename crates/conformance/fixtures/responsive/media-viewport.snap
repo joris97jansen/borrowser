@@ -1,0 +1,258 @@
+version: 1
+media-query-list @204..212 incomplete=false
+member[0] @205..211 screen
+diagnostics-emitted: 0
+version: 1
+media-query-list @244..284 incomplete=false
+member[0] @245..283 and(width>=640px, height=480px)
+diagnostics-emitted: 0
+version: 1
+media-query-list @318..343 incomplete=false
+member[0] @319..342 orientation=Portrait
+diagnostics-emitted: 0
+version: 1
+media-query-list @377..398 incomplete=false
+member[0] @378..397 aspect-ratio=4/3
+diagnostics-emitted: 0
+version: 1
+media-query-list @442..519 incomplete=false
+member[0] @443..463 unknown-feature@444..462
+member[1] @465..518 and(unsupported-feature@466..486, unknown-feature@499..517)
+diagnostic[0] UnknownFeature @444..462
+diagnostic[1] UnsupportedFeature @466..486
+diagnostic[2] UnknownFeature @499..517
+diagnostics-emitted: 3
+
+## landscape
+environment: generation=1
+  viewport: continuous-css-px 640x480 orientation=landscape
+  dpr: 1
+  medium: screen basis=viewport orientation=landscape
+  page-box-css-px: unavailable
+  resolution-dppx: 1
+  color-bits: unavailable
+  changed: initial
+stylesheet source=5 order=1 origin=author namespace=unconstrained condition=active
+media-environment screen viewport size=640x480 dppx=1 color-bits=none
+media-rule source=5 raw=3 parent=none @198..237 effective=true suppression=none
+media-query source=5 raw=3 list @204..212 result=true reason=none text=" screen "
+media-query source=5 raw=3 member[0] @205..211 result=true reason=none text="screen"
+media-rule source=5 raw=8 parent=3 @214..235 effective=true suppression=none
+media-rule source=5 raw=4 parent=none @238..311 effective=true suppression=none
+media-query source=5 raw=4 list @244..284 result=true reason=none text=" (min-width: 640px) and (height: 480px) "
+media-query source=5 raw=4 member[0] @245..283 result=true reason=none text="(min-width: 640px) and (height: 480px)"
+media-rule source=5 raw=9 parent=4 @286..309 effective=true suppression=none
+media-rule source=5 raw=5 parent=none @312..370 effective=false suppression=condition
+media-query source=5 raw=5 list @318..343 result=false reason=none text=" (orientation: portrait) "
+media-query source=5 raw=5 member[0] @319..342 result=false reason=none text="(orientation: portrait)"
+media-rule source=5 raw=10 parent=5 @345..368 effective=false suppression=ancestor
+media-rule source=5 raw=6 parent=none @371..435 effective=true suppression=none
+media-query source=5 raw=6 list @377..398 result=true reason=none text=" (aspect-ratio: 4/3) "
+media-query source=5 raw=6 member[0] @378..397 result=true reason=none text="(aspect-ratio: 4/3)"
+media-rule source=5 raw=11 parent=6 @400..433 effective=true suppression=none
+media-rule source=5 raw=7 parent=none @436..546 effective=false suppression=condition
+media-query source=5 raw=7 list @442..519 result=unknown reason=unknown-feature text=" (unknown-aq-feature), (prefers-color-scheme: dark) and (unknown-aq-feature) "
+media-query source=5 raw=7 member[0] @443..463 result=unknown reason=unknown-feature text="(unknown-aq-feature)"
+media-query source=5 raw=7 member[1] @465..518 result=unknown reason=unsupported-feature text="(prefers-color-scheme: dark) and (unknown-aq-feature)"
+media-rule source=5 raw=12 parent=7 @521..544 effective=false suppression=ancestor
+rule source=5 raw=10 style-position=5 source-order=none state=inactive-condition
+rule source=5 raw=12 style-position=7 source-order=none state=inactive-condition
+version: 1
+viewport-resolution
+basis: screen
+count: 5 truncated: false
+selector-id=7 property=font-size value=5.0vmin basis=480px bounded=false result=24px dependent=true impact=layout-affecting
+selector-id=7 property=height value=10.0vh basis=480px bounded=false result=48px dependent=true impact=layout-affecting
+selector-id=7 property=max-width value=80.0vmax basis=640px bounded=false result=512px dependent=true impact=layout-affecting
+selector-id=7 property=min-width value=20.0vmin basis=480px bounded=false result=96px dependent=true impact=layout-affecting
+selector-id=7 property=width value=50.0vw basis=640px bounded=false result=320px dependent=true impact=layout-affecting
+
+## height-only resize
+environment: generation=2
+  viewport: continuous-css-px 640x400 orientation=landscape
+  dpr: 1
+  medium: screen basis=viewport orientation=landscape
+  page-box-css-px: unavailable
+  resolution-dppx: 1
+  color-bits: unavailable
+  changed: height
+stylesheet source=5 order=1 origin=author namespace=unconstrained condition=active
+media-environment screen viewport size=640x400 dppx=1 color-bits=none
+media-rule source=5 raw=3 parent=none @198..237 effective=true suppression=none
+media-query source=5 raw=3 list @204..212 result=true reason=none text=" screen "
+media-query source=5 raw=3 member[0] @205..211 result=true reason=none text="screen"
+media-rule source=5 raw=8 parent=3 @214..235 effective=true suppression=none
+media-rule source=5 raw=4 parent=none @238..311 effective=false suppression=condition
+media-query source=5 raw=4 list @244..284 result=false reason=none text=" (min-width: 640px) and (height: 480px) "
+media-query source=5 raw=4 member[0] @245..283 result=false reason=none text="(min-width: 640px) and (height: 480px)"
+media-rule source=5 raw=9 parent=4 @286..309 effective=false suppression=ancestor
+media-rule source=5 raw=5 parent=none @312..370 effective=false suppression=condition
+media-query source=5 raw=5 list @318..343 result=false reason=none text=" (orientation: portrait) "
+media-query source=5 raw=5 member[0] @319..342 result=false reason=none text="(orientation: portrait)"
+media-rule source=5 raw=10 parent=5 @345..368 effective=false suppression=ancestor
+media-rule source=5 raw=6 parent=none @371..435 effective=false suppression=condition
+media-query source=5 raw=6 list @377..398 result=false reason=none text=" (aspect-ratio: 4/3) "
+media-query source=5 raw=6 member[0] @378..397 result=false reason=none text="(aspect-ratio: 4/3)"
+media-rule source=5 raw=11 parent=6 @400..433 effective=false suppression=ancestor
+media-rule source=5 raw=7 parent=none @436..546 effective=false suppression=condition
+media-query source=5 raw=7 list @442..519 result=unknown reason=unknown-feature text=" (unknown-aq-feature), (prefers-color-scheme: dark) and (unknown-aq-feature) "
+media-query source=5 raw=7 member[0] @443..463 result=unknown reason=unknown-feature text="(unknown-aq-feature)"
+media-query source=5 raw=7 member[1] @465..518 result=unknown reason=unsupported-feature text="(prefers-color-scheme: dark) and (unknown-aq-feature)"
+media-rule source=5 raw=12 parent=7 @521..544 effective=false suppression=ancestor
+rule source=5 raw=9 style-position=4 source-order=none state=inactive-condition
+rule source=5 raw=10 style-position=5 source-order=none state=inactive-condition
+rule source=5 raw=11 style-position=6 source-order=none state=inactive-condition
+rule source=5 raw=12 style-position=7 source-order=none state=inactive-condition
+version: 1
+viewport-resolution
+basis: screen
+count: 5 truncated: false
+selector-id=7 property=font-size value=5.0vmin basis=400px bounded=false result=20px dependent=true impact=layout-affecting
+selector-id=7 property=height value=10.0vh basis=400px bounded=false result=40px dependent=true impact=layout-affecting
+selector-id=7 property=max-width value=80.0vmax basis=640px bounded=false result=512px dependent=true impact=layout-affecting
+selector-id=7 property=min-width value=20.0vmin basis=400px bounded=false result=80px dependent=true impact=layout-affecting
+selector-id=7 property=width value=50.0vw basis=640px bounded=false result=320px dependent=true impact=layout-affecting
+
+## width-only resize to square
+environment: generation=3
+  viewport: continuous-css-px 400x400 orientation=portrait
+  dpr: 1
+  medium: screen basis=viewport orientation=portrait
+  page-box-css-px: unavailable
+  resolution-dppx: 1
+  color-bits: unavailable
+  changed: width viewport-orientation media-orientation
+stylesheet source=5 order=1 origin=author namespace=unconstrained condition=active
+media-environment screen viewport size=400x400 dppx=1 color-bits=none
+media-rule source=5 raw=3 parent=none @198..237 effective=true suppression=none
+media-query source=5 raw=3 list @204..212 result=true reason=none text=" screen "
+media-query source=5 raw=3 member[0] @205..211 result=true reason=none text="screen"
+media-rule source=5 raw=8 parent=3 @214..235 effective=true suppression=none
+media-rule source=5 raw=4 parent=none @238..311 effective=false suppression=condition
+media-query source=5 raw=4 list @244..284 result=false reason=none text=" (min-width: 640px) and (height: 480px) "
+media-query source=5 raw=4 member[0] @245..283 result=false reason=none text="(min-width: 640px) and (height: 480px)"
+media-rule source=5 raw=9 parent=4 @286..309 effective=false suppression=ancestor
+media-rule source=5 raw=5 parent=none @312..370 effective=true suppression=none
+media-query source=5 raw=5 list @318..343 result=true reason=none text=" (orientation: portrait) "
+media-query source=5 raw=5 member[0] @319..342 result=true reason=none text="(orientation: portrait)"
+media-rule source=5 raw=10 parent=5 @345..368 effective=true suppression=none
+media-rule source=5 raw=6 parent=none @371..435 effective=false suppression=condition
+media-query source=5 raw=6 list @377..398 result=false reason=none text=" (aspect-ratio: 4/3) "
+media-query source=5 raw=6 member[0] @378..397 result=false reason=none text="(aspect-ratio: 4/3)"
+media-rule source=5 raw=11 parent=6 @400..433 effective=false suppression=ancestor
+media-rule source=5 raw=7 parent=none @436..546 effective=false suppression=condition
+media-query source=5 raw=7 list @442..519 result=unknown reason=unknown-feature text=" (unknown-aq-feature), (prefers-color-scheme: dark) and (unknown-aq-feature) "
+media-query source=5 raw=7 member[0] @443..463 result=unknown reason=unknown-feature text="(unknown-aq-feature)"
+media-query source=5 raw=7 member[1] @465..518 result=unknown reason=unsupported-feature text="(prefers-color-scheme: dark) and (unknown-aq-feature)"
+media-rule source=5 raw=12 parent=7 @521..544 effective=false suppression=ancestor
+rule source=5 raw=9 style-position=4 source-order=none state=inactive-condition
+rule source=5 raw=11 style-position=6 source-order=none state=inactive-condition
+rule source=5 raw=12 style-position=7 source-order=none state=inactive-condition
+version: 1
+viewport-resolution
+basis: screen
+count: 5 truncated: false
+selector-id=7 property=font-size value=5.0vmin basis=400px bounded=false result=20px dependent=true impact=layout-affecting
+selector-id=7 property=height value=10.0vh basis=400px bounded=false result=40px dependent=true impact=layout-affecting
+selector-id=7 property=max-width value=80.0vmax basis=400px bounded=false result=320px dependent=true impact=layout-affecting
+selector-id=7 property=min-width value=20.0vmin basis=400px bounded=false result=80px dependent=true impact=layout-affecting
+selector-id=7 property=width value=50.0vw basis=400px bounded=false result=200px dependent=true impact=layout-affecting
+version: 1
+render-frame-execution-trace
+triggered-entry-points: 1
+  - viewport-changed
+style: phase=style kind=required-for-current-frame
+  direct-triggers: 0
+  cascaded-from: 0
+layout: phase=layout kind=requested
+  direct-triggers: 1
+    - viewport-changed
+  cascaded-from: 0
+paint: phase=paint kind=requested
+  direct-triggers: 0
+  cascaded-from: 1
+    - layout
+frame-orchestration: phase=frame-orchestration kind=requested
+  direct-triggers: 1
+    - viewport-changed
+  cascaded-from: 0
+repaint-execution: scope=document
+semantic-phase-order: style -> layout -> paint
+environment-work: update=changed pending: width viewport-orientation media-orientation style-requested=true
+environment-plan: layout=FullDocument paint=FullDocument
+environment-artifacts: style=FullRecompute layout=Some(Recomputed) paint=Some(Recomputed)
+
+## portrait
+environment: generation=4
+  viewport: continuous-css-px 400x480 orientation=portrait
+  dpr: 1
+  medium: screen basis=viewport orientation=portrait
+  page-box-css-px: unavailable
+  resolution-dppx: 1
+  color-bits: unavailable
+  changed: height
+stylesheet source=5 order=1 origin=author namespace=unconstrained condition=active
+media-environment screen viewport size=400x480 dppx=1 color-bits=none
+media-rule source=5 raw=3 parent=none @198..237 effective=true suppression=none
+media-query source=5 raw=3 list @204..212 result=true reason=none text=" screen "
+media-query source=5 raw=3 member[0] @205..211 result=true reason=none text="screen"
+media-rule source=5 raw=8 parent=3 @214..235 effective=true suppression=none
+media-rule source=5 raw=4 parent=none @238..311 effective=false suppression=condition
+media-query source=5 raw=4 list @244..284 result=false reason=none text=" (min-width: 640px) and (height: 480px) "
+media-query source=5 raw=4 member[0] @245..283 result=false reason=none text="(min-width: 640px) and (height: 480px)"
+media-rule source=5 raw=9 parent=4 @286..309 effective=false suppression=ancestor
+media-rule source=5 raw=5 parent=none @312..370 effective=true suppression=none
+media-query source=5 raw=5 list @318..343 result=true reason=none text=" (orientation: portrait) "
+media-query source=5 raw=5 member[0] @319..342 result=true reason=none text="(orientation: portrait)"
+media-rule source=5 raw=10 parent=5 @345..368 effective=true suppression=none
+media-rule source=5 raw=6 parent=none @371..435 effective=false suppression=condition
+media-query source=5 raw=6 list @377..398 result=false reason=none text=" (aspect-ratio: 4/3) "
+media-query source=5 raw=6 member[0] @378..397 result=false reason=none text="(aspect-ratio: 4/3)"
+media-rule source=5 raw=11 parent=6 @400..433 effective=false suppression=ancestor
+media-rule source=5 raw=7 parent=none @436..546 effective=false suppression=condition
+media-query source=5 raw=7 list @442..519 result=unknown reason=unknown-feature text=" (unknown-aq-feature), (prefers-color-scheme: dark) and (unknown-aq-feature) "
+media-query source=5 raw=7 member[0] @443..463 result=unknown reason=unknown-feature text="(unknown-aq-feature)"
+media-query source=5 raw=7 member[1] @465..518 result=unknown reason=unsupported-feature text="(prefers-color-scheme: dark) and (unknown-aq-feature)"
+media-rule source=5 raw=12 parent=7 @521..544 effective=false suppression=ancestor
+rule source=5 raw=9 style-position=4 source-order=none state=inactive-condition
+rule source=5 raw=11 style-position=6 source-order=none state=inactive-condition
+rule source=5 raw=12 style-position=7 source-order=none state=inactive-condition
+version: 1
+viewport-resolution
+basis: screen
+count: 5 truncated: false
+selector-id=7 property=font-size value=5.0vmin basis=400px bounded=false result=20px dependent=true impact=layout-affecting
+selector-id=7 property=height value=10.0vh basis=480px bounded=false result=48px dependent=true impact=layout-affecting
+selector-id=7 property=max-width value=80.0vmax basis=480px bounded=false result=384px dependent=true impact=layout-affecting
+selector-id=7 property=min-width value=20.0vmin basis=400px bounded=false result=80px dependent=true impact=layout-affecting
+selector-id=7 property=width value=50.0vw basis=400px bounded=false result=200px dependent=true impact=layout-affecting
+
+## unchanged
+environment: generation=4
+  viewport: continuous-css-px 400x480 orientation=portrait
+  dpr: 1
+  medium: screen basis=viewport orientation=portrait
+  page-box-css-px: unavailable
+  resolution-dppx: 1
+  color-bits: unavailable
+  changed: height
+version: 1
+render-frame-execution-trace
+triggered-entry-points: 0
+style: phase=style kind=materialized-from-retained-artifacts
+  direct-triggers: 0
+  cascaded-from: 0
+layout: phase=layout kind=materialized-from-retained-artifacts
+  direct-triggers: 0
+  cascaded-from: 0
+paint: phase=paint kind=materialized-from-retained-artifacts
+  direct-triggers: 0
+  cascaded-from: 0
+frame-orchestration: phase=frame-orchestration kind=required-for-current-frame
+  direct-triggers: 0
+  cascaded-from: 0
+repaint-execution: scope=document
+semantic-phase-order: style -> layout -> paint
+environment-work: update=no-op pending: none style-requested=false
+environment-plan: layout=ReuseRetained paint=ReuseRetained
+environment-artifacts: style=Reused layout=Some(Reused) paint=Some(Reused)

@@ -659,6 +659,110 @@ fn aq4_real_frames_trace_media_recompute_then_reuse() {
     }
 }
 
+#[test]
+fn aq10_media_viewport_fixture_tracks_retained_resize() {
+    use css::model::Rule;
+    use std::fmt::Write as _;
+
+    let mut tab = aq5_settled_document(include_str!(
+        "../../../../conformance/fixtures/responsive/media-viewport.html"
+    ));
+    let document = tab.page.dom.as_deref().unwrap();
+    let panel = super::support::element_id(document, "panel");
+    let units = super::support::element_id(document, "units");
+    let [sheet] = tab.page.css_stylesheets() else {
+        panic!("one authored stylesheet");
+    };
+    let mut snapshot = String::new();
+    for rule in &sheet.stylesheet.rules {
+        if let Rule::At(rule) = rule
+            && let Some(media) = &rule.media
+        {
+            snapshot.push_str(&media.to_debug_snapshot(&sheet.input));
+        }
+    }
+
+    fn find_box(
+        node: layout::RetainedBoxView<'_>,
+        id: html::internal::Id,
+    ) -> Option<layout::Rectangle> {
+        if node.direct_node_id() == Some(id) {
+            node.border_box()
+        } else {
+            node.children().find_map(|child| find_box(child, id))
+        }
+    }
+
+    let ctx = Context::default();
+    for (label, width, height, generation, boxes) in [
+        ("landscape", 640., 480., 1, [(240., 24.), (320., 48.)]),
+        (
+            "height-only resize",
+            640.,
+            400.,
+            2,
+            [(120., 24.), (320., 40.)],
+        ),
+        (
+            "width-only resize to square",
+            400.,
+            400.,
+            3,
+            [(120., 40.), (200., 40.)],
+        ),
+        ("portrait", 400., 480., 4, [(120., 40.), (200., 48.)]),
+        ("unchanged", 400., 480., 4, [(120., 40.), (200., 48.)]),
+    ] {
+        let state = aq2_frame(&mut tab, &ctx, aq2_input(width, height, 1.));
+        let environment = state.environment.unwrap();
+        assert_eq!(environment.generation.0, generation);
+        writeln!(snapshot, "\n## {label}").unwrap();
+        environment.write_snapshot(&mut snapshot).unwrap();
+        if label != "unchanged" {
+            let rules = tab
+                .page
+                .rule_collection_debug_snapshot(&Default::default(), Default::default())
+                .unwrap()
+                .unwrap();
+            assert!(rules.failure().is_none());
+            let diagnostic = rules.to_debug_snapshot();
+            for record in diagnostic
+                .lines()
+                .filter_map(|line| {
+                    let (index, record) = line.split_once(": ")?;
+                    index.starts_with("record[").then_some(record)
+                })
+                .filter(|record| {
+                    record.starts_with("media-")
+                        || record.contains("origin=author")
+                        || record.contains("state=inactive-condition")
+                })
+            {
+                writeln!(snapshot, "{record}").unwrap();
+            }
+            snapshot.push_str(
+                &tab.page
+                    .viewport_resolution_debug_snapshot()
+                    .unwrap()
+                    .unwrap(),
+            );
+        }
+        let trace = tab.last_render_trace.as_ref().unwrap();
+        if label == "width-only resize to square" || label == "unchanged" {
+            snapshot.push_str(&trace.to_debug_snapshot());
+        }
+        let retained = tab.page.retained_layout_artifact().unwrap();
+        for (id, (width, height)) in [panel, units].into_iter().zip(boxes) {
+            let rect = find_box(retained.root(), id).unwrap();
+            assert_eq!((rect.width, rect.height), (width, height), "{label}");
+        }
+    }
+    assert_eq!(
+        snapshot,
+        include_str!("../../../../conformance/fixtures/responsive/media-viewport.snap")
+    );
+}
+
 #[cfg(feature = "conformance-observation")]
 #[test]
 fn aq4_observation_rejects_each_stale_media_artifact_with_current_frame_keys() {

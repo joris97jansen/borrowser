@@ -1,6 +1,25 @@
 # Focused static conformance harness (AG1–AG9)
 
 
+## AQ10 responsive and print fixtures
+
+The default catalogue discovers `responsive/media-viewport` and
+`responsive/print-page`. Both use the shared fixed screen projection for
+selected computed colors and fixed block geometry. `images/responsive`
+uses the existing local image acquisition and rendering path.
+
+```sh
+cargo run -p borrowser-conformance --locked -- responsive/media-viewport
+cargo run -p borrowser-conformance --locked -- responsive/print-page
+cargo run -p borrowser-conformance --locked -- images/responsive
+cargo test -p browser --locked --lib aq10_
+```
+
+The Browser tests reuse the fixture HTML to check successive environments
+and work reuse. Viewport lengths, responsive image reselection and print
+Layout and Paint use those internal regressions.
+[AQ closeout and observations](../../docs/rendering/aq10-responsive-print-closeout.md#ag-fixtures-and-internal-snapshots)
+
 ## AM10 typography fixtures
 
 Select `typography/font-selection`, `typography/whitespace`,
