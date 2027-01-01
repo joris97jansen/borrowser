@@ -840,3 +840,5 @@ fn at5_replacement_and_revocation_supersede_a_metadata_only_refresh() {
         }
     }
 }
+
+mod cache_modes;

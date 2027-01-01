@@ -665,8 +665,8 @@ Notes:
 AT2 (#1242) introduces [session-scoped storage keys, network partitions and
 explicit time](platform/at2-storage-boundaries-and-time.md) for Browser-issued
 Fetch requests. Partitioning uses the exact top-level HTTP(S) origin. A fixed
-clock and namespace reset support deterministic tests. Retired-entry cleanup,
-quotas, eviction and disk persistence remain later AT work. Schemeful
+clock and namespace reset support deterministic tests. Cookie-state cleanup,
+expanded quotas, eviction and disk persistence remain later AT work. Schemeful
 registrable-domain sites, nested context partitioning, profile
 UI and web storage APIs are still deferred.
 
@@ -678,10 +678,13 @@ and `Vary` matching](platform/at4-http-cache-freshness.md) for
 Heuristic freshness, obsolete HTTP-date formats, leap seconds, `immutable`,
 and stale-serving extensions remain deferred. AT5 (#1245) adds [opt-in
 conditional Fetch revalidation and bounded 304 updates](platform/at5-http-cache-revalidation.md)
-for one matching stale representation. Cache modes, fresh-hit delivery, and
-automatic cache use in loaders remain AT6 work. General 304 header updating,
-multiple variants, stale-if-error, and background revalidation remain deferred.
-Cookie and credential policy remain later AT work.
+for one matching stale representation. AT6 (#1246) adds [Fetch cache modes and
+loader integration](platform/at6-fetch-cache-integration.md), including fresh-hit
+delivery and session cache retirement. AR10 prepares default GET and no-store
+POST policy, and AR11 owns submission dispatch. Only-if-cached, caching redirect
+responses, general 304 header updating, multiple variants, stale-if-error, and
+background revalidation remain deferred. Cookie and credential policy remain
+later AT work.
 
 AJ4 implementation candidate (#1135):
 

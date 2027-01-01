@@ -58,9 +58,8 @@ timeouts and cancellation.
 Reset replaces the current namespace for every holder of the session. The new
 namespace uses the original profile and mode and restarts a fixed clock at its
 initial instant. Previously issued requests retain the retired identity and
-clock. Their keys cannot match entries in the new namespace. AT2 has no entries
-to erase. Cache and jar integration must clear retired entries and guard against
-late writes as part of store reset.
+clock. Their keys cannot match entries in the new namespace. [AT6](at6-fetch-cache-integration.md) clears the old HTTP cache and refuses late
+writes to it. Cookie jar reset belongs to the jar's integration.
 
 `FetchRequest::storage_debug_snapshot` reports the captured profile, mode,
 context, structural key facts and Unix time. It omits origin host values,

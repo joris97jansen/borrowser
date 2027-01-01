@@ -103,13 +103,20 @@ struct ResponseFacts {
     reported_response_url: Option<String>,
     response_url: Option<Result<UrlParseOutcome, UrlFailure>>,
     status: Option<HttpStatus>,
-    revalidated: bool,
+    cache: CacheState,
     headers: HttpHeaders,
     local_content_type: Option<String>,
     content_type: ResponseContentType,
     content_disposition: ResponseContentDisposition,
     declared_content_length: DeclaredContentLength,
     redirect_chain: Vec<RedirectHop>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CacheState {
+    Uncached,
+    Local,
+    Revalidated,
 }
 
 impl NetworkResponseInfo {
@@ -186,7 +193,7 @@ impl NetworkResponseInfo {
                 reported_response_url,
                 response_url,
                 status,
-                revalidated: false,
+                cache: CacheState::Uncached,
                 headers,
                 local_content_type,
                 content_type,
@@ -246,7 +253,17 @@ impl NetworkResponseInfo {
     }
     /// This effective representation was supplied by the cache after an HTTP 304.
     pub fn was_revalidated(&self) -> bool {
-        self.facts.revalidated
+        self.facts.cache == CacheState::Revalidated
+    }
+
+    /// The effective response body was supplied by the HTTP cache.
+    pub fn was_cached(&self) -> bool {
+        self.facts.cache != CacheState::Uncached
+    }
+
+    pub(crate) fn with_local_cache(mut self) -> Self {
+        Arc::make_mut(&mut self.facts).cache = CacheState::Local;
+        self
     }
 
     pub(crate) fn with_revalidated_representation(
@@ -257,7 +274,7 @@ impl NetworkResponseInfo {
         debug_assert_eq!(self.status_code(), Some(304));
         let facts = Arc::make_mut(&mut self.facts);
         facts.status = Some(status);
-        facts.revalidated = true;
+        facts.cache = CacheState::Revalidated;
         facts.content_type = ResponseContentType::extract(&headers);
         facts.content_disposition = ResponseContentDisposition::extract(&headers);
         facts.declared_content_length = DeclaredContentLength::extract(&headers);
@@ -303,6 +320,7 @@ impl fmt::Debug for NetworkResponseInfo {
             .field("requested_url", &"<redacted>")
             .field("response_url", &provenance)
             .field("status", &self.facts.status)
+            .field("cache", &self.facts.cache)
             .field("headers", &self.facts.headers)
             .field("redirect_chain", &self.facts.redirect_chain)
             .field(

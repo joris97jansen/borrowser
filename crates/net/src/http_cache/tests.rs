@@ -794,3 +794,40 @@ fn unmatchable_vary_and_ambiguous_cache_control_are_rejected() {
         ));
     }
 }
+
+#[test]
+fn at6_cache_capacity_allows_replacement_and_retirement_refuses_writes() {
+    let session = session();
+    let mut cache = HttpCache::default();
+    let put = |cache: &mut HttpCache, index: usize, payload: &[u8]| {
+        let target = format!("{URL}&slot={index}");
+        cache.store(
+            key(&session, &target, TOP),
+            &HttpHeaders::new(),
+            &done(
+                response(200, HttpHeaders::new(), Some(target)),
+                payload.len(),
+            ),
+            payload,
+            times(),
+        )
+    };
+    for index in 0..MAX_CACHE_ENTRIES {
+        assert_eq!(put(&mut cache, index, b"old"), CacheStorageDecision::Stored);
+    }
+    assert_eq!(
+        put(&mut cache, MAX_CACHE_ENTRIES, b"miss"),
+        CacheStorageDecision::Rejected(CacheStorageRejection::Capacity)
+    );
+    assert_eq!(
+        put(&mut cache, 0, b"replacement"),
+        CacheStorageDecision::Stored
+    );
+    assert_eq!(cache.entries.len(), MAX_CACHE_ENTRIES);
+    cache.retire();
+    assert!(cache.entries.is_empty());
+    assert_eq!(
+        put(&mut cache, 0, b"late"),
+        CacheStorageDecision::Rejected(CacheStorageRejection::Retired)
+    );
+}

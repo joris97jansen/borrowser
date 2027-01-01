@@ -99,6 +99,7 @@ fn ar10_get_uses_live_successful_controls_in_document_order() {
         ],
     );
     assert!(matches!(submission.request, NativeFormRequest::Get { .. }));
+    assert_eq!(submission.request.cache_mode(), net::CacheMode::Default);
     assert_eq!(
         submission.request.url().as_str(),
         "https://base.test/path/result?x=first&x=a+b%2Bc%26%C3%A9&x=readonly&legend=kept&toggle=on&radio=after&select=new+text&multiple=first&multiple=last&hidden=token&go=search&x=last#fragment",
@@ -115,7 +116,7 @@ fn ar10_get_uses_live_successful_controls_in_document_order() {
     assert_eq!(submission.entries[6].source, node(&tab, "choice"));
     let snapshot = attempt.debug_snapshot(2);
     assert_eq!(snapshot, submit(&mut tab, "go").debug_snapshot(2));
-    assert!(snapshot.contains("entries=12 action_diagnostics=0\n"));
+    assert!(snapshot.contains("cache_mode=default entries=12 action_diagnostics=0\n"));
     assert!(snapshot.ends_with(&format!(
         "    entry source={}\n    entry source={}\n    omitted=10\n}}",
         submission.entries[0].source.0,
@@ -163,7 +164,9 @@ fn ar10_post_urlencoded_applies_submitter_overrides_and_utf8_newlines() {
     assert_eq!(submission.entries[0].name, "note\nline");
     assert_eq!(submission.entries[0].value, "a\nb\nc\nd");
     let snapshot = attempt.debug_snapshot(0);
+    assert_eq!(submission.request.cache_mode(), net::CacheMode::NoStore);
     assert!(snapshot.contains("request=PostUrlEncoded"));
+    assert!(snapshot.contains("cache_mode=no-store"));
     assert!(snapshot.ends_with("    omitted=5\n}"));
     assert!(!snapshot.contains("caf"));
     assert!(!format!("{attempt:?}").contains("caf"));

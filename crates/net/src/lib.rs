@@ -36,7 +36,7 @@ pub use fetch::{fetch_stream, fetch_stream_revalidating};
 pub use headers::{HeaderError, HttpHeaders};
 pub use policy::{HttpClientPolicy, HttpTimeoutPolicy, TlsTrustStore};
 pub use redirect::{RedirectError, RedirectHop};
-pub use request::{FetchRequest, RedirectPolicy, RequestAdmissionError, RequestMethod};
+pub use request::{CacheMode, FetchRequest, RedirectPolicy, RequestAdmissionError, RequestMethod};
 pub use response::{HttpStatus, HttpStatusClass, NetworkResponseInfo, ResponseAdmissionError};
 pub use storage::{
     ClockAdvanceError, NetworkPartitionKey, StorageBoundary, StorageContext, StorageKey,

@@ -41,7 +41,7 @@ fn ai7_contextual_core_error_debug_has_independent_literals_and_redacts_nested_c
     };
     assert_eq!(
         format!("{event:?}"),
-        r#"NetworkError { kind: Css, error_kind: ResourceLimit(EncodedBody), response: Some(NetworkResponseInfo { original_url: "<redacted>", requested_url: "<redacted>", response_url: "parsed", status: Some(HttpStatus(500)), headers: [("<redacted>", "<redacted>")], redirect_chain: [], local_content_type_present: false, resource_kind: Stylesheet, content_type: Missing, content_disposition: Missing, declared_content_length: Missing, status_class: Some(ServerError) }), body: Some(BodyProgress { route: Css, delivered_bytes: 3 }), .. }"#
+        r#"NetworkError { kind: Css, error_kind: ResourceLimit(EncodedBody), response: Some(NetworkResponseInfo { original_url: "<redacted>", requested_url: "<redacted>", response_url: "parsed", status: Some(HttpStatus(500)), cache: Uncached, headers: [("<redacted>", "<redacted>")], redirect_chain: [], local_content_type_present: false, resource_kind: Stylesheet, content_type: Missing, content_disposition: Missing, declared_content_length: Missing, status_class: Some(ServerError) }), body: Some(BodyProgress { route: Css, delivered_bytes: 3 }), .. }"#
     );
     assert_eq!(
         format!("{event:#?}"),
@@ -58,6 +58,7 @@ fn ai7_contextual_core_error_debug_has_independent_literals_and_redacts_nested_c
             status: Some(
                 HttpStatus(500),
             ),
+            cache: Uncached,
             headers: [
                 (
                     "<redacted>",
@@ -87,7 +88,7 @@ fn ai7_contextual_core_error_debug_has_independent_literals_and_redacts_nested_c
     let nested = Some(Err::<(), _>(&event));
     assert_eq!(
         format!("{nested:?}"),
-        r#"Some(Err(NetworkError { kind: Css, error_kind: ResourceLimit(EncodedBody), response: Some(NetworkResponseInfo { original_url: "<redacted>", requested_url: "<redacted>", response_url: "parsed", status: Some(HttpStatus(500)), headers: [("<redacted>", "<redacted>")], redirect_chain: [], local_content_type_present: false, resource_kind: Stylesheet, content_type: Missing, content_disposition: Missing, declared_content_length: Missing, status_class: Some(ServerError) }), body: Some(BodyProgress { route: Css, delivered_bytes: 3 }), .. }))"#
+        r#"Some(Err(NetworkError { kind: Css, error_kind: ResourceLimit(EncodedBody), response: Some(NetworkResponseInfo { original_url: "<redacted>", requested_url: "<redacted>", response_url: "parsed", status: Some(HttpStatus(500)), cache: Uncached, headers: [("<redacted>", "<redacted>")], redirect_chain: [], local_content_type_present: false, resource_kind: Stylesheet, content_type: Missing, content_disposition: Missing, declared_content_length: Missing, status_class: Some(ServerError) }), body: Some(BodyProgress { route: Css, delivered_bytes: 3 }), .. }))"#
     );
     for output in [
         format!("{event:?}"),

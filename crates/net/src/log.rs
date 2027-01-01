@@ -30,6 +30,20 @@ fn redirect_message(
     )
 }
 
+pub(crate) fn log_cache_decision(
+    request: &crate::FetchRequest,
+    kind: ResourceKind,
+    decision: impl std::fmt::Display,
+) {
+    let _ = writeln!(
+        std::io::stderr().lock(),
+        "[net][req={}][{}][stage=http-cache][mode={}] {decision}",
+        request.request_id(),
+        kind.as_str(),
+        request.cache_mode().as_str(),
+    );
+}
+
 pub(crate) fn log_revalidation(
     request_id: u64,
     kind: ResourceKind,
