@@ -375,11 +375,11 @@ fn moving_radio_between_groups_removes_stale_membership() {
     let mut index = FormControlIndex::default();
 
     let g1 = RadioGroupKey {
-        scope_id: Id(0),
+        owner: None,
         name: "g1".to_string(),
     };
     let g2 = RadioGroupKey {
-        scope_id: Id(0),
+        owner: None,
         name: "g2".to_string(),
     };
 

@@ -3,10 +3,11 @@ use super::dom::{
 };
 use super::index::{FormControlIndex, RadioGroupKey};
 use gfx::input::InputValueStore;
-use html::{Node, internal::Id};
+use html::{
+    Node,
+    internal::{FormElementKind, Id, discover_form_elements},
+};
 use std::collections::HashMap;
-
-const DOCUMENT_SCOPE_ID: Id = Id(0);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum RadioGroupSelection {
@@ -17,66 +18,32 @@ enum RadioGroupSelection {
 pub fn seed_input_state_from_dom(store: &mut InputValueStore, dom: &Node) -> FormControlIndex {
     let mut index = FormControlIndex::default();
     let mut radio_groups: HashMap<usize, RadioGroupSelection> = HashMap::new();
+    let mut elements = Vec::new();
 
-    walk(store, dom, None, &mut index, &mut radio_groups);
-
-    index
-}
-
-fn walk(
-    store: &mut InputValueStore,
-    node: &Node,
-    scope_id: Option<Id>,
-    index: &mut FormControlIndex,
-    radio_groups: &mut HashMap<usize, RadioGroupSelection>,
-) {
-    match node {
-        Node::Element { element }
-            if element.namespace() == html::ElementNamespace::Html && element.name() == "input" =>
-        {
-            handle_input(store, node, scope_id, index, radio_groups);
-        }
-
-        Node::Element { element }
-            if element.namespace() == html::ElementNamespace::Html
-                && element.name() == "textarea" =>
-        {
-            handle_textarea(store, node, element.children());
-        }
-
-        Node::Document { children, .. } => {
-            walk_children(
+    for (node, element) in discover_form_elements(dom) {
+        match element.kind {
+            FormElementKind::Input => handle_input(
                 store,
-                children,
-                next_scope_id(node, scope_id),
-                index,
-                radio_groups,
-            );
+                node,
+                element.ownership.owner(),
+                &mut index,
+                &mut radio_groups,
+            ),
+            FormElementKind::Textarea => {
+                handle_textarea(store, node, node.children().unwrap_or_default());
+            }
+            _ => {}
         }
-
-        Node::Element { element } => {
-            // Radio groups are scoped to their "form owner" (roughly: the nearest `<form>`).
-            // If there is no form ancestor, group by the document scope.
-            walk_children(
-                store,
-                element.children(),
-                next_scope_id(node, scope_id),
-                index,
-                radio_groups,
-            );
-        }
-
-        Node::Text { .. }
-        | Node::Comment { .. }
-        | Node::ProcessingInstruction { .. }
-        | Node::DocumentType { .. } => {}
+        elements.push(element);
     }
+    index.elements = elements.into();
+    index
 }
 
 fn handle_input(
     store: &mut InputValueStore,
     node: &Node,
-    scope_id: Option<Id>,
+    owner: Option<Id>,
     index: &mut FormControlIndex,
     radio_groups: &mut HashMap<usize, RadioGroupSelection>,
 ) {
@@ -100,7 +67,7 @@ fn handle_input(
         }
 
         InputControlType::Radio => {
-            handle_radio(store, node, scope_id, already_present, index, radio_groups)
+            handle_radio(store, node, owner, already_present, index, radio_groups)
         }
 
         InputControlType::Other => {}
@@ -110,13 +77,13 @@ fn handle_input(
 fn handle_radio(
     store: &mut InputValueStore,
     node: &Node,
-    scope_id: Option<Id>,
+    owner: Option<Id>,
     already_present: bool,
     index: &mut FormControlIndex,
     radio_groups: &mut HashMap<usize, RadioGroupSelection>,
 ) {
     let id = node.id();
-    let group_id = index.register_radio(radio_group_key(node, scope_id), id);
+    let group_id = index.register_radio(radio_group_key(node, owner), id);
 
     if already_present {
         let wants_checked = store.is_checked(id);
@@ -146,37 +113,13 @@ fn handle_textarea(store: &mut InputValueStore, node: &Node, children: &[Node]) 
     store.ensure_initial(id, initial);
 }
 
-fn walk_children(
-    store: &mut InputValueStore,
-    children: &[Node],
-    scope_id: Option<Id>,
-    index: &mut FormControlIndex,
-    radio_groups: &mut HashMap<usize, RadioGroupSelection>,
-) {
-    for child in children {
-        walk(store, child, scope_id, index, radio_groups);
-    }
-}
-
-fn next_scope_id(node: &Node, scope_id: Option<Id>) -> Option<Id> {
-    match node {
-        Node::Document { .. } => Some(DOCUMENT_SCOPE_ID),
-        Node::Element { element }
-            if element.namespace() == html::ElementNamespace::Html && element.name() == "form" =>
-        {
-            Some(node.id())
-        }
-        _ => scope_id,
-    }
-}
-
-fn radio_group_key(node: &Node, scope_id: Option<Id>) -> Option<RadioGroupKey> {
-    let name = attr(node, "name")?.trim();
+fn radio_group_key(node: &Node, owner: Option<Id>) -> Option<RadioGroupKey> {
+    let name = attr(node, "name")?;
     if name.is_empty() {
         return None;
     }
     Some(RadioGroupKey {
-        scope_id: scope_id.unwrap_or(DOCUMENT_SCOPE_ID),
+        owner,
         name: name.to_string(),
     })
 }

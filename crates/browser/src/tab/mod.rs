@@ -106,6 +106,13 @@ impl Tab {
     pub fn document_address_debug_snapshot(&self) -> Option<String> {
         self.page.document_address_debug_snapshot()
     }
+
+    /// Observe committed form ownership with at most `max_rows` element rows.
+    /// This internal diagnostic uses document-local node IDs and omits authored values.
+    pub fn form_ownership_debug_snapshot(&self, max_rows: usize) -> Option<String> {
+        self.page.dom.as_ref()?;
+        Some(self.page.form_controls.ownership_debug_snapshot(max_rows))
+    }
 }
 
 #[cfg(feature = "conformance-observation")]

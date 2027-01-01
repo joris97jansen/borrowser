@@ -10,6 +10,8 @@ pub mod dom_diff;
 #[cfg(any(test, feature = "dom-snapshot"))]
 pub mod dom_snapshot;
 pub mod dom_utils;
+#[cfg(feature = "internal-api")]
+mod forms;
 pub mod golden_corpus;
 pub mod head;
 pub mod names;
@@ -117,6 +119,9 @@ pub use crate::types::{ElementNode, Node, ProcessingInstructionNode};
 
 #[cfg(feature = "internal-api")]
 pub mod internal {
+    pub use super::forms::{
+        FormElement, FormElementKind, FormOwnership, UnsupportedFormElement, discover_form_elements,
+    };
     #[cfg(feature = "html5")]
     pub use super::html5::shared::{HtmlDecodeReport, Utf8DecodeCounts};
 

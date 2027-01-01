@@ -1,16 +1,35 @@
 use gfx::input::{FormControlHandler, InputValueStore, from_input_id, to_input_id};
-use html::internal::Id;
+use html::internal::{FormElement, Id};
 use input_core::{InputId, InputStore};
-use std::collections::HashMap;
+use std::{collections::HashMap, fmt::Write, sync::Arc};
 
 #[derive(Clone, Debug, Default)]
 pub struct FormControlIndex {
     pub(super) radio: RadioGroupIndex,
+    pub(super) elements: Arc<Vec<FormElement>>,
 }
 
 impl FormControlIndex {
     pub fn click_radio(&self, store: &mut InputValueStore, radio_id: Id) -> bool {
         self.radio.click(store, radio_id)
+    }
+
+    pub(crate) fn ownership_debug_snapshot(&self, max_rows: usize) -> String {
+        let total = self.elements.len();
+        let mut snapshot = format!("FormOwnership {{ total={total}\n");
+        for element in self.elements.iter().take(max_rows) {
+            writeln!(
+                snapshot,
+                "    node={} kind={:?} ownership={:?}",
+                element.node.0, element.kind, element.ownership,
+            )
+            .expect("writing to String");
+        }
+        if total > max_rows {
+            writeln!(snapshot, "    omitted={}", total - max_rows).expect("writing to String");
+        }
+        snapshot.push('}');
+        snapshot
     }
 
     pub(super) fn register_radio(
@@ -31,7 +50,7 @@ impl<S: InputStore> FormControlHandler<S> for FormControlIndex {
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(super) struct RadioGroupKey {
-    pub(super) scope_id: Id,
+    pub(super) owner: Option<Id>,
     pub(super) name: String,
 }
 

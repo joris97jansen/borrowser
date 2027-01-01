@@ -4,6 +4,9 @@ use crate::tab::parsed_document_observation::{
     DiagnosticAvailability, OBSERVATION_WORK, ParsedAddressScope, ParsedDocumentObservation,
     ParsedDocumentPhase, ParsedTreeScope,
 };
+use crate::tab::tests::support::{
+    addressing_tab, attributes, element_id, publish_addressing_patches,
+};
 use html::internal::{
     EventPosition, ParseErrorCode, ParserInputCompletion, ParserStage,
     TreeConstructionParseErrorCode, WhatwgParseErrorCode,
@@ -68,6 +71,85 @@ pub(super) fn loaded(markup: &[u8], width: usize) -> (Tab, Receiver<CoreCommand>
     ));
     (tab, commands)
 }
+
+#[test]
+fn form_ownership_is_published_and_drives_radio_groups() {
+    let markup = br#"<!doctype html>
+        <input id=external form=private-form type=radio name=private-name checked>
+        <form id=private-form>
+          <input id=inside type=radio name=private-name checked>
+          <input id=unowned form=private-missing type=radio name=private-name checked>
+          <input id=distinct type=radio name="private-name " checked>
+          <object></object>
+        </form>"#;
+    let (mut tab, _) = loaded(markup, 7);
+    let dom = tab.page.dom.as_deref().unwrap();
+    let form = element_id(dom, "private-form").0;
+    let object = find_element(dom, "object").unwrap().id().0;
+    let external = element_id(dom, "external");
+    let inside = element_id(dom, "inside");
+    let unowned = element_id(dom, "unowned");
+    let distinct = element_id(dom, "distinct");
+    let snapshot = tab.form_ownership_debug_snapshot(6).unwrap();
+    assert_eq!(
+        snapshot,
+        format!(
+            "FormOwnership {{ total=6
+    node={} kind=Input ownership=Explicit(Id({form}))
+    node={form} kind=Form ownership=NotApplicable
+    node={} kind=Input ownership=Ancestor(Id({form}))
+    node={} kind=Input ownership=MissingFormId
+    node={} kind=Input ownership=Ancestor(Id({form}))
+    node={object} kind=Unsupported(Object) ownership=Unsupported
+}}",
+            external.0, inside.0, unowned.0, distinct.0,
+        )
+    );
+    assert_eq!(
+        tab.form_ownership_debug_snapshot(6).as_deref(),
+        Some(snapshot.as_str())
+    );
+    assert!(!snapshot.contains("private-"));
+    assert_eq!(
+        tab.form_ownership_debug_snapshot(0).as_deref(),
+        Some("FormOwnership { total=6\n    omitted=6\n}")
+    );
+
+    let values = &mut tab.document_input.input_values;
+    assert!(!values.is_checked(external));
+    assert!(values.is_checked(inside));
+    assert!(values.is_checked(unowned));
+    assert!(values.is_checked(distinct));
+    assert!(tab.page.form_controls.click_radio(values, external));
+    assert!(values.is_checked(external));
+    assert!(!values.is_checked(inside));
+    assert!(values.is_checked(unowned));
+    assert!(values.is_checked(distinct));
+}
+
+#[test]
+fn form_ownership_is_rebuilt_from_published_id_and_form_attribute_changes() {
+    assert!(Tab::new(1).form_ownership_debug_snapshot(2).is_none());
+    let (mut tab, _) =
+        addressing_tab("<!doctype html><form id=target><input id=control form=target></form>");
+    let dom = tab.page.dom.as_deref().unwrap();
+    let form = element_id(dom, "target");
+    let control = element_id(dom, "control");
+    let explicit = tab.form_ownership_debug_snapshot(2).unwrap();
+    assert!(explicit.contains(&format!("ownership=Explicit({form:?})")));
+
+    publish_addressing_patches(&mut tab, vec![attributes(form, &[("id", "renamed")])]).unwrap();
+    let missing = tab.form_ownership_debug_snapshot(2).unwrap();
+    assert!(missing.contains("ownership=MissingFormId"));
+
+    publish_addressing_patches(&mut tab, vec![attributes(control, &[("id", "control")])]).unwrap();
+    let ancestor = tab.form_ownership_debug_snapshot(2).unwrap();
+    assert_eq!(
+        ancestor,
+        explicit.replace("ownership=Explicit", "ownership=Ancestor")
+    );
+}
+
 fn view(tab: &Tab) -> ParsedDocumentObservation<'_> {
     ParsedDocumentObservation::for_test(tab)
 }
