@@ -10,10 +10,12 @@ Use this file to answer: "what major browser/CSS features are still missing?"
 
 ## Advanced Layout Systems
 
-[AO1](rendering/ao1-advanced-layout-formatting-system-contracts.md) defines
-the ownership and extension points for Flexbox, Grid, Tables and Multi-Column.
-Milestone AO targets static foundations for the four systems. The current
-Flexbox, Grid, Table and Multi-Column subsets are documented below.
+[Milestone AO is complete](rendering/ao12-advanced-layout-closeout.md)
+for the static Flexbox, Grid, Table and Multi-Column foundations. Full CSS
+layout compatibility remains open. The
+[AO1 contract](rendering/ao1-advanced-layout-formatting-system-contracts.md)
+defines phase ownership. The closeout maps the supported subsets to their
+AG fixtures, snapshots and extension points.
 [AO10](rendering/ao10-advanced-layout-integration.md) covers shared text and
 replaced sizing, supported AN positioned references, column fragment output
 and retained Layout and Paint invalidation and reuse. Flex static alignment,
@@ -30,10 +32,11 @@ style. The scoped value gaps include Grid line-name definitions,
 automatic repeats, functional flex-basis sizing and additional length and
 color functions.
 
-Deferred beyond AO are subgrid, masonry, full table compatibility, complete
-fragmentation and paged media, CSS regions, container queries, CSS containment,
-scroll-driven layout, dynamic JavaScript-driven layout changes and layout APIs,
-layout worklets, and browser-specific quirks beyond documented static behavior.
+Shared gaps include complete CSS fragmentation and paged media beyond scoped
+column flow and [AQ single-page output](rendering/aq9-single-page-print-output.md),
+CSS regions, container queries, CSS layout containment, scroll-driven layout,
+dynamic JavaScript-driven layout mutation and layout APIs, layout worklets,
+and browser-specific layout quirks beyond documented static behavior.
 
 ### Flexbox
 
@@ -49,7 +52,7 @@ membership, flex distribution, alignment and final item rectangles.
 Layout reuses the supported text and replaced sizing inputs. Paint
 consumes the resulting Layout geometry.
 
-Missing:
+#### Flexbox compatibility gaps
 
 - shared baseline alignment, content-based automatic minimums and auto-margin distribution
 - complete intrinsic sizing across directions and wrap modes, including wrapped-column cross contributions and intrinsic block-axis keywords
@@ -73,7 +76,7 @@ using fixed, percentage, fractional and intrinsic bounds, resolves the scoped
 spanning contributions and gutters, and lays out and aligns items against
 their areas. The retained Grid snapshot exposes used tracks and item geometry.
 
-Missing:
+#### Grid compatibility gaps
 
 - named line definitions and named line and area placement, dense packing, and automatic repeats
 - subgrid and masonry, mixed-function spanning redistribution, baseline sharing, auto margins,
@@ -98,7 +101,7 @@ and its sizing decisions survive retained materialization.
 
 - collapsed border geometry and conflict resolution, column and overlapping
   table background layers, `empty-cells` and collapsed visibility
-- percentage row and cell heights, row-group heights, more complete auto sizing,
+- percentage row and cell heights, row-group heights, full auto table sizing,
   outer inline-table baseline rules, table-specific positioning and fragmentation
 - HTML table presentational hints and UA table metrics
 
@@ -109,7 +112,7 @@ places whole in-flow blocks and direct inline lines, and projects column
 fragments, break decisions and rule geometry through Layout. The supported
 single row provides scoped balancing, sequential fill and overflow columns.
 
-Missing:
+#### Multi-Column compatibility gaps
 
 - fragmentation within child blocks, column spanners, break propagation,
   avoidance, widows and orphans, and continuation across page areas
@@ -445,8 +448,8 @@ Major missing families remain:
     behavior
 - backgrounds: images, repeat, position, size, attachment, multiple backgrounds
 - box effects: shadows, opacity, transforms, filters
-- layout: complete float and clearance compatibility, grid, table layout,
-  multi-column layout and fragmentation execution
+- complete float and clearance compatibility, and the remaining
+  [advanced layout and fragmentation gaps](#advanced-layout-systems)
 - positioning: complete positioned sizing and inset resolution, dynamic sticky
   and fixed scrolling behavior, and full CSS
   stacking/compositing beyond the AB3/AB4 supported positioned integer
@@ -523,6 +526,11 @@ floated geometry and stacking, and verifies retained invalidation for placement
 and break changes. AG layout expectations and internal snapshots cover the
 supported static cases.
 
+[AO12](rendering/ao12-advanced-layout-closeout.md) closes the static advanced
+layout foundations for Flexbox, Grid, Tables and Multi-Column. The
+[Advanced Layout Systems section](#advanced-layout-systems) tracks the
+remaining compatibility work.
+
 Missing or incomplete:
 
 - full float placement and avoidance, logical `clear`, and dynamic
@@ -530,11 +538,9 @@ Missing or incomplete:
 - complete positioned layout, including general shrink-to-fit, auto margins,
   line-accurate static anchors and inline-fragment containing blocks
 - dynamic fixed attachment and scroll-dependent sticky adjustment
-- fragmentation execution, including break selection and continuation across
-  page and column fragmentainers, paged media and regions
+- complete fragmentation, including break selection inside child blocks and
+  continuation across page and column fragmentainers, full paged media and regions
 - writing modes and logical-axis remapping
-- CSS Grid, table layout, multi-column layout and broader Flexbox behavior
-  tracked under [Advanced Layout Systems](#advanced-layout-systems)
 - language-dependent whitespace and advanced Unicode line breaking,
   hyphenation, bidi, shaping, font fallback and alignment beyond the
   [AM8 horizontal subset](rendering/am8-inline-alignment.md)
@@ -2636,11 +2642,13 @@ author color. The viewport uses its white fallback when no eligible color
 remains. [Anonymous runs](rendering/w4-anonymous-box-generation-supported-subset.md)
 ignore positioned children during parent-flow grouping and preserve collapsed
 separators, generated order and positioned metadata. Ordinary flex, inline-block,
-list-item and the current replaced-element subset remain supported. Unsupported
+list-item and the current replaced-element subset remain supported. At AL2,
 `contents`, standalone `flow-root`, grid, table display and multi-keyword
-syntax use the supported cascade winner or effective default. Final positioned
-placement, contextual blockification, expanded anonymous fix-up and broader
-canvas propagation remain deferred.
+syntax used the supported cascade winner or effective default.
+[AO](#advanced-layout-systems) adds Grid, table display and advanced
+multi-keyword display support. Final positioned placement, contextual
+blockification, expanded anonymous fix-up and broader canvas propagation
+were outside the AL2 scope.
 
 ## AL3 effective anonymous runs (#1154)
 
