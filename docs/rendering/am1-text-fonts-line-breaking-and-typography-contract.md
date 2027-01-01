@@ -13,8 +13,8 @@ deterministic font selection and measurement, segmentation for supported
 scripts, whitespace handling, Unicode-aware break opportunities, more precise
 line metrics, alignment and a consistent text paint handoff. Text transform
 and decoration beyond underline depend on the subset later work can support.
-The [feature gap tracker](../engine-feature-gap-tracker.md) records current
-capabilities.
+The [AM10 closeout](am10-typography-closeout.md) describes the delivered
+subset, AG fixtures and remaining work.
 
 ## Ownership
 

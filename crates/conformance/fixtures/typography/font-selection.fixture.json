@@ -1,0 +1,15 @@
+{
+  "id": "typography/font-selection",
+  "input": "font-selection.html",
+  "requires_javascript": false,
+  "classification": { "kind": "runnable" },
+  "observations": {
+    "styles": [
+      { "target": "named", "property": "font-size", "selection": { "kind": "compare" } },
+      { "target": "generic", "property": "font-size", "selection": { "kind": "compare" } },
+      { "target": "default", "property": "font-size", "selection": { "kind": "compare" } }
+    ]
+  },
+  "expectation": { "kind": "match" },
+  "expected": { "kind": "projection", "path": "font-selection.expected.json" }
+}

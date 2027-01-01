@@ -1,0 +1,32 @@
+{
+  "dom": { "state": "not_requested" },
+  "styles": [
+    {
+      "target": "centered",
+      "property": "font-size",
+      "value": { "state": "observed", "value": { "state": "present", "value": { "kind": "css_px", "value": 20.0 } } }
+    },
+    {
+      "target": "large",
+      "property": "font-size",
+      "value": { "state": "observed", "value": { "state": "present", "value": { "kind": "css_px", "value": 30.0 } } }
+    },
+    {
+      "target": "right",
+      "property": "font-size",
+      "value": { "state": "observed", "value": { "state": "present", "value": { "kind": "css_px", "value": 20.0 } } }
+    },
+    {
+      "target": "centered",
+      "property": "color",
+      "value": { "state": "observed", "value": { "state": "present", "value": { "kind": "rgba8", "value": [32, 64, 96, 255] } } }
+    },
+    {
+      "target": "large",
+      "property": "color",
+      "value": { "state": "observed", "value": { "state": "present", "value": { "kind": "rgba8", "value": [160, 0, 0, 255] } } }
+    }
+  ],
+  "layout": { "state": "not_requested" },
+  "canvas": { "state": "not_requested" }
+}

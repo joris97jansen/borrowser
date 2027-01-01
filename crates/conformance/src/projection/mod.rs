@@ -4,6 +4,8 @@ mod layout;
 mod style;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod typography_tests;
 use crate::model::{CanvasColor, HarnessError};
 pub(crate) use dom::DomNode;
 pub(crate) use layout::BorderBox;
