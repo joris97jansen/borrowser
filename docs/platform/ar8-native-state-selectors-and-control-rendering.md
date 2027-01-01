@@ -30,11 +30,9 @@ Layout. Standalone callers can supply the same state provider explicitly.
 - `:placeholder-shown` uses presence of the placeholder on a supported text
   control and the empty live value. A focused empty control can show its
   placeholder.
-- `:valid` and `:invalid` use the HTML-owned missing-value check for
-  textbox, search, telephone, password, textarea and checkbox. Disabled,
-  readonly and datalist-descendant controls are barred. Other constraints,
-  validity for other types, radio groups, selects, forms and fieldsets belong
-  to [AR9 (#1225)](https://github.com/joris97jansen/borrowser/issues/1225).
+- `:valid` and `:invalid` use the HTML-owned results documented in
+  [AR9](ar9-constraint-validation.md). They match applicable controls,
+  forms and fieldsets from the current committed document and live state.
   `:default`, `:focus-visible`, `:focus-within` and `::placeholder`
   remain outside the selector subset.
 

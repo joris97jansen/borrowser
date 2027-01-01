@@ -2511,7 +2511,8 @@ have their own AR scope.
 checks and selections from the committed HTML tree. Current editable values
 and checkedness use the document input store. Diagnostics show their state
 with authored names and values redacted. AR6 adds fieldset disabled propagation.
-Constraint validation and submission remain later AR work. Recognized input types
+[AR9](platform/ar9-constraint-validation.md) covers constraint validation.
+Submission remains later AR work. Recognized input types
 outside the supported subset are represented without live values.
 
 ## AR4 native text control editing (#1220)
@@ -2559,10 +2560,22 @@ events and APIs remain deferred.
 live control state and focus to CSS matching and retained rendering. Layout
 adds a single-line select face. Paint renders native focus, current
 checkedness, editable values and selected option captions and uses scoped
-disabled and readonly presentation. Validity covers the specified
-missing-value subset. Wider constraints, grouped and aggregate validity,
-`:default`, `:focus-visible`, platform theming, select popup/listbox UI and
-new type-specific editors remain deferred.
+disabled and readonly presentation. [AR9](platform/ar9-constraint-validation.md)
+defines the supported validity selectors. `:default`, `:focus-visible`,
+platform theming, select popup/listbox UI and new type-specific editors
+remain deferred.
+
+## AR9 native constraint validation (#1225)
+
+[AR9](platform/ar9-constraint-validation.md) classifies supported controls
+from committed metadata and live values, checkedness and selectedness. It
+provides form validity in ownership order and fieldset validity from
+descendants. CSS and the internal validation snapshot use the same results.
+Supported constraints include required values, email and absolute URL
+syntax, user-edited UTF-16 lengths and numeric bounds. Patterns, numeric
+steps and bad-input UI, date-like states, custom errors, validation events,
+validation messages and the JavaScript Constraint Validation API remain
+deferred. AR10 covers how submission uses validation results.
 
 ## AQ2 rendering environment (#1207)
 

@@ -1,8 +1,12 @@
-use std::{borrow::Cow, collections::HashMap, fmt};
+use std::{
+    borrow::Cow,
+    collections::{HashMap, HashSet},
+    fmt,
+};
 
 use super::{
     FormElement, FormElementKind, FormGrouping, IdTargets, TreeScope, form_element,
-    grouping::GroupingBuilder, html_name, ordinary_tree,
+    grouping::GroupingBuilder, html_name, ordinary_tree, validation::Constraints,
 };
 use crate::{Node, types::Id};
 
@@ -93,7 +97,7 @@ pub enum ControlKind {
     Option,
 }
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq)]
 pub struct FormControl {
     pub node: Id,
     pub kind: ControlKind,
@@ -105,6 +109,7 @@ pub struct FormControl {
     pub required: bool,
     pub has_placeholder: bool,
     pub in_datalist: bool,
+    pub(super) constraints: Constraints,
     pub value: ControlValue,
 }
 
@@ -131,6 +136,7 @@ pub enum ControlValue {
         value: OptionValue,
         default_selected: bool,
         selected: bool,
+        validation_placeholder: bool,
     },
     Unsupported,
 }
@@ -164,6 +170,7 @@ impl fmt::Debug for ControlValue {
                 value,
                 default_selected,
                 selected,
+                ..
             } => formatter
                 .debug_struct("Option")
                 .field("select", select)
@@ -193,23 +200,6 @@ impl FormControl {
             OptionValue::Attribute(value) => Cow::Borrowed(value.as_str()),
             OptionValue::DescendantText => Cow::Owned(collapsed_descendant_text(option)),
         })
-    }
-
-    /// Validity for the initial required-value subset. A missing result
-    /// leaves controls outside this subset or barred from validation unclassified.
-    pub fn required_value_validity(&self, empty: bool, checked: bool) -> Option<bool> {
-        if self.disabled || self.readonly || self.in_datalist {
-            return None;
-        }
-        let missing = match self.kind {
-            ControlKind::Textarea
-            | ControlKind::Input(
-                InputKind::Text | InputKind::Tel | InputKind::Search | InputKind::Password,
-            ) => empty,
-            ControlKind::Input(InputKind::Checkbox) => !checked,
-            _ => return None,
-        };
-        Some(!self.required || !missing)
     }
 
     pub fn initial_editable_value(&self) -> Option<Cow<'_, str>> {
@@ -302,6 +292,7 @@ pub fn discover_forms_and_controls(root: &Node) -> FormDiscovery {
     let mut single_select_options = HashMap::new();
     let mut ids = IdTargets::new(root);
     let mut single_selections: HashMap<Id, usize> = HashMap::new();
+    let mut seen_required_select_options = HashSet::new();
     for visit in ordinary_tree(root) {
         groups.observe(visit, &mut ids);
         if html_name(visit.node) == Some("optgroup") {
@@ -322,30 +313,41 @@ pub fn discover_forms_and_controls(root: &Node) -> FormDiscovery {
         let Some(mut control) = control_from_node(visit.node, element.kind, visit.scope) else {
             continue;
         };
-        if let ControlValue::Option { selected, .. } = &mut control.value
+        if let ControlValue::Option {
+            selected,
+            validation_placeholder,
+            ..
+        } = &mut control.value
             && let Some(select) = visit.scope.options.select
-            && !select.multiple
-            && (*selected
-                || (select.auto_select
-                    && !control.disabled
-                    && !single_selections.contains_key(&select.id)))
         {
-            // An authored selection supersedes both implicit selection and earlier defaults.
-            if let Some(previous) = single_selections.insert(select.id, controls.len())
-                && let ControlValue::Option { selected, .. } = &mut controls[previous].value
+            if select.required
+                && select.display_size_is_one
+                && seen_required_select_options.insert(select.id)
+                && visit.scope.options.optgroup_disabled.is_none()
             {
-                *selected = false;
+                *validation_placeholder = visit.node.attr("value").map_or_else(
+                    // Only the first non-space scalar matters when detecting empty option text.
+                    || collapsed_text(visit.node, 4).is_empty(),
+                    str::is_empty,
+                );
             }
-            *selected = true;
-        }
-        if control.kind == ControlKind::Option
-            && visit
-                .scope
-                .options
-                .select
-                .is_some_and(|select| !select.multiple && select.auto_select)
-        {
-            single_select_options.insert(control.node, option_display_label(visit.node));
+            if !select.multiple && select.display_size_is_one {
+                single_select_options.insert(control.node, option_display_label(visit.node));
+            }
+            if !select.multiple
+                && (*selected
+                    || (select.display_size_is_one
+                        && !control.disabled
+                        && !single_selections.contains_key(&select.id)))
+            {
+                // An authored selection supersedes both implicit selection and earlier defaults.
+                if let Some(previous) = single_selections.insert(select.id, controls.len())
+                    && let ControlValue::Option { selected, .. } = &mut controls[previous].value
+                {
+                    *selected = false;
+                }
+                *selected = true;
+            }
         }
         controls.push(control);
     }
@@ -431,6 +433,7 @@ fn control_from_node(
                     value,
                     default_selected,
                     selected: default_selected,
+                    validation_placeholder: false,
                 },
             )
         }
@@ -462,6 +465,7 @@ fn control_from_node(
             || matches!(kind, ControlKind::Input(input) if input.is_text_control()))
             && node.has_attr("placeholder"),
         in_datalist: tree_scope.in_datalist,
+        constraints: Constraints::from_node(node, kind),
         value: state,
     })
 }
@@ -476,22 +480,27 @@ pub(super) struct OptionScope {
 struct SelectAncestor {
     id: Id,
     multiple: bool,
-    auto_select: bool,
+    display_size_is_one: bool,
+    required: bool,
     disabled: bool,
 }
 
 impl OptionScope {
     pub(super) fn for_children(self, node: &Node, in_disabled_fieldset: bool) -> Self {
         match html_name(node) {
-            Some("select") => Self {
-                select: Some(SelectAncestor {
-                    id: node.id(),
-                    multiple: node.has_attr("multiple"),
-                    auto_select: display_size_is_one(node.attr("size")),
-                    disabled: node.has_attr("disabled") || in_disabled_fieldset,
-                }),
-                optgroup_disabled: None,
-            },
+            Some("select") => {
+                let multiple = node.has_attr("multiple");
+                Self {
+                    select: Some(SelectAncestor {
+                        id: node.id(),
+                        multiple,
+                        display_size_is_one: display_size_is_one(node.attr("size"), !multiple),
+                        required: node.has_attr("required"),
+                        disabled: node.has_attr("disabled") || in_disabled_fieldset,
+                    }),
+                    optgroup_disabled: None,
+                }
+            }
             Some("optgroup") => Self {
                 select: self.select.filter(|_| self.optgroup_disabled.is_none()),
                 optgroup_disabled: Some(node.has_attr("disabled")),
@@ -509,21 +518,21 @@ impl OptionScope {
 pub fn is_single_line_select(node: &Node) -> bool {
     html_name(node) == Some("select")
         && !node.has_attr("multiple")
-        && display_size_is_one(node.attr("size"))
+        && display_size_is_one(node.attr("size"), true)
 }
 
-fn display_size_is_one(size: Option<&str>) -> bool {
+fn display_size_is_one(size: Option<&str>, default_is_one: bool) -> bool {
     let size = size.unwrap_or_default().trim_start_matches(is_html_space);
     let negative = size.starts_with('-');
     let unsigned = size.strip_prefix(['+', '-']).unwrap_or(size);
     let mut digits = unsigned.bytes().take_while(u8::is_ascii_digit).peekable();
     if digits.peek().is_none() {
-        return true; // An invalid or absent size uses the single-select default.
+        return default_is_one;
     }
     let mut significant = digits.skip_while(|digit| *digit == b'0');
     match significant.next() {
         None => false, // Zero, including -0, is a successfully parsed size.
-        Some(_) if negative => true,
+        Some(_) if negative => default_is_one,
         Some(b'1') => significant.next().is_none(),
         Some(_) => false,
     }
@@ -588,7 +597,7 @@ fn collapsed_text(node: &Node, max_bytes: usize) -> String {
     result
 }
 
-fn is_html_space(ch: char) -> bool {
+pub(super) fn is_html_space(ch: char) -> bool {
     matches!(ch, '\t' | '\n' | '\x0c' | '\r' | ' ')
 }
 

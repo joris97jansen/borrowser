@@ -13,6 +13,9 @@ pub(crate) struct InputState {
     /// Whether a value assignment or actual text edit has occurred.
     pub dirty_value: bool,
 
+    /// Whether a user edit last changed the current text value.
+    pub user_edited_value: bool,
+
     /// Monotonic revision counter, incremented on any text change.
     /// Useful for cache invalidation.
     pub value_rev: u64,
@@ -43,6 +46,7 @@ impl Default for InputState {
         Self {
             value: String::new(),
             dirty_value: false,
+            user_edited_value: false,
             value_rev: 0,
             checked: false,
             dirty_checked: false,

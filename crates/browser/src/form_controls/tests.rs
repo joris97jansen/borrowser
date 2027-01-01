@@ -650,6 +650,7 @@ fn initializes_select_options_in_tree_order() {
                 },
                 default_selected,
                 selected,
+                validation_placeholder: false,
             }
         );
         let control = &controls[index];

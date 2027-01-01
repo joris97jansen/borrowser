@@ -6,6 +6,7 @@ mod paint_state;
 mod seed;
 mod selector_state;
 mod text_edit;
+mod validation;
 
 pub use activation::ControlActivation;
 pub use dom::{InputControlType, input_control_type};

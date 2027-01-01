@@ -98,11 +98,15 @@ impl FormControlIndex {
             };
             match control.value {
                 ControlValue::Editable { .. } => {
-                    if let Some(default) = control.initial_editable_value()
-                        && store.reset_value(to_input_id(id), &default)
-                    {
-                        input.interaction.text_edit_applied(id);
-                        changed = true;
+                    if let Some(default) = control.initial_editable_value() {
+                        let input_id = to_input_id(id);
+                        // Reset can clear a length failure even if the current
+                        // text already equals its authored default.
+                        changed |= store.is_value_user_edited(input_id);
+                        if store.reset_value(input_id, &default) {
+                            input.interaction.text_edit_applied(id);
+                            changed = true;
+                        }
                     }
                 }
                 ControlValue::DefaultOn {

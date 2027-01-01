@@ -173,9 +173,10 @@ enabled, named [readonly text input](https://html.spec.whatwg.org/multipage/inpu
 can receive focus and contribute data. It resists user edits and is barred
 from constraint validation.
 
-HTML defines [constraint applicability and validity](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#constraints)
-from control type, metadata and current state. Browser coordinates the
-applicable validation step. For example, an enabled, empty
+The [AR9 implementation](ar9-constraint-validation.md) follows HTML's rules for
+[constraint applicability and validity](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#constraints).
+HTML evaluates the control type, metadata and current state supplied by Browser.
+Browser coordinates the applicable validation step. For example, an enabled, empty
 `<input name=x required>` can block normal submission even though it would
 contribute an empty value when constructing entries. Distinguish invalidity
 from being barred from validation and from an unsupported constraint.

@@ -176,10 +176,7 @@ impl PageState {
                     recompute_styles(
                         super::style_cache::StyleRecomputeInput {
                             dom,
-                            native_state: &ControlSelectorState {
-                                controls: &self.form_controls,
-                                input,
-                            },
+                            native_state: &ControlSelectorState::new(&self.form_controls, input),
                             image_inputs: &self.image_inputs,
                             environment,
                             media,

@@ -44,10 +44,7 @@ impl FormControlIndex {
         use css::NativeSelectorStateProvider;
         use gfx::paint::ControlPaintStateProvider;
 
-        let selector = super::ControlSelectorState {
-            controls: self,
-            input,
-        };
+        let selector = super::ControlSelectorState::new(self, input);
         let paint = self.paint_state(&input.option_picks);
         let total = self.controls.len();
         let mut snapshot = format!("NativeControlRendering {{ total={total}\n");
@@ -128,7 +125,7 @@ impl FormControlIndex {
                     redacted(value), default_checked, store.is_checked(id),
                 ),
                 ControlValue::Select { multiple } => write!(snapshot, " multiple={multiple}"),
-                ControlValue::Option { select, value, default_selected, selected } => {
+                ControlValue::Option { select, value, default_selected, selected, .. } => {
                     let selected = input.option_selected(id, *select, *selected);
                     write!(
                         snapshot,

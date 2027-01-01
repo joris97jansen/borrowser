@@ -137,7 +137,10 @@ impl InputValueStore {
     /// Restore a sanitized default and allow later default changes to take effect.
     pub fn reset_value(&mut self, id: InputId, value: &str) -> bool {
         if self.get(id) == Some(value) {
-            self.with_existing_state_mut(id, |state| state.dirty_value = false);
+            self.with_existing_state_mut(id, |state| {
+                state.dirty_value = false;
+                state.user_edited_value = false;
+            });
             false
         } else {
             self.replace_value(id, value.to_owned(), false);
@@ -147,6 +150,13 @@ impl InputValueStore {
 
     pub fn is_value_dirty(&self, id: InputId) -> bool {
         self.values.get(&id).is_some_and(|state| state.dirty_value)
+    }
+
+    /// Whether the last actual value change came from a user edit.
+    pub fn is_value_user_edited(&self, id: InputId) -> bool {
+        self.values
+            .get(&id)
+            .is_some_and(|state| state.user_edited_value)
     }
 
     /// Assigning the current value still disconnects it from the authored default.
@@ -174,6 +184,7 @@ impl InputValueStore {
             InputState {
                 value,
                 dirty_value,
+                user_edited_value: false,
                 value_rev,
                 checked,
                 dirty_checked,
@@ -191,6 +202,7 @@ impl InputValueStore {
         self.values.entry(id).or_insert(InputState {
             value: initial,
             dirty_value: false,
+            user_edited_value: false,
             value_rev: 0,
             checked: false,
             dirty_checked: false,

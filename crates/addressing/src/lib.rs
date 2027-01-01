@@ -73,6 +73,18 @@ impl BrowserUrl {
         Self::parse_with_base(input, None)
     }
 
+    /// Test a base-free URL for parse failure or a reported URL validation error.
+    /// The parser's diagnostic coverage defines the supported validation subset.
+    pub fn is_valid_absolute(input: &str) -> bool {
+        let has_error = std::cell::Cell::new(false);
+        let report_error = |_| has_error.set(true);
+        url::Url::options()
+            .syntax_violation_callback(Some(&report_error))
+            .parse(input)
+            .is_ok()
+            && !has_error.get()
+    }
+
     /// Parse the original reference only if the parser proves that its result,
     /// failure and diagnostics are independent of an unavailable base.
     /// `Ok(None)` is explicitly unresolved, never a hypothetical null-base
