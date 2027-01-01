@@ -231,6 +231,10 @@ fn aj10_suite_inventory_and_fresh_process_snapshots() {
             .any(|line| line == "PASS layout/static-positioning")
     );
     for id in [
+        "layout/advanced-flex",
+        "layout/advanced-grid",
+        "layout/advanced-multicol",
+        "layout/advanced-table",
         "layout/continuous-fragments",
         "layout/float-clear-paint",
         "layout/grid-sizing",
@@ -246,7 +250,7 @@ fn aj10_suite_inventory_and_fresh_process_snapshots() {
         assert!(output.lines().any(|line| line == expected), "{output}");
     }
     assert!(output.ends_with(
-        "SUMMARY PASS=81 FAIL=0 XFAIL=0 XPASS=0 UNSUPPORTED=6 SKIP=0 ERROR=0 INCOMPLETE=2\n"
+        "SUMMARY PASS=85 FAIL=0 XFAIL=0 XPASS=0 UNSUPPORTED=6 SKIP=0 ERROR=0 INCOMPLETE=2\n"
     ));
 }
 
