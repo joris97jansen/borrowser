@@ -409,6 +409,8 @@ fn take_form_fetch(bus: &std::sync::mpsc::Receiver<CoreCommand>) -> Box<net::Fet
     };
     assert_eq!(request.address().kind(), Purpose::FormAction);
     assert_eq!(request.method(), net::RequestMethod::Get);
+    assert_eq!(request.credentials_mode(), net::CredentialsMode::Include);
+    assert!(request.headers().values("cookie").next().is_none());
     assert!(!request.has_body());
     request
 }

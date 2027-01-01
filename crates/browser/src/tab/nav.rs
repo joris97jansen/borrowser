@@ -132,7 +132,12 @@ impl Tab {
         } else {
             HistoryTarget::Append
         };
-        let request = self.prepare_document_request(address, initiator, origin)?;
+        let request = self.prepare_document_request(
+            address,
+            initiator,
+            origin,
+            StorageRequestContext::TopLevelNavigation,
+        )?;
         let id = request.request_id();
         self.start_fetch(request, history_target)?;
         Ok(Some(id))
@@ -167,6 +172,7 @@ impl Tab {
                         ResourceAddress::new(parsed.url, Purpose::Document),
                         None,
                         None,
+                        StorageRequestContext::TopLevelHistoryNavigation,
                     )
                 })
                 .and_then(|request| {
@@ -187,6 +193,7 @@ impl Tab {
         address: ResourceAddress,
         initiator: Option<BrowserUrl>,
         origin: Option<Origin>,
+        context: StorageRequestContext,
     ) -> Result<FetchRequest, NavigationError> {
         FetchRequest::try_new(
             self.reserve_navigation_request_id()?,
@@ -196,12 +203,7 @@ impl Tab {
             initiator,
             origin,
         )
-        .map(|request| {
-            request.with_storage_context(
-                self.storage_session.capture(),
-                StorageRequestContext::TopLevelNavigation,
-            )
-        })
+        .map(|request| request.with_storage_context(self.storage_session.capture(), context))
         .map_err(NavigationError::Request)
     }
 
@@ -266,6 +268,7 @@ impl Tab {
             ResourceAddress::new(destination, Purpose::Document),
             None,
             None,
+            StorageRequestContext::TopLevelHistoryNavigation,
         )?;
         self.start_fetch(request, HistoryTarget::Existing(target_index))
     }

@@ -1,3 +1,5 @@
+mod credentials;
+
 use std::io::{self, Read};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -13,15 +15,13 @@ use crate::{
     backend::{
         AcquiredHttpResponse, HttpAcquireError, HttpResponseBackend, UreqBackend, backend_failure,
     },
+    fetch::credentials::{store_response_cookies, with_cookie_header},
     file::fetch_file_url,
     http_cache::{
         CacheTimes, HttpCache, MAX_CACHE_BODY_BYTES,
         fetch_policy::{CacheExchange, CachePlan},
     },
-    log::{
-        cookie_debug_enabled, log_cache_decision, log_cookie_decision, log_network_error,
-        log_redirect_decision, log_revalidation,
-    },
+    log::{log_cache_decision, log_network_error, log_redirect_decision, log_revalidation},
     redirect::next_target,
     stream::{StreamFailure, http_body_reader, stream_reader, verify_empty_body},
 };
@@ -157,7 +157,14 @@ pub(crate) fn fetch_http<B: HttpResponseBackend>(
                 });
                 return;
             }
-            let plan = if let Some(exchange) = retry.take() {
+            let cookie_request = with_cookie_header(&request, kind, &history);
+            let retry_exchange = retry.take();
+            let plan = if cookie_request.is_some() {
+                // This cache has no credential variant. A cookie-bearing
+                // attempt must neither reuse nor publish a representation.
+                log_cache_decision(&request, kind, "bypass=cookie");
+                CachePlan::Network(None)
+            } else if let Some(exchange) = retry_exchange {
                 CachePlan::Network(Some(exchange))
             } else {
                 CachePlan::prepare(
@@ -173,7 +180,7 @@ pub(crate) fn fetch_http<B: HttpResponseBackend>(
                 CachePlan::Network(mut exchange) => {
                     let validation = exchange.as_mut().and_then(|state| state.conditional.take());
                     let conditional = validation.is_some();
-                    let sent = request.for_network_cache_mode(validation);
+                    let sent = request.for_network_cache_mode(cookie_request.or(validation));
                     let request_time = exchange.as_ref().map(|state| state.clock().now());
                     let acquired = backend.acquire(sent.as_ref().unwrap_or(&request), kind);
                     let times = exchange.as_ref().map(|state| {
@@ -464,47 +471,6 @@ pub(crate) fn fetch_http<B: HttpResponseBackend>(
         callback(done);
     });
     Ok(())
-}
-
-fn store_response_cookies(
-    request: &FetchRequest,
-    kind: ResourceKind,
-    response: &crate::NetworkResponseInfo,
-) {
-    let mut fields = response.headers().values("set-cookie").peekable();
-    if fields.peek().is_none() {
-        return;
-    }
-    let log = |decision| log_cookie_decision(request.request_id(), kind, decision);
-    let Some((storage, key)) = request.storage_context().zip(request.storage_key()) else {
-        log("skipped=missing-storage-key");
-        return;
-    };
-    // AT7 accepts navigations and same-origin document resources. The current
-    // top-level origin is derived anew for each admitted navigation attempt.
-    if key.origin() != key.partition().top_level_origin() {
-        log("skipped=cross-origin");
-        return;
-    }
-    let Some(Ok(source)) = response.response_url() else {
-        return;
-    };
-    if source.url.retrieval_serialization() != request.current_url().retrieval_serialization() {
-        log("skipped=response-url-mismatch");
-        return;
-    }
-    let mut decisions = cookie_debug_enabled().then(Vec::new);
-    {
-        let mut jar = storage.cookie_jar().lock().expect("cookie jar lock");
-        jar.store_response(&key, &source.url, storage.now(), fields, |decision| {
-            if let Some(decisions) = &mut decisions {
-                decisions.push(decision);
-            }
-        });
-    }
-    for decision in decisions.into_iter().flatten() {
-        log_cookie_decision(request.request_id(), kind, format_args!("{decision:?}"));
-    }
 }
 
 /// Observe decoded bytes without changing the normal stream or retaining a

@@ -234,6 +234,9 @@ impl std::error::Error for ClockAdvanceError {}
 pub enum StorageRequestContext {
     /// The effective target supplies the top-level origin for each attempt.
     TopLevelNavigation,
+    /// Reload or history traversal. Uses the same key as a fresh navigation,
+    /// but the original navigation's site context is unavailable.
+    TopLevelHistoryNavigation,
     /// The admitted requesting origin is that of the committed top-level document.
     TopLevelDocument,
 }

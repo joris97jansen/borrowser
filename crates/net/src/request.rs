@@ -47,6 +47,14 @@ impl CacheMode {
     }
 }
 
+/// Fetch policy for sending cookies and accepting Set-Cookie.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CredentialsMode {
+    Omit,
+    SameOrigin,
+    Include,
+}
+
 /// Follow within Fetch's bounded GET subset. No public policy override.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RedirectPolicy {
@@ -88,6 +96,7 @@ pub struct FetchRequest {
     requesting_origin: Option<Origin>,
     redirect_policy: RedirectPolicy,
     cache_mode: CacheMode,
+    credentials_mode: CredentialsMode,
     storage: Option<(StorageContext, StorageRequestContext)>,
 }
 
@@ -143,6 +152,12 @@ impl FetchRequest {
             }
             _ => return Err(RequestAdmissionError::UnsupportedScheme),
         }
+        let credentials_mode = match address.kind() {
+            ResourceKind::Document | ResourceKind::Hyperlink | ResourceKind::FormAction => {
+                CredentialsMode::Include
+            }
+            _ => CredentialsMode::SameOrigin,
+        };
         Ok(Self {
             current_url: address.url().clone(),
             address,
@@ -153,6 +168,7 @@ impl FetchRequest {
             requesting_origin,
             redirect_policy: RedirectPolicy::Follow,
             cache_mode: CacheMode::Default,
+            credentials_mode,
             storage: None,
         })
     }
@@ -164,6 +180,15 @@ impl FetchRequest {
 
     pub fn cache_mode(&self) -> CacheMode {
         self.cache_mode
+    }
+
+    pub fn with_credentials_mode(mut self, mode: CredentialsMode) -> Self {
+        self.credentials_mode = mode;
+        self
+    }
+
+    pub fn credentials_mode(&self) -> CredentialsMode {
+        self.credentials_mode
     }
 
     /// Attach the Browser-selected namespace and top-level context at issuance.
@@ -180,13 +205,18 @@ impl FetchRequest {
         self.storage.as_ref().map(|(storage, _)| storage)
     }
 
+    pub(crate) fn storage_request_context(&self) -> Option<StorageRequestContext> {
+        self.storage.as_ref().map(|(_, context)| *context)
+    }
+
     pub fn network_partition_key(&self) -> Option<NetworkPartitionKey> {
         let (storage, context) = self.storage.as_ref()?;
         if !matches!(self.current_url.scheme(), "http" | "https") {
             return None;
         }
         let top_level = match context {
-            StorageRequestContext::TopLevelNavigation => self.current_url.url_origin(),
+            StorageRequestContext::TopLevelNavigation
+            | StorageRequestContext::TopLevelHistoryNavigation => self.current_url.url_origin(),
             StorageRequestContext::TopLevelDocument => self.requesting_origin.as_ref()?.clone(),
         };
         NetworkPartitionKey::new(storage.boundary().clone(), top_level)
@@ -275,15 +305,25 @@ impl FetchRequest {
         Ok(Some(request))
     }
 
+    /// Only Fetch can attach the jar's bounded cookie string to the wire request.
+    pub(crate) fn for_cookie_header(&self, value: &[u8]) -> Self {
+        let mut request = self.clone();
+        request
+            .headers
+            .append("cookie", value)
+            .expect("bounded jar-generated header");
+        request
+    }
+
     /// Apply Fetch-owned wire policy to an attempt, after local cache lookup.
     /// The original request retains its admitted negotiation fields.
-    pub(crate) fn for_network_cache_mode(&self, conditional: Option<Self>) -> Option<Self> {
+    pub(crate) fn for_network_cache_mode(&self, attempt: Option<Self>) -> Option<Self> {
         let control: &[u8] = match self.cache_mode {
             CacheMode::NoCache => b"max-age=0",
             CacheMode::NoStore | CacheMode::Reload => b"no-cache",
-            CacheMode::Default | CacheMode::ForceCache => return conditional,
+            CacheMode::Default | CacheMode::ForceCache => return attempt,
         };
-        let mut request = conditional.unwrap_or_else(|| self.clone());
+        let mut request = attempt.unwrap_or_else(|| self.clone());
         if matches!(self.cache_mode, CacheMode::NoStore | CacheMode::Reload) {
             request
                 .headers
@@ -356,6 +396,7 @@ impl fmt::Debug for FetchRequest {
             .field("requesting_origin", &self.requesting_origin)
             .field("redirect_policy", &self.redirect_policy)
             .field("cache_mode", &self.cache_mode.as_str())
+            .field("credentials_mode", &self.credentials_mode)
             .field("body", &"absent")
             .finish()
     }
