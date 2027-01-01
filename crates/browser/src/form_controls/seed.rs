@@ -2,7 +2,10 @@ use super::index::{FormControlIndex, IndexedControl, RadioGroupIndex, RadioGroup
 use gfx::input::{InputValueStore, to_input_id};
 use html::{
     Node,
-    internal::{ControlKind, ControlValue, Id, InputKind, discover_forms_and_controls},
+    internal::{
+        ControlKind, ControlValue, FormDiscovery, FormGroup, Id, InputKind,
+        discover_forms_and_controls,
+    },
 };
 use std::collections::{HashMap, hash_map::Entry};
 
@@ -16,7 +19,11 @@ pub(crate) fn reconcile_input_state_from_dom(
     previous: Option<&FormControlIndex>,
     mut retire_target: impl FnMut(Id),
 ) -> (FormControlIndex, bool) {
-    let (elements, controls) = discover_forms_and_controls(dom);
+    let FormDiscovery {
+        elements,
+        controls,
+        grouping,
+    } = discover_forms_and_controls(dom);
     let mut radio = RadioGroupIndex::default();
     let mut radio_groups = HashMap::new();
     let mut previous_controls: HashMap<_, _> = previous
@@ -93,11 +100,17 @@ pub(crate) fn reconcile_input_state_from_dom(
         store.inner_mut().remove(to_input_id(id));
         retire_target(id);
     }
+    let label_controls = grouping.entries.iter().filter_map(|entry| match entry {
+        FormGroup::Label(label) => Some((label.node, label.association.control()?)),
+        _ => None,
+    });
     let index = FormControlIndex {
         elements: elements.into(),
         controls: controls.into(),
         by_id: by_id.into(),
         radio: radio.into(),
+        label_controls: label_controls.collect::<HashMap<_, _>>().into(),
+        grouping: grouping.into(),
     };
     (index, text_value_changed)
 }

@@ -3,11 +3,14 @@ use std::collections::HashMap;
 use crate::{ElementNamespace, Node, types::Id};
 
 mod controls;
+mod grouping;
 use controls::OptionScope;
 pub use controls::{
-    ButtonKind, ControlKind, ControlValue, FormControl, InputKind, OptionValue,
+    ButtonKind, ControlKind, ControlValue, FormControl, FormDiscovery, InputKind, OptionValue,
     discover_forms_and_controls,
 };
+use grouping::pointer_label;
+pub use grouping::{FormGroup, FormGrouping, FormLabel, LabelAssociation};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FormElementKind {
@@ -103,53 +106,63 @@ pub struct FormElement {
 /// ordinary tree used for ID lookup. Parser-only associations that are absent
 /// from the materialized tree cannot be recovered here.
 pub fn discover_form_elements(root: &Node) -> impl Iterator<Item = (&Node, FormElement)> {
-    discovered_elements(root).map(|(node, element, _)| (node, element))
+    let mut ids = IdTargets::new(root);
+    ordinary_tree(root).filter_map(move |visit| Some((visit.node, form_element(visit, &mut ids)?)))
 }
 
-fn discovered_elements(root: &Node) -> impl Iterator<Item = (&Node, FormElement, OptionScope)> {
-    let mut id_targets = None;
-    ordinary_tree(root).filter_map(move |(node, ancestor_form, option_scope)| {
-        let kind = FormElementKind::from_html_name(html_name(node)?)?;
-        let ownership = if kind.is_supported_listed() {
-            match node.attr("form") {
-                None => ancestor_form.map_or(FormOwnership::NoAncestor, FormOwnership::Ancestor),
-                Some("") => FormOwnership::EmptyFormId,
-                Some(id) => {
-                    // Forward references and duplicate IDs use the same tree-order index.
-                    let targets = id_targets.get_or_insert_with(|| first_id_targets(root));
-                    match targets.get(id) {
-                        Some(Some(form)) => FormOwnership::Explicit(*form),
-                        Some(None) => FormOwnership::NonFormIdTarget,
-                        None => FormOwnership::MissingFormId,
-                    }
-                }
-            }
-        } else if matches!(kind, FormElementKind::Unsupported(_)) {
-            FormOwnership::Unsupported
-        } else {
-            FormOwnership::NotApplicable
-        };
-        Some((
-            node,
-            FormElement {
-                node: node.id(),
-                kind,
-                ownership,
+fn form_element<'a>(visit: Visit<'a>, ids: &mut IdTargets<'a>) -> Option<FormElement> {
+    let Visit { node, scope, .. } = visit;
+    let kind = FormElementKind::from_html_name(html_name(node)?)?;
+    let ownership = if kind.is_supported_listed() {
+        match node.attr("form") {
+            None => scope
+                .form
+                .map_or(FormOwnership::NoAncestor, FormOwnership::Ancestor),
+            Some("") => FormOwnership::EmptyFormId,
+            Some(id) => match ids.get(id) {
+                Some(target) => html_form_id(target)
+                    .map_or(FormOwnership::NonFormIdTarget, FormOwnership::Explicit),
+                None => FormOwnership::MissingFormId,
             },
-            option_scope,
-        ))
+        }
+    } else if matches!(kind, FormElementKind::Unsupported(_)) {
+        FormOwnership::Unsupported
+    } else {
+        FormOwnership::NotApplicable
+    };
+    Some(FormElement {
+        node: node.id(),
+        kind,
+        ownership,
     })
 }
 
-fn first_id_targets(root: &Node) -> HashMap<&str, Option<Id>> {
-    let mut targets = HashMap::new();
-    for (node, _, _) in ordinary_tree(root) {
-        if let Some(id) = node.attr("id").filter(|id| !id.is_empty()) {
-            // A foreign or non-form element can block a later form with this ID.
-            targets.entry(id).or_insert_with(|| html_form_id(node));
+struct IdTargets<'a> {
+    root: &'a Node,
+    first_by_id: Option<HashMap<&'a str, &'a Node>>,
+}
+
+impl<'a> IdTargets<'a> {
+    fn new(root: &'a Node) -> Self {
+        Self {
+            root,
+            first_by_id: None,
         }
     }
-    targets
+
+    fn get(&mut self, id: &str) -> Option<&'a Node> {
+        let targets = self.first_by_id.get_or_insert_with(|| {
+            let mut targets = HashMap::new();
+            for Visit { node, .. } in ordinary_tree(self.root) {
+                if let Some(id) = node.attr("id").filter(|id| !id.is_empty()) {
+                    // Foreign and non-target elements can block later duplicate IDs.
+                    targets.entry(id).or_insert(node);
+                }
+            }
+            targets
+        });
+        targets.get(id).copied()
+    }
 }
 
 fn html_name(node: &Node) -> Option<&str> {
@@ -161,21 +174,73 @@ fn html_form_id(node: &Node) -> Option<Id> {
     (html_name(node) == Some("form")).then(|| node.id())
 }
 
-fn ordinary_tree(root: &Node) -> impl Iterator<Item = (&Node, Option<Id>, OptionScope)> {
-    let mut pending = vec![(root, None, OptionScope::default())];
+#[derive(Clone, Copy, Default)]
+struct TreeScope {
+    form: Option<Id>,
+    options: OptionScope,
+    fieldset: Option<Id>,
+    disabled_fieldset: Option<Id>,
+    pointer_label: Option<Id>,
+}
+
+#[derive(Clone, Copy)]
+struct Visit<'a> {
+    node: &'a Node,
+    depth: usize,
+    scope: TreeScope,
+    fieldset_parent: Option<Id>,
+    first_legend: Option<&'a Node>,
+}
+
+fn visit(node: &Node, depth: usize, scope: TreeScope, fieldset_parent: Option<Id>) -> Visit<'_> {
+    let first_legend = if html_name(node) == Some("fieldset") {
+        node.children()
+            .unwrap_or_default()
+            .iter()
+            .find(|child| html_name(child) == Some("legend"))
+    } else {
+        None
+    };
+    Visit {
+        node,
+        depth,
+        scope,
+        fieldset_parent,
+        first_legend,
+    }
+}
+
+fn ordinary_tree(root: &Node) -> impl Iterator<Item = Visit<'_>> {
+    let mut pending = vec![visit(root, 0, TreeScope::default(), None)];
     std::iter::from_fn(move || {
-        let (node, ancestor_form, option_scope) = pending.pop()?;
+        let entry = pending.pop()?;
+        let Visit {
+            node,
+            depth,
+            scope,
+            first_legend,
+            ..
+        } = entry;
         if let Some(children) = node.children() {
-            let child_form = html_form_id(node).or(ancestor_form);
-            let child_scope = option_scope.for_children(node);
-            pending.extend(
-                children
-                    .iter()
-                    .rev()
-                    .map(|child| (child, child_form, child_scope)),
-            );
+            let fieldset = (html_name(node) == Some("fieldset")).then(|| node.id());
+            let disabled_here = fieldset.filter(|_| node.has_attr("disabled"));
+            let child_scope = TreeScope {
+                form: html_form_id(node).or(scope.form),
+                options: scope.options.for_children(node),
+                fieldset: fieldset.or(scope.fieldset),
+                disabled_fieldset: disabled_here.or(scope.disabled_fieldset),
+                pointer_label: pointer_label(node, scope.pointer_label),
+            };
+            pending.extend(children.iter().rev().map(|child| {
+                let mut child_scope = child_scope;
+                if first_legend.is_some_and(|legend| std::ptr::eq(legend, child)) {
+                    // This legend exempts only the fieldset that directly contains it.
+                    child_scope.disabled_fieldset = scope.disabled_fieldset;
+                }
+                visit(child, depth + 1, child_scope, fieldset)
+            }));
         }
-        Some((node, ancestor_form, option_scope))
+        Some(entry)
     })
 }
 

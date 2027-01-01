@@ -4,6 +4,7 @@ use layout::inline::button_label_from_layout;
 use layout::{HitKind, LayoutBox, ReplacedKind};
 
 use super::context::PaintCtx;
+use crate::input::ActiveTarget;
 
 fn control_face(mut rect: Rect) -> Option<(Rect, f32)> {
     let side = rect.width().min(rect.height());
@@ -39,8 +40,7 @@ pub(super) fn paint_replaced_fragment(
 
             let id = layout.map(layout::LayoutBox::node_id);
             let is_pressed = id.is_some_and(|id| {
-                ctx.active
-                    .is_some_and(|a| a.id == id && matches!(a.kind, HitKind::Button))
+                matches!(ctx.active, Some(ActiveTarget::Hit { id: active, kind: HitKind::Button }) if active == id)
             });
 
             let base_fill = background_color_from_style(style);
@@ -97,9 +97,7 @@ pub(super) fn paint_replaced_fragment(
             let is_focused = id.is_some_and(|id| ctx.focused == Some(id));
 
             let is_pressed = id.is_some_and(|id| {
-                ctx.active.is_some_and(|a| {
-                    a.id == id && matches!(a.kind, HitKind::Checkbox | HitKind::Radio)
-                })
+                matches!(ctx.active, Some(ActiveTarget::Hit { id: active, kind: HitKind::Checkbox | HitKind::Radio }) if active == id)
             });
 
             let Some((control_rect, side)) = control_face(rect) else {

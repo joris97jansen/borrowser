@@ -100,7 +100,7 @@ impl<'layout, 'dom> Piece<'layout, 'dom> {
         else {
             return None;
         };
-        Some((*source, text, *style))
+        Some((source.box_id, text, *style))
     }
 
     fn edge(&self) -> Option<InlineEdge> {

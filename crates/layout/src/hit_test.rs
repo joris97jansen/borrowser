@@ -21,6 +21,8 @@ pub enum HitKind {
 #[derive(Clone, Debug)]
 pub struct HitResult {
     pub node_id: Id, // action target id (link/input/img/etc.)
+    /// DOM text node hit within the formatting host, when available.
+    pub text_node_id: Option<Id>,
     pub kind: HitKind,
     pub fragment_rect: Rectangle, // in layout coords
     pub local_pos: (f32, f32),    // point - fragment_rect.min
@@ -78,6 +80,7 @@ fn hit_test_box<'style_tree, 'dom>(
     // 3) fallback: this block
     Some(HitResult {
         node_id: node.node_id(),
+        text_node_id: None,
         kind: if node.has_float_placement() && node.is_image() {
             HitKind::Image
         } else {
@@ -125,10 +128,11 @@ fn hit_test_inline_fragments<'style_tree, 'dom>(
 
             match &frag.kind {
                 InlineFragment::Container { .. } => continue,
-                InlineFragment::Text { action, .. } => {
+                InlineFragment::Text { action, source, .. } => {
                     if let Some((link_id, href)) = as_link(action) {
                         return Some(HitResult {
                             node_id: link_id,
+                            text_node_id: source.map(|source| source.node_id),
                             kind: HitKind::Link,
                             fragment_rect: paint_rect,
                             local_pos,
@@ -138,6 +142,7 @@ fn hit_test_inline_fragments<'style_tree, 'dom>(
 
                     return Some(HitResult {
                         node_id: layout.node_id(),
+                        text_node_id: source.map(|source| source.node_id),
                         kind: HitKind::Text,
                         fragment_rect: paint_rect,
                         local_pos,
@@ -154,6 +159,7 @@ fn hit_test_inline_fragments<'style_tree, 'dom>(
                     if let Some((link_id, href)) = as_link(action) {
                         return Some(HitResult {
                             node_id: link_id,
+                            text_node_id: None,
                             kind: HitKind::Link,
                             fragment_rect: paint_rect,
                             local_pos,
@@ -164,6 +170,7 @@ fn hit_test_inline_fragments<'style_tree, 'dom>(
                     let id = frag_layout.map_or(layout.node_id(), |lb| lb.node_id());
                     return Some(HitResult {
                         node_id: id,
+                        text_node_id: None,
                         kind: HitKind::InlineBlockBox,
                         fragment_rect: paint_rect,
                         local_pos,
@@ -181,6 +188,7 @@ fn hit_test_inline_fragments<'style_tree, 'dom>(
                     if let Some((link_id, href)) = as_link(action) {
                         return Some(HitResult {
                             node_id: link_id,
+                            text_node_id: None,
                             kind: HitKind::Link,
                             fragment_rect: paint_rect,
                             local_pos,
@@ -200,6 +208,7 @@ fn hit_test_inline_fragments<'style_tree, 'dom>(
 
                     return Some(HitResult {
                         node_id: id,
+                        text_node_id: None,
                         kind: hit_kind,
                         fragment_rect: paint_rect,
                         local_pos,

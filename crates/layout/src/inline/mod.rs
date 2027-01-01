@@ -35,6 +35,7 @@ pub(crate) use refine::{layout_absolute_subtree, refine_layout_with_containing_b
 pub use textarea::layout_textarea_value_for_paint;
 pub(crate) use types::LineEnd;
 pub use types::{
-    AdvanceRect, InlineAction, InlineActionKind, InlineFragment, LineBox, LineFragment, PaintRect,
+    AdvanceRect, InlineAction, InlineActionKind, InlineFragment, InlineTextSource, LineBox,
+    LineFragment, PaintRect,
 };
 pub(crate) use whitespace::text_can_be_elided;

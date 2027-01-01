@@ -1,6 +1,9 @@
 use std::{borrow::Cow, collections::HashMap, fmt};
 
-use super::{FormElement, FormElementKind, discovered_elements, html_name};
+use super::{
+    FormElement, FormElementKind, FormGrouping, IdTargets, TreeScope, form_element,
+    grouping::GroupingBuilder, html_name, ordinary_tree,
+};
 use crate::{Node, types::Id};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -95,6 +98,8 @@ pub struct FormControl {
     pub node: Id,
     pub kind: ControlKind,
     pub name: Option<String>,
+    pub fieldset: Option<Id>,
+    /// Effective HTML disabledness. Options use their own option/optgroup rules.
     pub disabled: bool,
     pub readonly: bool,
     pub required: bool,
@@ -184,7 +189,7 @@ impl FormControl {
         }
         Some(match value {
             OptionValue::Attribute(value) => Cow::Borrowed(value.as_str()),
-            OptionValue::DescendantText => Cow::Owned(option_text(option)),
+            OptionValue::DescendantText => Cow::Owned(collapsed_descendant_text(option)),
         })
     }
 
@@ -252,18 +257,30 @@ impl FormControl {
     }
 }
 
-/// Form relationships and control defaults from the same committed-tree walk.
-pub fn discover_forms_and_controls(root: &Node) -> (Vec<FormElement>, Vec<FormControl>) {
+pub struct FormDiscovery {
+    pub elements: Vec<FormElement>,
+    pub controls: Vec<FormControl>,
+    pub grouping: FormGrouping,
+}
+
+/// Form relationships, grouping and control defaults from the same committed-tree walk.
+pub fn discover_forms_and_controls(root: &Node) -> FormDiscovery {
     let mut elements = Vec::new();
     let mut controls: Vec<FormControl> = Vec::new();
+    let mut groups = GroupingBuilder::default();
+    let mut ids = IdTargets::new(root);
     let mut single_selections: HashMap<Id, usize> = HashMap::new();
-    for (node, element, scope) in discovered_elements(root) {
+    for visit in ordinary_tree(root) {
+        groups.observe(visit, &mut ids);
+        let Some(element) = form_element(visit, &mut ids) else {
+            continue;
+        };
         elements.push(element);
-        let Some(mut control) = control_from_node(node, element.kind, scope) else {
+        let Some(mut control) = control_from_node(visit.node, element.kind, visit.scope) else {
             continue;
         };
         if let ControlValue::Option { selected, .. } = &mut control.value
-            && let Some(select) = scope.select
+            && let Some(select) = visit.scope.options.select
             && !select.multiple
             && (*selected
                 || (select.auto_select
@@ -280,14 +297,19 @@ pub fn discover_forms_and_controls(root: &Node) -> (Vec<FormElement>, Vec<FormCo
         }
         controls.push(control);
     }
-    (elements, controls)
+    FormDiscovery {
+        elements,
+        controls,
+        grouping: groups.finish(),
+    }
 }
 
 fn control_from_node(
     node: &Node,
     kind: FormElementKind,
-    scope: OptionScope,
+    tree_scope: TreeScope,
 ) -> Option<FormControl> {
+    let scope = tree_scope.options;
     let value = node.attr("value");
     let (kind, state) = match kind {
         FormElementKind::Input => {
@@ -358,8 +380,13 @@ fn control_from_node(
         } else {
             None
         },
+        fieldset: tree_scope.fieldset,
         disabled: node.has_attr("disabled")
-            || (kind == ControlKind::Option && scope.optgroup_disabled.unwrap_or(false)),
+            || if kind == ControlKind::Option {
+                scope.optgroup_disabled.unwrap_or(false)
+            } else {
+                tree_scope.disabled_fieldset.is_some()
+            },
         readonly: matches!(state, ControlValue::Editable { .. }) && node.has_attr("readonly"),
         required: matches!(
             state,
@@ -437,7 +464,7 @@ fn textarea_default(node: &Node) -> String {
         .collect()
 }
 
-fn option_text(node: &Node) -> String {
+pub(super) fn collapsed_descendant_text(node: &Node) -> String {
     let mut result = String::new();
     let mut pending_space = false;
     let mut pending = vec![node.children().unwrap_or_default().iter()];

@@ -331,7 +331,7 @@ fn an9_wrapping_preserves_inline_slices_and_text_fragment_sources() {
         assert_eq!(line.fragments.len() - 1, paint_line.fragments.len());
         for (fragment, paint_fragment) in line.fragments[1..].iter().zip(paint_line.fragments) {
             assert!(
-                matches!(fragment.kind, InlineFragment::Text { container: Some(container), source: Some(source), .. } if container == inline.box_id() && source == text.box_id())
+                matches!(fragment.kind, InlineFragment::Text { container: Some(container), source: Some(source), .. } if container == inline.box_id() && source.box_id == text.box_id() && source.node_id == text.node_id())
             );
             assert_eq!(fragment.paint_rect, paint_fragment.paint_rect);
             assert_eq!(fragment.advance_rect, paint_fragment.advance_rect);

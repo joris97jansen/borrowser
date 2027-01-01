@@ -35,6 +35,7 @@ use crate::rendering::{
     render_dom_attribute_invalidation_request, render_intrinsic_invalidation_request,
 };
 use crate::tab::image_intrinsic::{ImageChanges, ImageInputs};
+use gfx::input::ActiveTarget;
 #[cfg(any(test, feature = "conformance-observation"))]
 use gfx::paint::PaintArtifact;
 use html::{
@@ -507,6 +508,10 @@ impl PageState {
             return false;
         };
         let old_focus = input.interaction.focused_node_id;
+        if matches!(input.interaction.active, Some(ActiveTarget::Label(_))) {
+            // A new publication can change which control the pressed label represents.
+            input.interaction.active = None;
+        }
         let (controls, value_changed) = reconcile_input_state_from_dom(
             &mut input.input_values,
             dom,

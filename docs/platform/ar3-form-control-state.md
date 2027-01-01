@@ -60,8 +60,8 @@ and checkedness, and a count of omitted rows. The snapshot redacts nonempty
 values and shows only name presence. It has no snapshot before DOM publication.
 It is an internal regression format.
 
-Disabledness covers direct attributes and option inheritance from optgroups.
-Readonly and required flags apply to the relevant supported types. Disabled
-fieldset propagation, constraint validation, selection APIs,
+Disabledness covers direct attributes, option inheritance from optgroups and
+[fieldset propagation](ar6-form-labels-and-fieldsets.md). Readonly and required
+flags apply to the relevant supported types. Constraint validation, selection APIs,
 submission, dynamic control styling and customizable select
 presentation are separate AR work.

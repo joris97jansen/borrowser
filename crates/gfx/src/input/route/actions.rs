@@ -46,7 +46,7 @@ where
         HitKind::Button => {
             interaction.clear_focus();
             ActivationResult {
-                action: Some(PageAction::ActivateButton(hit.node_id)),
+                action: Some(PageAction::ActivateControl(hit.node_id)),
                 request_repaint: true,
             }
         }

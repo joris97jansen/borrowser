@@ -47,13 +47,19 @@ pub struct InlineAction {
     pub href: Option<Arc<str>>,
 }
 
+#[derive(Clone, Copy)]
+pub struct InlineTextSource {
+    pub box_id: crate::BoxId,
+    pub node_id: Id,
+}
+
 /// The logical content carried by a placed line fragment.
 pub enum InlineFragment<'style_tree, 'dom> {
     Text {
         /// Enclosing generated container for painting a flattened DOM run.
         container: Option<crate::BoxId>,
         /// Generated text-run box. Control values have no document source.
-        source: Option<crate::BoxId>,
+        source: Option<InlineTextSource>,
         text: String,
         style: &'style_tree ComputedStyle,
         decorations: InlineTextDecorations,

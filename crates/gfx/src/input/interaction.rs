@@ -3,9 +3,17 @@ use html::internal::Id;
 use layout::{HitKind, Rectangle};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ActiveTarget {
-    pub id: Id,
-    pub kind: HitKind,
+pub enum ActiveTarget {
+    Hit { id: Id, kind: HitKind },
+    Label(Id),
+}
+
+impl ActiveTarget {
+    fn node_id(self) -> Id {
+        match self {
+            Self::Hit { id, .. } | Self::Label(id) => id,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -59,7 +67,7 @@ impl InteractionState {
             self.hover = None;
             self.hover_kind = None;
         }
-        if self.active.is_some_and(|target| target.id == id) {
+        if self.active.is_some_and(|target| target.node_id() == id) {
             self.active = None;
         }
         if self

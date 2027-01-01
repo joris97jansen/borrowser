@@ -2693,6 +2693,109 @@ fn ar5_pointer_and_keyboard_activation_reach_retained_control_paint() {
 }
 
 #[test]
+fn ar6_pointer_label_activation_reaches_retained_paint_once() {
+    use super::support::element_id;
+    use gfx::paint::{PaintNode, PaintPrimitive, PaintReplacedKind};
+
+    fn checkbox_rect(node: &PaintNode, owner: html::internal::Id) -> Option<layout::Rectangle> {
+        node.primitives()
+            .iter()
+            .find_map(|primitive| {
+                if let PaintPrimitive::Replaced(item) = primitive
+                    && item.kind == PaintReplacedKind::InputCheckbox
+                    && item.source.is_some_and(|source| source.node_id == owner)
+                {
+                    return Some(item.rect);
+                }
+                None
+            })
+            .or_else(|| {
+                node.children()
+                    .iter()
+                    .find_map(|child| checkbox_rect(child, owner))
+            })
+    }
+
+    let mut tab = aq5_settled_document(
+        "<!doctype html><style>body{margin:0} input{width:24px;height:24px}</style>
+         <div><label for=explicit><span>Explicit</span></label>
+         <input id=explicit type=checkbox></div>
+         <div><label><span>Wrapped</span><input id=wrapped type=checkbox>
+         <button type=button>Separate</button></label></div>
+         <fieldset disabled><label><span>Disabled</span><input id=disabled type=checkbox></label></fieldset>
+         <label for=explicit style='display:block'>
+         <span style='display:inline-block;width:120px;height:40px'><a href=/info>Details</a></span></label>",
+    );
+    let dom = tab.page.dom.as_deref().unwrap();
+    let explicit = element_id(dom, "explicit");
+    let wrapped = element_id(dom, "wrapped");
+    let disabled = element_id(dom, "disabled");
+    let ctx = Context::default();
+    let input = || aq2_input(800., 600., 1.);
+    let first = aq5_frame(&mut tab, &ctx, input());
+    let label_pos = |caption: &str| {
+        first
+            .shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.text() == caption => {
+                    Some(text.visual_bounding_rect().center())
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("missing painted text {caption}"))
+    };
+    let paint = tab.page.retained_paint_artifact().unwrap();
+    let rect = checkbox_rect(paint.tree().root(), wrapped).expect("painted wrapped checkbox");
+    let checkbox_pos = egui::pos2(rect.x + rect.width * 0.5, rect.y + rect.height * 0.5);
+    let click = |tab: &mut Tab, pos| {
+        let mut clicked = input();
+        clicked.events.push(egui::Event::PointerMoved(pos));
+        clicked
+            .events
+            .extend([true, false].map(|pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            }));
+        aq5_frame(tab, &ctx, clicked);
+    };
+    let marks = |output: &egui::FullOutput| {
+        output
+            .shapes
+            .iter()
+            .filter(|shape| matches!(shape.shape, egui::Shape::LineSegment { .. }))
+            .count()
+    };
+
+    click(&mut tab, label_pos("Disabled"));
+    assert!(!tab.document_input.input_values.is_checked(disabled));
+    assert!(tab.pending_render_work.is_empty());
+    click(&mut tab, label_pos("Explicit"));
+    assert!(tab.document_input.input_values.is_checked(explicit));
+    assert!(tab.pending_render_work.requests().iter().any(|request| {
+        request.entry_point() == RenderInvalidationEntryPoint::InputStateChanged
+    }));
+    let toggled = aq5_frame(&mut tab, &ctx, input());
+    assert_eq!(marks(&toggled), marks(&first) + 2);
+    assert_eq!(
+        tab.last_render_trace.as_ref().unwrap().layout.kind,
+        RenderPhaseExecutionKind::MaterializedFromRetainedArtifacts,
+    );
+
+    click(&mut tab, label_pos("Details"));
+    assert!(tab.document_input.input_values.is_checked(explicit));
+    assert!(tab.pending_render_work.is_empty());
+    click(&mut tab, label_pos("Separate"));
+    assert!(!tab.document_input.input_values.is_checked(wrapped));
+    click(&mut tab, checkbox_pos);
+    assert!(tab.document_input.input_values.is_checked(wrapped));
+    click(&mut tab, label_pos("Wrapped"));
+    assert!(!tab.document_input.input_values.is_checked(wrapped));
+}
+
+#[test]
 fn ar5_input_button_label_publication_refreshes_retained_layout() {
     use super::support::{addressing_tab, attributes, element_id, publish_addressing_patches};
 
