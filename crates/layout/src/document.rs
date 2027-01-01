@@ -135,6 +135,7 @@ fn layout_box_from_generated_tree<'style_tree, 'dom>(
         grid_layout: None,
         grid_area: None,
         table_layout: None,
+        column_layout: None,
         styled_table_grid,
         table_cell_inset: 0.0,
         first_flow_baseline: None,

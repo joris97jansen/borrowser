@@ -11,9 +11,10 @@ projection is on demand.
 
 ## Continuous placement
 
-The context is continuous and has no fragmentainers. The initial containing
-block continues to describe viewport geometry. Its height supplies no
-pagination limit.
+The document context is continuous and has no root fragmentainer. Nested
+[Multi-Column contexts](ao9-multi-column-layout.md) supply their own column
+fragmentainers. The initial containing block continues to describe viewport
+geometry. Its height supplies no pagination limit.
 
 | Participant | Fragment output |
 | --- | --- |
@@ -45,7 +46,7 @@ Out-of-flow positioned siblings do not interrupt in-flow block adjacency.
 Float boundaries, flex-specific break rules, breaks at container edges and
 the contents of atomic, positioned and floated subtrees are outside this
 candidate model. The recorded controls and boundaries describe inputs for a
-future solver. The continuous pass executes no pagination or column breaks.
+future solver. The enclosing continuous flow executes no breaks.
 
 The internal `to_fragmentation_debug_snapshot` records context, box
 geometry, clips, break controls, line fragments and candidate boundaries in

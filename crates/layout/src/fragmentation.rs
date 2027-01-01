@@ -1,14 +1,18 @@
 //! Physical fragment output and candidate break boundaries.
 
-use std::collections::HashSet;
+use std::{collections::HashSet, ops::Range};
 
-use css::{BreakBetween, BreakInside};
+use css::{
+    BreakBetween, BreakInside,
+    values::{ColumnFill, ColumnRuleStyle},
+};
 
 use crate::inline::{InlineFragment, LineBox, layout_document_fragments};
 use crate::{
     BlockFormattingParticipation, BoxId, BoxSource, CssPx, FlexFormattingParticipation,
     InitialContainingBlock, LayoutBox, LayoutPhaseOutput, OverflowClip, Rectangle, SignedCssPx,
     TextMeasurer,
+    multicol::{self, ColumnFlow, ColumnLayout},
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -153,12 +157,105 @@ pub struct InlineFragments<'layout, 'dom> {
     pub lines: Vec<LineBox<'layout, 'dom>>,
 }
 
+/// Why a column starts at its first assigned block or line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ColumnBreak {
+    Start,
+    Forced,
+    Capacity,
+}
+
+/// Source references within a column. Line ranges index the corresponding
+/// `InlineFragments` for the multicol owner, in source order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ColumnContents {
+    Blocks(Vec<BoxId>),
+    Lines(Range<usize>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ColumnRule {
+    pub width: CssPx,
+    pub style: ColumnRuleStyle,
+    pub color: (u8, u8, u8, u8),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ColumnFragment {
+    pub rect: Rectangle,
+    pub contents: ColumnContents,
+    pub start: ColumnBreak,
+    pub is_overflow: bool,
+    /// Rule geometry in the gap before this column, when it has a rule.
+    pub rule_before: Option<Rectangle>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct MultiColumnFragments {
+    pub owner: BoxId,
+    /// Uses the same coordinate-space convention as a box fragment.
+    pub coordinate_space: Option<BoxId>,
+    pub used_count: usize,
+    pub width: CssPx,
+    pub gap: CssPx,
+    pub fill: ColumnFill,
+    pub rule: ColumnRule,
+    pub columns: Vec<ColumnFragment>,
+}
+
+impl MultiColumnFragments {
+    fn project(
+        layout: &LayoutBox<'_, '_>,
+        used: &ColumnLayout,
+        coordinate_space: Option<BoxId>,
+    ) -> Self {
+        let content_rect = layout.visual_content_rect();
+        let rule = multicol::rule(layout.style);
+        let columns = used
+            .columns
+            .iter()
+            .enumerate()
+            .map(|(index, column)| {
+                let rect = used.column_rect(content_rect, index);
+                let contents = match &used.flow {
+                    ColumnFlow::Blocks(children) => ColumnContents::Blocks(
+                        children[column.units.clone()]
+                            .iter()
+                            .map(|&index| layout.children[index].box_id())
+                            .collect(),
+                    ),
+                    ColumnFlow::Lines => ColumnContents::Lines(column.units.clone()),
+                };
+                ColumnFragment {
+                    rect,
+                    contents,
+                    start: column.start,
+                    is_overflow: index >= used.geometry.count,
+                    rule_before: used.rule_before(index, rect, rule.width, rule.style),
+                }
+            })
+            .collect();
+
+        Self {
+            owner: layout.box_id(),
+            coordinate_space,
+            used_count: used.geometry.count,
+            width: used.geometry.width,
+            gap: used.geometry.gap,
+            fill: used.fill,
+            rule,
+            columns,
+        }
+    }
+}
+
 /// Physical box fragments and the original line fragments they accompany.
 /// Text runs are represented by their line fragments and source IDs.
 pub struct FragmentationOutput<'layout, 'dom> {
     pub context: FragmentationContext,
     pub box_fragments: Vec<BoxFragment>,
     pub inline_fragments: Vec<InlineFragments<'layout, 'dom>>,
+    pub multi_columns: Vec<MultiColumnFragments>,
     pub break_opportunities: Vec<BreakOpportunity>,
 }
 
@@ -170,6 +267,7 @@ impl<'dom> LayoutPhaseOutput<'_, 'dom> {
             context: self.fragmentation_context(),
             box_fragments: Vec::new(),
             inline_fragments: Vec::new(),
+            multi_columns: Vec::new(),
             break_opportunities: Vec::new(),
         };
         output.collect(self.root(), measurer, None, true, &mut HashSet::new());
@@ -201,6 +299,14 @@ impl<'layout, 'dom> FragmentationOutput<'layout, 'dom> {
                 geometry,
                 break_controls: break_controls(layout),
             });
+        }
+
+        if let Some(columns) = &layout.column_layout {
+            self.multi_columns.push(MultiColumnFragments::project(
+                layout,
+                columns,
+                coordinate_space,
+            ));
         }
 
         if layout.replaced.is_some() {
@@ -285,7 +391,7 @@ fn uses_line_placement(layout: &LayoutBox<'_, '_>) -> bool {
         && !layout.has_float_placement()
 }
 
-fn break_controls(layout: &LayoutBox<'_, '_>) -> Option<BreakControls> {
+pub(crate) fn break_controls(layout: &LayoutBox<'_, '_>) -> Option<BreakControls> {
     if layout.is_anonymous()
         || layout.flow_participation().out_of_flow_kind().is_some()
         || !(matches!(

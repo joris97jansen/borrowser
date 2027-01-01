@@ -80,6 +80,7 @@ mod geometry;
 mod grid;
 mod layout_box;
 mod margin_collapse;
+mod multicol;
 mod phase;
 mod relative;
 mod replaced_element;
@@ -116,8 +117,9 @@ pub use flow::{
     PositionedContainingBlockStrategy, PositioningScheme, advanced_flow_contract_debug_snapshot,
 };
 pub use fragmentation::{
-    BoxFragment, BoxFragmentGeometry, BreakControls, BreakOpportunity, FragmentationContext,
-    FragmentationOutput, InlineFragments, PageFragment,
+    BoxFragment, BoxFragmentGeometry, BreakControls, BreakOpportunity, ColumnBreak, ColumnContents,
+    ColumnFragment, ColumnRule, FragmentationContext, FragmentationOutput, InlineFragments,
+    MultiColumnFragments, PageFragment,
 };
 pub use geometry::{BlockBoxGeometry, Rectangle, content_height, content_x_and_width, content_y};
 pub use hit_test::{HitKind, hit_test};

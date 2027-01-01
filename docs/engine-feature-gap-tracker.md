@@ -13,8 +13,7 @@ Use this file to answer: "what major browser/CSS features are still missing?"
 [AO1](rendering/ao1-advanced-layout-formatting-system-contracts.md) defines
 the ownership and extension points for Flexbox, Grid, Tables and Multi-Column.
 Milestone AO targets static foundations for the four systems. The current
-Flexbox, Grid and Table subsets are documented below. Table sizing,
-Multi-Column and broader Flexbox and Grid behavior are pending in AO.
+Flexbox, Grid, Table and Multi-Column subsets are documented below.
 
 [AO2](css/ao2-advanced-layout-properties.md) supplies typed Flexbox, Grid,
 table and Multi-Column properties through the CSS registry and computed
@@ -93,6 +92,21 @@ and its sizing decisions survive retained materialization.
 - percentage row and cell heights, row-group heights, more complete auto sizing,
   outer inline-table baseline rules, table-specific positioning and fragmentation
 - HTML table presentational hints and UA table metrics
+
+### Multi-Column
+
+[AO9](rendering/ao9-multi-column-layout.md) resolves used column dimensions,
+places whole in-flow blocks and direct inline lines, and projects column
+fragments, break decisions and rule geometry through Layout. The supported
+single row provides scoped balancing, sequential fill and overflow columns.
+
+Missing:
+
+- fragmentation within child blocks, column spanners, break propagation,
+  avoidance, widows and orphans, and continuation across page areas
+- column-aware floats and positioned fragmentation, multicol intrinsic sizing,
+  other writing modes, overflow scrolling and pointer targeting of visible overflow
+- painting column rules from Layout's rule geometry
 
 ## CSS Property Coverage
 

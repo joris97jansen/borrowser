@@ -140,7 +140,22 @@ impl<'m, 'style_tree, 'dom> InlineLayoutEngine<'m, 'style_tree, 'dom> {
         block_style: &'style_tree ComputedStyle,
         height: Option<f32>,
     ) -> Self {
-        let options = InlineLayoutOptions::html_defaults();
+        Self::for_document_with_options(
+            measurer,
+            rect,
+            block_style,
+            height,
+            InlineLayoutOptions::html_defaults(),
+        )
+    }
+
+    pub(super) fn for_document_with_options(
+        measurer: &'m dyn TextMeasurer,
+        rect: Rectangle,
+        block_style: &'style_tree ComputedStyle,
+        height: Option<f32>,
+        options: InlineLayoutOptions,
+    ) -> Self {
         let mut engine = Self::new(measurer, rect, block_style, options, height);
         engine.document = Some(DocumentFlow {
             white_space: block_style.white_space(),
