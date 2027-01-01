@@ -41,7 +41,12 @@ pub fn layout_document<'style_tree, 'dom>(
     // 2) Resolve normal flow, then place positioned boxes against used references.
     crate::inline::refine_layout_with_containing_block(input.measurer(), &mut root_box, initial);
 
-    LayoutPhaseOutput::with_initial_containing_block(root_box, input.available_width(), initial)
+    LayoutPhaseOutput::with_initial_containing_block(
+        root_box,
+        input.available_width(),
+        initial,
+        input.fragmentation_context(),
+    )
 }
 
 fn layout_box_from_generated_tree<'style_tree, 'dom>(

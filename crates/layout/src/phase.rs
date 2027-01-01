@@ -1,8 +1,8 @@
 use css::{StylePhaseOutput, StyledNode};
 
 use crate::{
-    CssPx, InitialContainingBlock, LayoutBox, OutOfFlowLayoutParticipant, Rectangle,
-    ReplacedElementInfoProvider, TextMeasurer,
+    CssPx, FragmentationContext, InitialContainingBlock, LayoutBox, OutOfFlowLayoutParticipant,
+    Rectangle, ReplacedElementInfoProvider, TextMeasurer,
 };
 
 /// Structured layout-phase input consumed by the layout engine.
@@ -15,6 +15,7 @@ pub struct LayoutPhaseInput<'style_tree, 'dom, 'runtime> {
     style_root: &'style_tree StyledNode<'dom>,
     available_width: f32,
     viewport_height: Option<CssPx>,
+    fragmentation: FragmentationContext,
     measurer: &'runtime dyn TextMeasurer,
     replaced_info: Option<&'runtime dyn ReplacedElementInfoProvider>,
 }
@@ -30,6 +31,7 @@ impl<'style_tree, 'dom, 'runtime> LayoutPhaseInput<'style_tree, 'dom, 'runtime> 
             style_root,
             available_width,
             viewport_height: None,
+            fragmentation: FragmentationContext::Continuous,
             measurer,
             replaced_info,
         }
@@ -54,7 +56,18 @@ impl<'style_tree, 'dom, 'runtime> LayoutPhaseInput<'style_tree, 'dom, 'runtime> 
     }
 
     pub fn available_width(&self) -> f32 {
-        self.available_width
+        self.fragmentation
+            .page()
+            .map_or(self.available_width, |page| page.content_area().width)
+    }
+
+    pub fn with_fragmentation(mut self, fragmentation: FragmentationContext) -> Self {
+        self.fragmentation = fragmentation;
+        self
+    }
+
+    pub fn fragmentation_context(&self) -> FragmentationContext {
+        self.fragmentation
     }
 
     /// Supply the continuous viewport height when the caller can measure it.
@@ -64,7 +77,10 @@ impl<'style_tree, 'dom, 'runtime> LayoutPhaseInput<'style_tree, 'dom, 'runtime> 
     }
 
     pub fn initial_containing_block(&self) -> InitialContainingBlock {
-        InitialContainingBlock::new(self.available_width, self.viewport_height)
+        self.fragmentation.page().map_or_else(
+            || InitialContainingBlock::new(self.available_width, self.viewport_height),
+            |page| page.initial_containing_block(),
+        )
     }
 
     pub fn measurer(&self) -> &'runtime dyn TextMeasurer {
@@ -85,6 +101,7 @@ pub struct LayoutPhaseOutput<'style_tree, 'dom> {
     root: LayoutBox<'style_tree, 'dom>,
     available_width: f32,
     initial_containing_block: InitialContainingBlock,
+    fragmentation: FragmentationContext,
     out_of_flow_participants: Vec<OutOfFlowLayoutParticipant>,
 }
 
@@ -94,6 +111,7 @@ impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
             root,
             available_width,
             InitialContainingBlock::new(available_width, None),
+            FragmentationContext::Continuous,
         )
     }
 
@@ -101,12 +119,14 @@ impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
         root: LayoutBox<'style_tree, 'dom>,
         available_width: f32,
         initial_containing_block: InitialContainingBlock,
+        fragmentation: FragmentationContext,
     ) -> Self {
         let out_of_flow_participants = collect_out_of_flow_participants(&root);
         Self {
             root,
             available_width,
             initial_containing_block,
+            fragmentation,
             out_of_flow_participants,
         }
     }
@@ -129,6 +149,10 @@ impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
 
     pub fn initial_containing_block(&self) -> InitialContainingBlock {
         self.initial_containing_block
+    }
+
+    pub fn fragmentation_context(&self) -> FragmentationContext {
+        self.fragmentation
     }
 
     pub fn out_of_flow_participants(&self) -> &[OutOfFlowLayoutParticipant] {

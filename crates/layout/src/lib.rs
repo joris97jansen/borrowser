@@ -116,7 +116,7 @@ pub use flow::{
 };
 pub use fragmentation::{
     BoxFragment, BoxFragmentGeometry, BreakControls, BreakOpportunity, FragmentationContext,
-    FragmentationOutput, InlineFragments,
+    FragmentationOutput, InlineFragments, PageFragment,
 };
 pub use geometry::{BlockBoxGeometry, Rectangle, content_height, content_x_and_width, content_y};
 pub use hit_test::{HitKind, hit_test};

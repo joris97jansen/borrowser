@@ -187,9 +187,10 @@ fn record_frame(
         || layout.key != layout.artifact.key()
         || paint.key != page.retained_paint_key_seed().for_layout_key(layout.key)
         || layout.key
-            != page
-                .retained_layout_key_seed()
-                .for_initial_containing_block(layout.artifact.initial_containing_block())
+            != page.retained_layout_key_seed().for_fragmentation(
+                layout.artifact.initial_containing_block(),
+                page.layout_fragmentation(),
+            )
     {
         return ViewContentOutcome::incomplete();
     }
@@ -552,7 +553,8 @@ mod tests {
                 let owner = owner.unwrap();
                 let layout = outcome.retained_layout_result.as_ref().unwrap();
                 let paint = outcome.retained_paint_result.as_ref().unwrap();
-                assert_eq!(layout.artifact.source_viewport_width(), 640.0);
+                let expected_width = facts.media_size().unwrap_or(viewport).width();
+                assert_eq!(layout.artifact.source_viewport_width(), expected_width);
                 assert_eq!(box_width(layout.artifact.root(), owner), Some(width));
                 let painted = background(paint.artifact.tree().root(), owner).unwrap();
                 assert_eq!(painted.color, gfx::paint::PaintColor::from_rgba(color));
@@ -579,17 +581,18 @@ mod tests {
     }
 
     #[test]
-    fn aq8_supplied_print_context() {
+    fn aq9_supplied_print_context() {
         use crate::rendering::{RelayoutExecution, RepaintExecution, RetainedStyleArtifactAction};
 
         let mut page = page_for_frame(concat!(
-            "<!doctype html><style>",
-            "@page {size:400px 900px; margin:91px; @top-left {margin-left:92px}}",
+            "<!doctype html><style>html,body{margin:0}",
+            "@page {size:400px 900px; margin:91px; @top-left {content:'ignored';margin-left:92px}}",
             "#sample{display:block;width:40px;height:20px;margin-left:3px;background-color:black}",
-            "@media print{#sample{width:80px;background-color:blue}}",
+            "@media screen{#sample{width:60px;background-color:red}}</style>",
+            "<style>@media print{#sample{width:80px;background-color:blue;",
+            "page-break-before:always;break-after:right;break-inside:avoid-page}}",
             "@media print and (min-width:700px) and (orientation:landscape){",
             "#sample{width:120px;background-color:green}}",
-            "@media screen{#sample{width:60px;background-color:red}}",
             "</style><div id=sample></div>",
         ));
         let ctx = Context::default();
@@ -661,6 +664,30 @@ mod tests {
                     );
                     assert_eq!(sample.style.box_metrics().margin_left, 3.0);
                     assert_eq!(sample.style.background_color(), color);
+                    let breaks = (
+                        sample.style.break_before(),
+                        sample.style.break_after(),
+                        sample.style.break_inside(),
+                    );
+                    if target == RenderingTarget::Screen {
+                        assert_eq!(
+                            breaks,
+                            (
+                                css::BreakBetween::Auto,
+                                css::BreakBetween::Auto,
+                                css::BreakInside::Auto
+                            )
+                        );
+                    } else {
+                        assert_eq!(
+                            breaks,
+                            (
+                                css::BreakBetween::Page,
+                                css::BreakBetween::Right,
+                                css::BreakInside::AvoidPage
+                            )
+                        );
+                    }
                     assert_eq!(
                         plan.environment.unwrap().style_requested,
                         index != 0 && !repeat && !margin_only
@@ -676,7 +703,42 @@ mod tests {
             let owner = styled_owner.unwrap();
             let layout = outcome.retained_layout_result.as_ref().unwrap();
             let paint = outcome.retained_paint_result.as_ref().unwrap();
-            assert_eq!(layout.artifact.source_viewport_width(), 640.0);
+            let context = layout.artifact.fragmentation_context();
+            let fragment = context.page();
+            assert_eq!(paint.artifact.page(), fragment);
+            let area = match index {
+                2 => Some(layout::Rectangle {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 750.0,
+                    height: 500.0,
+                }),
+                3 | 4 => Some(layout::Rectangle {
+                    x: 60.0,
+                    y: 20.0,
+                    width: 640.0,
+                    height: 450.0,
+                }),
+                _ => None,
+            };
+            assert_eq!(fragment.map(|page| page.content_area()), area);
+            assert_eq!(
+                fragment.map(|page| page.page_box().width),
+                area.map(|_| 750.0)
+            );
+            assert_eq!(
+                layout.artifact.source_viewport_width(),
+                area.map_or(640.0, |rect| rect.width)
+            );
+            if index == 1 {
+                assert_eq!(context, layout::FragmentationContext::PrintWithoutPage);
+            } else if area.is_none() {
+                assert_eq!(context, layout::FragmentationContext::Continuous);
+            } else {
+                let snapshot = paint.artifact.to_debug_snapshot();
+                assert!(snapshot.contains("page-paint background=#ffffffff"));
+                assert!(!snapshot.contains("ignored"));
+            }
             assert_eq!(box_width(layout.artifact.root(), owner), Some(width));
             let painted = background(paint.artifact.tree().root(), owner).unwrap();
             assert_eq!(painted.color, gfx::paint::PaintColor::from_rgba(color));

@@ -2428,7 +2428,7 @@ Browser tracks [typed rendering environment facts](rendering/aq2-rendering-envir
 before frame preparation. Changes to viewport, DPR, medium and optional
 target facts advance a document-local generation. AQ6 classifies retained
 work by dependency. AQ7 consumes the environment for responsive image
-selection. Print layout remains deferred.
+selection. AQ9 provides a single-page print layout.
 
 ## AQ3 typed media query parsing (#1208)
 
@@ -2465,8 +2465,8 @@ against the outer screen size and tracks inherited property dependencies.
 Missing screen dimensions and print without a page-area model use declaration
 fallback. Small, large and dynamic variants remain unsupported. Geometry
 and fonts have bounded ranges and GFX can substitute a smaller actual font.
-Root scrollbar reservation, image candidate reselection and print layout
-remain deferred. No image acquisition changes.
+Root scrollbar reservation and a print viewport-unit basis remain deferred.
+AQ7 covers scoped responsive image reselection.
 
 
 ## AQ6 retained environment invalidation (#1211)
@@ -2476,9 +2476,9 @@ uses typed environment reasons, CSS artifact compatibility and computed impact
 to schedule Style, Layout and Paint. Equal inputs preserve settled reuse.
 Screen DPR and atlas-capacity changes refresh measurement and Paint. Supplied
 print facts can change media winners and shared Layout geometry. Print viewport
-units keep the declaration fallback until page-area constraints are available.
+units keep the declaration fallback pending a first-page-area basis in CSS.
 Media-dependent styles conservatively use the full supported projection.
-Print page layout and pagination remain deferred.
+AQ9 provides page geometry. Pagination remains deferred.
 
 ## AQ7 responsive image selection (#1212)
 
@@ -2504,8 +2504,17 @@ The page walker preserves outer statement boundaries, including custom-property
 recovery and inert nested rules. Local page statement overflow preserves
 eligible neighboring styles. Stylesheet-wide failures withhold typed page
 items and still govern attachment. Authored page
-cascade, conditional/named/pseudo-page rules, margin-box execution, used
-page area, pagination and print output remain deferred.
+cascade, conditional/named/pseudo-page rules, and margin-box execution remain
+deferred.
+
+## AQ9 single-page print output (#1214)
+
+[Print output](rendering/aq9-single-page-print-output.md) uses the margin-reduced
+page area for Layout and the AN9 fragment projection. Paint draws a white
+sheet and clips the document to the visible page area. Page-break declarations
+are metadata. Multiple pages, continuation, margin boxes, running content,
+page counters, named and pseudo-pages, widows and orphans, authored canvas and
+page decoration, print UI and export remain deferred.
 
 ## AL2 box generation (#1153)
 

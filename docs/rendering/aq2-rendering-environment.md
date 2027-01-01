@@ -74,9 +74,10 @@ Layout input generation distinguishes 639.875 and 640.125 CSS pixels even
 when they share the same quantized [AC6 width key](ac6-retained-layout-artifact-foundation.md).
 Medium, page-box and page-margin changes conservatively request document
 Layout and Paint. A margin-only change preserves CSS compatibility.
-A supplied print box can change active CSS and the resulting ordinary shared
-Layout. Page-area constraints remain unavailable, so viewport declarations
-retain their print fallback. On DPR and atlas-capacity changes, document Layout
+A supplied print box can change active CSS. The box and margins also supply
+the [single-page Layout area](aq9-single-page-print-output.md). CSS viewport
+declarations retain their print fallback because that used area is not a CSS
+viewport-unit basis yet. On DPR and atlas-capacity changes, document Layout
 remeasures text and Paint refreshes the output. These changes advance the
 text-measurement generation once per update. Atlas-only changes preserve the
 CSS environment generation. A color change triggers downstream work according
@@ -139,6 +140,7 @@ CSS owns query parsing, internal rule activation and dependency classification.
 size. Font atlas capacity affects measurement identity separately from CSS
 environment identity. Nonblank HTML stylesheet media attributes remain deferred.
 [AQ7](aq7-responsive-images.md) uses the validated environment for responsive
-image reselection before Style preparation. Used page area, fragmentation,
+image reselection before Style preparation. AQ9 integrates the used page area
+and AN9 fragment output for a single page. Multi-page pagination, complete
 print rendering, device emulation and independent visual viewports remain
 deferred.

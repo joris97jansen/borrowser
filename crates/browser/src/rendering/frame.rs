@@ -38,6 +38,7 @@ pub(crate) struct OrchestratedFrameOutcome {
 
 pub(crate) struct PreparedPageFrame<'a> {
     environment_generation: Option<super::environment::EnvironmentGeneration>,
+    fragmentation: layout::FragmentationContext,
     #[cfg(feature = "conformance-observation")]
     style_key: super::RetainedStyleArtifactKey,
     pub(crate) style_output: StylePhaseOutput<'a>,
@@ -80,16 +81,22 @@ pub(crate) fn prepare_page_frame(
     pending_work: PendingRenderWork,
 ) -> Result<Option<PreparedPageFrame<'_>>, ComputedStyleResolutionError> {
     let environment_generation = page.environment_generation();
+    let fragmentation = page.layout_fragmentation();
     let form_controls = page.form_controls.clone();
 
     let prepared_style = match page.prepare_style_phase_for_frame(&pending_work)? {
         Some(prepared_style) => prepared_style,
         None => return Ok(None),
     };
-    let page_background = find_page_background_color(&prepared_style.style_output);
+    let page_background = if fragmentation.page().is_none() {
+        find_page_background_color(&prepared_style.style_output)
+    } else {
+        None
+    };
 
     Ok(Some(PreparedPageFrame {
         environment_generation,
+        fragmentation,
         #[cfg(feature = "conformance-observation")]
         style_key: prepared_style.style_key,
         style_output: prepared_style.style_output,
@@ -118,12 +125,15 @@ impl<'a> PreparedPageFrame<'a> {
             image_sources: self.image_sources,
             image_inputs: self.image_inputs,
         };
-        layout::layout_document(layout::LayoutPhaseInput::from_style_output(
-            &self.style_output,
-            width,
-            measurer,
-            Some(&provider),
-        ))
+        layout::layout_document(
+            layout::LayoutPhaseInput::from_style_output(
+                &self.style_output,
+                width,
+                measurer,
+                Some(&provider),
+            )
+            .with_fragmentation(self.fragmentation),
+        )
     }
 }
 
@@ -202,6 +212,7 @@ pub(crate) fn execute_prepared_page_frame(
 ) -> OrchestratedFrameOutcome {
     let PreparedPageFrame {
         environment_generation,
+        fragmentation,
         #[cfg(feature = "conformance-observation")]
         style_key,
         style_output,
@@ -244,6 +255,7 @@ pub(crate) fn execute_prepared_page_frame(
             &form_controls,
             &mut input_state.interaction,
         )
+        .with_fragmentation(fragmentation)
         .with_repaint_policy(repaint_policy)
         .with_retained_layout(ViewportRetainedLayout {
             key_seed: retained_layout_key_seed,

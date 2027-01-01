@@ -1,7 +1,7 @@
 use crate::document_style::DocumentStyleSet;
 use crate::rendering::environment::{
     EnvironmentChange, EnvironmentChanges, EnvironmentUpdateError, EnvironmentWork,
-    RenderingEnvironment, RetainedEnvironment,
+    RenderingEnvironment, RenderingTarget, RetainedEnvironment,
 };
 use crate::rendering::{
     DirtyEntry, DirtyPhase, DirtyReason, DirtyScope, DirtyStateDebugSnapshot,
@@ -339,13 +339,34 @@ impl RetainedRenderState {
         }
     }
 
+    pub(super) fn layout_fragmentation(&self) -> layout::FragmentationContext {
+        let Some(RenderingTarget::Print { page }) =
+            self.environment.map(|environment| environment.facts.target)
+        else {
+            return layout::FragmentationContext::Continuous;
+        };
+        let page_box = page.page_box().map(|size| {
+            [size.width(), size.height()]
+                .map(|px| layout::CssPx::new(px).expect("validated page dimensions"))
+        });
+        let margins = page
+            .margins()
+            .map_or([layout::SignedCssPx::ZERO; 4], |margins| {
+                margins
+                    .sides()
+                    .map(|px| layout::SignedCssPx::new(px).expect("validated page margins"))
+            });
+        layout::FragmentationContext::for_print(page_box, margins)
+    }
+
     pub(super) fn reusable_layout_artifact(&self) -> Option<&RetainedLayoutArtifact> {
         self.layout_cache.as_ref().filter(|artifact| {
             !self.layout_dirty()
                 && artifact.key()
-                    == self
-                        .retained_layout_key_seed()
-                        .for_initial_containing_block(artifact.initial_containing_block())
+                    == self.retained_layout_key_seed().for_fragmentation(
+                        artifact.initial_containing_block(),
+                        self.layout_fragmentation(),
+                    )
         })
     }
 

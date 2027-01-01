@@ -26,8 +26,7 @@ When the viewport returns both retained results, Browser completes the Paint
 key from the returned Layout key via `for_layout_key`.
 The renderer uses [pixels per point](../../crates/gfx/src/lib.rs) for backend output.
 
-Broader media evaluation, live responsive image
-acquisition and paged output remain gaps. The
+Broader media evaluation and multi-page pagination remain gaps. The
 [feature tracker](../engine-feature-gap-tracker.md) records current support.
 [AQ4](../css/aq4-media-query-evaluation.md) defines the implemented conditional subset.
 
@@ -212,34 +211,23 @@ the supplied geometry.
 
 ## Layout and print
 
-**Today** [LayoutPhaseInput](../../crates/layout/src/phase.rs) carries a
-styled tree, available width, measurement and optional replaced-element
-information. [PaintPhaseInput](../../crates/gfx/src/paint/mod.rs) borrows
-Layout output. Existing [inline fragments](al1-normal-flow-layout-contract.md)
-describe placements within lines. Pagination remains deferred.
+The internal `PageState::update_frame_environment` entry selects the print
+medium and supplies an optional page-box pair and an independently optional
+four-side margin tuple. CSS evaluates print and universal media rules in
+source order alongside other applicable styles. The
+[AQ8 contract](aq8-print-page-context.md) defines the context and the authored
+`@page` model.
 
-**AQ print foundations.** The internal `PageState::update_frame_environment`
-entry selects the print medium and supplies an optional page-box pair and an
-independently optional four-side margin tuple. CSS evaluates print
-and universal media rules in source order alongside other applicable styles.
-The [AQ8 contract](aq8-print-page-context.md) defines the context and the
-separate authored `@page` model. Paged media queries use the supplied
-page-box dimensions. The physical sheet can differ from the CSS page box
-placed on it. Future paged Layout will derive the page area after accounting
-for margins, borders and padding. That area establishes the initial
-containing block for document layout.
-
-For an 800 CSS px page box with 40 px margins on each side and zero
-border and padding, the query width is 800 px and the available page area
-is 720 px wide. See [CSS Paged Media 3 §3](https://www.w3.org/TR/css-page-3/#page-model)
-and [CSS 2.2 §10.1](https://www.w3.org/TR/CSS22/visudet.html#containing-block-details).
-
-The page area acts as a fragmentainer, a region that receives part of a
-fragmented flow. The future AN fragmentation handoff belongs to Layout.
-It determines breaks, continuation, line placement, used sizes and ordered
-page and fragment geometry. Paint uses that geometry and target-specific
-clips to draw each supported fragment in order. It cannot infer pagination
-from screen coordinates. See [CSS Fragmentation 3 §2](https://www.w3.org/TR/css-break-3/#fragmentation-model).
+[AQ9](aq9-single-page-print-output.md) uses the supplied box and margins to
+produce one Layout page fragment. Its area establishes the initial
+containing block and acts as the sole fragmentainer. For an 800 CSS px
+page box with 40 px margins on each side, the query width is 800 px and
+the area is 720 px wide. [LayoutPhaseInput](../../crates/layout/src/phase.rs)
+carries the fragmentation context, and
+[PaintPhaseInput](../../crates/gfx/src/paint/mod.rs) borrows Layout's output.
+Paint offsets and clips the content using the page geometry. AN9 break controls
+are exposed as metadata. Selecting breaks and continuing across
+fragmentainers remain future Layout work.
 
 ## Evidence
 

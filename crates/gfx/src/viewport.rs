@@ -14,8 +14,8 @@ use egui::{Color32, Rect, ScrollArea, Sense, Stroke, Ui, Vec2};
 use html::internal::Id;
 use input_core::InputValueStore as CoreInputValueStore;
 use layout::{
-    CssPx, LayoutPhaseInput, Rectangle, ReplacedElementInfoProvider, ReplacedKind,
-    RetainedLayoutArtifact, RetainedLayoutFallbackReason, RetainedLayoutFrameAction,
+    CssPx, FragmentationContext, LayoutPhaseInput, Rectangle, ReplacedElementInfoProvider,
+    ReplacedKind, RetainedLayoutArtifact, RetainedLayoutFallbackReason, RetainedLayoutFrameAction,
     RetainedLayoutFrameResult, RetainedLayoutKeySeed, layout_document,
 };
 use std::cell::RefCell;
@@ -49,6 +49,7 @@ pub struct ViewportCtx<'ui, 'style, R, F> {
     pub form_controls: &'ui F,
     pub interaction: &'ui mut InteractionState,
     pub config: ViewportConfig,
+    fragmentation: FragmentationContext,
     pub repaint_policy: ViewportRepaintPolicy,
     pub retained_layout: Option<ViewportRetainedLayout<'ui>>,
     pub retained_paint: Option<ViewportRetainedPaint<'ui>>,
@@ -98,10 +99,16 @@ impl<'ui, 'style, R, F> ViewportCtx<'ui, 'style, R, F> {
             form_controls,
             interaction,
             config: ViewportConfig::default(),
+            fragmentation: FragmentationContext::Continuous,
             repaint_policy: ViewportRepaintPolicy::default(),
             retained_layout: None,
             retained_paint: None,
         }
+    }
+
+    pub fn with_fragmentation(mut self, fragmentation: FragmentationContext) -> Self {
+        self.fragmentation = fragmentation;
+        self
     }
 
     pub fn with_repaint_policy(mut self, repaint_policy: ViewportRepaintPolicy) -> Self {
@@ -197,6 +204,7 @@ pub fn execute_viewport_frame<R: ImageProvider, F: FormControlHandler<CoreInputV
         form_controls,
         interaction,
         config,
+        fragmentation,
         repaint_policy,
         retained_layout,
         retained_paint,
@@ -205,31 +213,35 @@ pub fn execute_viewport_frame<R: ImageProvider, F: FormControlHandler<CoreInputV
     let replaced_info = resource_inputs.replaced_elements;
     let viewport_height = CssPx::new(ui.available_height());
 
-    ScrollArea::vertical()
-        .id_salt(config.scroll_id_salt)
+    let is_screen = fragmentation == FragmentationContext::Continuous;
+    let scroll_area = if fragmentation.page().is_some() {
+        ScrollArea::both().id_salt((config.scroll_id_salt, "print"))
+    } else {
+        ScrollArea::vertical().id_salt(config.scroll_id_salt)
+    };
+    scroll_area
         .auto_shrink(config.auto_shrink)
         .show(ui, |ui| {
             let available_width = ui.available_width();
             let min_height = ui.available_height().max(config.min_content_height);
 
             let measurer = EguiTextMeasurer::for_frame(ui.ctx());
-            let layout = || {
-                layout_document(
-                    LayoutPhaseInput::from_style_output(
-                        style,
-                        available_width,
-                        &measurer,
-                        Some(replaced_info),
-                    )
-                    .with_viewport_height(viewport_height),
+            let layout_input = || {
+                LayoutPhaseInput::from_style_output(
+                    style,
+                    available_width,
+                    &measurer,
+                    Some(replaced_info),
                 )
+                .with_viewport_height(viewport_height)
+                .with_fragmentation(fragmentation)
             };
+            let layout_width = layout_input().available_width();
+            let layout = || layout_document(layout_input());
 
             let (layout_output, retained_layout_result) = match retained_layout {
                 Some(retained_layout) => {
-                    let key = retained_layout
-                        .key_seed
-                        .for_viewport(available_width, viewport_height);
+                    let key = retained_layout.key_seed.for_layout_input(&layout_input());
                     let retained_attempt = retained_layout
                         .reuse_allowed
                         .then_some(retained_layout.retained)
@@ -295,17 +307,26 @@ pub fn execute_viewport_frame<R: ImageProvider, F: FormControlHandler<CoreInputV
             };
             let layout_root = layout_output.root();
 
-            let content_height = layout_output.content_height().max(min_height);
-
-            let (content_rect, resp) =
-                ui.allocate_exact_size(Vec2::new(available_width, content_height), Sense::hover());
+            let content_size = layout_output.fragmentation_context().page().map_or_else(
+                || {
+                    Vec2::new(
+                        available_width,
+                        layout_output.content_height().max(min_height),
+                    )
+                },
+                |page| {
+                    let sheet = page.page_box();
+                    Vec2::new(sheet.width, sheet.height)
+                },
+            );
+            let (content_rect, resp) = ui.allocate_exact_size(content_size, Sense::hover());
 
             let painter = ui.painter_at(content_rect);
             let origin = content_rect.min;
 
             let viewport_width_changed = interaction
                 .last_viewport_width
-                .map(|w| (w - available_width).abs() > 0.5)
+                .map(|w| (w - layout_width).abs() > 0.5)
                 .unwrap_or(true);
 
             let layout_root_size_changed = interaction
@@ -324,13 +345,14 @@ pub fn execute_viewport_frame<R: ImageProvider, F: FormControlHandler<CoreInputV
                 });
             let repaint_scope = repaint_policy.scope_for_frame(viewport_width_changed);
 
-            if layout_changed {
+            if is_screen && layout_changed {
                 interaction.focused_input_rect = None;
             }
 
             // Keep the focused text control's scroll stable across frames (e.g. resize)
             // and ensure the caret remains visible within the control viewport.
-            if let Some(focus_id) = interaction.focused_node_id
+            if is_screen
+                && let Some(focus_id) = interaction.focused_node_id
                 && let Some(lb) = find_layout_box_by_id(layout_root, focus_id).filter(|lb| {
                     matches!(
                         lb.replaced,
@@ -379,8 +401,8 @@ pub fn execute_viewport_frame<R: ImageProvider, F: FormControlHandler<CoreInputV
             let fragment_rects: RefCell<HashMap<Id, Rectangle>> = RefCell::new(HashMap::new());
 
             // Paint
-            let focused = interaction.focused_node_id;
-            let active = interaction.active;
+            let focused = interaction.focused_node_id.filter(|_| is_screen);
+            let active = interaction.active.filter(|_| is_screen);
             let retained_paint_result = {
                 let selection = ui.visuals().selection;
                 let bg = selection.bg_fill;
@@ -407,7 +429,7 @@ pub fn execute_viewport_frame<R: ImageProvider, F: FormControlHandler<CoreInputV
                     active,
                     selection_bg_fill,
                     selection_stroke,
-                    fragment_rects: Some(&fragment_rects),
+                    fragment_rects: is_screen.then_some(&fragment_rects),
                 };
                 let paint_phase_input = PaintPhaseInput::new(&layout_output);
                 let retained_reuse = retained_paint.and_then(|retained| {
@@ -440,7 +462,7 @@ pub fn execute_viewport_frame<R: ImageProvider, F: FormControlHandler<CoreInputV
                     // Without a completed walk there is no frame to accept or
                     // fragment map to route against. Browser keeps pending work.
                     return ViewportFrameOutput {
-                        layout_viewport_width: available_width,
+                        layout_viewport_width: layout_width,
                         action: None,
                         viewport_changed: viewport_width_changed,
                         requested_followup_render: false,
@@ -456,29 +478,34 @@ pub fn execute_viewport_frame<R: ImageProvider, F: FormControlHandler<CoreInputV
             };
 
             // Consume resize evidence only after a completed traversal.
-            interaction.last_viewport_width = Some(available_width);
+            interaction.last_viewport_width = Some(layout_width);
             interaction.last_layout_root_size =
                 Some((layout_root.rect.width, layout_root.rect.height));
-            let input_result = route_frame_input(FrameInputCtx {
-                ui,
-                resp,
-                content_rect,
-                origin,
-                layout_root,
-                measurer: &measurer,
-                layout_changed,
-                fragment_rects: &fragment_rects,
-                base_url,
-                input_values: input_values.inner_mut(),
-                form_controls,
-                interaction,
-            });
+            let (action, requested_followup_render) = if is_screen {
+                let input_result = route_frame_input(FrameInputCtx {
+                    ui,
+                    resp,
+                    content_rect,
+                    origin,
+                    layout_root,
+                    measurer: &measurer,
+                    layout_changed,
+                    fragment_rects: &fragment_rects,
+                    base_url,
+                    input_values: input_values.inner_mut(),
+                    form_controls,
+                    interaction,
+                });
+                (input_result.action, input_result.requested_followup_render)
+            } else {
+                (None, false)
+            };
 
             ViewportFrameOutput {
-                layout_viewport_width: available_width,
-                action: input_result.action,
+                layout_viewport_width: layout_width,
+                action,
                 viewport_changed: viewport_width_changed,
-                requested_followup_render: input_result.requested_followup_render,
+                requested_followup_render,
                 repaint_scope,
                 retained_layout_result,
                 retained_paint_result,

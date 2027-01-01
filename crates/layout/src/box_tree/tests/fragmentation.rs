@@ -5,8 +5,8 @@ use super::support::*;
 use crate::inline::{InlineFragment, layout_inline_paint_fragments};
 use crate::{
     BoxFragment, BoxId, BreakControls, BreakOpportunity, CssPx, FragmentationContext,
-    FragmentationOutput, LayoutBox, LayoutPhaseInput, RetainedLayoutArtifact,
-    RetainedLayoutKeySeed, layout_document,
+    FragmentationOutput, LayoutBox, LayoutPhaseInput, Rectangle, RetainedLayoutArtifact,
+    RetainedLayoutKeySeed, SignedCssPx, layout_document,
 };
 
 fn find<'a, 's, 'd>(root: &'a LayoutBox<'s, 'd>, id: u32) -> &'a LayoutBox<'s, 'd> {
@@ -24,6 +24,151 @@ fn single_fragment(fragments: &FragmentationOutput<'_, '_>, source: BoxId) -> Bo
         "expected one fragment for {source:?}"
     );
     fragment
+}
+
+#[test]
+fn aq9_single_page_reuses_break_metadata_and_retains_exact_page_geometry() {
+    let dom = doc(vec![element(
+        2,
+        "div",
+        vec![],
+        vec![
+            element(
+                3,
+                "div",
+                vec![
+                    ("width", "50%"),
+                    ("height", "30px"),
+                    ("break-before", "page"),
+                    ("break-after", "left"),
+                ],
+                vec![text(5, "Print")],
+            ),
+            element(
+                4,
+                "div",
+                vec![("height", "40px"), ("break-inside", "avoid-page")],
+                vec![],
+            ),
+        ],
+    )]);
+    let style = css::build_style_tree(&dom, None);
+    let dimensions = Some([101.25, 80.0].map(|px| CssPx::new(px).unwrap()));
+    let context = |left, right| {
+        FragmentationContext::for_print(
+            dimensions,
+            [12.0, right, 8.0, left].map(|px| SignedCssPx::new(px).unwrap()),
+        )
+    };
+    let input = |fragmentation| {
+        LayoutPhaseInput::new(&style, 200.0, &TestMeasurer, None).with_fragmentation(fragmentation)
+    };
+    let seed = RetainedLayoutKeySeed {
+        identity_domain: 1,
+        layout_input_generation: 1,
+        layout_style_generation: 1,
+        text_measurement_generation: 0,
+        replaced_metadata_generation: 0,
+    };
+    let first_page = context(5.0, 10.0);
+    let key = seed.for_layout_input(&input(first_page));
+    let same_area_size = seed.for_layout_input(&input(context(7.0, 8.0)));
+    assert_ne!(
+        key, same_area_size,
+        "page content offset participates in reuse"
+    );
+    assert_ne!(key, seed.for_layout_input(&input(context(5.0, 10.125))));
+    let output = layout_document(input(first_page));
+    let page = output.fragmentation_context().page().unwrap();
+    assert_eq!(
+        page.content_area(),
+        Rectangle {
+            x: 5.0,
+            y: 12.0,
+            width: 86.25,
+            height: 60.0
+        },
+    );
+    assert_eq!(
+        output.initial_containing_block().height().definite_value(),
+        CssPx::new(60.0)
+    );
+
+    let fragments = output.fragments(&TestMeasurer);
+    assert_eq!(fragments.context, first_page);
+    let first = find(output.root(), 3).box_id();
+    let second = find(output.root(), 4).box_id();
+    let first_fragment = single_fragment(&fragments, first);
+    let second_fragment = single_fragment(&fragments, second);
+    assert_eq!(first_fragment.geometry.border_rect.width, 43.125);
+    assert_eq!(second_fragment.geometry.border_rect.y, 30.0);
+    assert_eq!(output.content_height(), 70.0);
+    assert_eq!(
+        first_fragment.break_controls,
+        Some(BreakControls {
+            before: BreakBetween::Page,
+            after: BreakBetween::Left,
+            inside: BreakInside::Auto
+        }),
+    );
+    assert_eq!(
+        second_fragment.break_controls.unwrap().inside,
+        BreakInside::AvoidPage
+    );
+    assert!(
+        fragments
+            .break_opportunities
+            .contains(&BreakOpportunity::BetweenBlocks {
+                previous: first,
+                next: second
+            },)
+    );
+    assert!(
+        fragments
+            .inline_fragments
+            .iter()
+            .any(|entry| entry.owner == first)
+    );
+    let snapshot = output.to_fragmentation_debug_snapshot(&TestMeasurer);
+    assert!(
+        snapshot.contains("context: print-single-page\nfragmentainers: 1\npage-fragment page=1")
+    );
+    assert!(snapshot.contains("break-before=Page break-after=Left break-inside=Auto"));
+    let retained = RetainedLayoutArtifact::from_layout_output(key, &output);
+    let rebuilt_style = css::build_style_tree(&dom, None);
+    let materialized = retained.materialize(&rebuilt_style).unwrap();
+    assert_eq!(materialized.viewport_width(), 86.25);
+    assert_eq!(
+        materialized.to_fragmentation_debug_snapshot(&TestMeasurer),
+        snapshot
+    );
+}
+
+#[test]
+fn aq9_print_page_geometry_handles_unmeasured_and_overconstrained_areas() {
+    let margins = [30.0, -7.0, 30.0, -3.0].map(|px| SignedCssPx::new(px).unwrap());
+    assert_eq!(
+        FragmentationContext::for_print(None, margins),
+        FragmentationContext::PrintWithoutPage
+    );
+    let size = Some([90.0, 50.0].map(|px| CssPx::new(px).unwrap()));
+    let page = FragmentationContext::for_print(size, margins)
+        .page()
+        .unwrap();
+    assert_eq!(
+        page.content_area(),
+        Rectangle {
+            x: -3.0,
+            y: 30.0,
+            width: 100.0,
+            height: 0.0
+        },
+    );
+    let overflowing = [0.0, -f32::MAX, 0.0, -f32::MAX].map(|px| SignedCssPx::new(px).unwrap());
+    assert_eq!(
+        FragmentationContext::for_print(size, overflowing),
+        FragmentationContext::PrintWithoutPage,
+    );
 }
 
 #[test]

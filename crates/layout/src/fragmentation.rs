@@ -1,4 +1,4 @@
-//! Physical fragment output and candidate break boundaries for continuous layout.
+//! Physical fragment output and candidate break boundaries.
 
 use std::collections::HashSet;
 
@@ -6,15 +6,86 @@ use css::{BreakBetween, BreakInside};
 
 use crate::inline::{InlineFragment, LineBox, layout_document_fragments};
 use crate::{
-    BlockFormattingParticipation, BoxId, BoxSource, FlexFormattingParticipation, LayoutBox,
-    LayoutPhaseOutput, OverflowClip, Rectangle, TextMeasurer,
+    BlockFormattingParticipation, BoxId, BoxSource, CssPx, FlexFormattingParticipation,
+    InitialContainingBlock, LayoutBox, LayoutPhaseOutput, OverflowClip, Rectangle, SignedCssPx,
+    TextMeasurer,
 };
 
-/// Continuous flow has no fragmentainers. The viewport still supplies the
-/// initial containing block and does not limit the flow's block extent.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum FragmentationContext {
+    /// The viewport provides a containing block without limiting flow extent.
+    #[default]
     Continuous,
+    /// Print media is active but no usable page geometry is available.
+    PrintWithoutPage,
+    /// All projected flow fragments belong to this single page. Content may
+    /// overflow its available block extent because breaks are metadata only.
+    SinglePage(PageFragment),
+}
+
+/// One page box and its sole fragmentainer. Both rectangles are expressed in
+/// page coordinates. Document box and line geometry starts at the page area's
+/// origin, with AN9's existing local coordinates for descendants of atomics.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PageFragment {
+    page_box: Rectangle,
+    content_area: Rectangle,
+}
+
+impl FragmentationContext {
+    /// Resolve a supplied page box and signed top/right/bottom/left margins.
+    /// A missing box or unrepresentable area keeps the print-media fallback.
+    pub fn for_print(page_box: Option<[CssPx; 2]>, margins: [SignedCssPx; 4]) -> Self {
+        let Some([width, height]) = page_box else {
+            return Self::PrintWithoutPage;
+        };
+        let [top, right, bottom, left] = margins.map(SignedCssPx::get);
+        let width = width.get();
+        let height = height.get();
+        let area_width = (f64::from(width) - f64::from(left) - f64::from(right)).max(0.0) as f32;
+        let area_height = (f64::from(height) - f64::from(top) - f64::from(bottom)).max(0.0) as f32;
+        if !(left + area_width).is_finite() || !(top + area_height).is_finite() {
+            return Self::PrintWithoutPage;
+        }
+        Self::SinglePage(PageFragment {
+            page_box: Rectangle {
+                x: 0.0,
+                y: 0.0,
+                width,
+                height,
+            },
+            content_area: Rectangle {
+                x: left,
+                y: top,
+                width: area_width,
+                height: area_height,
+            },
+        })
+    }
+
+    pub fn page(self) -> Option<PageFragment> {
+        match self {
+            Self::SinglePage(page) => Some(page),
+            Self::Continuous | Self::PrintWithoutPage => None,
+        }
+    }
+}
+
+impl PageFragment {
+    pub fn page_box(self) -> Rectangle {
+        self.page_box
+    }
+
+    pub fn content_area(self) -> Rectangle {
+        self.content_area
+    }
+
+    pub(crate) fn initial_containing_block(self) -> InitialContainingBlock {
+        InitialContainingBlock::new(
+            self.content_area.width,
+            CssPx::new(self.content_area.height),
+        )
+    }
 }
 
 /// Layout's applicable computed break controls, before propagation or resolution.
@@ -25,8 +96,8 @@ pub struct BreakControls {
     pub inside: BreakInside,
 }
 
-/// A candidate boundary in continuous block-and-inline flow. Eligibility and
-/// forced-break precedence are determined only by a future fragmented context.
+/// A candidate boundary in block-and-inline flow. A future break solver
+/// will determine eligibility and forced-break precedence.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BreakOpportunity {
     BetweenBlocks { previous: BoxId, next: BoxId },
@@ -96,7 +167,7 @@ impl<'dom> LayoutPhaseOutput<'_, 'dom> {
     /// engine on demand, using the same measurer as the layout pass.
     pub fn fragments(&self, measurer: &dyn TextMeasurer) -> FragmentationOutput<'_, 'dom> {
         let mut output = FragmentationOutput {
-            context: FragmentationContext::Continuous,
+            context: self.fragmentation_context(),
             box_fragments: Vec::new(),
             inline_fragments: Vec::new(),
             break_opportunities: Vec::new(),
