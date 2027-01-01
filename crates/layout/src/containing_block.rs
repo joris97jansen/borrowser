@@ -57,6 +57,7 @@ pub enum ContainingBlockReference {
     FixedViewport,
     ContentBox(BoxId),
     GridArea { grid: BoxId, item: BoxId },
+    Column { container: BoxId, index: usize },
     PaddingBox(BoxId),
 }
 
@@ -107,7 +108,19 @@ impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
                     .containing_block()
                     .and_then(|id| self.find_box(id.box_id()))
                     .and_then(|(ancestor, has_origin)| {
-                        flow_reference_for_children(ancestor, has_origin)
+                        let reference = flow_reference_for_children(ancestor, has_origin)?;
+                        let child = ancestor
+                            .children
+                            .partition_point(|child| child.box_id() <= layout.box_id());
+                        Some(
+                            if let (Some(columns), Some(child)) =
+                                (&ancestor.column_layout, child.checked_sub(1))
+                            {
+                                column_reference(reference, columns, child)
+                            } else {
+                                reference
+                            },
+                        )
                     })
                 else {
                     return initial.flow_reference();
@@ -169,6 +182,30 @@ pub(crate) fn flow_reference_for_children(
     (layout.establishes_containing_block()
         && layout.display_behavior() != DisplayBoxBehavior::DocumentRoot)
         .then(|| reference_for_box(layout, BoxEdge::Content, has_origin))
+}
+
+/// Non-positioned children of a multicol use their column's inline basis.
+pub(crate) fn column_reference(
+    parent: ContainingBlock,
+    columns: &crate::multicol::ColumnLayout,
+    child: usize,
+) -> ContainingBlock {
+    let (ContainingBlockReference::ContentBox(container), Some(index)) =
+        (parent.id, columns.column_for_child(child))
+    else {
+        return parent;
+    };
+    ContainingBlock {
+        id: ContainingBlockReference::Column { container, index },
+        origin: parent.origin.map(|[x, y]| {
+            [
+                crate::float::coordinate(f64::from(x) + columns.geometry.inline_offset(index)),
+                y,
+            ]
+        }),
+        inline_size: AvailableSize::Definite(columns.geometry.width),
+        ..parent
+    }
 }
 
 /// A Grid item's normal-flow reference is its own area within the parent.

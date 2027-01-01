@@ -15,6 +15,7 @@ use crate::{
 
 mod flex;
 mod grid;
+mod multicol;
 pub(super) mod table;
 
 use super::engine::measure_document_lines;
@@ -132,6 +133,7 @@ fn layout_box<'style_tree, 'dom>(
     node.clearance = None;
     node.line_floats = None;
     node.table_cell_inset = 0.0;
+    node.column_layout = None;
     node.first_flow_baseline = None;
 
     if matches!(
@@ -235,7 +237,7 @@ fn layout_box<'style_tree, 'dom>(
         .filter(|_| !node.establishes_float_context())
         .unwrap_or(&mut local_floats);
 
-    let inline_height = if let Node::Element { element } = node.node.node {
+    if let Node::Element { element } = node.node.node {
         // Preserve the legacy inline HTML root behavior.
         if !node.is_anonymous()
             && element.expanded_name().is_html("html")
@@ -280,11 +282,7 @@ fn layout_box<'style_tree, 'dom>(
                 forced_block,
             );
         }
-
-        layout_inline_content(measurer, node, content_box, floats)
-    } else {
-        0.0
-    };
+    }
 
     // A definite flexed or stretched block axis can size percentage descendants.
     let (definite_size, containing_block_size) = if matches!(sizing, BoxSizing::Flow(_))
@@ -309,6 +307,27 @@ fn layout_box<'style_tree, 'dom>(
         containing_block_size
     };
     node.child_block_percentage_basis = containing_block_size;
+    if node.establishes_formatting_context() == Some(crate::FormattingContextKind::MultiColumn)
+        && !multicol::has_shared_floats(node)
+    {
+        let block_size = multicol::layout_columns(
+            measurer,
+            node,
+            content_box,
+            containing_block_size,
+            |height| {
+                definite_size.unwrap_or_else(|| resolve_block_axis_size(sizing_input, mode, height))
+            },
+        );
+        record_child_baseline(node);
+        return finish_resolved_size(node, inline_size, block_size);
+    }
+
+    let inline_height = if matches!(node.node.node, Node::Element { .. }) {
+        layout_inline_content(measurer, node, content_box, floats)
+    } else {
+        0.0
+    };
     let children_height = layout_block_children(
         measurer,
         node,
@@ -327,6 +346,12 @@ fn layout_box<'style_tree, 'dom>(
         });
         resolve_block_axis_size(sizing_input, mode, content_height)
     });
+    record_child_baseline(node);
+    local_floats.finish(node);
+    finish_resolved_size(node, inline_size, block_size)
+}
+
+fn record_child_baseline(node: &mut LayoutBox<'_, '_>) {
     if node.first_flow_baseline.is_none() {
         node.first_flow_baseline = node
             .children
@@ -340,8 +365,6 @@ fn layout_box<'style_tree, 'dom>(
                 })
             });
     }
-    local_floats.finish(node);
-    finish_resolved_size(node, inline_size, block_size)
 }
 
 fn definite_normal_flow_block_size(

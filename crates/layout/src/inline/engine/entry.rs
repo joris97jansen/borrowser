@@ -1,10 +1,13 @@
 use css::ComputedStyle;
 
-use crate::{LayoutBox, Rectangle, SizeResolutionReason, TextMeasurer};
+use crate::{
+    LayoutBox, Rectangle, SizeResolutionReason, TextMeasurer, float::coordinate,
+    multicol::ColumnFlow,
+};
 
 use super::super::options::InlineLayoutOptions;
 use super::super::tokens::{InlineToken, collect_inline_tokens_for_block_layout};
-use super::super::types::LineBox;
+use super::super::types::{AdvanceRect, LineBox, PaintRect};
 use super::state::{InlineLayoutEngine, LineOutput};
 
 // Inline layout pipeline facade used by painting and hit-testing.
@@ -64,6 +67,35 @@ fn layout_for_paint<'style_tree, 'dom>(
     block: &'style_tree LayoutBox<'style_tree, 'dom>,
     output: LineOutput,
 ) -> Vec<LineBox<'style_tree, 'dom>> {
+    if let Some(columns) = &block.column_layout
+        && matches!(columns.flow, ColumnFlow::Lines)
+    {
+        let mut lines = local_column_lines(measurer, block, columns.geometry.width.get(), output);
+        for (index, column) in columns.columns.iter().enumerate() {
+            let x = f64::from(rect.x) + columns.geometry.inline_offset(index);
+            let y = f64::from(rect.y) - column.flow_origin;
+            for line in lines
+                .iter_mut()
+                .skip(column.units.start)
+                .take(column.units.len())
+            {
+                let place = |rect: Rectangle| Rectangle {
+                    x: coordinate(x + f64::from(rect.x)),
+                    y: coordinate(y + f64::from(rect.y)),
+                    ..rect
+                };
+                line.rect = place(line.rect);
+                line.baseline = coordinate(y + f64::from(line.baseline));
+                for fragment in &mut line.fragments {
+                    fragment.advance_rect = AdvanceRect::new(place(fragment.advance_rect.rect()));
+                    fragment.paint_rect = PaintRect::new(place(fragment.paint_rect.rect()));
+                    fragment.baseline = coordinate(y + f64::from(fragment.baseline));
+                }
+            }
+        }
+        return lines;
+    }
+
     // A definite height limits atomic placement, while the overflow
     // policy clips positioned text and ordinary inline slices in Paint.
     // Grid stretch sets the box height, while its inline content still
@@ -82,11 +114,55 @@ fn layout_for_paint<'style_tree, 'dom>(
     )
 }
 
+pub(in crate::inline) fn column_measurement_lines<'style_tree, 'dom>(
+    measurer: &dyn TextMeasurer,
+    block: &'style_tree LayoutBox<'style_tree, 'dom>,
+    width: f32,
+) -> Vec<LineBox<'style_tree, 'dom>> {
+    local_column_lines(measurer, block, width, LineOutput::Content)
+}
+
+fn local_column_lines<'style_tree, 'dom>(
+    measurer: &dyn TextMeasurer,
+    block: &'style_tree LayoutBox<'style_tree, 'dom>,
+    width: f32,
+    output: LineOutput,
+) -> Vec<LineBox<'style_tree, 'dom>> {
+    let mut engine = column_line_engine(measurer, block.style, width);
+    engine.output = output;
+    let decorations = matches!(output, LineOutput::All | LineOutput::Paint).then_some(measurer);
+    let tokens = collect_inline_tokens_for_block_layout(block, decorations);
+    engine.layout(tokens).lines
+}
+
+fn column_line_engine<'m, 'style_tree, 'dom>(
+    measurer: &'m dyn TextMeasurer,
+    style: &'style_tree ComputedStyle,
+    width: f32,
+) -> InlineLayoutEngine<'m, 'style_tree, 'dom> {
+    let rect = Rectangle {
+        x: 0.0,
+        y: 0.0,
+        width,
+        height: 0.0,
+    };
+    // A column starts at its content edge. The legacy document inset would
+    // otherwise appear at the start of the unbroken stream only.
+    let options = InlineLayoutOptions {
+        padding: 0.0,
+        ..InlineLayoutOptions::html_defaults()
+    };
+    InlineLayoutEngine::for_document_with_options(measurer, rect, style, None, options)
+}
+
 pub(in crate::inline) fn layout_document_debug_lines<'style_tree, 'dom>(
     measurer: &dyn TextMeasurer,
     rect: Rectangle,
     block: &'style_tree LayoutBox<'style_tree, 'dom>,
 ) -> Vec<LineBox<'style_tree, 'dom>> {
+    if block.column_layout.is_some() {
+        return layout_for_paint(measurer, rect, block, LineOutput::All);
+    }
     layout_document_lines(measurer, rect, block, None, LineOutput::All)
 }
 
@@ -96,7 +172,10 @@ pub(in crate::inline) fn layout_document_break_trace(
     block: &LayoutBox<'_, '_>,
 ) -> String {
     let tokens = collect_inline_tokens_for_block_layout(block, None);
-    let mut engine = document_engine(measurer, rect, block, None, LineOutput::All);
+    let mut engine = match &block.column_layout {
+        Some(columns) => column_line_engine(measurer, block.style, columns.geometry.width.get()),
+        None => document_engine(measurer, rect, block, None, LineOutput::All),
+    };
     engine.break_trace = Some(String::new());
     engine
         .layout(tokens)

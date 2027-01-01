@@ -60,7 +60,10 @@ fn append_inline_lines(out: &mut String, owner: &LayoutBox<'_, '_>, measurer: &d
             "context={} source={} width={:.2} lines={}",
             box_id_debug_label(owner.box_id()),
             layout_box_source_debug_label(owner.source),
-            rect.width,
+            owner
+                .column_layout
+                .as_ref()
+                .map_or(rect.width, |columns| columns.geometry.width.get()),
             lines.len(),
         )
         .expect("write snapshot");

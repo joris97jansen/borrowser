@@ -163,6 +163,7 @@ pub struct LayoutBox<'style_tree, 'dom> {
     pub(crate) grid_layout: Option<Arc<crate::grid::GridLayout>>,
     pub(crate) grid_area: Option<Rectangle>,
     pub(crate) table_layout: Option<Arc<crate::table::TableLayout>>,
+    pub(crate) column_layout: Option<Arc<crate::multicol::ColumnLayout>>,
     pub(crate) styled_table_grid: bool,
     pub(crate) table_cell_inset: f32,
     pub(crate) first_flow_baseline: Option<f32>,

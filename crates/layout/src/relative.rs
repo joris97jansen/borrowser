@@ -39,6 +39,7 @@ pub(crate) fn place_relative_box(
             || reference.id == ContainingBlockReference::Initial
             || layout.containing_block().is_some_and(|id| {
                 reference.id == ContainingBlockReference::ContentBox(id.box_id())
+                    || matches!(reference.id, ContainingBlockReference::Column { container, .. } if container == id.box_id())
                     || reference.id
                         == ContainingBlockReference::GridArea {
                             grid: id.box_id(),

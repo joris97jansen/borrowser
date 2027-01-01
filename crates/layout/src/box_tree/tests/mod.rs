@@ -16,6 +16,7 @@ mod image_sizing;
 mod inline_items;
 mod inline_lines;
 mod margins;
+mod multicol;
 mod projection;
 mod relative;
 mod support;

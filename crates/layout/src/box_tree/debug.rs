@@ -121,6 +121,7 @@ fn optional_formatting_context_kind_debug_label(
         Some(FormattingContextKind::Flex) => "flex",
         Some(FormattingContextKind::Grid) => "grid",
         Some(FormattingContextKind::Table) => "table",
+        Some(FormattingContextKind::MultiColumn) => "multi-column",
         None => "none",
     }
 }

@@ -1,5 +1,6 @@
 use crate::containing_block::{
-    absolute_reference, flow_reference_for_box, flow_reference_for_children, resolve_inset,
+    absolute_reference, column_reference, flow_reference_for_box, flow_reference_for_children,
+    resolve_inset,
 };
 use crate::relative::place_relative_box;
 use crate::{
@@ -131,8 +132,14 @@ fn place_box(
         };
     }
 
-    for child in &mut layout.children {
-        place_box(measurer, child, initial, context);
+    for (index, child) in layout.children.iter_mut().enumerate() {
+        let mut child_context = context;
+        if let Some(columns) = &layout.column_layout
+            && child.flow_participation().contributes_to_parent_flow()
+        {
+            child_context.flow = column_reference(context.flow, columns, index);
+        }
+        place_box(measurer, child, initial, child_context);
     }
 }
 

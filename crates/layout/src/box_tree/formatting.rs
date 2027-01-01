@@ -17,6 +17,8 @@ pub enum FormattingContextKind {
     Grid,
     /// A table grid and its internal boxes.
     Table,
+    /// A block container whose flow is laid out in column fragmentainers.
+    MultiColumn,
 }
 
 /// How a generated box participates in the current block-flow model.
@@ -95,6 +97,14 @@ pub(super) fn principal_establishes_formatting_context(
         DisplayBoxBehavior::FlexContainer => Some(FormattingContextKind::Flex),
         DisplayBoxBehavior::GridContainer => Some(FormattingContextKind::Grid),
         DisplayBoxBehavior::Table(part) => table_formatting_context(part),
+        DisplayBoxBehavior::Block
+        | DisplayBoxBehavior::ListItem
+        | DisplayBoxBehavior::DocumentElement
+            if principal.replaced_kind().is_none()
+                && crate::multicol::ColumnRequest::from_style(&styled.style).is_some() =>
+        {
+            Some(FormattingContextKind::MultiColumn)
+        }
         DisplayBoxBehavior::DocumentRoot
         | DisplayBoxBehavior::DocumentElement
         | DisplayBoxBehavior::InlineBlock => Some(FormattingContextKind::Block),

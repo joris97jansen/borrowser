@@ -110,6 +110,51 @@ impl<'style_tree, 'dom> LayoutPhaseOutput<'style_tree, 'dom> {
         let space_label = |space: Option<crate::BoxId>| {
             space.map_or_else(|| "document".to_owned(), box_id_debug_label)
         };
+        for multicol in fragments.multi_columns {
+            let (r, g, b, a) = multicol.rule.color;
+            writeln!(
+                out,
+                "multicol owner={} space={} count={} width={:.2} gap={:.2} fill={:?} rule={:.2}/{:?}/rgba({r},{g},{b},{a})",
+                box_id_debug_label(multicol.owner),
+                space_label(multicol.coordinate_space),
+                multicol.used_count,
+                multicol.width.get(),
+                multicol.gap.get(),
+                multicol.fill,
+                multicol.rule.width.get(),
+                multicol.rule.style,
+            ).expect("write snapshot");
+            for (index, column) in multicol.columns.iter().enumerate() {
+                write!(
+                    out,
+                    "  column[{index}] rect=({}) start={:?} overflow={} ",
+                    rectangle_debug_label(column.rect),
+                    column.start,
+                    column.is_overflow,
+                )
+                .expect("write snapshot");
+                match &column.contents {
+                    crate::ColumnContents::Blocks(children) => {
+                        out.push_str("blocks=");
+                        for (index, &child) in children.iter().enumerate() {
+                            if index > 0 {
+                                out.push(',');
+                            }
+                            out.push_str(&box_id_debug_label(child));
+                        }
+                    }
+                    crate::ColumnContents::Lines(range) => {
+                        write!(out, "lines={}..{}", range.start, range.end)
+                            .expect("write snapshot");
+                    }
+                }
+                if let Some(rect) = column.rule_before {
+                    write!(out, " rule-before=({})", rectangle_debug_label(rect))
+                        .expect("write snapshot");
+                }
+                out.push('\n');
+            }
+        }
         for fragment in fragments.box_fragments {
             write!(
                 out,
@@ -347,6 +392,9 @@ fn containing_block_reference_debug_label(id: ContainingBlockReference) -> Strin
         ContainingBlockReference::ContentBox(source) => format!("content:b{}", source.index()),
         ContainingBlockReference::GridArea { grid, item } => {
             format!("grid-area:b{}/b{}", grid.index(), item.index())
+        }
+        ContainingBlockReference::Column { container, index } => {
+            format!("column:b{}/{index}", container.index())
         }
         ContainingBlockReference::PaddingBox(source) => format!("padding:b{}", source.index()),
     }
@@ -1027,6 +1075,7 @@ fn optional_formatting_context_kind_debug_label(
         Some(FormattingContextKind::Flex) => "flex",
         Some(FormattingContextKind::Grid) => "grid",
         Some(FormattingContextKind::Table) => "table",
+        Some(FormattingContextKind::MultiColumn) => "multi-column",
         None => "none",
     }
 }

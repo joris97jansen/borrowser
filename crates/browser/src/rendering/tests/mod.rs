@@ -1,6 +1,7 @@
 mod an10;
 mod ao7;
 mod ao8;
+mod ao9;
 mod contracts;
 mod frame_trace;
 mod invalidation;
