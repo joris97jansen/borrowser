@@ -561,6 +561,14 @@ Missing or incomplete:
 
 ## Paint / GFX
 
+The [AP1 paint fidelity contract](rendering/ap1-paint-fidelity-architecture-contract.md)
+defines ownership, handoffs and regression evidence for Milestone AP.
+Layered backgrounds, CSS image paint sources, rounded borders and visual
+effects are implementation work for AP2–AP10. AP11 qualifies structural
+and feasible raster evidence. AP12 records the supported subset at closeout.
+Compositor and GPU layers, a larger retained scene graph, full dirty-region
+rasterization and complete effects and color management are deferred beyond AP.
+
 Current supported subset:
 
 - Milestone AA's supported paint model, invariants, limitations, and future
