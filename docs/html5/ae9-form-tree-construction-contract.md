@@ -24,8 +24,8 @@ pointers, runtime IDs, name lookup, or DOM ancestry.
 
 Browser/runtime consumes parser-created nodes to seed interactive state. It does
 not decide form acceptance or recovery and does not strip textarea source LFs.
-Its existing radio ancestor grouping remains runtime behavior, independent of
-the parser form pointer.
+[AR2](../platform/ar2-form-ownership.md) defines committed-tree association.
+Browser uses those HTML-owned results for radio grouping.
 
 ## Insertion and stack semantics
 

@@ -2440,6 +2440,17 @@ handoff and retained rendering without JavaScript. This is documentation
 only. Complete form association, sequential focus navigation, validation,
 state-dependent styling, submission and interaction conformance remain open.
 
+## AR2 form ownership (#1218)
+
+The [AR2 contract](platform/ar2-form-ownership.md) records ordered discovery,
+nearest-ancestor and explicit `form` association for supported listed
+elements, and read-only ownership diagnostics. Browser uses the resolved
+owners in its existing radio groups. Parser-pointer-only association,
+indirect form exposure through labels, legends and options, `object` and
+`img` ownership, and progress and meter behavior remain deferred. Control
+state, disabled propagation, label activation, validation, and submission
+have their own AR scope.
+
 ## AQ2 rendering environment (#1207)
 
 Browser tracks [typed rendering environment facts](rendering/aq2-rendering-environment.md)

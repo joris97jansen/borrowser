@@ -73,6 +73,9 @@ the [HTML crate's](../../crates/html/Cargo.toml) independence from UI.
 
 ## 4. Document initialization and live state
 
+[AR2](ar2-form-ownership.md) defines the implemented discovery and ownership
+subset for the committed tree and the remaining parser-association gap.
+
 **Baseline.** The [tree builder](../../crates/html/src/html5/tree_builder/dispatch/form_controls.rs#L25-L49)
 maintains a form pointer for parsing and recovery. Browser
 [commits the DOM and address state](../../crates/browser/src/tab/events.rs#L439-L456)
