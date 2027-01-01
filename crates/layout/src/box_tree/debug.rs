@@ -57,6 +57,10 @@ fn append_box_node_snapshot(out: &mut String, tree: &BoxTree<'_, '_>, id: BoxId,
         optional_node_id_debug_label(node.direct_node_id()),
         match node.source {
             super::source::BoxSource::EmptyRoot => "empty-root".to_string(),
+            source @ super::source::BoxSource::Anonymous {
+                kind: AnonymousBoxKind::Table(_),
+                ..
+            } => format!("{} anchor-id={}", node_debug_label(source.anchor_styled_node().node), source.anchor_node_id().0),
             source => node_debug_label(source.anchor_styled_node().node),
         },
         role_debug_label(node.role),
@@ -116,6 +120,7 @@ fn optional_formatting_context_kind_debug_label(
         Some(FormattingContextKind::Block) => "block",
         Some(FormattingContextKind::Flex) => "flex",
         Some(FormattingContextKind::Grid) => "grid",
+        Some(FormattingContextKind::Table) => "table",
         None => "none",
     }
 }
@@ -189,6 +194,7 @@ fn role_debug_label(role: BoxGenerationRole) -> &'static str {
         BoxGenerationRole::Anonymous(AnonymousBoxKind::Block) => "anonymous-block",
         BoxGenerationRole::Anonymous(AnonymousBoxKind::Inline) => "anonymous-inline",
         BoxGenerationRole::Anonymous(AnonymousBoxKind::GridItem) => "anonymous-grid-item",
+        BoxGenerationRole::Anonymous(AnonymousBoxKind::Table(_)) => "anonymous-table-part",
         BoxGenerationRole::Marker => "marker",
     }
 }
@@ -207,6 +213,7 @@ fn display_behavior_debug_label(behavior: DisplayBoxBehavior) -> &'static str {
         DisplayBoxBehavior::ListItem => "list-item",
         DisplayBoxBehavior::FlexContainer => "flex-container",
         DisplayBoxBehavior::GridContainer => "grid-container",
+        DisplayBoxBehavior::Table(part) => part.as_debug_label(),
         DisplayBoxBehavior::TextRun => "text-run",
         DisplayBoxBehavior::ReplacedInline => "replaced-inline",
         DisplayBoxBehavior::Anonymous => "anonymous",

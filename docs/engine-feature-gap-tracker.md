@@ -13,15 +13,14 @@ Use this file to answer: "what major browser/CSS features are still missing?"
 [AO1](rendering/ao1-advanced-layout-formatting-system-contracts.md) defines
 the ownership and extension points for Flexbox, Grid, Tables and Multi-Column.
 Milestone AO targets static foundations for the four systems. The current
-Flexbox and Grid subsets are documented below. Table layout, Multi-Column
-and broader Flexbox and Grid behavior are pending implementation in AO.
+Flexbox, Grid and Table subsets are documented below. Table sizing,
+Multi-Column and broader Flexbox and Grid behavior are pending in AO.
 
 [AO2](css/ao2-advanced-layout-properties.md) supplies typed Flexbox, Grid,
 table and Multi-Column properties through the CSS registry and computed
 style. The scoped value gaps include Grid line-name definitions,
 automatic repeats, functional flex-basis sizing and additional length and
-color functions. Table roles use the documented display fallback while
-table formatting is pending.
+color functions.
 
 Deferred beyond AO are subgrid, masonry, full table compatibility, complete
 fragmentation and paged media, CSS regions, container queries, CSS containment,
@@ -73,6 +72,19 @@ Missing:
   orthogonal writing modes, and block-dependent column remeasurement
 - grid-area containing blocks for positioned children, order-modified painting and fragmentation
 - item generation for `display: contents` and generated pseudo-elements
+
+### Tables
+
+[AO7](rendering/ao7-table-formatting-tree.md) generates wrappers, grids,
+captions, row groups, rows, columns and cells from computed display. It applies
+anonymous table box fix-up and retains source associations in Layout debug
+output. HTML table display defaults participate in the cascade.
+
+#### Remaining table work
+
+- slot and span assignment, fixed and auto sizing, caption placement and row-group visual order
+- table-specific alignment, collapsed borders, painting, positioning and fragmentation
+- HTML table presentational hints, collapsed visibility and UA table metrics
 
 ## CSS Property Coverage
 

@@ -6,6 +6,8 @@ use crate::{
 use css::{Display, Float, StyledNode};
 use html::{ElementNamespace, Node};
 
+use super::table::TableBoxKind;
+
 /// Layout-owned decision made before display-driven box classification.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BoxGenerationDecision {
@@ -31,6 +33,7 @@ pub enum AnonymousBoxKind {
     Inline,
     /// Block outer box for an item whose content uses an inline-only projection.
     GridItem,
+    Table(TableBoxKind),
 }
 
 /// Decision produced by display-to-box generation.
@@ -126,6 +129,7 @@ pub enum DisplayBoxBehavior {
     ListItem,
     FlexContainer,
     GridContainer,
+    Table(TableBoxKind),
     TextRun,
     ReplacedInline,
     Anonymous,
@@ -300,10 +304,13 @@ fn principal_box_for_styled_node(
                     Display::InlineGrid if !blockify => {
                         (BoxKind::InlineBlock, DisplayBoxBehavior::InlineBlock)
                     }
-                    Display::InlineTable => (BoxKind::InlineBlock, DisplayBoxBehavior::InlineBlock),
+                    Display::InlineTable if !blockify => {
+                        (BoxKind::InlineBlock, DisplayBoxBehavior::InlineBlock)
+                    }
                     Display::Grid
                     | Display::InlineGrid
                     | Display::Table
+                    | Display::InlineTable
                     | Display::TableRowGroup
                     | Display::TableHeaderGroup
                     | Display::TableFooterGroup
@@ -316,6 +323,16 @@ fn principal_box_for_styled_node(
                 }
             }
         }
+    };
+
+    let behavior = if replaced_kind.is_none()
+        && matches!(
+            role,
+            BoxGenerationRole::DocumentElement | BoxGenerationRole::OrdinaryElement
+        ) {
+        TableBoxKind::from_display(style.display()).map_or(behavior, DisplayBoxBehavior::Table)
+    } else {
+        behavior
     };
 
     PrincipalBox {

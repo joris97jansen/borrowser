@@ -97,7 +97,7 @@ pub use box_tree::{
     BoxId, BoxNode, BoxSource, BoxSuppressionReason, BoxTree, ContainingBlockId,
     DisplayBoxBehavior, DisplayBoxGeneration, FlexFormattingParticipation, FormattingContextId,
     FormattingContextKind, InlineFormattingContextId, InlineFormattingParticipation,
-    PositionedContainingBlockId, PrincipalBox,
+    PositionedContainingBlockId, PrincipalBox, TableBoxKind,
 };
 pub use containing_block::{ContainingBlock, ContainingBlockReference, InitialContainingBlock};
 pub use document::{layout_block_tree, layout_document};
