@@ -72,7 +72,8 @@ specific to their formatting models.
   [CSS Grid Level 2 §§6–8, 10–13](https://www.w3.org/TR/2025/CRD-css-grid-2-20250326/#grid-items)
 - **Tables.** Build a table formatting tree with the wrapper, captions,
   table box, row groups, rows, column groups, columns and cells. Apply
-  CSS anonymous table box fix-up before sizing. The table system owns cell
+  [CSS anonymous table box fix-up](ao7-table-formatting-tree.md) before sizing.
+  The table system owns cell
   slots and spans, fixed and scoped auto sizing, cell contributions, used
   column widths and row heights, spacing and caption placement. It exports
   table part rectangles and the layer and border geometry inputs required

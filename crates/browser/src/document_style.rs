@@ -37,10 +37,20 @@ fn clone_for_projection(parse: &StylesheetParse) -> StylesheetParse {
 }
 const MINIMAL_UA_STYLESHEET: &str = r#"
 html, body, div, p, section, article, header, footer, main, nav, aside,
-h1, h2, h3, h4, h5, h6, ul, ol, menu, form, table, thead, tbody, tfoot,
-tr, td, th, blockquote, pre, address, figure, figcaption, dl, dt, dd {
+h1, h2, h3, h4, h5, h6, ul, ol, menu, form, blockquote, pre, address,
+figure, figcaption, dl, dt, dd {
     display: block;
 }
+
+table { display: table; }
+caption { display: table-caption; }
+thead { display: table-header-group; }
+tbody { display: table-row-group; }
+tfoot { display: table-footer-group; }
+tr { display: table-row; }
+colgroup { display: table-column-group; }
+col { display: table-column; }
+td, th { display: table-cell; }
 
 li {
     display: list-item;

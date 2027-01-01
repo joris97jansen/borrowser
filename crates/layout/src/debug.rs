@@ -526,7 +526,7 @@ fn append_layout_box_snapshot(
     depth: usize,
 ) -> usize {
     let indent = "  ".repeat(depth);
-    let behavior = flex_display_behavior_debug_label(layout);
+    let behavior = formatting_display_behavior_debug_label(layout);
     let flex_participation =
         flex_formatting_participation_debug_label(layout.flex_formatting_participation());
     let flex_container_main_axis =
@@ -954,6 +954,7 @@ fn optional_formatting_context_kind_debug_label(
         Some(FormattingContextKind::Block) => "block",
         Some(FormattingContextKind::Flex) => "flex",
         Some(FormattingContextKind::Grid) => "grid",
+        Some(FormattingContextKind::Table) => "table",
         None => "none",
     }
 }
@@ -1065,7 +1066,7 @@ pub(super) fn layout_box_source_debug_label(source: BoxSource<'_, '_>) -> String
         BoxSource::DomNode(node) => format!("dom({})", node.node_id.0),
         BoxSource::Anonymous { parent, kind } => {
             format!(
-                "{}(anchor={})",
+                "anonymous-{}(anchor={})",
                 anonymous_box_kind_debug_label(kind),
                 parent.node_id.0
             )
@@ -1076,9 +1077,10 @@ pub(super) fn layout_box_source_debug_label(source: BoxSource<'_, '_>) -> String
 
 fn anonymous_box_kind_debug_label(kind: AnonymousBoxKind) -> &'static str {
     match kind {
-        AnonymousBoxKind::Block => "anonymous-block",
-        AnonymousBoxKind::Inline => "anonymous-inline",
-        AnonymousBoxKind::GridItem => "anonymous-grid-item",
+        AnonymousBoxKind::Block => "block",
+        AnonymousBoxKind::Inline => "inline",
+        AnonymousBoxKind::GridItem => "grid-item",
+        AnonymousBoxKind::Table(part) => part.as_debug_label(),
     }
 }
 
@@ -1111,12 +1113,14 @@ pub(crate) fn box_kind_debug_label(kind: BoxKind) -> &'static str {
     }
 }
 
-fn flex_display_behavior_debug_label(layout: &LayoutBox<'_, '_>) -> &'static str {
-    match layout.display_behavior() {
-        DisplayBoxBehavior::FlexContainer => " behavior=flex-container",
-        DisplayBoxBehavior::GridContainer => " behavior=grid-container",
-        _ => "",
-    }
+fn formatting_display_behavior_debug_label(layout: &LayoutBox<'_, '_>) -> String {
+    let label = match layout.display_behavior() {
+        DisplayBoxBehavior::FlexContainer => "flex-container",
+        DisplayBoxBehavior::GridContainer => "grid-container",
+        DisplayBoxBehavior::Table(part) => part.as_debug_label(),
+        _ => return String::new(),
+    };
+    format!(" behavior={label}")
 }
 
 pub(crate) fn list_marker_debug_label(marker: Option<ListMarker>) -> String {

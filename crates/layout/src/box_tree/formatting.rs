@@ -4,6 +4,7 @@ use crate::{BoxKind, FlowParticipation, OverflowPolicy};
 use css::StyledNode;
 
 use super::display::{DisplayBoxBehavior, PrincipalBox};
+use super::table::TableBoxKind;
 
 /// Formatting-context kinds modeled by the current layout subset.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,6 +15,8 @@ pub enum FormattingContextKind {
     Flex,
     /// An independent grid formatting scope.
     Grid,
+    /// A table grid and its internal boxes.
+    Table,
 }
 
 /// How a generated box participates in the current block-flow model.
@@ -75,7 +78,8 @@ pub(super) fn principal_establishes_containing_block(
         | DisplayBoxBehavior::GridContainer
         | DisplayBoxBehavior::InlineBlock
         | DisplayBoxBehavior::ListItem
-        | DisplayBoxBehavior::Anonymous => true,
+        | DisplayBoxBehavior::Anonymous
+        | DisplayBoxBehavior::Table(_) => true,
         DisplayBoxBehavior::TextRun
         | DisplayBoxBehavior::ReplacedInline
         | DisplayBoxBehavior::Marker => false,
@@ -90,6 +94,7 @@ pub(super) fn principal_establishes_formatting_context(
     match principal.behavior() {
         DisplayBoxBehavior::FlexContainer => Some(FormattingContextKind::Flex),
         DisplayBoxBehavior::GridContainer => Some(FormattingContextKind::Grid),
+        DisplayBoxBehavior::Table(part) => table_formatting_context(part),
         DisplayBoxBehavior::DocumentRoot
         | DisplayBoxBehavior::DocumentElement
         | DisplayBoxBehavior::InlineBlock => Some(FormattingContextKind::Block),
@@ -111,6 +116,16 @@ pub(super) fn principal_establishes_formatting_context(
     }
 }
 
+pub(super) fn table_formatting_context(part: TableBoxKind) -> Option<FormattingContextKind> {
+    match part {
+        TableBoxKind::Grid => Some(FormattingContextKind::Table),
+        TableBoxKind::Wrapper | TableBoxKind::Caption | TableBoxKind::Cell => {
+            Some(FormattingContextKind::Block)
+        }
+        _ => None,
+    }
+}
+
 fn overflow_establishes_formatting_context(styled: &StyledNode<'_>) -> bool {
     OverflowPolicy::from_css_overflow(styled.style.overflow())
         .establishes_independent_formatting_context()
@@ -129,7 +144,8 @@ pub(super) fn principal_block_formatting_participation(
         | DisplayBoxBehavior::FlexContainer
         | DisplayBoxBehavior::GridContainer
         | DisplayBoxBehavior::ListItem
-        | DisplayBoxBehavior::Anonymous => BlockFormattingParticipation::BlockLevel,
+        | DisplayBoxBehavior::Anonymous
+        | DisplayBoxBehavior::Table(_) => BlockFormattingParticipation::BlockLevel,
         DisplayBoxBehavior::Inline | DisplayBoxBehavior::TextRun => {
             BlockFormattingParticipation::InlineLevel
         }
@@ -159,6 +175,7 @@ pub(super) fn principal_inline_formatting_participation(
         | DisplayBoxBehavior::GridContainer
         | DisplayBoxBehavior::ListItem
         | DisplayBoxBehavior::Anonymous
+        | DisplayBoxBehavior::Table(_)
         | DisplayBoxBehavior::Marker => InlineFormattingParticipation::None,
     }
 }

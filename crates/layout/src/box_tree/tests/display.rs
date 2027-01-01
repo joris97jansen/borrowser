@@ -788,13 +788,13 @@ fn ao2_computed_advanced_display_preserves_outer_box_roles() {
             7,
             Display::InlineTable,
             BoxKind::InlineBlock,
-            DisplayBoxBehavior::InlineBlock,
+            DisplayBoxBehavior::Table(crate::TableBoxKind::Wrapper),
         ),
         (
             8,
             Display::TableCell,
             BoxKind::Block,
-            DisplayBoxBehavior::Block,
+            DisplayBoxBehavior::Table(crate::TableBoxKind::Cell),
         ),
         (
             9,

@@ -12,6 +12,7 @@ mod formatting;
 mod ids;
 mod model;
 mod source;
+mod table;
 
 pub use display::{
     AnonymousBoxKind, BoxGenerationDecision, BoxGenerationRole, BoxSuppressionReason,
@@ -27,6 +28,7 @@ pub use ids::{
 };
 pub use model::{BoxNode, BoxTree};
 pub use source::BoxSource;
+pub use table::TableBoxKind;
 
 #[cfg(test)]
 mod tests;
