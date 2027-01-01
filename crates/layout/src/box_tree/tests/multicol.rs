@@ -196,12 +196,7 @@ fn multicol_keeps_whole_replaced_boxes_and_projects_forced_breaks_and_overflow()
     let image = element(
         5,
         "img",
-        vec![
-            ("display", "block"),
-            ("width", "25px"),
-            ("height", "40px"),
-            ("break-inside", "avoid-column"),
-        ],
+        vec![("display", "block"), ("break-inside", "avoid-column")],
         vec![],
     );
     let anchored = element(
@@ -240,7 +235,12 @@ fn multicol_keeps_whole_replaced_boxes_and_projects_forced_breaks_and_overflow()
         block(8, "10px"),
     ]);
     let style = css::build_style_tree(&dom, None);
-    let output = layout_document(LayoutPhaseInput::new(&style, 400.0, &TestMeasurer, None));
+    let output = layout_document(LayoutPhaseInput::new(
+        &style,
+        400.0,
+        &TestMeasurer,
+        Some(&NaturalImage(Id(5), [25, 40])),
+    ));
     let fragments = output.fragments(&TestMeasurer);
     let columns = &fragments.multi_columns[0].columns;
     assert_eq!(
@@ -370,6 +370,9 @@ fn multicol_reuses_line_fragments_and_replays_placement_after_retention() {
         materialized.to_fragmentation_debug_snapshot(&TestMeasurer),
         snapshot
     );
+    let layout = output.to_debug_snapshot();
+    assert!(layout.contains("column-flow=lines"), "{layout}");
+    assert_eq!(materialized.to_debug_snapshot(), layout);
 }
 
 #[test]
@@ -426,6 +429,16 @@ fn multicol_shared_floats_use_continuous_flow_but_independent_floats_stay_with_t
     assert_eq!(by_id(output.root(), 5).rect.width, 100.0);
     assert_eq!(by_id(output.root(), 8).rect.x, 50.0);
     assert_eq!(by_id(output.root(), 9).rect.x, 50.0);
+    let snapshot = output.to_debug_snapshot();
+    for (id, flow) in [(2, "continuous"), (6, "blocks")] {
+        assert!(
+            snapshot
+                .lines()
+                .any(|line| line.contains(&format!(" anchor-id={id} "))
+                    && line.contains(&format!(" column-flow={flow} "))),
+            "{snapshot}"
+        );
+    }
 }
 
 #[test]

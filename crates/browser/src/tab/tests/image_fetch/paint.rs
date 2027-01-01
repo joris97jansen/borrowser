@@ -1423,3 +1423,57 @@ fn ak9_accepted_poster_replay_is_passive_and_independent_of_assembly() {
     }
     assert!(take(&rx).is_empty());
 }
+
+#[test]
+fn ao10_late_image_dimensions_update_flex_basis_and_sibling_paint() {
+    use crate::rendering::{RetainedLayoutArtifactAction, RetainedPaintArtifactAction};
+    let (mut tab, requests) = addressing_tab(concat!(
+        "<!doctype html><style>body{margin:0}#flex{display:flex;width:400px;align-items:start}",
+        "img{flex:none}#marker{width:10px;height:10px;background-color:#8844aa}</style>",
+        "<div id=flex><img src=item><div id=marker></div></div>",
+    ));
+    let [request] = take(&requests).try_into().expect("one image request");
+    let ctx = Context::default();
+    let draw_marker = |tab: &mut Tab| {
+        let output = frame(tab, &ctx);
+        let mut fills = output.shapes.iter().filter_map(|shape| match &shape.shape {
+            Shape::Rect(rect) if rect.fill == Color32::from_rgb(136, 68, 170) => Some(rect.rect),
+            _ => None,
+        });
+        let rect = fills.next().expect("painted flex sibling");
+        assert!(fills.next().is_none());
+        rect
+    };
+    assert_eq!(draw_marker(&mut tab).min.x, 300.0);
+    let before = tab.page.retained_render_state_debug_snapshot();
+
+    deliver(&mut tab, request, 200, ak5_fixture_png(36));
+    tab.resources.hold_completion(false, false);
+    let ready = draw_marker(&mut tab);
+    assert_eq!(ready.min.x, 36.0);
+    let after = tab.page.retained_render_state_debug_snapshot();
+    let old_key = before.layout_artifacts.key.unwrap();
+    let key = after.layout_artifacts.key.unwrap();
+    assert!(key.replaced_metadata_generation > old_key.replaced_metadata_generation);
+    assert_eq!(after.style_artifacts.key, before.style_artifacts.key);
+    assert_eq!(after.paint_artifacts.key.unwrap().layout_key, key);
+    assert_eq!(
+        after.layout_artifacts.stats.recompute_count,
+        before.layout_artifacts.stats.recompute_count + 1
+    );
+    assert_eq!(
+        after.paint_artifacts.stats.recompute_count,
+        before.paint_artifacts.stats.recompute_count + 1
+    );
+
+    assert_eq!(draw_marker(&mut tab), ready);
+    let replay = tab.page.retained_render_state_debug_snapshot();
+    assert_eq!(
+        replay.layout_artifacts.last_action,
+        RetainedLayoutArtifactAction::Reused
+    );
+    assert_eq!(
+        replay.paint_artifacts.last_action,
+        RetainedPaintArtifactAction::Reused
+    );
+}

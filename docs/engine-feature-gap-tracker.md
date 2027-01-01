@@ -14,6 +14,11 @@ Use this file to answer: "what major browser/CSS features are still missing?"
 the ownership and extension points for Flexbox, Grid, Tables and Multi-Column.
 Milestone AO targets static foundations for the four systems. The current
 Flexbox, Grid, Table and Multi-Column subsets are documented below.
+[AO10](rendering/ao10-advanced-layout-integration.md) covers shared text and
+replaced sizing, supported AN positioned references, column fragment output
+and retained Layout and Paint invalidation and reuse. Flex static alignment,
+positioned Grid areas, table-specific positioned references and column-aware
+floats remain gaps.
 
 [AO2](css/ao2-advanced-layout-properties.md) supplies typed Flexbox, Grid,
 table and Multi-Column properties through the CSS registry and computed

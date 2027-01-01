@@ -590,9 +590,20 @@ fn append_layout_box_snapshot(
     let flex_container_cross_axis =
         flex_container_cross_axis_debug_label(layout.flex_container_cross_axis);
     let flex_item_cross_axis = flex_item_cross_axis_debug_label(layout.flex_item_cross_axis);
+    let columns = match layout.column_layout.as_deref().map(|used| &used.flow) {
+        Some(crate::multicol::ColumnFlow::Blocks(_)) => " column-flow=blocks",
+        Some(crate::multicol::ColumnFlow::Lines) => " column-flow=lines",
+        None if layout.establishes_formatting_context()
+            == Some(FormattingContextKind::MultiColumn)
+            && layout.used_content_size.is_some() =>
+        {
+            " column-flow=continuous"
+        }
+        None => "",
+    };
     writeln!(
         out,
-        "{indent}box[{index}]: box-id={} anchor-id={} source={} node={} kind={}{} cb={} establishes-cb={} position={} flow={} positioned-cb={} establishes-positioned-cb={} fc={} establishes-fc={} block-participation={}{}{}{}{}{} ifc={} establishes-ifc={} inline-participation={} rect={} overflow={} children={} marker={} replaced={} intrinsic={} style={}",
+        "{indent}box[{index}]: box-id={} anchor-id={} source={} node={} kind={}{} cb={} establishes-cb={} position={} flow={} positioned-cb={} establishes-positioned-cb={} fc={} establishes-fc={} block-participation={}{}{}{}{}{}{columns} ifc={} establishes-ifc={} inline-participation={} rect={} overflow={} children={} marker={} replaced={} intrinsic={} style={}",
         box_id_debug_label(layout.box_id()),
         layout.node_id().0,
         layout_box_source_debug_label(layout.source),
