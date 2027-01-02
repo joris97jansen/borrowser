@@ -6,7 +6,10 @@ use std::fmt;
 pub enum ResourceLimitKind {
     EncodedBody,
     DecodedBody,
+    RequestHead,
+    RequestHeaderCount,
     ResponseHead,
+    ResponseHeaderCount,
     FramingMetadata,
 }
 
@@ -23,6 +26,7 @@ pub enum NetworkErrorKind {
     LocalFile,
     Read,
     ResourceLimit(ResourceLimitKind),
+    InvalidRequestHeader,
     MalformedResponse,
     ContentDecoding,
     UnsupportedEncoding,
@@ -46,12 +50,22 @@ impl NetworkErrorKind {
                 "encoded HTTP body limit exceeded"
             }
             Self::ResourceLimit(ResourceLimitKind::DecodedBody) => "delivered body limit exceeded",
+            Self::ResourceLimit(ResourceLimitKind::RequestHead) => {
+                "HTTP request head limit exceeded"
+            }
+            Self::ResourceLimit(ResourceLimitKind::RequestHeaderCount) => {
+                "HTTP request field count limit exceeded"
+            }
             Self::ResourceLimit(ResourceLimitKind::ResponseHead) => {
                 "HTTP response head limit exceeded"
+            }
+            Self::ResourceLimit(ResourceLimitKind::ResponseHeaderCount) => {
+                "HTTP response field count limit exceeded"
             }
             Self::ResourceLimit(ResourceLimitKind::FramingMetadata) => {
                 "HTTP body framing metadata limit exceeded"
             }
+            Self::InvalidRequestHeader => "invalid HTTP request field",
             Self::MalformedResponse => "malformed HTTP response",
             Self::ContentDecoding => "invalid or incomplete gzip content",
             Self::UnsupportedEncoding => "unsupported response content encoding",

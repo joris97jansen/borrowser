@@ -109,6 +109,9 @@ fn write_network_error(
         NetworkErrorKind::Timeout => write!(out, "Timed out loading {label}")?,
         NetworkErrorKind::LocalFile => write!(out, "Local file error loading {label}")?,
         NetworkErrorKind::Read => write!(out, "Read error loading {label}")?,
+        NetworkErrorKind::InvalidRequestHeader => {
+            write!(out, "Invalid request header loading {label}")?
+        }
         NetworkErrorKind::MalformedResponse => write!(out, "Malformed response loading {label}")?,
         NetworkErrorKind::UnsupportedResponse => {
             write!(out, "Unsupported response loading {label}")?

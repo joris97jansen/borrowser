@@ -465,8 +465,13 @@ fn ai5b_response_projection_retains_opaque_bytes_and_interleaved_occurrences() {
 fn ai5b_head_admission_errors_are_typed_redacted_and_terminal() {
     use crate::NetEvent;
     for (wire, expected) in [
+        (Vec::new(), NetworkErrorKind::ConnectionFailure),
         (
             b"HTTP/1.1 200 OK\r\nX: PRIVATE\0\r\n\r\n".to_vec(),
+            NetworkErrorKind::MalformedResponse,
+        ),
+        (
+            b"HTTP/1.1 200 PRIVATE\r\nX-Field: value\r\n".to_vec(),
             NetworkErrorKind::MalformedResponse,
         ),
         (
@@ -534,6 +539,113 @@ fn ai5b_head_admission_errors_are_typed_redacted_and_terminal() {
         assert_eq!(*error_kind, expected);
         assert!(!error.contains("PRIVATE"));
     }
+}
+
+#[test]
+fn at10_response_count_limits_distinguish_fields_from_head_bytes() {
+    use crate::{NetEvent, ResourceLimitKind};
+
+    for (count, allowed) in [(64, true), (65, false), (100, false), (101, false)] {
+        let fields = "X-Field: value\r\n".repeat(count);
+        let events = ai5b_wire_events(format!("HTTP/1.1 200 OK\r\n{fields}\r\n").into_bytes());
+        if allowed {
+            assert!(matches!(
+                events.as_slice(),
+                [NetEvent::Start { response, .. }, NetEvent::Done { .. }]
+                    if response.headers().values("x-field").count() == count
+            ));
+        } else {
+            let [
+                event @ NetEvent::Error {
+                    error_kind:
+                        NetworkErrorKind::ResourceLimit(ResourceLimitKind::ResponseHeaderCount),
+                    response: None,
+                    body: None,
+                    ..
+                },
+            ] = events.as_slice()
+            else {
+                panic!("expected response field-count failure for {count} fields: {events:?}");
+            };
+            assert_eq!(
+                format!("{event:?}"),
+                "Error { error_kind: ResourceLimit(ResponseHeaderCount), response: None, body: None, .. }"
+            );
+        }
+    }
+}
+
+#[test]
+fn at10_response_head_budget_includes_status_and_final_blank_line() {
+    use crate::{NetEvent, ResourceLimitKind};
+
+    let fields = format!("X: {}\r\n", "a".repeat(8000)).repeat(8);
+    let prefix = format!("HTTP/1.1 200 OK\r\n{fields}X: ");
+    let suffix = "\r\n\r\n";
+    let value_size = 64 * 1024 - prefix.len() - suffix.len();
+    for extra in [0, 1] {
+        let head = format!("{prefix}{}{suffix}", "b".repeat(value_size + extra));
+        let events = ai5b_wire_events(head.into_bytes());
+        if extra == 0 {
+            assert!(matches!(
+                events.as_slice(),
+                [NetEvent::Start { .. }, NetEvent::Done { .. }]
+            ));
+        } else {
+            assert!(matches!(
+                events.as_slice(),
+                [NetEvent::Error {
+                    error_kind: NetworkErrorKind::ResourceLimit(ResourceLimitKind::ResponseHead),
+                    response: None,
+                    body: None,
+                    ..
+                }]
+            ));
+        }
+    }
+}
+
+#[test]
+fn at10_redirect_target_applies_header_limits_and_keeps_context() {
+    use super::{backend::events_until_closed, support::request};
+    use crate::{NetEvent, ResourceLimitKind};
+    use std::sync::{Arc, atomic::AtomicBool, mpsc};
+
+    let server = WireServer::spawn(false, |request, _| {
+        if request.path == "/from" {
+            WireReply::close(b"HTTP/1.1 302 Found\r\nLocation: /target\r\n\r\n")
+        } else {
+            let fields = "X-Field: value\r\n".repeat(65);
+            WireReply::close(format!("HTTP/1.1 200 OK\r\n{fields}\r\n").into_bytes())
+        }
+    });
+    let (tx, rx) = mpsc::channel();
+    crate::fetch_stream(
+        request(&server.url("/from"), ResourceKind::Html),
+        ResourceKind::Html,
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(move |event| tx.send(event).unwrap()),
+    )
+    .unwrap();
+    let events = events_until_closed(rx);
+    let [
+        NetEvent::Error {
+            error_kind: NetworkErrorKind::ResourceLimit(ResourceLimitKind::ResponseHeaderCount),
+            response: Some(response),
+            body: Some(body),
+            ..
+        },
+    ] = events.as_slice()
+    else {
+        panic!("expected failed redirect-target acquisition: {events:?}");
+    };
+    assert_eq!(response.status_code(), Some(302));
+    assert_eq!(body.delivered_bytes(), 0);
+    let [hop] = response.redirect_chain() else {
+        panic!("expected one entered hop");
+    };
+    assert_eq!(hop.target_url().path(), "/target");
+    assert_eq!(server.finish().len(), 2);
 }
 
 #[test]

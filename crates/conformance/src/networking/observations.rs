@@ -168,6 +168,7 @@ pub(crate) enum NetworkError {
     LocalFile,
     Read,
     ResourceLimit(Limit),
+    InvalidRequestHeader,
     MalformedResponse,
     ContentDecoding,
     UnsupportedEncoding,
@@ -179,7 +180,10 @@ pub(crate) enum NetworkError {
 pub(crate) enum Limit {
     EncodedBody,
     DecodedBody,
+    RequestHead,
+    RequestHeaderCount,
     ResponseHead,
+    ResponseHeaderCount,
     FramingMetadata,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -471,6 +475,7 @@ impl From<N> for NetworkError {
             N::Backend => Self::Backend,
             N::LocalFile => Self::LocalFile,
             N::Read => Self::Read,
+            N::InvalidRequestHeader => Self::InvalidRequestHeader,
             N::MalformedResponse => Self::MalformedResponse,
             N::ContentDecoding => Self::ContentDecoding,
             N::UnsupportedEncoding => Self::UnsupportedEncoding,
@@ -478,7 +483,10 @@ impl From<N> for NetworkError {
             N::ResourceLimit(l) => Self::ResourceLimit(match l {
                 net::ResourceLimitKind::EncodedBody => Limit::EncodedBody,
                 net::ResourceLimitKind::DecodedBody => Limit::DecodedBody,
+                net::ResourceLimitKind::RequestHead => Limit::RequestHead,
+                net::ResourceLimitKind::RequestHeaderCount => Limit::RequestHeaderCount,
                 net::ResourceLimitKind::ResponseHead => Limit::ResponseHead,
+                net::ResourceLimitKind::ResponseHeaderCount => Limit::ResponseHeaderCount,
                 net::ResourceLimitKind::FramingMetadata => Limit::FramingMetadata,
             }),
             N::Redirect(r) => Self::Redirect(match r {

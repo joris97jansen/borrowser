@@ -130,3 +130,107 @@ fn ai2_mismatched_route_returns_before_worker_or_callback() {
     );
     assert_eq!(rx.recv(), Err(std::sync::mpsc::RecvError));
 }
+
+#[test]
+fn at10_request_head_budget_charges_target_and_generated_fields() {
+    use super::{
+        ai5_support::{WireReply, WireServer},
+        support::{collect_fetch, collect_fetch_error},
+    };
+    use crate::{HttpClientPolicy, NetworkErrorKind, ResourceLimitKind};
+
+    let server = WireServer::spawn(false, |_, _| {
+        WireReply::close(b"HTTP/1.1 204 No Content\r\n\r\n")
+    });
+    let base = server.url("");
+    let authority = base.strip_prefix("http://").unwrap();
+    let policy = HttpClientPolicy {
+        user_agent: "AT10/test".into(),
+        ..HttpClientPolicy::default()
+    };
+    let fixed = format!(
+        "GET /? HTTP/1.1\r\nHost: {authority}\r\nUser-Agent: AT10/test\r\naccept: */*\r\nAccept-Encoding: gzip\r\n\r\n"
+    );
+    let query = "x".repeat(64 * 1024 - fixed.len());
+    let target = format!("{base}/?{query}");
+    let exact = collect_fetch(
+        format!("{target}#fragment"),
+        ResourceKind::Html,
+        policy.clone(),
+    );
+    assert_eq!(exact.start.response.status_code(), Some(204));
+    let failure = collect_fetch_error(format!("{target}x"), ResourceKind::Html, policy);
+    assert_eq!(
+        failure.error_kind,
+        NetworkErrorKind::ResourceLimit(ResourceLimitKind::RequestHead)
+    );
+    assert!(failure.response.is_none());
+    assert!(failure.body.is_none());
+
+    let observed = server.finish();
+    let [hit] = observed.as_slice() else {
+        panic!("expected exactly one wire request");
+    };
+    assert_eq!(hit.request.path, format!("/?{query}"));
+    assert_eq!(hit.request.header("host"), Some(authority));
+    assert_eq!(hit.request.header("user-agent"), Some("AT10/test"));
+    assert_eq!(hit.request.header("accept-encoding"), Some("gzip"));
+}
+
+#[test]
+fn at10_user_agent_is_checked_before_opening_a_connection() {
+    use super::support::collect_fetch_error;
+    use crate::{HttpClientPolicy, NetworkErrorKind, ResourceLimitKind};
+    use std::{io::ErrorKind, net::TcpListener};
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let url = format!("http://{}/", listener.local_addr().unwrap());
+    for (user_agent, expected) in [
+        (
+            "Borrowser/PRIVATE\r\n".to_owned(),
+            NetworkErrorKind::InvalidRequestHeader,
+        ),
+        (
+            "a".repeat(8193),
+            NetworkErrorKind::ResourceLimit(ResourceLimitKind::RequestHead),
+        ),
+    ] {
+        let failure = collect_fetch_error(
+            url.clone(),
+            ResourceKind::Html,
+            HttpClientPolicy {
+                user_agent,
+                ..HttpClientPolicy::default()
+            },
+        );
+        assert_eq!(failure.error_kind, expected);
+        assert!(!failure.error.contains("PRIVATE"));
+        assert!(failure.response.is_none());
+        assert!(failure.body.is_none());
+        assert_eq!(listener.accept().unwrap_err().kind(), ErrorKind::WouldBlock);
+    }
+}
+
+#[test]
+fn at10_request_field_count_includes_backend_defaults() {
+    use super::ai5_support::{WireReply, WireServer};
+    use crate::{NetworkErrorKind, ResourceLimitKind, backend::backend_failure};
+
+    let server = WireServer::spawn(false, |_, _| {
+        WireReply::close(b"HTTP/1.1 204 No Content\r\n\r\n")
+    });
+    let mut request = ureq::get(&server.url("/"));
+    for _ in 0..61 {
+        request = request.set("X-Repeat", "value");
+    }
+    assert_eq!(request.clone().call().unwrap().status(), 204);
+    let error = request.set("X-Repeat", "value").call().unwrap_err();
+    assert_eq!(
+        backend_failure(&error).0,
+        NetworkErrorKind::ResourceLimit(ResourceLimitKind::RequestHeaderCount)
+    );
+    let observed = server.finish();
+    assert_eq!(observed.len(), 1);
+    assert_eq!(observed[0].request.headers.len(), 64);
+}
