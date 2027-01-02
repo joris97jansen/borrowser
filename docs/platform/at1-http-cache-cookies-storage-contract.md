@@ -121,8 +121,8 @@ operations from repopulating cleared state.
 Runtime scopes state and its lifetime. Each store accounts for its own
 bounded state and owns eviction or expiration within its applicable policy.
 Cache eviction metadata and cookie expiration and ordering stay with their
-owners. A later quota contract must specify accounting units, budget scopes,
-admission under pressure, deterministic tie-breaking, and reset semantics.
+owners. [AT9](at9-network-storage-quotas.md) specifies accounting units, budget
+scopes, admission under pressure, deterministic tie-breaking, and reset semantics.
 Expiration and eviction must preserve isolation across boundaries and keep
 accounting consistent with the entries that survive.
 

@@ -232,7 +232,7 @@ impl Revalidation {
 
     fn commit(&self, update: EntryUpdate) -> bool {
         let mut cache = self.cache.lock().expect("HTTP cache lock");
-        let Some(current) = cache.entries.get(&self.key) else {
+        let Some((_, current)) = cache.stored(&self.key) else {
             return false;
         };
         // Refreshes are based on the exact metadata snapshot. A full
@@ -249,10 +249,10 @@ impl Revalidation {
         }
         match update {
             EntryUpdate::Refresh(response) | EntryUpdate::Replace(response) => {
-                cache.entries.insert(self.key.clone(), Arc::new(response));
+                cache.install(self.key.clone(), response);
             }
             EntryUpdate::Discard => {
-                cache.entries.remove(&self.key);
+                cache.remove(&self.key);
             }
         }
         true

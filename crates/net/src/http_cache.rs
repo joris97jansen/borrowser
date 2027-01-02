@@ -1,13 +1,13 @@
 //! Partitioned storage, variant selection and freshness for completed HTTP
 //! representations. Fetch owns the decision to reuse or revalidate a match.
 
-use std::{collections::HashMap, fmt, sync::Arc, time::SystemTime};
+use std::{collections::VecDeque, fmt, sync::Arc, time::SystemTime};
 
 use addressing::{BrowserUrl, ResourceIdentityKey};
 
 use crate::{
-    FetchRequest, HttpHeaders, HttpStatus, NetEvent, NetworkResponseInfo, RequestMethod,
-    StorageKey, headers::is_token_byte,
+    FetchRequest, HttpHeaders, HttpStatus, NetEvent, NetworkResponseInfo, NetworkStoreDebug,
+    RequestMethod, StorageKey, StorageQuota, StorageUsage, headers::is_token_byte,
 };
 
 pub(crate) mod fetch_policy;
@@ -24,7 +24,14 @@ pub use metadata::{
 };
 use metadata::{singleton, valid_etag};
 
-const MAX_CACHE_ENTRIES: usize = 16;
+pub(crate) const CACHE_PROFILE_QUOTA: StorageQuota = StorageQuota {
+    max_entries: 16,
+    max_bytes: 8 * 1024 * 1024,
+};
+pub(crate) const CACHE_KEY_QUOTA: StorageQuota = StorageQuota {
+    max_entries: 8,
+    max_bytes: 4 * 1024 * 1024,
+};
 
 pub const MAX_CACHE_BODY_BYTES: usize = 2 * 1024 * 1024;
 pub const MAX_CACHE_ENTRY_BYTES: usize = MAX_CACHE_BODY_BYTES + 32 * 1024;
@@ -69,9 +76,7 @@ impl HttpCacheKey {
         if storage_key.origin() != &request_url.url_origin() {
             return Err(CacheKeyError::StorageOriginMismatch);
         }
-        let key_bytes = url_bytes
-            + storage_key.origin().serialize().len()
-            + storage_key.partition().top_level_origin().serialize().len();
+        let key_bytes = url_bytes + storage_key.origin_bytes();
         if key_bytes > MAX_CACHE_ENTRY_BYTES {
             return Err(CacheKeyError::KeyTooLarge);
         }
@@ -141,7 +146,6 @@ pub enum CacheStorageRejection {
     BodyLengthMismatch,
     BodyTooLarge,
     EntryTooLarge,
-    Capacity,
     Retired,
 }
 
@@ -169,14 +173,97 @@ pub enum CacheMissReason {
 
 #[derive(Default)]
 pub struct HttpCache {
-    entries: HashMap<HttpCacheKey, Arc<StoredResponse>>,
+    // Admission order, oldest first. The quota caps scans at 16 entries.
+    entries: VecDeque<(HttpCacheKey, Arc<StoredResponse>)>,
+    quota_evictions: u64,
+    cleared_entries: u64,
     retired: bool,
 }
 
 impl HttpCache {
     pub(crate) fn retire(&mut self) {
-        self.entries.clear();
+        self.entries = VecDeque::new();
         self.retired = true;
+    }
+
+    pub(crate) fn clear(&mut self, key: Option<&StorageKey>) -> (Self, StorageUsage) {
+        let mut entries = std::mem::take(&mut self.entries);
+        let mut cleared = StorageUsage::default();
+        entries.retain(|(entry, response)| {
+            if key.is_none_or(|key| entry.storage_key() == key) {
+                cleared.add_entry(response.metadata.quota_bytes);
+                false
+            } else {
+                true
+            }
+        });
+        self.retired = true;
+        let next = Self {
+            entries,
+            quota_evictions: self.quota_evictions,
+            cleared_entries: self.cleared_entries.saturating_add(cleared.entries as u64),
+            retired: false,
+        };
+        (next, cleared)
+    }
+
+    pub(crate) fn storage_debug(&self, key: Option<&StorageKey>) -> NetworkStoreDebug {
+        NetworkStoreDebug {
+            usage: self.usage(key),
+            quota_evictions: self.quota_evictions,
+            cleared_entries: self.cleared_entries,
+        }
+    }
+
+    fn usage(&self, key: Option<&StorageKey>) -> StorageUsage {
+        let mut usage = StorageUsage::default();
+        for (entry, response) in &self.entries {
+            if key.is_none_or(|key| entry.storage_key() == key) {
+                usage.add_entry(response.metadata.quota_bytes);
+            }
+        }
+        usage
+    }
+
+    fn stored(&self, key: &HttpCacheKey) -> Option<&(HttpCacheKey, Arc<StoredResponse>)> {
+        self.entries.iter().find(|(entry, _)| entry == key)
+    }
+
+    fn remove(&mut self, key: &HttpCacheKey) {
+        if let Some(index) = self.entries.iter().position(|(entry, _)| entry == key) {
+            self.entries.remove(index);
+        }
+    }
+
+    fn install(&mut self, key: HttpCacheKey, response: StoredResponse) {
+        self.remove(&key);
+        let mut key_usage = self.usage(Some(key.storage_key()));
+        key_usage.add_entry(response.metadata.quota_bytes);
+        while CACHE_KEY_QUOTA.exceeded_by(key_usage) {
+            let index = self
+                .entries
+                .iter()
+                .position(|(entry, _)| entry.storage_key() == key.storage_key())
+                .expect("an admitted response fits in an empty storage key");
+            let evicted = self.evict(index);
+            key_usage.remove_entry(evicted);
+        }
+        let mut session_usage = self.usage(None);
+        session_usage.add_entry(response.metadata.quota_bytes);
+        while CACHE_PROFILE_QUOTA.exceeded_by(session_usage) {
+            let evicted = self.evict(0);
+            session_usage.remove_entry(evicted);
+        }
+        self.entries.push_back((key, Arc::new(response)));
+    }
+
+    fn evict(&mut self, index: usize) -> usize {
+        let (_, evicted) = self
+            .entries
+            .remove(index)
+            .expect("an admitted response fits in an empty cache");
+        self.quota_evictions = self.quota_evictions.saturating_add(1);
+        evicted.metadata.quota_bytes
     }
 
     pub fn lookup(
@@ -185,7 +272,7 @@ impl HttpCache {
         request_headers: &HttpHeaders,
         now: SystemTime,
     ) -> CacheLookup<'_> {
-        let Some((key, response)) = self.entries.get_key_value(key) else {
+        let Some((key, response)) = self.stored(key) else {
             return CacheLookup::Miss(CacheMissReason::NoEntry);
         };
         if let Some(field) = response
@@ -219,12 +306,9 @@ impl HttpCache {
         if self.retired {
             return CacheStorageDecision::Rejected(CacheStorageRejection::Retired);
         }
-        if self.entries.len() >= MAX_CACHE_ENTRIES && !self.entries.contains_key(&key) {
-            return CacheStorageDecision::Rejected(CacheStorageRejection::Capacity);
-        }
         match StoredResponse::new(&key, request_headers, completion, body, times) {
             Ok(response) => {
-                self.entries.insert(key, Arc::new(response));
+                self.install(key, response);
                 CacheStorageDecision::Stored
             }
             Err(reason) => CacheStorageDecision::Rejected(reason),
@@ -247,6 +331,7 @@ struct StoredMetadata {
     last_modified: Option<SystemTime>,
     vary: Vec<VaryField>,
     size: CacheEntrySize,
+    quota_bytes: usize,
 }
 
 impl StoredResponse {
@@ -334,18 +419,23 @@ impl StoredMetadata {
             return Err(BodyTooLarge);
         }
         let vary_names = vary_names(headers)?;
-        let vary_bytes: usize = vary_names
-            .iter()
-            .flat_map(|&name| {
-                request_headers
-                    .values(name)
-                    .map(move |value| name.len() + value.trim_ascii().len() + 4)
-            })
-            .sum();
+        let mut vary_bytes = 0;
+        // Approximate heap and fixed metadata costs in addition to logical bytes.
+        let mut overhead_bytes = 256 + 48 * headers.iter().len() + 32 * vary_names.len();
+        for &name in &vary_names {
+            for value in request_headers.values(name) {
+                vary_bytes += name.len() + value.trim_ascii().len() + 4;
+                overhead_bytes += 24;
+            }
+        }
         let entry_bytes = (key.key_bytes + headers.byte_count() + body_len + vary_bytes)
             .checked_add(response_url.as_str().len())
             .filter(|&bytes| bytes <= MAX_CACHE_ENTRY_BYTES)
             .ok_or(EntryTooLarge)?;
+        let quota_bytes = entry_bytes + overhead_bytes;
+        if quota_bytes > CACHE_KEY_QUOTA.max_bytes {
+            return Err(EntryTooLarge);
+        }
         if response_url.retrieval_serialization() != key.request_url.as_str() {
             return Err(ResponseUrlMismatch);
         }
@@ -376,6 +466,7 @@ impl StoredMetadata {
                 body_bytes: body_len,
                 entry_bytes,
             },
+            quota_bytes,
         })
     }
 }

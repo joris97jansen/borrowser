@@ -225,7 +225,7 @@ impl CacheExchange {
                         let mut cache = cache.lock().expect("HTTP cache lock");
                         // A retry can fill a slot it vacated, while holding the
                         // same lock that checks capacity and installs the body.
-                        (!vacant_only || !cache.entries.contains_key(&key))
+                        (!vacant_only || cache.stored(&key).is_none())
                             .then(|| cache.store(key, request.headers(), done, body, times))
                     }
                     None => Some(CacheStorageDecision::Rejected(

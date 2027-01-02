@@ -59,9 +59,9 @@ the slot to remain empty.
 Fetch collects at most 2 MiB of decoded data for storage and submits it only
 after successful body completion. Chunk delivery and network or callback
 execution occur outside cache locks. The session cache admits up to 16 entries,
-each with the existing 2 MiB plus 32 KiB logical entry limit. At capacity, it
-can replace existing keys and declines new keys. AT9 owns longer-term quota
-and eviction policy. Session reset clears and retires the old cache before
+each with the existing 2 MiB plus 32 KiB logical entry limit.
+[AT9](at9-network-storage-quotas.md) specifies aggregate quotas and eviction
+under pressure. Session reset clears and retires the old cache before
 publishing a new namespace. An already-issued request can finish in its
 captured context while cache writes to that retired namespace are refused.
 

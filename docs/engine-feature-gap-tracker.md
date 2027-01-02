@@ -673,8 +673,7 @@ Notes:
 AT2 (#1242) introduces [session-scoped storage keys, network partitions and
 explicit time](platform/at2-storage-boundaries-and-time.md) for Browser-issued
 Fetch requests. Partitioning uses the exact top-level HTTP(S) origin. A fixed
-clock and namespace reset support deterministic tests. Expanded quotas,
-quota eviction and disk persistence remain later AT work. Schemeful
+clock and namespace reset support deterministic tests. Schemeful
 registrable-domain sites, nested context partitioning, profile
 UI and web storage APIs are still deferred.
 
@@ -697,9 +696,14 @@ AT7 (#1247) adds [bounded partitioned cookie storage](platform/at7-cookie-storag
 from eligible wire response heads, with typed attributes, deterministic expiry
 and redacted decisions. AT8 (#1248) adds [request Cookie selection](platform/at8-cookie-request-headers.md)
 with credential modes, schemeful SameSite checks, and cache bypass for attempts
-with cookies. AT9 owns selective clearing, expanded quotas and persistence
-policy. Full cookie compatibility, CHIPS, schemeful-site partitioning, exact
+with cookies. Full cookie compatibility, CHIPS, schemeful-site partitioning, exact
 SameSite provenance on reload and history, and script access remain deferred.
+
+AT9 (#1249) adds [network storage quotas, deterministic eviction and selective
+clearing](platform/at9-network-storage-quotas.md) for active profile and private
+session namespaces, including per-storage-key limits and redacted usage and
+eviction diagnostics. Independent runtimes have separate budgets. Disk
+persistence, restart recovery, and profile management UI remain deferred.
 
 AJ4 implementation candidate (#1135):
 

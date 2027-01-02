@@ -35,8 +35,9 @@ above. Unknown attributes are ignored. The parser
 preserves commas inside each field, including the comma in `Expires`.
 The jar rejects fields over 4,096 bytes and holds at most 256 live entries across
 the session. Expired entries are swept before a storage operation. An incoming
-expired cookie removes only its matching entry, even at capacity. At capacity,
-the jar can replace an existing entry and declines a new identity.
+expired cookie removes only its matching entry, even at capacity.
+[AT9](at9-network-storage-quotas.md) describes the byte, storage-key, and domain
+limits and the eviction order under pressure.
 
 An accepted field initializes last-access time from the storage clock. A
 replacement preserves the original creation time. A valid `Expires` or
@@ -47,12 +48,11 @@ classes are memory-only and are discarded on session reset or teardown.
 
 Set `BORROWSER_COOKIE_DEBUG=1` to emit request-correlated storage decisions on
 stderr. Records report eligibility skips, parse failures, policy rejections,
-new or replaced entries, immediate expiration and expired-entry counts. They
+new or replaced entries, immediate expiration, and expired and quota eviction counts. They
 omit raw fields, cookie names and values, domains, paths, and URLs.
 
 See [AT8](at8-cookie-request-headers.md) for request `Cookie` construction,
-credential modes, and SameSite request policy. AT9 owns expanded quotas, discretionary eviction, selective
-clearing, and persistence policy. This is a conservative input subset that
+credential modes, and SameSite request policy. This is a conservative input subset that
 rejects non-token names and values outside the RFC 6265 server grammar. Unicode
 Domain attribute conversion, CHIPS, schemeful-site partitioning and script or
 disk access remain deferred.

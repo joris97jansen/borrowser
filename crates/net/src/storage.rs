@@ -1,6 +1,9 @@
 //! Storage identities and time supplied by the Browser-selected session.
 
-use crate::{cookies::CookieJar, http_cache::HttpCache};
+use crate::{
+    cookies::{COOKIE_DOMAIN_LIMIT, COOKIE_KEY_QUOTA, COOKIE_PROFILE_QUOTA, CookieJar},
+    http_cache::{CACHE_KEY_QUOTA, CACHE_PROFILE_QUOTA, HttpCache},
+};
 use addressing::Origin;
 use std::fmt;
 use std::hash::{Hash, Hasher};
@@ -34,7 +37,7 @@ impl Drop for Session {
         self.current
             .get_mut()
             .unwrap_or_else(PoisonError::into_inner)
-            .retire_cookie_jar();
+            .retire();
     }
 }
 
@@ -64,7 +67,7 @@ impl StorageSession {
 
     pub fn advance_clock(&self, by: Duration) -> Result<SystemTime, ClockAdvanceError> {
         let context = self.0.current.lock().expect("storage session lock");
-        let Clock::Fixed { current, .. } = &context.0.clock else {
+        let Clock::Fixed { current, .. } = context.0.clock.as_ref() else {
             return Err(ClockAdvanceError::SystemClock);
         };
         let mut current = current.lock().expect("storage clock lock");
@@ -77,21 +80,143 @@ impl StorageSession {
     /// and clock. A fixed clock in the new namespace starts at its initial time.
     pub fn reset(&self) {
         let mut context = self.0.current.lock().expect("storage session lock");
-        context
-            .http_cache()
-            .lock()
-            .expect("HTTP cache lock")
-            .retire();
-        context.retire_cookie_jar();
+        context.retire();
         *context = StorageContext::new(
             context.boundary().profile(),
             context.boundary().mode(),
-            match &context.0.clock {
+            match context.0.clock.as_ref() {
                 Clock::System => Clock::System,
                 Clock::Fixed { initial, .. } => Clock::fixed(*initial),
             },
         );
     }
+
+    /// Clear the selected stores in this session. A key from another session
+    /// has no effect. Operations issued before a clear keep their old handles.
+    pub fn clear_network_storage(
+        &self,
+        selection: NetworkStorageSelection,
+        key: Option<&StorageKey>,
+    ) -> NetworkStorageClear {
+        let mut current = self.0.current.lock().expect("storage session lock");
+        let mut cleared = NetworkStorageClear::default();
+        if key.is_some_and(|key| key.partition().boundary() != current.boundary()) {
+            return cleared;
+        }
+        let context = Arc::make_mut(&mut current.0);
+        if matches!(
+            selection,
+            NetworkStorageSelection::All | NetworkStorageSelection::Cache
+        ) {
+            let (next, removed) = context
+                .http_cache
+                .lock()
+                .expect("HTTP cache lock")
+                .clear(key);
+            cleared.cache = removed;
+            context.http_cache = Arc::new(Mutex::new(next));
+        }
+        if matches!(
+            selection,
+            NetworkStorageSelection::All | NetworkStorageSelection::Cookies
+        ) {
+            let (next, removed) = context
+                .cookie_jar
+                .lock()
+                .expect("cookie jar lock")
+                .clear(key);
+            cleared.cookies = removed;
+            context.cookie_jar = Arc::new(Mutex::new(next));
+        }
+        cleared
+    }
+
+    /// Redacted diagnostics. An optional key filters live usage, while
+    /// eviction and clearing counters describe the current session namespace.
+    pub fn network_storage_debug_snapshot(
+        &self,
+        key: Option<&StorageKey>,
+    ) -> NetworkStorageSnapshot {
+        let current = self.0.current.lock().expect("storage session lock");
+        let cache = current.http_cache().lock().expect("HTTP cache lock");
+        let cookies = current.cookie_jar().lock().expect("cookie jar lock");
+        NetworkStorageSnapshot {
+            boundary: current.boundary().clone(),
+            scoped_usage: key.is_some(),
+            cache: cache.storage_debug(key),
+            cookies: cookies.storage_debug(key),
+            expired_cookies: cookies.expired_evictions(),
+            cache_profile_quota: CACHE_PROFILE_QUOTA,
+            cache_storage_key_quota: CACHE_KEY_QUOTA,
+            cookie_profile_quota: COOKIE_PROFILE_QUOTA,
+            cookie_storage_key_quota: COOKIE_KEY_QUOTA,
+            cookie_domain_limit: COOKIE_DOMAIN_LIMIT,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NetworkStorageSelection {
+    All,
+    Cache,
+    Cookies,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StorageUsage {
+    pub entries: usize,
+    pub bytes: usize,
+}
+
+impl StorageUsage {
+    pub(crate) fn add_entry(&mut self, bytes: usize) {
+        self.entries += 1;
+        self.bytes += bytes;
+    }
+
+    pub(crate) fn remove_entry(&mut self, bytes: usize) {
+        self.entries -= 1;
+        self.bytes -= bytes;
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StorageQuota {
+    pub max_entries: usize,
+    pub max_bytes: usize,
+}
+
+impl StorageQuota {
+    pub(crate) fn exceeded_by(self, usage: StorageUsage) -> bool {
+        usage.entries > self.max_entries || usage.bytes > self.max_bytes
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct NetworkStorageClear {
+    pub cache: StorageUsage,
+    pub cookies: StorageUsage,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct NetworkStoreDebug {
+    pub usage: StorageUsage,
+    pub quota_evictions: u64,
+    pub cleared_entries: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NetworkStorageSnapshot {
+    pub boundary: StorageBoundary,
+    pub scoped_usage: bool,
+    pub cache: NetworkStoreDebug,
+    pub cookies: NetworkStoreDebug,
+    pub expired_cookies: u64,
+    pub cache_profile_quota: StorageQuota,
+    pub cache_storage_key_quota: StorageQuota,
+    pub cookie_profile_quota: StorageQuota,
+    pub cookie_storage_key_quota: StorageQuota,
+    pub cookie_domain_limit: usize,
 }
 
 /// Issuance-bound session namespace and time source. Keys retain only the
@@ -99,20 +224,21 @@ impl StorageSession {
 #[derive(Clone)]
 pub struct StorageContext(Arc<Context>);
 
+#[derive(Clone)]
 struct Context {
     boundary: StorageBoundary,
-    clock: Clock,
+    clock: Arc<Clock>,
     http_cache: Arc<Mutex<HttpCache>>,
-    cookie_jar: Mutex<CookieJar>,
+    cookie_jar: Arc<Mutex<CookieJar>>,
 }
 
 impl StorageContext {
     fn new(profile: StorageProfileId, mode: StorageMode, clock: Clock) -> Self {
         Self(Arc::new(Context {
             boundary: StorageBoundary(Arc::new(Boundary { profile, mode })),
-            clock,
+            clock: Arc::new(clock),
             http_cache: Arc::default(),
-            cookie_jar: Mutex::default(),
+            cookie_jar: Arc::default(),
         }))
     }
 
@@ -122,7 +248,7 @@ impl StorageContext {
 
     /// Wall time for storage policy, including HTTP dates and cookie expiry.
     pub fn now(&self) -> SystemTime {
-        match &self.0.clock {
+        match self.0.clock.as_ref() {
             Clock::System => SystemTime::now(),
             Clock::Fixed { current, .. } => *current.lock().expect("storage clock lock"),
         }
@@ -136,7 +262,11 @@ impl StorageContext {
         &self.0.cookie_jar
     }
 
-    fn retire_cookie_jar(&self) {
+    fn retire(&self) {
+        self.http_cache()
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retire();
         self.cookie_jar()
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -144,7 +274,7 @@ impl StorageContext {
     }
 
     pub(crate) fn clock_kind(&self) -> &'static str {
-        match &self.0.clock {
+        match self.0.clock.as_ref() {
             Clock::System => "system",
             Clock::Fixed { .. } => "fixed",
         }
@@ -285,6 +415,10 @@ impl StorageKey {
 
     pub fn origin(&self) -> &Origin {
         &self.origin
+    }
+
+    pub(crate) fn origin_bytes(&self) -> usize {
+        self.origin.serialize().len() + self.partition.top_level_origin().serialize().len()
     }
 }
 

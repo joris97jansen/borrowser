@@ -61,8 +61,8 @@ initial instant. Previously issued requests retain the retired identity and
 clock. Their keys cannot match entries in the new namespace. Reset retires
 both the [HTTP cache](at6-fetch-cache-integration.md) and the
 [Cookie Jar](at7-cookie-storage.md), clearing entries and rejecting late writes.
-Release of the final session handle also retires the jar. Captured contexts
-can keep its retired namespace alive until issued work finishes.
+Release of the final session handle retires both stores. Captured contexts can
+keep their retired namespace alive until issued work finishes.
 
 `FetchRequest::storage_debug_snapshot` reports the captured profile, mode,
 context, structural key facts and Unix time. It omits origin host values,
@@ -72,7 +72,8 @@ observations and leaves generic request Debug independent of wall time.
 ## Follow-up scope
 
 See [AT6](at6-fetch-cache-integration.md) and [AT8](at8-cookie-request-headers.md)
-for how Fetch uses these keys for HTTP reuse and cookie credentials. Storage
-quotas, eviction and on-disk persistence follow in later AT issues. Schemeful
+for how Fetch uses these keys for HTTP reuse and cookie credentials.
+[AT9](at9-network-storage-quotas.md) covers storage quotas, eviction and selective
+clearing. On-disk persistence remains deferred. Schemeful
 registrable-domain partitioning, nested contexts, browser profile UI and web
 storage APIs remain outside AT2.
