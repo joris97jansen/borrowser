@@ -146,7 +146,7 @@
                   "role": "image",
                   "declaration": {
                     "state": "present",
-                    "value": "unsupported_property"
+                    "value": "supported"
                   },
                   "selector": {
                     "state": "present",
@@ -211,7 +211,7 @@
                   "role": "image",
                   "declaration": {
                     "state": "present",
-                    "value": "unsupported_property"
+                    "value": "supported"
                   },
                   "selector": {
                     "state": "present",

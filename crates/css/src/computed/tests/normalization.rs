@@ -169,8 +169,8 @@ fn computed_value_normalization_preserves_ad5_representative_boundaries() {
         (
             PropertyId::BackgroundColor,
             "background-color: red",
-            PropertyComputedValueKind::AbsoluteColor,
-            SpecifiedToComputedConversionRule::ColorToRgba,
+            PropertyComputedValueKind::VisualColor,
+            SpecifiedToComputedConversionRule::VisualColor,
             ComputedValue::Color((255, 0, 0, 255)),
         ),
         (
@@ -389,7 +389,13 @@ fn computed_value_normalization_matches_property_metadata_for_supported_subset()
         ),
     ];
 
-    for property in property_registry().ids() {
+    // AP2 visual value kinds are exercised by the registry-complete AD9 golden.
+    for property in property_registry().ids().filter(|property| {
+        !matches!(
+            property.metadata().computed_value,
+            PropertyComputedValueKind::Visual(_)
+        )
+    }) {
         let (_, declaration) = representative
             .iter()
             .copied()

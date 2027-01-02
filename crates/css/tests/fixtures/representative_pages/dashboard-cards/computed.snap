@@ -8,16 +8,16 @@ version: 1
 computed-document-style
 element[0]: selector-id=1 namespace=html name="html"
   background-color: rgba(0, 0, 0, 0)
-  border-bottom-color: rgba(0, 0, 0, 0)
+  border-bottom-color: currentcolor
   border-bottom-style: none
   border-bottom-width: 0px
-  border-left-color: rgba(0, 0, 0, 0)
+  border-left-color: currentcolor
   border-left-style: none
   border-left-width: 0px
-  border-right-color: rgba(0, 0, 0, 0)
+  border-right-color: currentcolor
   border-right-style: none
   border-right-width: 0px
-  border-top-color: rgba(0, 0, 0, 0)
+  border-top-color: currentcolor
   border-top-style: none
   border-top-width: 0px
   color: rgba(0, 0, 0, 255)
@@ -101,18 +101,35 @@ element[0]: selector-id=1 namespace=html name="html"
   text-underline-position: auto
   justify-items: normal
   justify-self: auto
+  background-attachment: scroll
+  background-clip: border-box
+  background-image: none
+  background-origin: padding-box
+  background-position: 0% 0%
+  background-repeat: repeat
+  background-size: auto auto
+  border-bottom-left-radius: 0px 0px
+  border-bottom-right-radius: 0px 0px
+  border-top-left-radius: 0px 0px
+  border-top-right-radius: 0px 0px
+  box-shadow: none
+  filter: none
+  opacity: 1
+  text-shadow: none
+  transform: none
+  transform-origin: 50% 50%
 element[1]: selector-id=2 namespace=html name="head"
   background-color: rgba(0, 0, 0, 0)
-  border-bottom-color: rgba(0, 0, 0, 0)
+  border-bottom-color: currentcolor
   border-bottom-style: none
   border-bottom-width: 0px
-  border-left-color: rgba(0, 0, 0, 0)
+  border-left-color: currentcolor
   border-left-style: none
   border-left-width: 0px
-  border-right-color: rgba(0, 0, 0, 0)
+  border-right-color: currentcolor
   border-right-style: none
   border-right-width: 0px
-  border-top-color: rgba(0, 0, 0, 0)
+  border-top-color: currentcolor
   border-top-style: none
   border-top-width: 0px
   color: rgba(0, 0, 0, 255)
@@ -196,18 +213,35 @@ element[1]: selector-id=2 namespace=html name="head"
   text-underline-position: auto
   justify-items: normal
   justify-self: auto
+  background-attachment: scroll
+  background-clip: border-box
+  background-image: none
+  background-origin: padding-box
+  background-position: 0% 0%
+  background-repeat: repeat
+  background-size: auto auto
+  border-bottom-left-radius: 0px 0px
+  border-bottom-right-radius: 0px 0px
+  border-top-left-radius: 0px 0px
+  border-top-right-radius: 0px 0px
+  box-shadow: none
+  filter: none
+  opacity: 1
+  text-shadow: none
+  transform: none
+  transform-origin: 50% 50%
 element[2]: selector-id=3 namespace=html name="title"
   background-color: rgba(0, 0, 0, 0)
-  border-bottom-color: rgba(0, 0, 0, 0)
+  border-bottom-color: currentcolor
   border-bottom-style: none
   border-bottom-width: 0px
-  border-left-color: rgba(0, 0, 0, 0)
+  border-left-color: currentcolor
   border-left-style: none
   border-left-width: 0px
-  border-right-color: rgba(0, 0, 0, 0)
+  border-right-color: currentcolor
   border-right-style: none
   border-right-width: 0px
-  border-top-color: rgba(0, 0, 0, 0)
+  border-top-color: currentcolor
   border-top-style: none
   border-top-width: 0px
   color: rgba(0, 0, 0, 255)
@@ -291,18 +325,35 @@ element[2]: selector-id=3 namespace=html name="title"
   text-underline-position: auto
   justify-items: normal
   justify-self: auto
+  background-attachment: scroll
+  background-clip: border-box
+  background-image: none
+  background-origin: padding-box
+  background-position: 0% 0%
+  background-repeat: repeat
+  background-size: auto auto
+  border-bottom-left-radius: 0px 0px
+  border-bottom-right-radius: 0px 0px
+  border-top-left-radius: 0px 0px
+  border-top-right-radius: 0px 0px
+  box-shadow: none
+  filter: none
+  opacity: 1
+  text-shadow: none
+  transform: none
+  transform-origin: 50% 50%
 element[3]: selector-id=4 namespace=html name="body"
   background-color: rgba(245, 247, 251, 255)
-  border-bottom-color: rgba(0, 0, 0, 0)
+  border-bottom-color: currentcolor
   border-bottom-style: none
   border-bottom-width: 0px
-  border-left-color: rgba(0, 0, 0, 0)
+  border-left-color: currentcolor
   border-left-style: none
   border-left-width: 0px
-  border-right-color: rgba(0, 0, 0, 0)
+  border-right-color: currentcolor
   border-right-style: none
   border-right-width: 0px
-  border-top-color: rgba(0, 0, 0, 0)
+  border-top-color: currentcolor
   border-top-style: none
   border-top-width: 0px
   color: rgba(34, 34, 34, 255)
@@ -386,18 +437,35 @@ element[3]: selector-id=4 namespace=html name="body"
   text-underline-position: auto
   justify-items: normal
   justify-self: auto
+  background-attachment: scroll
+  background-clip: border-box
+  background-image: none
+  background-origin: padding-box
+  background-position: 0% 0%
+  background-repeat: repeat
+  background-size: auto auto
+  border-bottom-left-radius: 0px 0px
+  border-bottom-right-radius: 0px 0px
+  border-top-left-radius: 0px 0px
+  border-top-right-radius: 0px 0px
+  box-shadow: none
+  filter: none
+  opacity: 1
+  text-shadow: none
+  transform: none
+  transform-origin: 50% 50%
 element[4]: selector-id=5 namespace=html name="main"
   background-color: rgba(245, 247, 251, 255)
-  border-bottom-color: rgba(0, 0, 0, 0)
+  border-bottom-color: currentcolor
   border-bottom-style: none
   border-bottom-width: 0px
-  border-left-color: rgba(0, 0, 0, 0)
+  border-left-color: currentcolor
   border-left-style: none
   border-left-width: 0px
-  border-right-color: rgba(0, 0, 0, 0)
+  border-right-color: currentcolor
   border-right-style: none
   border-right-width: 0px
-  border-top-color: rgba(0, 0, 0, 0)
+  border-top-color: currentcolor
   border-top-style: none
   border-top-width: 0px
   color: rgba(34, 34, 34, 255)
@@ -481,18 +549,35 @@ element[4]: selector-id=5 namespace=html name="main"
   text-underline-position: auto
   justify-items: normal
   justify-self: auto
+  background-attachment: scroll
+  background-clip: border-box
+  background-image: none
+  background-origin: padding-box
+  background-position: 0% 0%
+  background-repeat: repeat
+  background-size: auto auto
+  border-bottom-left-radius: 0px 0px
+  border-bottom-right-radius: 0px 0px
+  border-top-left-radius: 0px 0px
+  border-top-right-radius: 0px 0px
+  box-shadow: none
+  filter: none
+  opacity: 1
+  text-shadow: none
+  transform: none
+  transform-origin: 50% 50%
 element[5]: selector-id=6 namespace=html name="section"
   background-color: rgba(255, 255, 255, 255)
-  border-bottom-color: rgba(0, 0, 0, 0)
+  border-bottom-color: currentcolor
   border-bottom-style: none
   border-bottom-width: 0px
-  border-left-color: rgba(0, 0, 0, 0)
+  border-left-color: currentcolor
   border-left-style: none
   border-left-width: 0px
-  border-right-color: rgba(0, 0, 0, 0)
+  border-right-color: currentcolor
   border-right-style: none
   border-right-width: 0px
-  border-top-color: rgba(0, 0, 0, 0)
+  border-top-color: currentcolor
   border-top-style: none
   border-top-width: 0px
   color: rgba(51, 51, 51, 255)
@@ -576,18 +661,35 @@ element[5]: selector-id=6 namespace=html name="section"
   text-underline-position: auto
   justify-items: normal
   justify-self: auto
+  background-attachment: scroll
+  background-clip: border-box
+  background-image: none
+  background-origin: padding-box
+  background-position: 0% 0%
+  background-repeat: repeat
+  background-size: auto auto
+  border-bottom-left-radius: 0px 0px
+  border-bottom-right-radius: 0px 0px
+  border-top-left-radius: 0px 0px
+  border-top-right-radius: 0px 0px
+  box-shadow: none
+  filter: none
+  opacity: 1
+  text-shadow: none
+  transform: none
+  transform-origin: 50% 50%
 element[6]: selector-id=7 namespace=html name="h2"
   background-color: rgba(0, 0, 0, 0)
-  border-bottom-color: rgba(0, 0, 0, 0)
+  border-bottom-color: currentcolor
   border-bottom-style: none
   border-bottom-width: 0px
-  border-left-color: rgba(0, 0, 0, 0)
+  border-left-color: currentcolor
   border-left-style: none
   border-left-width: 0px
-  border-right-color: rgba(0, 0, 0, 0)
+  border-right-color: currentcolor
   border-right-style: none
   border-right-width: 0px
-  border-top-color: rgba(0, 0, 0, 0)
+  border-top-color: currentcolor
   border-top-style: none
   border-top-width: 0px
   color: rgba(85, 85, 85, 255)
@@ -671,18 +773,35 @@ element[6]: selector-id=7 namespace=html name="h2"
   text-underline-position: auto
   justify-items: normal
   justify-self: auto
+  background-attachment: scroll
+  background-clip: border-box
+  background-image: none
+  background-origin: padding-box
+  background-position: 0% 0%
+  background-repeat: repeat
+  background-size: auto auto
+  border-bottom-left-radius: 0px 0px
+  border-bottom-right-radius: 0px 0px
+  border-top-left-radius: 0px 0px
+  border-top-right-radius: 0px 0px
+  box-shadow: none
+  filter: none
+  opacity: 1
+  text-shadow: none
+  transform: none
+  transform-origin: 50% 50%
 element[7]: selector-id=8 namespace=html name="p"
   background-color: rgba(0, 0, 0, 0)
-  border-bottom-color: rgba(0, 0, 0, 0)
+  border-bottom-color: currentcolor
   border-bottom-style: none
   border-bottom-width: 0px
-  border-left-color: rgba(0, 0, 0, 0)
+  border-left-color: currentcolor
   border-left-style: none
   border-left-width: 0px
-  border-right-color: rgba(0, 0, 0, 0)
+  border-right-color: currentcolor
   border-right-style: none
   border-right-width: 0px
-  border-top-color: rgba(0, 0, 0, 0)
+  border-top-color: currentcolor
   border-top-style: none
   border-top-width: 0px
   color: rgba(0, 128, 0, 255)
@@ -766,18 +885,35 @@ element[7]: selector-id=8 namespace=html name="p"
   text-underline-position: auto
   justify-items: normal
   justify-self: auto
+  background-attachment: scroll
+  background-clip: border-box
+  background-image: none
+  background-origin: padding-box
+  background-position: 0% 0%
+  background-repeat: repeat
+  background-size: auto auto
+  border-bottom-left-radius: 0px 0px
+  border-bottom-right-radius: 0px 0px
+  border-top-left-radius: 0px 0px
+  border-top-right-radius: 0px 0px
+  box-shadow: none
+  filter: none
+  opacity: 1
+  text-shadow: none
+  transform: none
+  transform-origin: 50% 50%
 element[8]: selector-id=9 namespace=html name="section"
   background-color: rgba(255, 255, 255, 255)
-  border-bottom-color: rgba(0, 0, 0, 0)
+  border-bottom-color: currentcolor
   border-bottom-style: none
   border-bottom-width: 0px
-  border-left-color: rgba(0, 0, 0, 0)
+  border-left-color: currentcolor
   border-left-style: none
   border-left-width: 0px
-  border-right-color: rgba(0, 0, 0, 0)
+  border-right-color: currentcolor
   border-right-style: none
   border-right-width: 0px
-  border-top-color: rgba(0, 0, 0, 0)
+  border-top-color: currentcolor
   border-top-style: none
   border-top-width: 0px
   color: rgba(51, 51, 51, 255)
@@ -861,18 +997,35 @@ element[8]: selector-id=9 namespace=html name="section"
   text-underline-position: auto
   justify-items: normal
   justify-self: auto
+  background-attachment: scroll
+  background-clip: border-box
+  background-image: none
+  background-origin: padding-box
+  background-position: 0% 0%
+  background-repeat: repeat
+  background-size: auto auto
+  border-bottom-left-radius: 0px 0px
+  border-bottom-right-radius: 0px 0px
+  border-top-left-radius: 0px 0px
+  border-top-right-radius: 0px 0px
+  box-shadow: none
+  filter: none
+  opacity: 1
+  text-shadow: none
+  transform: none
+  transform-origin: 50% 50%
 element[9]: selector-id=10 namespace=html name="h2"
   background-color: rgba(0, 0, 0, 0)
-  border-bottom-color: rgba(0, 0, 0, 0)
+  border-bottom-color: currentcolor
   border-bottom-style: none
   border-bottom-width: 0px
-  border-left-color: rgba(0, 0, 0, 0)
+  border-left-color: currentcolor
   border-left-style: none
   border-left-width: 0px
-  border-right-color: rgba(0, 0, 0, 0)
+  border-right-color: currentcolor
   border-right-style: none
   border-right-width: 0px
-  border-top-color: rgba(0, 0, 0, 0)
+  border-top-color: currentcolor
   border-top-style: none
   border-top-width: 0px
   color: rgba(85, 85, 85, 255)
@@ -956,18 +1109,35 @@ element[9]: selector-id=10 namespace=html name="h2"
   text-underline-position: auto
   justify-items: normal
   justify-self: auto
+  background-attachment: scroll
+  background-clip: border-box
+  background-image: none
+  background-origin: padding-box
+  background-position: 0% 0%
+  background-repeat: repeat
+  background-size: auto auto
+  border-bottom-left-radius: 0px 0px
+  border-bottom-right-radius: 0px 0px
+  border-top-left-radius: 0px 0px
+  border-top-right-radius: 0px 0px
+  box-shadow: none
+  filter: none
+  opacity: 1
+  text-shadow: none
+  transform: none
+  transform-origin: 50% 50%
 element[10]: selector-id=11 namespace=html name="p"
   background-color: rgba(0, 0, 0, 0)
-  border-bottom-color: rgba(0, 0, 0, 0)
+  border-bottom-color: currentcolor
   border-bottom-style: none
   border-bottom-width: 0px
-  border-left-color: rgba(0, 0, 0, 0)
+  border-left-color: currentcolor
   border-left-style: none
   border-left-width: 0px
-  border-right-color: rgba(0, 0, 0, 0)
+  border-right-color: currentcolor
   border-right-style: none
   border-right-width: 0px
-  border-top-color: rgba(0, 0, 0, 0)
+  border-top-color: currentcolor
   border-top-style: none
   border-top-width: 0px
   color: rgba(0, 128, 0, 255)
@@ -1051,18 +1221,35 @@ element[10]: selector-id=11 namespace=html name="p"
   text-underline-position: auto
   justify-items: normal
   justify-self: auto
+  background-attachment: scroll
+  background-clip: border-box
+  background-image: none
+  background-origin: padding-box
+  background-position: 0% 0%
+  background-repeat: repeat
+  background-size: auto auto
+  border-bottom-left-radius: 0px 0px
+  border-bottom-right-radius: 0px 0px
+  border-top-left-radius: 0px 0px
+  border-top-right-radius: 0px 0px
+  box-shadow: none
+  filter: none
+  opacity: 1
+  text-shadow: none
+  transform: none
+  transform-origin: 50% 50%
 element[11]: selector-id=12 namespace=html name="section"
   background-color: rgba(255, 255, 238, 255)
-  border-bottom-color: rgba(0, 0, 0, 0)
+  border-bottom-color: currentcolor
   border-bottom-style: none
   border-bottom-width: 0px
-  border-left-color: rgba(0, 0, 0, 0)
+  border-left-color: currentcolor
   border-left-style: none
   border-left-width: 0px
-  border-right-color: rgba(0, 0, 0, 0)
+  border-right-color: currentcolor
   border-right-style: none
   border-right-width: 0px
-  border-top-color: rgba(0, 0, 0, 0)
+  border-top-color: currentcolor
   border-top-style: none
   border-top-width: 0px
   color: rgba(128, 0, 0, 255)
@@ -1146,18 +1333,35 @@ element[11]: selector-id=12 namespace=html name="section"
   text-underline-position: auto
   justify-items: normal
   justify-self: auto
+  background-attachment: scroll
+  background-clip: border-box
+  background-image: none
+  background-origin: padding-box
+  background-position: 0% 0%
+  background-repeat: repeat
+  background-size: auto auto
+  border-bottom-left-radius: 0px 0px
+  border-bottom-right-radius: 0px 0px
+  border-top-left-radius: 0px 0px
+  border-top-right-radius: 0px 0px
+  box-shadow: none
+  filter: none
+  opacity: 1
+  text-shadow: none
+  transform: none
+  transform-origin: 50% 50%
 element[12]: selector-id=13 namespace=html name="h2"
   background-color: rgba(0, 0, 0, 0)
-  border-bottom-color: rgba(0, 0, 0, 0)
+  border-bottom-color: currentcolor
   border-bottom-style: none
   border-bottom-width: 0px
-  border-left-color: rgba(0, 0, 0, 0)
+  border-left-color: currentcolor
   border-left-style: none
   border-left-width: 0px
-  border-right-color: rgba(0, 0, 0, 0)
+  border-right-color: currentcolor
   border-right-style: none
   border-right-width: 0px
-  border-top-color: rgba(0, 0, 0, 0)
+  border-top-color: currentcolor
   border-top-style: none
   border-top-width: 0px
   color: rgba(85, 85, 85, 255)
@@ -1241,18 +1445,35 @@ element[12]: selector-id=13 namespace=html name="h2"
   text-underline-position: auto
   justify-items: normal
   justify-self: auto
+  background-attachment: scroll
+  background-clip: border-box
+  background-image: none
+  background-origin: padding-box
+  background-position: 0% 0%
+  background-repeat: repeat
+  background-size: auto auto
+  border-bottom-left-radius: 0px 0px
+  border-bottom-right-radius: 0px 0px
+  border-top-left-radius: 0px 0px
+  border-top-right-radius: 0px 0px
+  box-shadow: none
+  filter: none
+  opacity: 1
+  text-shadow: none
+  transform: none
+  transform-origin: 50% 50%
 element[13]: selector-id=14 namespace=html name="p"
   background-color: rgba(0, 0, 0, 0)
-  border-bottom-color: rgba(0, 0, 0, 0)
+  border-bottom-color: currentcolor
   border-bottom-style: none
   border-bottom-width: 0px
-  border-left-color: rgba(0, 0, 0, 0)
+  border-left-color: currentcolor
   border-left-style: none
   border-left-width: 0px
-  border-right-color: rgba(0, 0, 0, 0)
+  border-right-color: currentcolor
   border-right-style: none
   border-right-width: 0px
-  border-top-color: rgba(0, 0, 0, 0)
+  border-top-color: currentcolor
   border-top-style: none
   border-top-width: 0px
   color: rgba(17, 17, 17, 255)
@@ -1336,18 +1557,35 @@ element[13]: selector-id=14 namespace=html name="p"
   text-underline-position: auto
   justify-items: normal
   justify-self: auto
+  background-attachment: scroll
+  background-clip: border-box
+  background-image: none
+  background-origin: padding-box
+  background-position: 0% 0%
+  background-repeat: repeat
+  background-size: auto auto
+  border-bottom-left-radius: 0px 0px
+  border-bottom-right-radius: 0px 0px
+  border-top-left-radius: 0px 0px
+  border-top-right-radius: 0px 0px
+  box-shadow: none
+  filter: none
+  opacity: 1
+  text-shadow: none
+  transform: none
+  transform-origin: 50% 50%
 element[14]: selector-id=15 namespace=html name="section"
   background-color: rgba(255, 255, 255, 255)
-  border-bottom-color: rgba(0, 0, 0, 0)
+  border-bottom-color: currentcolor
   border-bottom-style: none
   border-bottom-width: 0px
-  border-left-color: rgba(0, 0, 0, 0)
+  border-left-color: currentcolor
   border-left-style: none
   border-left-width: 0px
-  border-right-color: rgba(0, 0, 0, 0)
+  border-right-color: currentcolor
   border-right-style: none
   border-right-width: 0px
-  border-top-color: rgba(0, 0, 0, 0)
+  border-top-color: currentcolor
   border-top-style: none
   border-top-width: 0px
   color: rgba(34, 34, 34, 255)
@@ -1431,18 +1669,35 @@ element[14]: selector-id=15 namespace=html name="section"
   text-underline-position: auto
   justify-items: normal
   justify-self: auto
+  background-attachment: scroll
+  background-clip: border-box
+  background-image: none
+  background-origin: padding-box
+  background-position: 0% 0%
+  background-repeat: repeat
+  background-size: auto auto
+  border-bottom-left-radius: 0px 0px
+  border-bottom-right-radius: 0px 0px
+  border-top-left-radius: 0px 0px
+  border-top-right-radius: 0px 0px
+  box-shadow: none
+  filter: none
+  opacity: 1
+  text-shadow: none
+  transform: none
+  transform-origin: 50% 50%
 element[15]: selector-id=16 namespace=html name="h2"
   background-color: rgba(0, 0, 0, 0)
-  border-bottom-color: rgba(0, 0, 0, 0)
+  border-bottom-color: currentcolor
   border-bottom-style: none
   border-bottom-width: 0px
-  border-left-color: rgba(0, 0, 0, 0)
+  border-left-color: currentcolor
   border-left-style: none
   border-left-width: 0px
-  border-right-color: rgba(0, 0, 0, 0)
+  border-right-color: currentcolor
   border-right-style: none
   border-right-width: 0px
-  border-top-color: rgba(0, 0, 0, 0)
+  border-top-color: currentcolor
   border-top-style: none
   border-top-width: 0px
   color: rgba(34, 34, 34, 255)
@@ -1526,18 +1781,35 @@ element[15]: selector-id=16 namespace=html name="h2"
   text-underline-position: auto
   justify-items: normal
   justify-self: auto
+  background-attachment: scroll
+  background-clip: border-box
+  background-image: none
+  background-origin: padding-box
+  background-position: 0% 0%
+  background-repeat: repeat
+  background-size: auto auto
+  border-bottom-left-radius: 0px 0px
+  border-bottom-right-radius: 0px 0px
+  border-top-left-radius: 0px 0px
+  border-top-right-radius: 0px 0px
+  box-shadow: none
+  filter: none
+  opacity: 1
+  text-shadow: none
+  transform: none
+  transform-origin: 50% 50%
 element[16]: selector-id=17 namespace=html name="ul"
   background-color: rgba(0, 0, 0, 0)
-  border-bottom-color: rgba(0, 0, 0, 0)
+  border-bottom-color: currentcolor
   border-bottom-style: none
   border-bottom-width: 0px
-  border-left-color: rgba(0, 0, 0, 0)
+  border-left-color: currentcolor
   border-left-style: none
   border-left-width: 0px
-  border-right-color: rgba(0, 0, 0, 0)
+  border-right-color: currentcolor
   border-right-style: none
   border-right-width: 0px
-  border-top-color: rgba(0, 0, 0, 0)
+  border-top-color: currentcolor
   border-top-style: none
   border-top-width: 0px
   color: rgba(34, 34, 34, 255)
@@ -1621,18 +1893,35 @@ element[16]: selector-id=17 namespace=html name="ul"
   text-underline-position: auto
   justify-items: normal
   justify-self: auto
+  background-attachment: scroll
+  background-clip: border-box
+  background-image: none
+  background-origin: padding-box
+  background-position: 0% 0%
+  background-repeat: repeat
+  background-size: auto auto
+  border-bottom-left-radius: 0px 0px
+  border-bottom-right-radius: 0px 0px
+  border-top-left-radius: 0px 0px
+  border-top-right-radius: 0px 0px
+  box-shadow: none
+  filter: none
+  opacity: 1
+  text-shadow: none
+  transform: none
+  transform-origin: 50% 50%
 element[17]: selector-id=18 namespace=html name="li"
   background-color: rgba(0, 0, 0, 0)
-  border-bottom-color: rgba(0, 0, 0, 0)
+  border-bottom-color: currentcolor
   border-bottom-style: none
   border-bottom-width: 0px
-  border-left-color: rgba(0, 0, 0, 0)
+  border-left-color: currentcolor
   border-left-style: none
   border-left-width: 0px
-  border-right-color: rgba(0, 0, 0, 0)
+  border-right-color: currentcolor
   border-right-style: none
   border-right-width: 0px
-  border-top-color: rgba(0, 0, 0, 0)
+  border-top-color: currentcolor
   border-top-style: none
   border-top-width: 0px
   color: rgba(51, 51, 51, 255)
@@ -1716,18 +2005,35 @@ element[17]: selector-id=18 namespace=html name="li"
   text-underline-position: auto
   justify-items: normal
   justify-self: auto
+  background-attachment: scroll
+  background-clip: border-box
+  background-image: none
+  background-origin: padding-box
+  background-position: 0% 0%
+  background-repeat: repeat
+  background-size: auto auto
+  border-bottom-left-radius: 0px 0px
+  border-bottom-right-radius: 0px 0px
+  border-top-left-radius: 0px 0px
+  border-top-right-radius: 0px 0px
+  box-shadow: none
+  filter: none
+  opacity: 1
+  text-shadow: none
+  transform: none
+  transform-origin: 50% 50%
 element[18]: selector-id=19 namespace=html name="li"
   background-color: rgba(0, 0, 0, 0)
-  border-bottom-color: rgba(0, 0, 0, 0)
+  border-bottom-color: currentcolor
   border-bottom-style: none
   border-bottom-width: 0px
-  border-left-color: rgba(0, 0, 0, 0)
+  border-left-color: currentcolor
   border-left-style: none
   border-left-width: 0px
-  border-right-color: rgba(0, 0, 0, 0)
+  border-right-color: currentcolor
   border-right-style: none
   border-right-width: 0px
-  border-top-color: rgba(0, 0, 0, 0)
+  border-top-color: currentcolor
   border-top-style: none
   border-top-width: 0px
   color: rgba(128, 128, 128, 255)
@@ -1811,4 +2117,21 @@ element[18]: selector-id=19 namespace=html name="li"
   text-underline-position: auto
   justify-items: normal
   justify-self: auto
+  background-attachment: scroll
+  background-clip: border-box
+  background-image: none
+  background-origin: padding-box
+  background-position: 0% 0%
+  background-repeat: repeat
+  background-size: auto auto
+  border-bottom-left-radius: 0px 0px
+  border-bottom-right-radius: 0px 0px
+  border-top-left-radius: 0px 0px
+  border-top-right-radius: 0px 0px
+  box-shadow: none
+  filter: none
+  opacity: 1
+  text-shadow: none
+  transform: none
+  transform-origin: 50% 50%
 

@@ -72,6 +72,39 @@ fn synthesized_value_for_property(
     valid_bias: bool,
 ) -> String {
     match property.metadata().specified_value {
+        PropertySpecifiedValueKind::Visual(kind) => {
+            use crate::values::visual::VisualValueKind as K;
+            if !valid_bias {
+                return cursor
+                    .choose_str(&["@", "none,", "var(--value)", "initial initial"])
+                    .into();
+            }
+            match kind {
+                K::BackgroundImage => "linear-gradient(to right, red, blue), url(photo.png)",
+                K::BackgroundRepeat => "round space, repeat-x",
+                K::BackgroundPosition => "top right, 30% 4px",
+                K::BackgroundSize => "cover, auto 50%",
+                K::BackgroundOrigin | K::BackgroundClip => "padding-box, content-box",
+                K::BackgroundAttachment => "fixed, scroll",
+                K::CornerRadius => "25% 5px",
+                K::BoxShadow => "inset 1px 2px 3px -4px red",
+                K::TextShadow => "1px 2px 3px currentcolor",
+                K::Opacity => "25%",
+                K::Transform => "translate(25%, -2px) rotate(45deg)",
+                K::TransformOrigin => "bottom left",
+                K::Filter => "blur(1px) grayscale(50%)",
+            }
+            .into()
+        }
+        PropertySpecifiedValueKind::BorderWidth => {
+            if valid_bias {
+                cursor
+                    .choose_str(&["thin", "medium", "thick", "2px"])
+                    .into()
+            } else {
+                cursor.choose_str(&["-1px", "2%", "slender"]).into()
+            }
+        }
         PropertySpecifiedValueKind::AdvancedLayout(kind) => {
             use crate::values::AdvancedLayoutValueKind as K;
             if !valid_bias {
@@ -115,16 +148,20 @@ fn synthesized_value_for_property(
 
         PropertySpecifiedValueKind::BorderStyleKeyword => {
             if valid_bias {
-                cursor.choose_str(&["none", "solid"]).to_string()
+                cursor
+                    .choose_str(&["none", "solid", "dashed", "hidden"])
+                    .to_string()
             } else {
                 cursor
-                    .choose_str(&["dashed", "dotted", "double", "bogus"])
+                    .choose_str(&["auto", "solid none", "5px", "bogus"])
                     .to_string()
             }
         }
         PropertySpecifiedValueKind::OutlineStyleKeyword => {
             if valid_bias {
-                cursor.choose_str(&["none", "solid"]).to_string()
+                cursor
+                    .choose_str(&["none", "solid", "dashed", "hidden"])
+                    .to_string()
             } else {
                 cursor
                     .choose_str(&["auto", "dashed", "dotted", "double", "bogus"])

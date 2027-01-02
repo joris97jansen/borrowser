@@ -1,4 +1,5 @@
 mod advanced_layout;
+mod visual;
 
 use crate::{
     model::{DeclarationValue, ValueComponent, ValueText, ValueToken},
@@ -142,6 +143,16 @@ pub fn expand_shorthand_declaration(
         ShorthandId::PageBreakAfter
         | ShorthandId::PageBreakBefore
         | ShorthandId::PageBreakInside => expand_page_break_alias(shorthand, value),
+        ShorthandId::Background
+        | ShorthandId::Border
+        | ShorthandId::BorderBottom
+        | ShorthandId::BorderLeft
+        | ShorthandId::BorderRight
+        | ShorthandId::BorderTop
+        | ShorthandId::BorderWidth
+        | ShorthandId::BorderStyle
+        | ShorthandId::BorderColor
+        | ShorthandId::BorderRadius => visual::expand(shorthand, value),
         _ => advanced_layout::expand(shorthand, value),
     }
 }

@@ -1,18 +1,18 @@
 version: 1
 property-value-boundaries
-properties: 94
+properties: 111
 property[0]: BackgroundColor (background-color)
   specified-value: color
-  computed-value: absolute-color
+  computed-value: computed-visual-color
   inheritance: not-inherited
   initial: transparent
-  conversion: color-to-rgba
+  conversion: normalize-color-preserve-currentcolor
 property[1]: BorderBottomColor (border-bottom-color)
   specified-value: color
-  computed-value: absolute-color
+  computed-value: computed-visual-color
   inheritance: not-inherited
-  initial: transparent
-  conversion: color-to-rgba
+  initial: currentcolor
+  conversion: normalize-color-preserve-currentcolor
 property[2]: BorderBottomStyle (border-bottom-style)
   specified-value: border-style-keyword
   computed-value: border-style-keyword
@@ -20,17 +20,17 @@ property[2]: BorderBottomStyle (border-bottom-style)
   initial: none
   conversion: keyword-to-computed-enum
 property[3]: BorderBottomWidth (border-bottom-width)
-  specified-value: length
+  specified-value: line-width
   computed-value: absolute-length
   inheritance: not-inherited
-  initial: 0px
-  conversion: length-to-css-px
+  initial: medium
+  conversion: normalize-line-width
 property[4]: BorderLeftColor (border-left-color)
   specified-value: color
-  computed-value: absolute-color
+  computed-value: computed-visual-color
   inheritance: not-inherited
-  initial: transparent
-  conversion: color-to-rgba
+  initial: currentcolor
+  conversion: normalize-color-preserve-currentcolor
 property[5]: BorderLeftStyle (border-left-style)
   specified-value: border-style-keyword
   computed-value: border-style-keyword
@@ -38,17 +38,17 @@ property[5]: BorderLeftStyle (border-left-style)
   initial: none
   conversion: keyword-to-computed-enum
 property[6]: BorderLeftWidth (border-left-width)
-  specified-value: length
+  specified-value: line-width
   computed-value: absolute-length
   inheritance: not-inherited
-  initial: 0px
-  conversion: length-to-css-px
+  initial: medium
+  conversion: normalize-line-width
 property[7]: BorderRightColor (border-right-color)
   specified-value: color
-  computed-value: absolute-color
+  computed-value: computed-visual-color
   inheritance: not-inherited
-  initial: transparent
-  conversion: color-to-rgba
+  initial: currentcolor
+  conversion: normalize-color-preserve-currentcolor
 property[8]: BorderRightStyle (border-right-style)
   specified-value: border-style-keyword
   computed-value: border-style-keyword
@@ -56,17 +56,17 @@ property[8]: BorderRightStyle (border-right-style)
   initial: none
   conversion: keyword-to-computed-enum
 property[9]: BorderRightWidth (border-right-width)
-  specified-value: length
+  specified-value: line-width
   computed-value: absolute-length
   inheritance: not-inherited
-  initial: 0px
-  conversion: length-to-css-px
+  initial: medium
+  conversion: normalize-line-width
 property[10]: BorderTopColor (border-top-color)
   specified-value: color
-  computed-value: absolute-color
+  computed-value: computed-visual-color
   inheritance: not-inherited
-  initial: transparent
-  conversion: color-to-rgba
+  initial: currentcolor
+  conversion: normalize-color-preserve-currentcolor
 property[11]: BorderTopStyle (border-top-style)
   specified-value: border-style-keyword
   computed-value: border-style-keyword
@@ -74,11 +74,11 @@ property[11]: BorderTopStyle (border-top-style)
   initial: none
   conversion: keyword-to-computed-enum
 property[12]: BorderTopWidth (border-top-width)
-  specified-value: length
+  specified-value: line-width
   computed-value: absolute-length
   inheritance: not-inherited
-  initial: 0px
-  conversion: length-to-css-px
+  initial: medium
+  conversion: normalize-line-width
 property[13]: Color (color)
   specified-value: color
   computed-value: absolute-color
@@ -147,10 +147,10 @@ property[23]: Overflow (overflow)
   conversion: keyword-to-computed-enum
 property[24]: OutlineColor (outline-color)
   specified-value: color
-  computed-value: absolute-color
+  computed-value: computed-visual-color
   inheritance: not-inherited
   initial: transparent
-  conversion: color-to-rgba
+  conversion: normalize-color-preserve-currentcolor
 property[25]: OutlineStyle (outline-style)
   specified-value: outline-style-keyword
   computed-value: outline-style-keyword
@@ -565,3 +565,105 @@ property[93]: JustifySelf (justify-self)
   inheritance: not-inherited
   initial: auto
   conversion: normalize-advanced-layout-components
+property[94]: BackgroundAttachment (background-attachment)
+  specified-value: background-attachment-list
+  computed-value: background-attachment-list
+  inheritance: not-inherited
+  initial: scroll
+  conversion: normalize-visual-components
+property[95]: BackgroundClip (background-clip)
+  specified-value: background-clip-list
+  computed-value: background-clip-list
+  inheritance: not-inherited
+  initial: border-box
+  conversion: normalize-visual-components
+property[96]: BackgroundImage (background-image)
+  specified-value: background-image-list
+  computed-value: background-image-list
+  inheritance: not-inherited
+  initial: none
+  conversion: normalize-visual-components
+property[97]: BackgroundOrigin (background-origin)
+  specified-value: background-origin-list
+  computed-value: background-origin-list
+  inheritance: not-inherited
+  initial: padding-box
+  conversion: normalize-visual-components
+property[98]: BackgroundPosition (background-position)
+  specified-value: background-position-list
+  computed-value: background-position-list
+  inheritance: not-inherited
+  initial: 0% 0%
+  conversion: normalize-visual-components
+property[99]: BackgroundRepeat (background-repeat)
+  specified-value: background-repeat-list
+  computed-value: background-repeat-list
+  inheritance: not-inherited
+  initial: repeat
+  conversion: normalize-visual-components
+property[100]: BackgroundSize (background-size)
+  specified-value: background-size-list
+  computed-value: background-size-list
+  inheritance: not-inherited
+  initial: auto auto
+  conversion: normalize-visual-components
+property[101]: BorderBottomLeftRadius (border-bottom-left-radius)
+  specified-value: corner-radius
+  computed-value: corner-radius
+  inheritance: not-inherited
+  initial: 0
+  conversion: normalize-visual-components
+property[102]: BorderBottomRightRadius (border-bottom-right-radius)
+  specified-value: corner-radius
+  computed-value: corner-radius
+  inheritance: not-inherited
+  initial: 0
+  conversion: normalize-visual-components
+property[103]: BorderTopLeftRadius (border-top-left-radius)
+  specified-value: corner-radius
+  computed-value: corner-radius
+  inheritance: not-inherited
+  initial: 0
+  conversion: normalize-visual-components
+property[104]: BorderTopRightRadius (border-top-right-radius)
+  specified-value: corner-radius
+  computed-value: corner-radius
+  inheritance: not-inherited
+  initial: 0
+  conversion: normalize-visual-components
+property[105]: BoxShadow (box-shadow)
+  specified-value: box-shadow-list
+  computed-value: box-shadow-list
+  inheritance: not-inherited
+  initial: none
+  conversion: normalize-visual-components
+property[106]: Filter (filter)
+  specified-value: filter-list
+  computed-value: filter-list
+  inheritance: not-inherited
+  initial: none
+  conversion: normalize-visual-components
+property[107]: Opacity (opacity)
+  specified-value: opacity
+  computed-value: opacity
+  inheritance: not-inherited
+  initial: 1
+  conversion: normalize-visual-components
+property[108]: TextShadow (text-shadow)
+  specified-value: text-shadow-list
+  computed-value: text-shadow-list
+  inheritance: inherited
+  initial: none
+  conversion: normalize-visual-components
+property[109]: Transform (transform)
+  specified-value: transform-list
+  computed-value: transform-list
+  inheritance: not-inherited
+  initial: none
+  conversion: normalize-visual-components
+property[110]: TransformOrigin (transform-origin)
+  specified-value: transform-origin
+  computed-value: transform-origin
+  inheritance: not-inherited
+  initial: 50% 50%
+  conversion: normalize-visual-components

@@ -1,5 +1,5 @@
 use super::registry::property_registry;
-use crate::values::{AdvancedLayoutInitial, AdvancedLayoutValueKind};
+use crate::values::{AdvancedLayoutInitial, AdvancedLayoutValueKind, visual::VisualValueKind};
 
 /// Engine-owned identifier for one supported CSS property.
 ///
@@ -101,10 +101,27 @@ pub enum PropertyId {
     TextUnderlinePosition,
     JustifyItems,
     JustifySelf,
+    BackgroundAttachment,
+    BackgroundClip,
+    BackgroundImage,
+    BackgroundOrigin,
+    BackgroundPosition,
+    BackgroundRepeat,
+    BackgroundSize,
+    BorderBottomLeftRadius,
+    BorderBottomRightRadius,
+    BorderTopLeftRadius,
+    BorderTopRightRadius,
+    BoxShadow,
+    Filter,
+    Opacity,
+    TextShadow,
+    Transform,
+    TransformOrigin,
 }
 
 impl PropertyId {
-    pub const ALL: [Self; 94] = [
+    pub const ALL: [Self; 111] = [
         Self::BackgroundColor,
         Self::BorderBottomColor,
         Self::BorderBottomStyle,
@@ -199,6 +216,23 @@ impl PropertyId {
         Self::TextUnderlinePosition,
         Self::JustifyItems,
         Self::JustifySelf,
+        Self::BackgroundAttachment,
+        Self::BackgroundClip,
+        Self::BackgroundImage,
+        Self::BackgroundOrigin,
+        Self::BackgroundPosition,
+        Self::BackgroundRepeat,
+        Self::BackgroundSize,
+        Self::BorderBottomLeftRadius,
+        Self::BorderBottomRightRadius,
+        Self::BorderTopLeftRadius,
+        Self::BorderTopRightRadius,
+        Self::BoxShadow,
+        Self::Filter,
+        Self::Opacity,
+        Self::TextShadow,
+        Self::Transform,
+        Self::TransformOrigin,
     ];
 
     pub const fn as_index(self) -> usize {
@@ -297,6 +331,23 @@ impl PropertyId {
             Self::TextUnderlinePosition => 91,
             Self::JustifyItems => 92,
             Self::JustifySelf => 93,
+            Self::BackgroundAttachment => 94,
+            Self::BackgroundClip => 95,
+            Self::BackgroundImage => 96,
+            Self::BackgroundOrigin => 97,
+            Self::BackgroundPosition => 98,
+            Self::BackgroundRepeat => 99,
+            Self::BackgroundSize => 100,
+            Self::BorderBottomLeftRadius => 101,
+            Self::BorderBottomRightRadius => 102,
+            Self::BorderTopLeftRadius => 103,
+            Self::BorderTopRightRadius => 104,
+            Self::BoxShadow => 105,
+            Self::Filter => 106,
+            Self::Opacity => 107,
+            Self::TextShadow => 108,
+            Self::Transform => 109,
+            Self::TransformOrigin => 110,
         }
     }
 
@@ -389,7 +440,9 @@ const fn default_length_sign_policy(
     specified_value: PropertySpecifiedValueKind,
 ) -> PropertyLengthSignPolicy {
     match specified_value {
-        PropertySpecifiedValueKind::AdvancedLayout(_) => PropertyLengthSignPolicy::NotLength,
+        PropertySpecifiedValueKind::AdvancedLayout(_) | PropertySpecifiedValueKind::Visual(_) => {
+            PropertyLengthSignPolicy::NotLength
+        }
         PropertySpecifiedValueKind::TextDecorationThickness => {
             PropertyLengthSignPolicy::NonNegative
         }
@@ -418,6 +471,7 @@ const fn default_length_sign_policy(
         | PropertySpecifiedValueKind::WordBreak
         | PropertySpecifiedValueKind::ZIndex => PropertyLengthSignPolicy::NotLength,
         PropertySpecifiedValueKind::Length
+        | PropertySpecifiedValueKind::BorderWidth
         | PropertySpecifiedValueKind::LineHeight
         | PropertySpecifiedValueKind::LengthPercentageOrAuto
         | PropertySpecifiedValueKind::LengthPercentageOrNone => {
@@ -449,6 +503,8 @@ impl PropertyInheritance {
 /// need geometry remain for Layout to resolve.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PropertySpecifiedValueKind {
+    Visual(VisualValueKind),
+    BorderWidth,
     AdvancedLayout(AdvancedLayoutValueKind),
     BorderStyleKeyword,
     OutlineStyleKeyword,
@@ -484,6 +540,8 @@ pub enum PropertySpecifiedValueKind {
 impl PropertySpecifiedValueKind {
     pub fn as_debug_label(self) -> &'static str {
         match self {
+            Self::Visual(kind) => kind.as_debug_label(),
+            Self::BorderWidth => "line-width",
             Self::AdvancedLayout(kind) => kind.as_debug_label(),
             Self::BorderStyleKeyword => "border-style-keyword",
             Self::OutlineStyleKeyword => "outline-style-keyword",
@@ -525,6 +583,8 @@ impl PropertySpecifiedValueKind {
 /// contract for the supported subset.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PropertyComputedValueKind {
+    Visual(VisualValueKind),
+    VisualColor,
     AdvancedLayout(AdvancedLayoutValueKind),
     AbsoluteColor,
     BorderStyleKeyword,
@@ -560,6 +620,8 @@ pub enum PropertyComputedValueKind {
 impl PropertyComputedValueKind {
     pub fn as_debug_label(self) -> &'static str {
         match self {
+            Self::Visual(kind) => kind.as_debug_label(),
+            Self::VisualColor => "computed-visual-color",
             Self::AdvancedLayout(kind) => kind.as_debug_label(),
             Self::AbsoluteColor => "absolute-color",
             Self::BorderStyleKeyword => "border-style-keyword",
@@ -661,6 +723,8 @@ impl PropertyInvalidationImpact {
     const FUTURE_COMPOSITOR: u16 = 1 << 7;
     const FRAGMENTATION: u16 = 1 << 8;
     const INTRINSIC_SIZE: u16 = 1 << 9;
+    const PAINT_CLIP: u16 = 1 << 10;
+    const VISUAL_EFFECT: u16 = 1 << 11;
 
     const fn new(flags: u16, conservative: bool) -> Self {
         Self {
@@ -698,6 +762,33 @@ impl PropertyInvalidationImpact {
 
     pub const fn overflow_clip_layout_paint() -> Self {
         Self::new(Self::OVERFLOW_CLIP | Self::LAYOUT | Self::PAINT, false)
+    }
+
+    pub const fn paint_order_paint() -> Self {
+        Self::new(Self::PAINT | Self::PAINT_ORDER, false)
+    }
+
+    pub const fn with_paint_clip(mut self) -> Self {
+        self.flags |= Self::PAINT_CLIP;
+        self
+    }
+
+    pub const fn with_visual_effect(mut self) -> Self {
+        self.flags |= Self::VISUAL_EFFECT;
+        self
+    }
+
+    pub const fn with_future_compositor(mut self) -> Self {
+        self.flags |= Self::FUTURE_COMPOSITOR;
+        self
+    }
+
+    pub const fn affects_paint_clip(self) -> bool {
+        self.has_flag(Self::PAINT_CLIP)
+    }
+
+    pub const fn affects_visual_effect(self) -> bool {
+        self.has_flag(Self::VISUAL_EFFECT)
     }
 
     pub const fn layout_paint_order_paint() -> Self {
@@ -782,7 +873,11 @@ impl PropertyInvalidationImpact {
     }
 
     pub const fn requires_runtime_paint(self) -> bool {
-        self.affects_paint() || self.affects_paint_order() || self.affects_overflow_clip()
+        self.affects_paint()
+            || self.affects_paint_order()
+            || self.affects_overflow_clip()
+            || self.affects_paint_clip()
+            || self.affects_visual_effect()
     }
 
     pub fn to_debug_label(self) -> String {
@@ -814,6 +909,12 @@ impl PropertyInvalidationImpact {
         if self.affects_fragmentation() {
             labels.push("fragmentation");
         }
+        if self.affects_paint_clip() {
+            labels.push("paint-clip");
+        }
+        if self.affects_visual_effect() {
+            labels.push("visual-effect");
+        }
         if self.affects_future_compositor() {
             labels.push("future-compositor");
         }
@@ -839,6 +940,8 @@ impl PropertyInvalidationImpact {
 /// responsible for converting these tokens into normalized runtime data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InitialStyleValue {
+    Visual(VisualValueKind),
+    BorderWidthMedium,
     AdvancedLayout(AdvancedLayoutInitial),
     BorderStyleNone,
     OutlineStyleNone,
@@ -876,6 +979,8 @@ pub enum InitialStyleValue {
 impl InitialStyleValue {
     pub fn as_debug_label(self) -> &'static str {
         match self {
+            Self::Visual(kind) => kind.initial_text(),
+            Self::BorderWidthMedium => "medium",
             Self::AdvancedLayout(value) => value.keyword(),
             Self::BorderStyleNone => "none",
             Self::OutlineStyleNone => "none",

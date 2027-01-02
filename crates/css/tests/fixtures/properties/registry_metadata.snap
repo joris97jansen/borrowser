@@ -1,19 +1,19 @@
 version: 1
 property-registry-metadata
-properties: 94
+properties: 111
 property[0]: background-color
   inheritance: not-inherited
   initial: transparent
   specified-value: color
-  computed-value: absolute-color
+  computed-value: computed-visual-color
   invalid-value-policy: reject-declaration
   length-sign: not-length
   invalidation-impact: paint
 property[1]: border-bottom-color
   inheritance: not-inherited
-  initial: transparent
+  initial: currentcolor
   specified-value: color
-  computed-value: absolute-color
+  computed-value: computed-visual-color
   invalid-value-policy: reject-declaration
   length-sign: not-length
   invalidation-impact: paint
@@ -27,17 +27,17 @@ property[2]: border-bottom-style
   invalidation-impact: layout+paint
 property[3]: border-bottom-width
   inheritance: not-inherited
-  initial: 0px
-  specified-value: length
+  initial: medium
+  specified-value: line-width
   computed-value: absolute-length
   invalid-value-policy: reject-declaration
   length-sign: non-negative
   invalidation-impact: layout+paint
 property[4]: border-left-color
   inheritance: not-inherited
-  initial: transparent
+  initial: currentcolor
   specified-value: color
-  computed-value: absolute-color
+  computed-value: computed-visual-color
   invalid-value-policy: reject-declaration
   length-sign: not-length
   invalidation-impact: paint
@@ -51,17 +51,17 @@ property[5]: border-left-style
   invalidation-impact: layout+paint
 property[6]: border-left-width
   inheritance: not-inherited
-  initial: 0px
-  specified-value: length
+  initial: medium
+  specified-value: line-width
   computed-value: absolute-length
   invalid-value-policy: reject-declaration
   length-sign: non-negative
   invalidation-impact: layout+paint
 property[7]: border-right-color
   inheritance: not-inherited
-  initial: transparent
+  initial: currentcolor
   specified-value: color
-  computed-value: absolute-color
+  computed-value: computed-visual-color
   invalid-value-policy: reject-declaration
   length-sign: not-length
   invalidation-impact: paint
@@ -75,17 +75,17 @@ property[8]: border-right-style
   invalidation-impact: layout+paint
 property[9]: border-right-width
   inheritance: not-inherited
-  initial: 0px
-  specified-value: length
+  initial: medium
+  specified-value: line-width
   computed-value: absolute-length
   invalid-value-policy: reject-declaration
   length-sign: non-negative
   invalidation-impact: layout+paint
 property[10]: border-top-color
   inheritance: not-inherited
-  initial: transparent
+  initial: currentcolor
   specified-value: color
-  computed-value: absolute-color
+  computed-value: computed-visual-color
   invalid-value-policy: reject-declaration
   length-sign: not-length
   invalidation-impact: paint
@@ -99,8 +99,8 @@ property[11]: border-top-style
   invalidation-impact: layout+paint
 property[12]: border-top-width
   inheritance: not-inherited
-  initial: 0px
-  specified-value: length
+  initial: medium
+  specified-value: line-width
   computed-value: absolute-length
   invalid-value-policy: reject-declaration
   length-sign: non-negative
@@ -197,7 +197,7 @@ property[24]: outline-color
   inheritance: not-inherited
   initial: transparent
   specified-value: color
-  computed-value: absolute-color
+  computed-value: computed-visual-color
   invalid-value-policy: reject-declaration
   length-sign: not-length
   invalidation-impact: paint
@@ -753,3 +753,139 @@ property[93]: justify-self
   invalid-value-policy: reject-declaration
   length-sign: not-length
   invalidation-impact: layout+paint
+property[94]: background-attachment
+  inheritance: not-inherited
+  initial: scroll
+  specified-value: background-attachment-list
+  computed-value: background-attachment-list
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: paint
+property[95]: background-clip
+  inheritance: not-inherited
+  initial: border-box
+  specified-value: background-clip-list
+  computed-value: background-clip-list
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: paint+paint-clip
+property[96]: background-image
+  inheritance: not-inherited
+  initial: none
+  specified-value: background-image-list
+  computed-value: background-image-list
+  invalid-value-policy: reject-declaration
+  length-sign: allow-negative
+  invalidation-impact: paint
+property[97]: background-origin
+  inheritance: not-inherited
+  initial: padding-box
+  specified-value: background-origin-list
+  computed-value: background-origin-list
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: paint
+property[98]: background-position
+  inheritance: not-inherited
+  initial: 0% 0%
+  specified-value: background-position-list
+  computed-value: background-position-list
+  invalid-value-policy: reject-declaration
+  length-sign: allow-negative
+  invalidation-impact: paint
+property[99]: background-repeat
+  inheritance: not-inherited
+  initial: repeat
+  specified-value: background-repeat-list
+  computed-value: background-repeat-list
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: paint
+property[100]: background-size
+  inheritance: not-inherited
+  initial: auto auto
+  specified-value: background-size-list
+  computed-value: background-size-list
+  invalid-value-policy: reject-declaration
+  length-sign: non-negative
+  invalidation-impact: paint
+property[101]: border-bottom-left-radius
+  inheritance: not-inherited
+  initial: 0
+  specified-value: corner-radius
+  computed-value: corner-radius
+  invalid-value-policy: reject-declaration
+  length-sign: non-negative
+  invalidation-impact: paint+paint-clip
+property[102]: border-bottom-right-radius
+  inheritance: not-inherited
+  initial: 0
+  specified-value: corner-radius
+  computed-value: corner-radius
+  invalid-value-policy: reject-declaration
+  length-sign: non-negative
+  invalidation-impact: paint+paint-clip
+property[103]: border-top-left-radius
+  inheritance: not-inherited
+  initial: 0
+  specified-value: corner-radius
+  computed-value: corner-radius
+  invalid-value-policy: reject-declaration
+  length-sign: non-negative
+  invalidation-impact: paint+paint-clip
+property[104]: border-top-right-radius
+  inheritance: not-inherited
+  initial: 0
+  specified-value: corner-radius
+  computed-value: corner-radius
+  invalid-value-policy: reject-declaration
+  length-sign: non-negative
+  invalidation-impact: paint+paint-clip
+property[105]: box-shadow
+  inheritance: not-inherited
+  initial: none
+  specified-value: box-shadow-list
+  computed-value: box-shadow-list
+  invalid-value-policy: reject-declaration
+  length-sign: allow-negative
+  invalidation-impact: paint+visual-effect
+property[106]: filter
+  inheritance: not-inherited
+  initial: none
+  specified-value: filter-list
+  computed-value: filter-list
+  invalid-value-policy: reject-declaration
+  length-sign: non-negative
+  invalidation-impact: layout+paint+paint-order+visual-effect+future-compositor+conservative
+property[107]: opacity
+  inheritance: not-inherited
+  initial: 1
+  specified-value: opacity
+  computed-value: opacity
+  invalid-value-policy: reject-declaration
+  length-sign: not-length
+  invalidation-impact: paint+paint-order+visual-effect+future-compositor
+property[108]: text-shadow
+  inheritance: inherited
+  initial: none
+  specified-value: text-shadow-list
+  computed-value: text-shadow-list
+  invalid-value-policy: reject-declaration
+  length-sign: allow-negative
+  invalidation-impact: inherited-style+paint+visual-effect
+property[109]: transform
+  inheritance: not-inherited
+  initial: none
+  specified-value: transform-list
+  computed-value: transform-list
+  invalid-value-policy: reject-declaration
+  length-sign: allow-negative
+  invalidation-impact: layout+paint+paint-order+overflow-clip+visual-effect+future-compositor
+property[110]: transform-origin
+  inheritance: not-inherited
+  initial: 50% 50%
+  specified-value: transform-origin
+  computed-value: transform-origin
+  invalid-value-policy: reject-declaration
+  length-sign: allow-negative
+  invalidation-impact: paint+visual-effect+future-compositor

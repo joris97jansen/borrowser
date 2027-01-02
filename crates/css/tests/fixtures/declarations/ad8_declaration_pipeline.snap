@@ -91,37 +91,84 @@ model-parse
 cascade
   cascade-evaluation
   rule-inputs: 1
-    rule-input[0]: source=inline-style[diagnostic] origin=author attachment=element-attached specificity=not-applicable source-order=not-applicable declarations=13
+    rule-input[0]: source=inline-style[diagnostic] origin=author attachment=element-attached specificity=not-applicable source-order=not-applicable declarations=24
       declaration[0]: source=inline-style[diagnostic]/declaration[0] declaration-order=0 importance=normal property=supported(width) applicability=supported(width) value="10px"
       declaration[1]: source=inline-style[diagnostic]/declaration[1] declaration-order=1 importance=normal property=unsupported("zoom") applicability=unsupported-property value="2"
-      declaration[2]: source=inline-style[diagnostic]/declaration[2] declaration-order=2 importance=normal property=unsupported("border") applicability=unsupported-property value="1px solid red"
-      declaration[3]: source=inline-style[diagnostic]/declaration[3] declaration-order=3 importance=normal property=custom("--brand") applicability=custom-property value="teal"
-      declaration[4]: source=inline-style[diagnostic]/declaration[4] declaration-order=4 importance=normal property=supported(color) applicability=supported(color) value="red"
-      declaration[5]: source=inline-style[diagnostic]/declaration[5] declaration-order=5 importance=normal property=invalid-value(color) applicability=invalid-value(color) value="nonsense" invalid-reason=unsupported-color-keyword
-      declaration[6]: source=inline-style[diagnostic]/declaration[6] declaration-order=6 importance=normal property=supported(color) applicability=supported(color) value="blue"
-      declaration[7]: source=inline-style[diagnostic]/declaration[7] declaration-order=7 importance=normal property=invalid-value(display) applicability=invalid-value(display) value="ruby" invalid-reason=unsupported-display-keyword
-      declaration[8]: source=inline-style[diagnostic]/declaration[8] declaration-order=8 importance=normal property=supported(outline-color) applicability=supported(outline-color) value="red"
-      declaration[9]: source=inline-style[diagnostic]/declaration[8] declaration-order=8 expansion-order=1 importance=normal property=supported(outline-style) applicability=supported(outline-style) value="solid"
-      declaration[10]: source=inline-style[diagnostic]/declaration[8] declaration-order=8 expansion-order=2 importance=normal property=supported(outline-width) applicability=supported(outline-width) value="2px"
-      declaration[11]: source=inline-style[diagnostic]/declaration[9] declaration-order=9 importance=normal property=invalid-shorthand-value(outline) applicability=invalid-shorthand-value(outline) value="1px 2px" invalid-reason=duplicate-component
-      declaration[12]: source=inline-style[diagnostic]/declaration[10] declaration-order=10 importance=normal property=supported(width) applicability=supported(width) value="5px"
-  candidates-source-order: 7
+      declaration[2]: source=inline-style[diagnostic]/declaration[2] declaration-order=2 importance=normal property=supported(border-top-width) applicability=supported(border-top-width) value="1px"
+      declaration[3]: source=inline-style[diagnostic]/declaration[2] declaration-order=2 expansion-order=1 importance=normal property=supported(border-top-style) applicability=supported(border-top-style) value="solid"
+      declaration[4]: source=inline-style[diagnostic]/declaration[2] declaration-order=2 expansion-order=2 importance=normal property=supported(border-top-color) applicability=supported(border-top-color) value="red"
+      declaration[5]: source=inline-style[diagnostic]/declaration[2] declaration-order=2 expansion-order=3 importance=normal property=supported(border-right-width) applicability=supported(border-right-width) value="1px"
+      declaration[6]: source=inline-style[diagnostic]/declaration[2] declaration-order=2 expansion-order=4 importance=normal property=supported(border-right-style) applicability=supported(border-right-style) value="solid"
+      declaration[7]: source=inline-style[diagnostic]/declaration[2] declaration-order=2 expansion-order=5 importance=normal property=supported(border-right-color) applicability=supported(border-right-color) value="red"
+      declaration[8]: source=inline-style[diagnostic]/declaration[2] declaration-order=2 expansion-order=6 importance=normal property=supported(border-bottom-width) applicability=supported(border-bottom-width) value="1px"
+      declaration[9]: source=inline-style[diagnostic]/declaration[2] declaration-order=2 expansion-order=7 importance=normal property=supported(border-bottom-style) applicability=supported(border-bottom-style) value="solid"
+      declaration[10]: source=inline-style[diagnostic]/declaration[2] declaration-order=2 expansion-order=8 importance=normal property=supported(border-bottom-color) applicability=supported(border-bottom-color) value="red"
+      declaration[11]: source=inline-style[diagnostic]/declaration[2] declaration-order=2 expansion-order=9 importance=normal property=supported(border-left-width) applicability=supported(border-left-width) value="1px"
+      declaration[12]: source=inline-style[diagnostic]/declaration[2] declaration-order=2 expansion-order=10 importance=normal property=supported(border-left-style) applicability=supported(border-left-style) value="solid"
+      declaration[13]: source=inline-style[diagnostic]/declaration[2] declaration-order=2 expansion-order=11 importance=normal property=supported(border-left-color) applicability=supported(border-left-color) value="red"
+      declaration[14]: source=inline-style[diagnostic]/declaration[3] declaration-order=3 importance=normal property=custom("--brand") applicability=custom-property value="teal"
+      declaration[15]: source=inline-style[diagnostic]/declaration[4] declaration-order=4 importance=normal property=supported(color) applicability=supported(color) value="red"
+      declaration[16]: source=inline-style[diagnostic]/declaration[5] declaration-order=5 importance=normal property=invalid-value(color) applicability=invalid-value(color) value="nonsense" invalid-reason=unsupported-color-keyword
+      declaration[17]: source=inline-style[diagnostic]/declaration[6] declaration-order=6 importance=normal property=supported(color) applicability=supported(color) value="blue"
+      declaration[18]: source=inline-style[diagnostic]/declaration[7] declaration-order=7 importance=normal property=invalid-value(display) applicability=invalid-value(display) value="ruby" invalid-reason=unsupported-display-keyword
+      declaration[19]: source=inline-style[diagnostic]/declaration[8] declaration-order=8 importance=normal property=supported(outline-color) applicability=supported(outline-color) value="red"
+      declaration[20]: source=inline-style[diagnostic]/declaration[8] declaration-order=8 expansion-order=1 importance=normal property=supported(outline-style) applicability=supported(outline-style) value="solid"
+      declaration[21]: source=inline-style[diagnostic]/declaration[8] declaration-order=8 expansion-order=2 importance=normal property=supported(outline-width) applicability=supported(outline-width) value="2px"
+      declaration[22]: source=inline-style[diagnostic]/declaration[9] declaration-order=9 importance=normal property=invalid-shorthand-value(outline) applicability=invalid-shorthand-value(outline) value="1px 2px" invalid-reason=duplicate-component
+      declaration[23]: source=inline-style[diagnostic]/declaration[10] declaration-order=10 importance=normal property=supported(width) applicability=supported(width) value="5px"
+  candidates-source-order: 19
     candidate[0]: property=width source=inline-style[diagnostic]/declaration[0] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=0 value="10px"
-    candidate[1]: property=color source=inline-style[diagnostic]/declaration[4] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=4 value="red"
-    candidate[2]: property=color source=inline-style[diagnostic]/declaration[6] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=6 value="blue"
-    candidate[3]: property=outline-color source=inline-style[diagnostic]/declaration[8] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=8 value="red"
-    candidate[4]: property=outline-style source=inline-style[diagnostic]/declaration[8] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=8 value="solid"
-    candidate[5]: property=outline-width source=inline-style[diagnostic]/declaration[8] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=8 value="2px"
-    candidate[6]: property=width source=inline-style[diagnostic]/declaration[10] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=10 value="5px"
-  candidates-cascade-order: 7
-    candidate[0]: property=color source=inline-style[diagnostic]/declaration[4] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=4 value="red"
-    candidate[1]: property=color source=inline-style[diagnostic]/declaration[6] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=6 value="blue"
-    candidate[2]: property=outline-color source=inline-style[diagnostic]/declaration[8] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=8 value="red"
-    candidate[3]: property=outline-style source=inline-style[diagnostic]/declaration[8] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=8 value="solid"
-    candidate[4]: property=outline-width source=inline-style[diagnostic]/declaration[8] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=8 value="2px"
-    candidate[5]: property=width source=inline-style[diagnostic]/declaration[0] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=0 value="10px"
-    candidate[6]: property=width source=inline-style[diagnostic]/declaration[10] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=10 value="5px"
-  winners: 5
+    candidate[1]: property=border-top-width source=inline-style[diagnostic]/declaration[2] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=2 value="1px"
+    candidate[2]: property=border-top-style source=inline-style[diagnostic]/declaration[2] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=2 value="solid"
+    candidate[3]: property=border-top-color source=inline-style[diagnostic]/declaration[2] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=2 value="red"
+    candidate[4]: property=border-right-width source=inline-style[diagnostic]/declaration[2] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=2 value="1px"
+    candidate[5]: property=border-right-style source=inline-style[diagnostic]/declaration[2] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=2 value="solid"
+    candidate[6]: property=border-right-color source=inline-style[diagnostic]/declaration[2] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=2 value="red"
+    candidate[7]: property=border-bottom-width source=inline-style[diagnostic]/declaration[2] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=2 value="1px"
+    candidate[8]: property=border-bottom-style source=inline-style[diagnostic]/declaration[2] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=2 value="solid"
+    candidate[9]: property=border-bottom-color source=inline-style[diagnostic]/declaration[2] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=2 value="red"
+    candidate[10]: property=border-left-width source=inline-style[diagnostic]/declaration[2] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=2 value="1px"
+    candidate[11]: property=border-left-style source=inline-style[diagnostic]/declaration[2] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=2 value="solid"
+    candidate[12]: property=border-left-color source=inline-style[diagnostic]/declaration[2] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=2 value="red"
+    candidate[13]: property=color source=inline-style[diagnostic]/declaration[4] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=4 value="red"
+    candidate[14]: property=color source=inline-style[diagnostic]/declaration[6] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=6 value="blue"
+    candidate[15]: property=outline-color source=inline-style[diagnostic]/declaration[8] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=8 value="red"
+    candidate[16]: property=outline-style source=inline-style[diagnostic]/declaration[8] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=8 value="solid"
+    candidate[17]: property=outline-width source=inline-style[diagnostic]/declaration[8] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=8 value="2px"
+    candidate[18]: property=width source=inline-style[diagnostic]/declaration[10] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=10 value="5px"
+  candidates-cascade-order: 19
+    candidate[0]: property=border-bottom-color source=inline-style[diagnostic]/declaration[2] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=2 value="red"
+    candidate[1]: property=border-bottom-style source=inline-style[diagnostic]/declaration[2] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=2 value="solid"
+    candidate[2]: property=border-bottom-width source=inline-style[diagnostic]/declaration[2] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=2 value="1px"
+    candidate[3]: property=border-left-color source=inline-style[diagnostic]/declaration[2] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=2 value="red"
+    candidate[4]: property=border-left-style source=inline-style[diagnostic]/declaration[2] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=2 value="solid"
+    candidate[5]: property=border-left-width source=inline-style[diagnostic]/declaration[2] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=2 value="1px"
+    candidate[6]: property=border-right-color source=inline-style[diagnostic]/declaration[2] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=2 value="red"
+    candidate[7]: property=border-right-style source=inline-style[diagnostic]/declaration[2] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=2 value="solid"
+    candidate[8]: property=border-right-width source=inline-style[diagnostic]/declaration[2] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=2 value="1px"
+    candidate[9]: property=border-top-color source=inline-style[diagnostic]/declaration[2] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=2 value="red"
+    candidate[10]: property=border-top-style source=inline-style[diagnostic]/declaration[2] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=2 value="solid"
+    candidate[11]: property=border-top-width source=inline-style[diagnostic]/declaration[2] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=2 value="1px"
+    candidate[12]: property=color source=inline-style[diagnostic]/declaration[4] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=4 value="red"
+    candidate[13]: property=color source=inline-style[diagnostic]/declaration[6] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=6 value="blue"
+    candidate[14]: property=outline-color source=inline-style[diagnostic]/declaration[8] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=8 value="red"
+    candidate[15]: property=outline-style source=inline-style[diagnostic]/declaration[8] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=8 value="solid"
+    candidate[16]: property=outline-width source=inline-style[diagnostic]/declaration[8] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=8 value="2px"
+    candidate[17]: property=width source=inline-style[diagnostic]/declaration[0] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=0 value="10px"
+    candidate[18]: property=width source=inline-style[diagnostic]/declaration[10] band=author-normal attachment=element-attached specificity=not-applicable source-order=not-applicable declaration-order=10 value="5px"
+  winners: 17
+    border-bottom-color: winner(source=inline-style[diagnostic]/declaration[2], band=author-normal, attachment=element-attached, specificity=not-applicable, source-order=not-applicable, declaration-order=2, value="red")
+    border-bottom-style: winner(source=inline-style[diagnostic]/declaration[2], band=author-normal, attachment=element-attached, specificity=not-applicable, source-order=not-applicable, declaration-order=2, value="solid")
+    border-bottom-width: winner(source=inline-style[diagnostic]/declaration[2], band=author-normal, attachment=element-attached, specificity=not-applicable, source-order=not-applicable, declaration-order=2, value="1px")
+    border-left-color: winner(source=inline-style[diagnostic]/declaration[2], band=author-normal, attachment=element-attached, specificity=not-applicable, source-order=not-applicable, declaration-order=2, value="red")
+    border-left-style: winner(source=inline-style[diagnostic]/declaration[2], band=author-normal, attachment=element-attached, specificity=not-applicable, source-order=not-applicable, declaration-order=2, value="solid")
+    border-left-width: winner(source=inline-style[diagnostic]/declaration[2], band=author-normal, attachment=element-attached, specificity=not-applicable, source-order=not-applicable, declaration-order=2, value="1px")
+    border-right-color: winner(source=inline-style[diagnostic]/declaration[2], band=author-normal, attachment=element-attached, specificity=not-applicable, source-order=not-applicable, declaration-order=2, value="red")
+    border-right-style: winner(source=inline-style[diagnostic]/declaration[2], band=author-normal, attachment=element-attached, specificity=not-applicable, source-order=not-applicable, declaration-order=2, value="solid")
+    border-right-width: winner(source=inline-style[diagnostic]/declaration[2], band=author-normal, attachment=element-attached, specificity=not-applicable, source-order=not-applicable, declaration-order=2, value="1px")
+    border-top-color: winner(source=inline-style[diagnostic]/declaration[2], band=author-normal, attachment=element-attached, specificity=not-applicable, source-order=not-applicable, declaration-order=2, value="red")
+    border-top-style: winner(source=inline-style[diagnostic]/declaration[2], band=author-normal, attachment=element-attached, specificity=not-applicable, source-order=not-applicable, declaration-order=2, value="solid")
+    border-top-width: winner(source=inline-style[diagnostic]/declaration[2], band=author-normal, attachment=element-attached, specificity=not-applicable, source-order=not-applicable, declaration-order=2, value="1px")
     color: winner(source=inline-style[diagnostic]/declaration[6], band=author-normal, attachment=element-attached, specificity=not-applicable, source-order=not-applicable, declaration-order=6, value="blue")
     outline-color: winner(source=inline-style[diagnostic]/declaration[8], band=author-normal, attachment=element-attached, specificity=not-applicable, source-order=not-applicable, declaration-order=8, value="red")
     outline-style: winner(source=inline-style[diagnostic]/declaration[8], band=author-normal, attachment=element-attached, specificity=not-applicable, source-order=not-applicable, declaration-order=8, value="solid")

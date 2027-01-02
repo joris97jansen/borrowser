@@ -1,3 +1,4 @@
+use crate::values::visual::ComputedVisualValue;
 use crate::values::{AdvancedLayoutValue, ColumnRuleStyle, ComputedAdvancedLayoutValue};
 use std::fmt::Write;
 use std::sync::Arc;
@@ -93,7 +94,7 @@ impl BorderSide {
     }
 
     /// Returns the computed border width contribution for the current
-    /// supported solid-or-none subset.
+    /// supported physical border styles.
     ///
     /// This remains a computed-style projection for layout and paint
     /// consumers. Full used-value resolution belongs to layout.
@@ -106,7 +107,7 @@ impl BorderSide {
     }
 
     pub fn has_computed_width_contribution(self) -> bool {
-        self.width > 0.0 && matches!(self.style, BorderStyle::Solid)
+        self.width > 0.0 && self.style.has_width()
     }
 
     pub fn is_paint_visible(self) -> bool {
@@ -149,6 +150,8 @@ impl Outline {
 pub struct ComputedStyle {
     // The sorted slice stores properties whose values differ from their registry defaults.
     pub(super) advanced_layout: Option<Arc<[(PropertyId, ComputedAdvancedLayoutValue)]>>,
+    pub(super) visual: Option<Arc<[(PropertyId, ComputedVisualValue)]>>,
+    pub(super) current_color_mask: u32,
     pub(super) viewport_mask: u128,
     pub(super) image_ratio: Option<[u32; 2]>,
     pub(super) image_hint_axes: [bool; 2],
@@ -178,7 +181,8 @@ pub struct ComputedStyle {
     /// second source of truth.
     pub(super) box_metrics: BoxMetrics,
 
-    /// Computed physical border sides for the supported rectangular subset.
+    /// Border sides retain normalized widths for single-property updates. Accessors
+    /// return the computed width after the style suppresses none/hidden edges.
     pub(super) border_edges: BorderEdges,
 
     /// Computed outline for the supported paint-only rectangular subset.
@@ -341,7 +345,22 @@ impl ComputedStyle {
     }
 
     pub fn border_edges(&self) -> BorderEdges {
-        self.border_edges
+        let BorderEdges {
+            top,
+            right,
+            bottom,
+            left,
+        } = self.border_edges;
+        let computed = |side: BorderSide| BorderSide {
+            width: side.computed_width_contribution(),
+            ..side
+        };
+        BorderEdges {
+            top: computed(top),
+            right: computed(right),
+            bottom: computed(bottom),
+            left: computed(left),
+        }
     }
 
     pub fn outline(&self) -> Outline {
@@ -516,10 +535,21 @@ impl ComputedStyle {
             if entry.property() != property {
                 let property = entry.property();
                 // Keep the normalized width when changing the rule style.
-                let value = if property == PropertyId::ColumnRuleWidth {
-                    self.advanced_layout_value(property)
-                } else {
-                    entry.into_value()
+                let value = match property {
+                    PropertyId::ColumnRuleWidth => self.advanced_layout_value(property),
+                    PropertyId::BorderTopWidth => {
+                        ComputedValue::Length(Length::Px(self.border_edges.top.width))
+                    }
+                    PropertyId::BorderRightWidth => {
+                        ComputedValue::Length(Length::Px(self.border_edges.right.width))
+                    }
+                    PropertyId::BorderBottomWidth => {
+                        ComputedValue::Length(Length::Px(self.border_edges.bottom.width))
+                    }
+                    PropertyId::BorderLeftWidth => {
+                        ComputedValue::Length(Length::Px(self.border_edges.left.width))
+                    }
+                    _ => entry.into_value(),
                 };
                 builder.record(property, value)?;
             }
@@ -543,31 +573,35 @@ impl ComputedStyle {
     /// resolves to exactly one typed computed value.
     pub fn get(&self, property: PropertyId) -> ComputedStyleEntry {
         let value = match property {
-            PropertyId::BackgroundColor => ComputedValue::Color(self.background_color),
-            PropertyId::BorderBottomColor => ComputedValue::Color(self.border_edges.bottom.color),
+            PropertyId::BackgroundColor => self.color_entry(property, self.background_color),
+            PropertyId::BorderBottomColor => {
+                self.color_entry(property, self.border_edges.bottom.color)
+            }
             PropertyId::BorderBottomStyle => {
                 ComputedValue::BorderStyle(self.border_edges.bottom.style)
             }
-            PropertyId::BorderBottomWidth => {
-                ComputedValue::Length(Length::Px(self.border_edges.bottom.width))
-            }
-            PropertyId::BorderLeftColor => ComputedValue::Color(self.border_edges.left.color),
+            PropertyId::BorderBottomWidth => ComputedValue::Length(Length::Px(
+                self.border_edges.bottom.computed_width_contribution(),
+            )),
+            PropertyId::BorderLeftColor => self.color_entry(property, self.border_edges.left.color),
             PropertyId::BorderLeftStyle => ComputedValue::BorderStyle(self.border_edges.left.style),
-            PropertyId::BorderLeftWidth => {
-                ComputedValue::Length(Length::Px(self.border_edges.left.width))
+            PropertyId::BorderLeftWidth => ComputedValue::Length(Length::Px(
+                self.border_edges.left.computed_width_contribution(),
+            )),
+            PropertyId::BorderRightColor => {
+                self.color_entry(property, self.border_edges.right.color)
             }
-            PropertyId::BorderRightColor => ComputedValue::Color(self.border_edges.right.color),
             PropertyId::BorderRightStyle => {
                 ComputedValue::BorderStyle(self.border_edges.right.style)
             }
-            PropertyId::BorderRightWidth => {
-                ComputedValue::Length(Length::Px(self.border_edges.right.width))
-            }
-            PropertyId::BorderTopColor => ComputedValue::Color(self.border_edges.top.color),
+            PropertyId::BorderRightWidth => ComputedValue::Length(Length::Px(
+                self.border_edges.right.computed_width_contribution(),
+            )),
+            PropertyId::BorderTopColor => self.color_entry(property, self.border_edges.top.color),
             PropertyId::BorderTopStyle => ComputedValue::BorderStyle(self.border_edges.top.style),
-            PropertyId::BorderTopWidth => {
-                ComputedValue::Length(Length::Px(self.border_edges.top.width))
-            }
+            PropertyId::BorderTopWidth => ComputedValue::Length(Length::Px(
+                self.border_edges.top.computed_width_contribution(),
+            )),
             PropertyId::Color => ComputedValue::Color(self.color),
             PropertyId::Display => ComputedValue::Display(self.display),
             PropertyId::FontSize => ComputedValue::Length(self.font_size),
@@ -596,7 +630,7 @@ impl ComputedStyle {
             PropertyId::MaxWidth => ComputedValue::LengthPercentageOrNone(self.max_width),
             PropertyId::MinWidth => ComputedValue::LengthPercentageOrAuto(self.min_width),
             PropertyId::Overflow => ComputedValue::Overflow(self.overflow),
-            PropertyId::OutlineColor => ComputedValue::Color(self.outline.color),
+            PropertyId::OutlineColor => self.color_entry(property, self.outline.color),
             PropertyId::OutlineStyle => ComputedValue::OutlineStyle(self.outline.style),
             PropertyId::OutlineWidth => ComputedValue::Length(Length::Px(self.outline.width)),
             PropertyId::Position => ComputedValue::Position(self.position),
@@ -651,10 +685,34 @@ impl ComputedStyle {
             {
                 ComputedValue::AdvancedLayout(AdvancedLayoutValue::ColumnRuleWidth(Length::Px(0.0)))
             }
-            _ => self.advanced_layout_value(property),
+            _ => self
+                .visual_value(property)
+                .map(ComputedValue::Visual)
+                .unwrap_or_else(|| self.advanced_layout_value(property)),
         };
 
         ComputedStyleEntry { property, value }
+    }
+
+    fn color_entry(&self, property: PropertyId, rgba: (u8, u8, u8, u8)) -> ComputedValue {
+        if self.current_color_mask & (1 << property.as_index()) != 0 {
+            ComputedValue::CurrentColor
+        } else {
+            ComputedValue::Color(rgba)
+        }
+    }
+
+    /// Returns CSS-owned computed paint inputs for a registered visual longhand.
+    pub fn visual_value(&self, property: PropertyId) -> Option<ComputedVisualValue> {
+        let crate::InitialStyleValue::Visual(initial) = property.initial_value() else {
+            return None;
+        };
+        if let Some(values) = &self.visual
+            && let Ok(index) = values.binary_search_by_key(&property, |(id, _)| *id)
+        {
+            return Some(values[index].1.clone());
+        }
+        Some(initial.initial_value())
     }
 
     fn advanced_layout_value(&self, property: PropertyId) -> ComputedValue {

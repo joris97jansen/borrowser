@@ -15,6 +15,11 @@ fn computed_style_initial_is_total_and_registry_derived() {
             ComputedValue::AdvancedLayout(crate::values::AdvancedLayoutValue::ColumnRuleWidth(
                 Length::Px(0.0),
             ))
+        } else if matches!(
+            property.initial_value(),
+            crate::InitialStyleValue::BorderWidthMedium
+        ) {
+            ComputedValue::Length(Length::Px(0.0))
         } else {
             ComputedValue::from_initial(property)
         };
@@ -46,16 +51,16 @@ fn computed_style_initial_snapshot_is_total_and_canonical() {
             "version: 1\n",
             "computed-style\n",
             "  background-color: rgba(0, 0, 0, 0)\n",
-            "  border-bottom-color: rgba(0, 0, 0, 0)\n",
+            "  border-bottom-color: currentcolor\n",
             "  border-bottom-style: none\n",
             "  border-bottom-width: 0px\n",
-            "  border-left-color: rgba(0, 0, 0, 0)\n",
+            "  border-left-color: currentcolor\n",
             "  border-left-style: none\n",
             "  border-left-width: 0px\n",
-            "  border-right-color: rgba(0, 0, 0, 0)\n",
+            "  border-right-color: currentcolor\n",
             "  border-right-style: none\n",
             "  border-right-width: 0px\n",
-            "  border-top-color: rgba(0, 0, 0, 0)\n",
+            "  border-top-color: currentcolor\n",
             "  border-top-style: none\n",
             "  border-top-width: 0px\n",
             "  color: rgba(0, 0, 0, 255)\n",
@@ -139,6 +144,23 @@ fn computed_style_initial_snapshot_is_total_and_canonical() {
             "  text-underline-position: auto\n",
             "  justify-items: normal\n",
             "  justify-self: auto\n",
+            "  background-attachment: scroll\n",
+            "  background-clip: border-box\n",
+            "  background-image: none\n",
+            "  background-origin: padding-box\n",
+            "  background-position: 0% 0%\n",
+            "  background-repeat: repeat\n",
+            "  background-size: auto auto\n",
+            "  border-bottom-left-radius: 0px 0px\n",
+            "  border-bottom-right-radius: 0px 0px\n",
+            "  border-top-left-radius: 0px 0px\n",
+            "  border-top-right-radius: 0px 0px\n",
+            "  box-shadow: none\n",
+            "  filter: none\n",
+            "  opacity: 1\n",
+            "  text-shadow: none\n",
+            "  transform: none\n",
+            "  transform-origin: 50% 50%\n",
         )
     );
 }
@@ -506,11 +528,11 @@ fn computed_style_get_round_trips_all_builder_supported_properties_losslessly() 
         ),
         (
             PropertyId::BorderLeftStyle,
-            ComputedValue::BorderStyle(BorderStyle::None),
+            ComputedValue::BorderStyle(BorderStyle::Hidden),
         ),
         (
             PropertyId::BorderLeftWidth,
-            ComputedValue::Length(Length::Px(2.0)),
+            ComputedValue::Length(Length::Px(0.0)),
         ),
         (
             PropertyId::BorderRightColor,
@@ -865,6 +887,17 @@ fn computed_style_get_round_trips_all_builder_supported_properties_losslessly() 
             ),
         ),
     ]);
+    expected.extend(
+        property_registry()
+            .ids()
+            .filter(|property| {
+                matches!(
+                    property.metadata().computed_value,
+                    PropertyComputedValueKind::Visual(_)
+                )
+            })
+            .map(|property| (property, ComputedValue::from_initial(property))),
+    );
     let mut builder = ComputedStyleBuilder::new();
     for (property, value) in expected.iter().cloned() {
         builder.record(property, value).unwrap_or_else(|error| {

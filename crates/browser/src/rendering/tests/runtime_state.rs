@@ -473,9 +473,22 @@ fn retained_paint_artifact_counters_record_recompute_and_reuse() {
 
 #[test]
 fn paint_only_style_change_preserves_layout_and_plans_retained_layout_reuse() {
-    let mut page = page_with_dom(
-        "<!doctype html><html><head><style>.paint { background-color: red; }</style></head><body><p style=\"display: block; width: 100px;\">Hello</p></body></html>",
+    assert_paint_only_style_change(
+        "background-color: red",
+        css::PropertyId::BackgroundColor,
+        "rgba(255, 0, 0, 255)",
     );
+}
+
+#[test]
+fn ap2_paint_only_visual_style_invalidates_paint_and_reuses_retained_layout() {
+    assert_paint_only_style_change("opacity: 40%", css::PropertyId::Opacity, "0.4");
+}
+
+fn assert_paint_only_style_change(declaration: &str, property: css::PropertyId, expected: &str) {
+    let mut page = page_with_dom(&format!(
+        "<!doctype html><html><head><style>.paint {{ {declaration}; }}</style></head><body><p style=\"display: block; width: 100px;\">Hello</p></body></html>",
+    ));
     seed_retained_paint_for_test(&mut page);
     page.clear_all_dirty_for_tests();
 
@@ -532,7 +545,7 @@ fn paint_only_style_change_preserves_layout_and_plans_retained_layout_reuse() {
         RepaintExecution::FullDocument
     );
     let p = find_styled_element(prepared.style_output.root(), "p").expect("p should exist");
-    assert_eq!(p.style.background_color(), (255, 0, 0, 255));
+    assert_eq!(p.style.get(property).value().to_debug_label(), expected);
     drop(prepared);
 
     let snapshot = page.retained_render_state_debug_snapshot();

@@ -6,8 +6,8 @@ use crate::{
         SpecifiedLengthPercentageOrNone, SpecifiedZIndexValue,
     },
     values::{
-        BorderStyle, CssLengthPercentageValue, CssLengthValue, CssPercentageValue, Length,
-        LengthPercentage, OutlineStyle, Percentage, ZIndex,
+        CssLengthPercentageValue, CssLengthValue, CssPercentageValue, Length, LengthPercentage,
+        OutlineStyle, Percentage, ZIndex,
     },
 };
 
@@ -41,13 +41,6 @@ pub(super) fn normalize_color_keyword(keyword: SpecifiedColorKeyword) -> (u8, u8
     }
 }
 
-pub(super) fn normalize_border_style(style: crate::SpecifiedBorderStyleKeyword) -> BorderStyle {
-    match style {
-        crate::SpecifiedBorderStyleKeyword::None => BorderStyle::None,
-        crate::SpecifiedBorderStyleKeyword::Solid => BorderStyle::Solid,
-    }
-}
-
 pub(super) fn normalize_outline_style(style: crate::SpecifiedOutlineStyleKeyword) -> OutlineStyle {
     match style {
         crate::SpecifiedOutlineStyleKeyword::None => OutlineStyle::None,
@@ -70,13 +63,20 @@ pub(super) fn normalize_length(
     normalize_css_length(property, length.value(), basis)
 }
 
-fn normalize_css_length(
+pub(super) fn normalize_css_length(
     property: PropertyId,
     length: &CssLengthValue,
     basis: crate::values::ViewportBasis,
 ) -> Result<Length, ComputedValueNormalizationError> {
+    let kind = property.metadata().specified_value;
+    let bounded_visual = matches!(kind, crate::PropertySpecifiedValueKind::Visual(_));
     if !length.unit().is_viewport() {
-        return normalize_px_scalar(property, length.numeric_value()).map(Length::Px);
+        let mut value = length.numeric_value();
+        if bounded_visual {
+            let limit = viewport_limit(property);
+            value = value.clamp(-limit, limit);
+        }
+        return normalize_px_scalar(property, value).map(Length::Px);
     }
     let axis = basis.axis(length.unit()).ok_or_else(|| {
         ComputedValueNormalizationError::new(
@@ -85,13 +85,15 @@ fn normalize_css_length(
         )
     })?;
     let scaled = length.numeric_value() * (f64::from(axis) / 100.0);
-    if !scaled.is_finite()
-        || (property != PropertyId::LineHeight
-            && !matches!(
-                property.metadata().computed_value,
-                crate::PropertyComputedValueKind::AdvancedLayout(_)
-            )
-            && scaled.abs() > f64::from(f32::MAX))
+    if !bounded_visual
+        && kind != crate::PropertySpecifiedValueKind::BorderWidth
+        && (!scaled.is_finite()
+            || (property != PropertyId::LineHeight
+                && !matches!(
+                    property.metadata().computed_value,
+                    crate::PropertyComputedValueKind::AdvancedLayout(_)
+                )
+                && scaled.abs() > f64::from(f32::MAX)))
     {
         return Err(ComputedValueNormalizationError::new(
             property,
@@ -162,7 +164,15 @@ pub(super) fn normalize_length_percentage(
     value: &SpecifiedLengthPercentage,
     basis: crate::values::ViewportBasis,
 ) -> Result<LengthPercentage, ComputedValueNormalizationError> {
-    match value.value() {
+    normalize_css_length_percentage(property, value.value(), basis)
+}
+
+pub(super) fn normalize_css_length_percentage(
+    property: PropertyId,
+    value: &CssLengthPercentageValue,
+    basis: crate::values::ViewportBasis,
+) -> Result<LengthPercentage, ComputedValueNormalizationError> {
+    match value {
         CssLengthPercentageValue::Length(length) => {
             normalize_css_length(property, length, basis).map(LengthPercentage::Length)
         }
@@ -176,7 +186,15 @@ fn normalize_css_percentage(
     property: PropertyId,
     percentage: &CssPercentageValue,
 ) -> Result<Percentage, ComputedValueNormalizationError> {
-    let percent = normalize_px_scalar(property, percentage.numeric_value())?;
+    let mut value = percentage.numeric_value();
+    if matches!(
+        property.metadata().specified_value,
+        crate::PropertySpecifiedValueKind::Visual(_)
+    ) {
+        let limit = viewport_limit(property);
+        value = value.clamp(-limit, limit);
+    }
+    let percent = normalize_px_scalar(property, value)?;
     Percentage::from_percent(percent).ok_or_else(|| {
         ComputedValueNormalizationError::new(
             property,

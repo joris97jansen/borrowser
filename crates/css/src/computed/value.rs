@@ -1,9 +1,12 @@
-use crate::values::{AdvancedLayoutValueKind, ComputedAdvancedLayoutValue};
+use crate::values::{
+    AdvancedLayoutValueKind, ComputedAdvancedLayoutValue,
+    visual::{ComputedVisualValue, VisualValueKind},
+};
 use crate::{
-    InitialStyleValue, PropertyComputedValueKind, PropertyId,
+    InitialStyleValue, PropertyComputedValueKind, PropertyId, StylesheetSourceId,
     specified::{
-        SpecifiedFontWeight, SpecifiedLineHeight, SpecifiedPropertyValue,
-        SpecifiedTextDecorationThickness, SpecifiedValue,
+        BorderWidthKeyword, SpecifiedBorderWidth, SpecifiedFontWeight, SpecifiedLineHeight,
+        SpecifiedPropertyValue, SpecifiedTextDecorationThickness, SpecifiedValue,
     },
     values::{
         BorderStyle, BreakBetween, BreakInside, Clear, Display, Float, FontFamilyList, FontStyle,
@@ -17,7 +20,7 @@ use crate::{
 use super::{
     format::format_length,
     normalize::{
-        normalize_border_style, normalize_color, normalize_length, normalize_length_percentage,
+        normalize_color, normalize_length, normalize_length_percentage,
         normalize_length_percentage_or_auto, normalize_length_percentage_or_none,
         normalize_line_height, normalize_outline_style, normalize_z_index,
     },
@@ -26,6 +29,8 @@ use super::{
 /// Typed computed-value surface for the current supported property subset.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ComputedValue {
+    Visual(ComputedVisualValue),
+    CurrentColor,
     AdvancedLayout(ComputedAdvancedLayoutValue),
     BorderStyle(BorderStyle),
     OutlineStyle(OutlineStyle),
@@ -62,6 +67,8 @@ pub enum ComputedValue {
 impl ComputedValue {
     pub fn discriminant(&self) -> ComputedValueDiscriminant {
         match self {
+            Self::Visual(value) => ComputedValueDiscriminant::Visual(value.kind()),
+            Self::CurrentColor => ComputedValueDiscriminant::Color,
             Self::AdvancedLayout(value) => ComputedValueDiscriminant::AdvancedLayout(value.kind()),
             Self::BorderStyle(_) => ComputedValueDiscriminant::BorderStyle,
             Self::OutlineStyle(_) => ComputedValueDiscriminant::OutlineStyle,
@@ -98,15 +105,20 @@ impl ComputedValue {
 
     pub fn from_initial(property: PropertyId) -> Self {
         match property.initial_value() {
+            InitialStyleValue::Visual(kind) => Self::Visual(kind.initial_value()),
+            InitialStyleValue::BorderWidthMedium => {
+                Self::Length(Length::Px(BorderWidthKeyword::Medium.px()))
+            }
             InitialStyleValue::AdvancedLayout(value) => Self::AdvancedLayout(value.into()),
             InitialStyleValue::BorderStyleNone => Self::BorderStyle(BorderStyle::None),
             InitialStyleValue::OutlineStyleNone => Self::OutlineStyle(OutlineStyle::None),
             InitialStyleValue::TextDecorationLineNone => {
                 Self::TextDecorationLine(TextDecorationLines::NONE)
             }
-            InitialStyleValue::CurrentColor => {
+            InitialStyleValue::CurrentColor if property == PropertyId::TextDecorationColor => {
                 Self::TextDecorationColor(TextDecorationColor::CurrentColor)
             }
+            InitialStyleValue::CurrentColor => Self::CurrentColor,
             InitialStyleValue::TextDecorationStyleSolid => {
                 Self::TextDecorationStyle(TextDecorationStyle::Solid)
             }
@@ -156,22 +168,29 @@ impl ComputedValue {
     pub fn from_specified(
         specified: &SpecifiedPropertyValue,
     ) -> Result<Self, ComputedValueNormalizationError> {
-        Self::from_specified_with_context(specified, Default::default(), None)
+        Self::from_specified_with_context(specified, Default::default(), None, None)
     }
 
     pub(super) fn from_specified_with_context(
         specified: &SpecifiedPropertyValue,
         basis: crate::values::ViewportBasis,
         font_size: Option<Length>,
+        stylesheet: Option<StylesheetSourceId>,
     ) -> Result<Self, ComputedValueNormalizationError> {
         let property = specified.property();
         let value = match specified.value() {
+            SpecifiedValue::Visual { value, .. } => Self::Visual(super::visual::normalize_visual(
+                property, value, basis, stylesheet,
+            )?),
+            SpecifiedValue::CurrentColor { .. } => Self::CurrentColor,
+            SpecifiedValue::BorderWidth(value) => Self::Length(match value {
+                SpecifiedBorderWidth::Keyword { value, .. } => Length::Px(value.px()),
+                SpecifiedBorderWidth::Length(value) => normalize_length(property, value, basis)?,
+            }),
             SpecifiedValue::AdvancedLayout { value, .. } => Self::AdvancedLayout(
                 super::advanced_layout::normalize_advanced_layout(property, value, basis)?,
             ),
-            SpecifiedValue::BorderStyle(border_style) => {
-                Self::BorderStyle(normalize_border_style(border_style.keyword()))
-            }
+            SpecifiedValue::BorderStyle(border_style) => Self::BorderStyle(border_style.keyword()),
             SpecifiedValue::OutlineStyle(outline_style) => {
                 Self::OutlineStyle(normalize_outline_style(outline_style.keyword()))
             }
@@ -299,7 +318,11 @@ impl ComputedValue {
                     .expect("write to string");
                 out
             }
-            Self::BorderStyle(style) => border_style_keyword(style).to_string(),
+            Self::Visual(ref value) => {
+                value.to_debug_label(|length| format_length_percentage(*length), format_length)
+            }
+            Self::CurrentColor => "currentcolor".into(),
+            Self::BorderStyle(style) => style.as_css_keyword().into(),
             Self::OutlineStyle(style) => outline_style_keyword(style).to_string(),
             Self::TextDecorationLine(lines) => {
                 let mut out = String::new();
@@ -411,6 +434,7 @@ impl ComputedValueNormalizationErrorKind {
 /// Runtime-discriminant for `ComputedValue`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ComputedValueDiscriminant {
+    Visual(VisualValueKind),
     AdvancedLayout(AdvancedLayoutValueKind),
     BorderStyle,
     OutlineStyle,
@@ -446,6 +470,7 @@ pub enum ComputedValueDiscriminant {
 impl ComputedValueDiscriminant {
     pub fn as_debug_label(self) -> &'static str {
         match self {
+            Self::Visual(kind) => kind.as_debug_label(),
             Self::AdvancedLayout(kind) => kind.as_debug_label(),
             Self::BorderStyle => "border-style",
             Self::OutlineStyle => "outline-style",
@@ -491,6 +516,8 @@ pub(super) fn computed_value_discriminant(
     kind: PropertyComputedValueKind,
 ) -> ComputedValueDiscriminant {
     match kind {
+        PropertyComputedValueKind::Visual(kind) => ComputedValueDiscriminant::Visual(kind),
+        PropertyComputedValueKind::VisualColor => ComputedValueDiscriminant::Color,
         PropertyComputedValueKind::AdvancedLayout(kind) => {
             ComputedValueDiscriminant::AdvancedLayout(kind)
         }
@@ -537,13 +564,6 @@ pub(super) fn computed_value_discriminant(
         PropertyComputedValueKind::LengthPercentageOrNone => {
             ComputedValueDiscriminant::LengthPercentageOrNone
         }
-    }
-}
-
-fn border_style_keyword(style: BorderStyle) -> &'static str {
-    match style {
-        BorderStyle::None => "none",
-        BorderStyle::Solid => "solid",
     }
 }
 

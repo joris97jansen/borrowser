@@ -770,3 +770,40 @@ fn ao2_composite_viewport_dependencies_survive_inheritance_and_resize() {
         "7px"
     );
 }
+
+#[test]
+fn ap2_visual_viewport_lengths_use_current_basis_and_preserve_fallbacks() {
+    let dom = document_element("div", vec![], vec![]);
+    let css = "div { background-size: 4px; background: left top / 10vw 25% red;
+                     border: solid; border-width: 1e100px !important; box-shadow: 1vw 2px 3px; }";
+    let changed = compute(&dom, css, screen(500.0, 400.0));
+    let previous = compute(&dom, css, screen(800.0, 400.0));
+    let fallback = compute(&dom, css, None);
+    let size = |document: &ComputedDocumentStyle| {
+        document.entries()[0]
+            .style()
+            .get(PropertyId::BackgroundSize)
+            .value()
+            .to_debug_label()
+    };
+    assert_eq!(size(&previous), "80px 25%");
+    assert_eq!(size(&changed), "50px 25%");
+    assert_eq!(size(&fallback), "4px auto");
+    assert_eq!(
+        fallback.entries()[0].style().background_color(),
+        (0, 0, 0, 0)
+    );
+    assert_eq!(changed.entries()[0].style().border_edges().top.width, 3.0);
+    assert!(
+        changed
+            .viewport_debug_snapshot()
+            .unwrap()
+            .contains("property=background-size")
+    );
+    assert!(
+        changed
+            .viewport_debug_snapshot()
+            .unwrap()
+            .contains("property=box-shadow")
+    );
+}

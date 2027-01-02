@@ -5,7 +5,10 @@ use super::{
         PropertyLengthSignPolicy, PropertyMetadata, PropertySpecifiedValueKind,
     },
 };
-use crate::values::{AdvancedLayoutInitial as Initial, AdvancedLayoutValueKind as Advanced};
+use crate::values::{
+    AdvancedLayoutInitial as Initial, AdvancedLayoutValueKind as Advanced,
+    visual::VisualValueKind as Visual,
+};
 
 pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; PropertyId::ALL.len()] = [
     PropertyRegistration::new(
@@ -14,7 +17,7 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; PropertyId::
         PropertyMetadata::not_inherited(
             InitialStyleValue::TransparentColor,
             PropertySpecifiedValueKind::Color,
-            PropertyComputedValueKind::AbsoluteColor,
+            PropertyComputedValueKind::VisualColor,
             PropertyInvalidationImpact::paint_only(),
         ),
     ),
@@ -22,9 +25,9 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; PropertyId::
         PropertyId::BorderBottomColor,
         "border-bottom-color",
         PropertyMetadata::not_inherited(
-            InitialStyleValue::TransparentColor,
+            InitialStyleValue::CurrentColor,
             PropertySpecifiedValueKind::Color,
-            PropertyComputedValueKind::AbsoluteColor,
+            PropertyComputedValueKind::VisualColor,
             PropertyInvalidationImpact::paint_only(),
         ),
     ),
@@ -42,8 +45,8 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; PropertyId::
         PropertyId::BorderBottomWidth,
         "border-bottom-width",
         PropertyMetadata::not_inherited(
-            InitialStyleValue::ZeroPx,
-            PropertySpecifiedValueKind::Length,
+            InitialStyleValue::BorderWidthMedium,
+            PropertySpecifiedValueKind::BorderWidth,
             PropertyComputedValueKind::AbsoluteLength,
             PropertyInvalidationImpact::layout_and_paint(),
         ),
@@ -52,9 +55,9 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; PropertyId::
         PropertyId::BorderLeftColor,
         "border-left-color",
         PropertyMetadata::not_inherited(
-            InitialStyleValue::TransparentColor,
+            InitialStyleValue::CurrentColor,
             PropertySpecifiedValueKind::Color,
-            PropertyComputedValueKind::AbsoluteColor,
+            PropertyComputedValueKind::VisualColor,
             PropertyInvalidationImpact::paint_only(),
         ),
     ),
@@ -72,8 +75,8 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; PropertyId::
         PropertyId::BorderLeftWidth,
         "border-left-width",
         PropertyMetadata::not_inherited(
-            InitialStyleValue::ZeroPx,
-            PropertySpecifiedValueKind::Length,
+            InitialStyleValue::BorderWidthMedium,
+            PropertySpecifiedValueKind::BorderWidth,
             PropertyComputedValueKind::AbsoluteLength,
             PropertyInvalidationImpact::layout_and_paint(),
         ),
@@ -82,9 +85,9 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; PropertyId::
         PropertyId::BorderRightColor,
         "border-right-color",
         PropertyMetadata::not_inherited(
-            InitialStyleValue::TransparentColor,
+            InitialStyleValue::CurrentColor,
             PropertySpecifiedValueKind::Color,
-            PropertyComputedValueKind::AbsoluteColor,
+            PropertyComputedValueKind::VisualColor,
             PropertyInvalidationImpact::paint_only(),
         ),
     ),
@@ -102,8 +105,8 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; PropertyId::
         PropertyId::BorderRightWidth,
         "border-right-width",
         PropertyMetadata::not_inherited(
-            InitialStyleValue::ZeroPx,
-            PropertySpecifiedValueKind::Length,
+            InitialStyleValue::BorderWidthMedium,
+            PropertySpecifiedValueKind::BorderWidth,
             PropertyComputedValueKind::AbsoluteLength,
             PropertyInvalidationImpact::layout_and_paint(),
         ),
@@ -112,9 +115,9 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; PropertyId::
         PropertyId::BorderTopColor,
         "border-top-color",
         PropertyMetadata::not_inherited(
-            InitialStyleValue::TransparentColor,
+            InitialStyleValue::CurrentColor,
             PropertySpecifiedValueKind::Color,
-            PropertyComputedValueKind::AbsoluteColor,
+            PropertyComputedValueKind::VisualColor,
             PropertyInvalidationImpact::paint_only(),
         ),
     ),
@@ -132,8 +135,8 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; PropertyId::
         PropertyId::BorderTopWidth,
         "border-top-width",
         PropertyMetadata::not_inherited(
-            InitialStyleValue::ZeroPx,
-            PropertySpecifiedValueKind::Length,
+            InitialStyleValue::BorderWidthMedium,
+            PropertySpecifiedValueKind::BorderWidth,
             PropertyComputedValueKind::AbsoluteLength,
             PropertyInvalidationImpact::layout_and_paint(),
         ),
@@ -258,7 +261,7 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; PropertyId::
         PropertyMetadata::not_inherited(
             InitialStyleValue::TransparentColor,
             PropertySpecifiedValueKind::Color,
-            PropertyComputedValueKind::AbsoluteColor,
+            PropertyComputedValueKind::VisualColor,
             PropertyInvalidationImpact::paint_only(),
         ),
     ),
@@ -967,14 +970,219 @@ pub(super) const PROPERTY_REGISTRATION_DATA: [PropertyRegistration; PropertyId::
             PropertyInvalidationImpact::layout_and_paint(),
         ),
     ),
+    PropertyRegistration::new(
+        PropertyId::BackgroundAttachment,
+        "background-attachment",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::Visual(Visual::BackgroundAttachment),
+            PropertySpecifiedValueKind::Visual(Visual::BackgroundAttachment),
+            PropertyComputedValueKind::Visual(Visual::BackgroundAttachment),
+            PropertyInvalidationImpact::paint_only(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::BackgroundClip,
+        "background-clip",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::Visual(Visual::BackgroundClip),
+            PropertySpecifiedValueKind::Visual(Visual::BackgroundClip),
+            PropertyComputedValueKind::Visual(Visual::BackgroundClip),
+            PropertyInvalidationImpact::paint_only().with_paint_clip(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::BackgroundImage,
+        "background-image",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::Visual(Visual::BackgroundImage),
+            PropertySpecifiedValueKind::Visual(Visual::BackgroundImage),
+            PropertyComputedValueKind::Visual(Visual::BackgroundImage),
+            PropertyInvalidationImpact::paint_only(),
+        )
+        .with_length_sign(PropertyLengthSignPolicy::AllowNegative),
+    ),
+    PropertyRegistration::new(
+        PropertyId::BackgroundOrigin,
+        "background-origin",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::Visual(Visual::BackgroundOrigin),
+            PropertySpecifiedValueKind::Visual(Visual::BackgroundOrigin),
+            PropertyComputedValueKind::Visual(Visual::BackgroundOrigin),
+            PropertyInvalidationImpact::paint_only(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::BackgroundPosition,
+        "background-position",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::Visual(Visual::BackgroundPosition),
+            PropertySpecifiedValueKind::Visual(Visual::BackgroundPosition),
+            PropertyComputedValueKind::Visual(Visual::BackgroundPosition),
+            PropertyInvalidationImpact::paint_only(),
+        )
+        .with_length_sign(PropertyLengthSignPolicy::AllowNegative),
+    ),
+    PropertyRegistration::new(
+        PropertyId::BackgroundRepeat,
+        "background-repeat",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::Visual(Visual::BackgroundRepeat),
+            PropertySpecifiedValueKind::Visual(Visual::BackgroundRepeat),
+            PropertyComputedValueKind::Visual(Visual::BackgroundRepeat),
+            PropertyInvalidationImpact::paint_only(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::BackgroundSize,
+        "background-size",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::Visual(Visual::BackgroundSize),
+            PropertySpecifiedValueKind::Visual(Visual::BackgroundSize),
+            PropertyComputedValueKind::Visual(Visual::BackgroundSize),
+            PropertyInvalidationImpact::paint_only(),
+        )
+        .with_length_sign(PropertyLengthSignPolicy::NonNegative),
+    ),
+    PropertyRegistration::new(
+        PropertyId::BorderBottomLeftRadius,
+        "border-bottom-left-radius",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::Visual(Visual::CornerRadius),
+            PropertySpecifiedValueKind::Visual(Visual::CornerRadius),
+            PropertyComputedValueKind::Visual(Visual::CornerRadius),
+            PropertyInvalidationImpact::paint_only().with_paint_clip(),
+        )
+        .with_length_sign(PropertyLengthSignPolicy::NonNegative),
+    ),
+    PropertyRegistration::new(
+        PropertyId::BorderBottomRightRadius,
+        "border-bottom-right-radius",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::Visual(Visual::CornerRadius),
+            PropertySpecifiedValueKind::Visual(Visual::CornerRadius),
+            PropertyComputedValueKind::Visual(Visual::CornerRadius),
+            PropertyInvalidationImpact::paint_only().with_paint_clip(),
+        )
+        .with_length_sign(PropertyLengthSignPolicy::NonNegative),
+    ),
+    PropertyRegistration::new(
+        PropertyId::BorderTopLeftRadius,
+        "border-top-left-radius",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::Visual(Visual::CornerRadius),
+            PropertySpecifiedValueKind::Visual(Visual::CornerRadius),
+            PropertyComputedValueKind::Visual(Visual::CornerRadius),
+            PropertyInvalidationImpact::paint_only().with_paint_clip(),
+        )
+        .with_length_sign(PropertyLengthSignPolicy::NonNegative),
+    ),
+    PropertyRegistration::new(
+        PropertyId::BorderTopRightRadius,
+        "border-top-right-radius",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::Visual(Visual::CornerRadius),
+            PropertySpecifiedValueKind::Visual(Visual::CornerRadius),
+            PropertyComputedValueKind::Visual(Visual::CornerRadius),
+            PropertyInvalidationImpact::paint_only().with_paint_clip(),
+        )
+        .with_length_sign(PropertyLengthSignPolicy::NonNegative),
+    ),
+    PropertyRegistration::new(
+        PropertyId::BoxShadow,
+        "box-shadow",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::Visual(Visual::BoxShadow),
+            PropertySpecifiedValueKind::Visual(Visual::BoxShadow),
+            PropertyComputedValueKind::Visual(Visual::BoxShadow),
+            PropertyInvalidationImpact::paint_only().with_visual_effect(),
+        )
+        .with_length_sign(PropertyLengthSignPolicy::AllowNegative),
+    ),
+    PropertyRegistration::new(
+        PropertyId::Filter,
+        "filter",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::Visual(Visual::Filter),
+            PropertySpecifiedValueKind::Visual(Visual::Filter),
+            PropertyComputedValueKind::Visual(Visual::Filter),
+            PropertyInvalidationImpact::conservative_layout_paint_order_paint()
+                .with_visual_effect()
+                .with_future_compositor(),
+        )
+        .with_length_sign(PropertyLengthSignPolicy::NonNegative),
+    ),
+    PropertyRegistration::new(
+        PropertyId::Opacity,
+        "opacity",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::Visual(Visual::Opacity),
+            PropertySpecifiedValueKind::Visual(Visual::Opacity),
+            PropertyComputedValueKind::Visual(Visual::Opacity),
+            PropertyInvalidationImpact::paint_order_paint()
+                .with_visual_effect()
+                .with_future_compositor(),
+        ),
+    ),
+    PropertyRegistration::new(
+        PropertyId::TextShadow,
+        "text-shadow",
+        PropertyMetadata::inherited(
+            InitialStyleValue::Visual(Visual::TextShadow),
+            PropertySpecifiedValueKind::Visual(Visual::TextShadow),
+            PropertyComputedValueKind::Visual(Visual::TextShadow),
+            PropertyInvalidationImpact::inherited_paint().with_visual_effect(),
+        )
+        .with_length_sign(PropertyLengthSignPolicy::AllowNegative),
+    ),
+    PropertyRegistration::new(
+        PropertyId::Transform,
+        "transform",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::Visual(Visual::Transform),
+            PropertySpecifiedValueKind::Visual(Visual::Transform),
+            PropertyComputedValueKind::Visual(Visual::Transform),
+            PropertyInvalidationImpact::positioned_layout_paint()
+                .with_visual_effect()
+                .with_future_compositor(),
+        )
+        .with_length_sign(PropertyLengthSignPolicy::AllowNegative),
+    ),
+    PropertyRegistration::new(
+        PropertyId::TransformOrigin,
+        "transform-origin",
+        PropertyMetadata::not_inherited(
+            InitialStyleValue::Visual(Visual::TransformOrigin),
+            PropertySpecifiedValueKind::Visual(Visual::TransformOrigin),
+            PropertyComputedValueKind::Visual(Visual::TransformOrigin),
+            PropertyInvalidationImpact::paint_only()
+                .with_visual_effect()
+                .with_future_compositor(),
+        )
+        .with_length_sign(PropertyLengthSignPolicy::AllowNegative),
+    ),
 ];
 
 pub(super) const PROPERTY_LOOKUP_BY_NAME: [PropertyNameLookupEntry; PropertyId::ALL.len()] = [
     PropertyNameLookupEntry::new("align-content", PropertyId::AlignContent),
     PropertyNameLookupEntry::new("align-items", PropertyId::AlignItems),
     PropertyNameLookupEntry::new("align-self", PropertyId::AlignSelf),
+    PropertyNameLookupEntry::new("background-attachment", PropertyId::BackgroundAttachment),
+    PropertyNameLookupEntry::new("background-clip", PropertyId::BackgroundClip),
     PropertyNameLookupEntry::new("background-color", PropertyId::BackgroundColor),
+    PropertyNameLookupEntry::new("background-image", PropertyId::BackgroundImage),
+    PropertyNameLookupEntry::new("background-origin", PropertyId::BackgroundOrigin),
+    PropertyNameLookupEntry::new("background-position", PropertyId::BackgroundPosition),
+    PropertyNameLookupEntry::new("background-repeat", PropertyId::BackgroundRepeat),
+    PropertyNameLookupEntry::new("background-size", PropertyId::BackgroundSize),
     PropertyNameLookupEntry::new("border-bottom-color", PropertyId::BorderBottomColor),
+    PropertyNameLookupEntry::new(
+        "border-bottom-left-radius",
+        PropertyId::BorderBottomLeftRadius,
+    ),
+    PropertyNameLookupEntry::new(
+        "border-bottom-right-radius",
+        PropertyId::BorderBottomRightRadius,
+    ),
     PropertyNameLookupEntry::new("border-bottom-style", PropertyId::BorderBottomStyle),
     PropertyNameLookupEntry::new("border-bottom-width", PropertyId::BorderBottomWidth),
     PropertyNameLookupEntry::new("border-collapse", PropertyId::BorderCollapse),
@@ -986,9 +1194,12 @@ pub(super) const PROPERTY_LOOKUP_BY_NAME: [PropertyNameLookupEntry; PropertyId::
     PropertyNameLookupEntry::new("border-right-width", PropertyId::BorderRightWidth),
     PropertyNameLookupEntry::new("border-spacing", PropertyId::BorderSpacing),
     PropertyNameLookupEntry::new("border-top-color", PropertyId::BorderTopColor),
+    PropertyNameLookupEntry::new("border-top-left-radius", PropertyId::BorderTopLeftRadius),
+    PropertyNameLookupEntry::new("border-top-right-radius", PropertyId::BorderTopRightRadius),
     PropertyNameLookupEntry::new("border-top-style", PropertyId::BorderTopStyle),
     PropertyNameLookupEntry::new("border-top-width", PropertyId::BorderTopWidth),
     PropertyNameLookupEntry::new("bottom", PropertyId::Bottom),
+    PropertyNameLookupEntry::new("box-shadow", PropertyId::BoxShadow),
     PropertyNameLookupEntry::new("break-after", PropertyId::BreakAfter),
     PropertyNameLookupEntry::new("break-before", PropertyId::BreakBefore),
     PropertyNameLookupEntry::new("break-inside", PropertyId::BreakInside),
@@ -1004,6 +1215,7 @@ pub(super) const PROPERTY_LOOKUP_BY_NAME: [PropertyNameLookupEntry; PropertyId::
     PropertyNameLookupEntry::new("column-width", PropertyId::ColumnWidth),
     PropertyNameLookupEntry::new("display", PropertyId::Display),
     PropertyNameLookupEntry::new("empty-cells", PropertyId::EmptyCells),
+    PropertyNameLookupEntry::new("filter", PropertyId::Filter),
     PropertyNameLookupEntry::new("flex-basis", PropertyId::FlexBasis),
     PropertyNameLookupEntry::new("flex-direction", PropertyId::FlexDirection),
     PropertyNameLookupEntry::new("flex-grow", PropertyId::FlexGrow),
@@ -1036,6 +1248,7 @@ pub(super) const PROPERTY_LOOKUP_BY_NAME: [PropertyNameLookupEntry; PropertyId::
     PropertyNameLookupEntry::new("margin-top", PropertyId::MarginTop),
     PropertyNameLookupEntry::new("max-width", PropertyId::MaxWidth),
     PropertyNameLookupEntry::new("min-width", PropertyId::MinWidth),
+    PropertyNameLookupEntry::new("opacity", PropertyId::Opacity),
     PropertyNameLookupEntry::new("order", PropertyId::Order),
     PropertyNameLookupEntry::new("outline-color", PropertyId::OutlineColor),
     PropertyNameLookupEntry::new("outline-style", PropertyId::OutlineStyle),
@@ -1058,10 +1271,13 @@ pub(super) const PROPERTY_LOOKUP_BY_NAME: [PropertyNameLookupEntry; PropertyId::
         "text-decoration-thickness",
         PropertyId::TextDecorationThickness,
     ),
+    PropertyNameLookupEntry::new("text-shadow", PropertyId::TextShadow),
     PropertyNameLookupEntry::new("text-transform", PropertyId::TextTransform),
     PropertyNameLookupEntry::new("text-underline-offset", PropertyId::TextUnderlineOffset),
     PropertyNameLookupEntry::new("text-underline-position", PropertyId::TextUnderlinePosition),
     PropertyNameLookupEntry::new("top", PropertyId::Top),
+    PropertyNameLookupEntry::new("transform", PropertyId::Transform),
+    PropertyNameLookupEntry::new("transform-origin", PropertyId::TransformOrigin),
     PropertyNameLookupEntry::new("vertical-align", PropertyId::VerticalAlign),
     PropertyNameLookupEntry::new("white-space", PropertyId::WhiteSpace),
     PropertyNameLookupEntry::new("width", PropertyId::Width),

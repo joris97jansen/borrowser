@@ -1,6 +1,6 @@
 version: 1
 shorthand-registry
-shorthands: 16
+shorthands: 26
 shorthand[0]: outline
   longhands: 3
   longhand[0]: outline-color
@@ -67,3 +67,71 @@ shorthand[15]: column-rule
   longhand[0]: column-rule-width
   longhand[1]: column-rule-style
   longhand[2]: column-rule-color
+shorthand[16]: background
+  longhands: 8
+  longhand[0]: background-color
+  longhand[1]: background-image
+  longhand[2]: background-repeat
+  longhand[3]: background-position
+  longhand[4]: background-size
+  longhand[5]: background-origin
+  longhand[6]: background-clip
+  longhand[7]: background-attachment
+shorthand[17]: border
+  longhands: 12
+  longhand[0]: border-top-width
+  longhand[1]: border-top-style
+  longhand[2]: border-top-color
+  longhand[3]: border-right-width
+  longhand[4]: border-right-style
+  longhand[5]: border-right-color
+  longhand[6]: border-bottom-width
+  longhand[7]: border-bottom-style
+  longhand[8]: border-bottom-color
+  longhand[9]: border-left-width
+  longhand[10]: border-left-style
+  longhand[11]: border-left-color
+shorthand[18]: border-bottom
+  longhands: 3
+  longhand[0]: border-bottom-width
+  longhand[1]: border-bottom-style
+  longhand[2]: border-bottom-color
+shorthand[19]: border-left
+  longhands: 3
+  longhand[0]: border-left-width
+  longhand[1]: border-left-style
+  longhand[2]: border-left-color
+shorthand[20]: border-right
+  longhands: 3
+  longhand[0]: border-right-width
+  longhand[1]: border-right-style
+  longhand[2]: border-right-color
+shorthand[21]: border-top
+  longhands: 3
+  longhand[0]: border-top-width
+  longhand[1]: border-top-style
+  longhand[2]: border-top-color
+shorthand[22]: border-color
+  longhands: 4
+  longhand[0]: border-top-color
+  longhand[1]: border-right-color
+  longhand[2]: border-bottom-color
+  longhand[3]: border-left-color
+shorthand[23]: border-style
+  longhands: 4
+  longhand[0]: border-top-style
+  longhand[1]: border-right-style
+  longhand[2]: border-bottom-style
+  longhand[3]: border-left-style
+shorthand[24]: border-width
+  longhands: 4
+  longhand[0]: border-top-width
+  longhand[1]: border-right-width
+  longhand[2]: border-bottom-width
+  longhand[3]: border-left-width
+shorthand[25]: border-radius
+  longhands: 4
+  longhand[0]: border-top-left-radius
+  longhand[1]: border-top-right-radius
+  longhand[2]: border-bottom-right-radius
+  longhand[3]: border-bottom-left-radius

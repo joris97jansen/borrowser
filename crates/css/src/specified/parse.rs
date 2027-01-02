@@ -5,7 +5,7 @@ use crate::{
 
 use super::{
     advanced_layout::parse_advanced_layout,
-    border::parse_border_style,
+    border::{parse_border_style, parse_border_width},
     color::parse_color,
     css_wide::parse_supported_css_wide_keyword,
     display::parse_display,
@@ -20,6 +20,7 @@ use super::{
         parse_font_family, parse_font_weight, parse_line_height, parse_typography_keyword,
     },
     value::{SpecifiedDeclarationValue, SpecifiedPropertyValue, SpecifiedValue},
+    visual::parse_visual,
     z_index::parse_z_index,
 };
 
@@ -81,6 +82,16 @@ fn parse_property_components(
             value: std::sync::Arc::new(parse_advanced_layout(property, advanced, &components)?),
             span: value.span(),
         }
+    } else if let PropertySpecifiedValueKind::Visual(visual) = kind {
+        let components = value
+            .components
+            .iter()
+            .filter(|component| !is_trivia(component))
+            .collect::<Vec<_>>();
+        SpecifiedValue::Visual {
+            value: std::sync::Arc::new(parse_visual(property, visual, &components)?),
+            span: value.span(),
+        }
     } else if kind == PropertySpecifiedValueKind::TextDecorationLineKeyword {
         parse_text_decoration_line(property, value)?
     } else if kind == PropertySpecifiedValueKind::DisplayKeyword {
@@ -122,6 +133,7 @@ fn parse_specified_value_component(
         PropertySpecifiedValueKind::TextDecorationLineKeyword
         | PropertySpecifiedValueKind::FontFamily
         | PropertySpecifiedValueKind::AdvancedLayout(_)
+        | PropertySpecifiedValueKind::Visual(_)
         | PropertySpecifiedValueKind::DisplayKeyword => unreachable!("parsed as a component list"),
         PropertySpecifiedValueKind::FontWeight => {
             SpecifiedValue::FontWeight(parse_font_weight(property, component)?)
@@ -137,7 +149,18 @@ fn parse_specified_value_component(
         | PropertySpecifiedValueKind::WhiteSpace
         | PropertySpecifiedValueKind::WordBreak => parse_typography_keyword(property, component)?,
         PropertySpecifiedValueKind::Color => {
-            SpecifiedValue::Color(parse_color(property, component)?)
+            if super::core::keyword_value(property, component)?
+                .is_some_and(|keyword| keyword.canonical() == "currentcolor")
+            {
+                SpecifiedValue::CurrentColor {
+                    span: component.span(),
+                }
+            } else {
+                SpecifiedValue::Color(parse_color(property, component)?)
+            }
+        }
+        PropertySpecifiedValueKind::BorderWidth => {
+            SpecifiedValue::BorderWidth(parse_border_width(property, component)?)
         }
         PropertySpecifiedValueKind::OverflowKeyword => {
             SpecifiedValue::Overflow(parse_overflow(property, component)?)
@@ -209,6 +232,7 @@ fn sole_non_trivia_component<'a>(
             property.metadata().specified_value,
             PropertySpecifiedValueKind::FontFamily
                 | PropertySpecifiedValueKind::AdvancedLayout(_)
+                | PropertySpecifiedValueKind::Visual(_)
                 | PropertySpecifiedValueKind::DisplayKeyword
                 | PropertySpecifiedValueKind::TextDecorationLineKeyword
         ) {

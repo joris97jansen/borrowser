@@ -2,16 +2,16 @@ version: 1
 computed-document-style
 element[0]: selector-id=1 namespace=html name="main"
   background-color: rgba(0, 0, 0, 0)
-  border-bottom-color: rgba(0, 0, 0, 0)
+  border-bottom-color: currentcolor
   border-bottom-style: none
   border-bottom-width: 0px
-  border-left-color: rgba(0, 0, 0, 0)
+  border-left-color: currentcolor
   border-left-style: none
   border-left-width: 0px
-  border-right-color: rgba(0, 0, 0, 0)
+  border-right-color: currentcolor
   border-right-style: none
   border-right-width: 0px
-  border-top-color: rgba(0, 0, 0, 0)
+  border-top-color: currentcolor
   border-top-style: none
   border-top-width: 0px
   color: rgba(0, 128, 128, 255)
@@ -95,18 +95,35 @@ element[0]: selector-id=1 namespace=html name="main"
   text-underline-position: auto
   justify-items: normal
   justify-self: auto
+  background-attachment: scroll
+  background-clip: border-box
+  background-image: none
+  background-origin: padding-box
+  background-position: 0% 0%
+  background-repeat: repeat
+  background-size: auto auto
+  border-bottom-left-radius: 0px 0px
+  border-bottom-right-radius: 0px 0px
+  border-top-left-radius: 0px 0px
+  border-top-right-radius: 0px 0px
+  box-shadow: none
+  filter: none
+  opacity: 1
+  text-shadow: none
+  transform: none
+  transform-origin: 50% 50%
 element[1]: selector-id=2 namespace=html name="span"
   background-color: rgba(0, 255, 0, 255)
-  border-bottom-color: rgba(0, 0, 0, 0)
+  border-bottom-color: currentcolor
   border-bottom-style: none
   border-bottom-width: 0px
-  border-left-color: rgba(0, 0, 0, 0)
+  border-left-color: currentcolor
   border-left-style: none
   border-left-width: 0px
-  border-right-color: rgba(0, 0, 0, 0)
+  border-right-color: currentcolor
   border-right-style: none
   border-right-width: 0px
-  border-top-color: rgba(0, 0, 0, 0)
+  border-top-color: currentcolor
   border-top-style: none
   border-top-width: 0px
   color: rgba(0, 128, 128, 255)
@@ -190,18 +207,35 @@ element[1]: selector-id=2 namespace=html name="span"
   text-underline-position: auto
   justify-items: normal
   justify-self: auto
+  background-attachment: scroll
+  background-clip: border-box
+  background-image: none
+  background-origin: padding-box
+  background-position: 0% 0%
+  background-repeat: repeat
+  background-size: auto auto
+  border-bottom-left-radius: 0px 0px
+  border-bottom-right-radius: 0px 0px
+  border-top-left-radius: 0px 0px
+  border-top-right-radius: 0px 0px
+  box-shadow: none
+  filter: none
+  opacity: 1
+  text-shadow: none
+  transform: none
+  transform-origin: 50% 50%
 element[2]: selector-id=3 namespace=html name="button"
   background-color: rgba(0, 0, 0, 0)
-  border-bottom-color: rgba(0, 0, 0, 0)
+  border-bottom-color: currentcolor
   border-bottom-style: none
   border-bottom-width: 0px
-  border-left-color: rgba(0, 0, 0, 0)
+  border-left-color: currentcolor
   border-left-style: none
   border-left-width: 0px
-  border-right-color: rgba(0, 0, 0, 0)
+  border-right-color: currentcolor
   border-right-style: none
   border-right-width: 0px
-  border-top-color: rgba(0, 0, 0, 0)
+  border-top-color: currentcolor
   border-top-style: none
   border-top-width: 0px
   color: rgba(255, 0, 0, 255)
@@ -285,3 +319,20 @@ element[2]: selector-id=3 namespace=html name="button"
   text-underline-position: auto
   justify-items: normal
   justify-self: auto
+  background-attachment: scroll
+  background-clip: border-box
+  background-image: none
+  background-origin: padding-box
+  background-position: 0% 0%
+  background-repeat: repeat
+  background-size: auto auto
+  border-bottom-left-radius: 0px 0px
+  border-bottom-right-radius: 0px 0px
+  border-top-left-radius: 0px 0px
+  border-top-right-radius: 0px 0px
+  box-shadow: none
+  filter: none
+  opacity: 1
+  text-shadow: none
+  transform: none
+  transform-origin: 50% 50%

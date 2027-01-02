@@ -1,6 +1,7 @@
-use super::advanced_layout::SpecifiedAdvancedLayoutValue;
 use super::text_decoration::SpecifiedTextDecorationThickness;
 use super::typography::{SpecifiedFontWeight, SpecifiedLineHeight};
+use super::{advanced_layout::SpecifiedAdvancedLayoutValue, border::SpecifiedBorderWidth};
+use crate::values::{BorderStyle, visual::SpecifiedVisualValue};
 use crate::values::{
     FontFamilyList, FontStyle, OverflowWrap, TextAlign, TextTransform, VerticalAlign, WhiteSpace,
     WordBreak,
@@ -122,6 +123,14 @@ impl SpecifiedPropertyValue {
 /// before computation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SpecifiedValue {
+    Visual {
+        value: std::sync::Arc<SpecifiedVisualValue>,
+        span: CssSpan,
+    },
+    BorderWidth(SpecifiedBorderWidth),
+    CurrentColor {
+        span: CssSpan,
+    },
     AdvancedLayout {
         value: std::sync::Arc<SpecifiedAdvancedLayoutValue>,
         span: CssSpan,
@@ -209,6 +218,8 @@ pub enum SpecifiedValue {
 impl SpecifiedValue {
     pub(crate) fn viewport_length(&self) -> Option<&CssLengthValue> {
         let length = match self {
+            Self::Visual { value, .. } => return value.viewport_length(),
+            Self::BorderWidth(SpecifiedBorderWidth::Length(value)) => value.value(),
             Self::AdvancedLayout { value, .. } => return value.viewport_length(),
             Self::Length(length) => length.value(),
             Self::LineHeight(SpecifiedLineHeight::LengthPercentage(value))
@@ -246,6 +257,8 @@ impl SpecifiedValue {
 
     pub fn kind(&self) -> PropertySpecifiedValueKind {
         match self {
+            Self::Visual { value, .. } => PropertySpecifiedValueKind::Visual(value.kind()),
+            Self::BorderWidth(_) => PropertySpecifiedValueKind::BorderWidth,
             Self::AdvancedLayout { value, .. } => {
                 PropertySpecifiedValueKind::AdvancedLayout(value.kind())
             }
@@ -268,7 +281,7 @@ impl SpecifiedValue {
             Self::TextTransform { .. } => PropertySpecifiedValueKind::TextTransform,
             Self::WhiteSpace { .. } => PropertySpecifiedValueKind::WhiteSpace,
             Self::WordBreak { .. } => PropertySpecifiedValueKind::WordBreak,
-            Self::Color(_) => PropertySpecifiedValueKind::Color,
+            Self::Color(_) | Self::CurrentColor { .. } => PropertySpecifiedValueKind::Color,
             Self::Display(_) => PropertySpecifiedValueKind::DisplayKeyword,
             Self::Overflow(_) => PropertySpecifiedValueKind::OverflowKeyword,
             Self::Position(_) => PropertySpecifiedValueKind::PositionKeyword,
@@ -285,7 +298,10 @@ impl SpecifiedValue {
 
     pub fn span(&self) -> CssSpan {
         match self {
-            Self::AdvancedLayout { span, .. } => *span,
+            Self::Visual { span, .. }
+            | Self::CurrentColor { span }
+            | Self::AdvancedLayout { span, .. } => *span,
+            Self::BorderWidth(value) => value.span(),
             Self::BorderStyle(border_style) => border_style.span(),
             Self::OutlineStyle(outline_style) => outline_style.span(),
             Self::TextDecorationLine { span, .. }
@@ -350,6 +366,9 @@ impl SpecifiedValue {
             Self::WhiteSpace { keyword, .. } => keyword.as_css_keyword().to_owned(),
             Self::WordBreak { keyword, .. } => keyword.as_css_keyword().to_owned(),
             Self::Color(color) => color.to_css_text(),
+            Self::CurrentColor { .. } => "currentcolor".into(),
+            Self::Visual { value, .. } => value.to_css_text(),
+            Self::BorderWidth(value) => value.to_css_text(),
             Self::Display(display) => display.to_css_text().to_string(),
             Self::Overflow(overflow) => overflow.to_css_text().to_string(),
             Self::Position(position) => position.to_css_text().to_string(),
@@ -371,11 +390,7 @@ pub struct SpecifiedBorderStyle {
     pub(super) keyword: SpecifiedBorderStyleKeyword,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SpecifiedBorderStyleKeyword {
-    None,
-    Solid,
-}
+pub type SpecifiedBorderStyleKeyword = BorderStyle;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SpecifiedOutlineStyle {

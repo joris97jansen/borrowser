@@ -210,12 +210,13 @@ fn applicability(declaration: &model::Declaration) -> A {
                     A::InvalidValue(property)
                 }
             } else if let Some(shorthand) = crate::shorthand_registry().lookup_id(name) {
-                // URL-bearing inputs are rejected by the existing shorthand
-                // grammar. Validate through that grammar rather than a table.
+                // Only an accepted expansion that carries the URL can give
+                // the inventory a supported longhand for that URL.
                 match crate::expand_shorthand_declaration(shorthand, &declaration.value) {
                     Ok(expansion) => expansion
                         .longhands()
-                        .first()
+                        .iter()
+                        .find(|longhand| contains_url(&longhand.value().components))
                         .map_or(A::InvalidShorthandValue(shorthand), |p| {
                             A::Supported(p.property())
                         }),

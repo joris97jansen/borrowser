@@ -154,7 +154,7 @@ impl ViewportObservations {
                     // Composite values can contain several lengths and percentages.
                     // The origin reports the first viewport length, and the style
                     // snapshot carries the complete computed value.
-                    ComputedValue::AdvancedLayout(_) => None,
+                    ComputedValue::AdvancedLayout(_) | ComputedValue::Visual(_) => None,
                     _ => return Err(std::fmt::Error),
                 };
                 Ok(Observation {

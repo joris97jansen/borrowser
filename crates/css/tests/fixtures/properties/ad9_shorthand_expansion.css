@@ -27,3 +27,15 @@
   columns: 3 200px;
   column-rule: currentcolor solid 1px;
 }
+
+.ap {
+  background: url(test.png) center / cover no-repeat content-box, red;
+  background: red, url(rejected.png);
+  border: thin solid currentcolor;
+  border-left: double;
+  border-style: dotted solid hidden;
+  border-width: thick 2px;
+  border-color: inherit;
+  border-radius: 5px 15% / 10px 20%;
+  border-radius: 1px / / 2px;
+}
