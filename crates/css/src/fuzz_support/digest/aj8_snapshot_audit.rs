@@ -156,7 +156,7 @@ impl Reconstruct {
         Self
     }
     fn verify(&self) {
-        assert_eq!(RECONSTRUCT.get(), Some((42, 28)));
+        assert_eq!(RECONSTRUCT.get(), Some((30, 20)));
     }
 }
 impl Drop for Reconstruct {
@@ -204,6 +204,15 @@ fn render_historical_values(bytes: &[u8]) -> String {
     )
 }
 
+// AP2 adds a distinct line-width contract and changes the generated width
+// and style inputs for the physical borders in the original property prefix.
+fn ap2_border_values(summary: &str) -> String {
+    summary
+        .replace("specified-ok-cases: 57", "specified-ok-cases: 53")
+        .replace("specified-error-cases: 48", "specified-error-cases: 52")
+        .replace("computed-ok-cases: 57", "computed-ok-cases: 53")
+}
+
 #[test]
 fn aq5_labels_preserve_promoted_values_behavior() {
     let bytes = include_bytes!(
@@ -213,14 +222,17 @@ fn aq5_labels_preserve_promoted_values_behavior() {
     let audit = Reconstruct::start();
     // AM9 changes the generated line keyword cases, while the length
     // reconstruction and historical counters remain the same.
-    let with_decoration_values = PRE_AQ5.replace("10794484564431606556", "8628652280494560047");
-    assert_eq!(render(), with_decoration_values);
+    let current_inputs = ap2_border_values(PRE_AQ5);
+    assert_eq!(
+        render(),
+        current_inputs.replace("10794484564431606556", "14232574105797363253")
+    );
     audit.verify();
     drop(audit);
     let current = render();
     assert_eq!(
         current.split_once("digest: ").unwrap().0,
-        PRE_AQ5.split_once("digest: ").unwrap().0
+        current_inputs.split_once("digest: ").unwrap().0
     );
     assert_ne!(current, PRE_AQ5);
 }
@@ -269,10 +281,12 @@ fn aj8_snapshot_grammar_migration_preserves_reviewed_promoted_fuzz_behaviors() {
                 1,
                 "immutable AJ8 baseline changed"
             );
-            expected
+            ap2_border_values(expected)
                 .replacen(old_digest, corrected_digest, 1)
-                // AM9 line keyword coverage changes this audited value stream.
+                // AM9 line keyword coverage and AP2 physical borders change
+                // this audited value stream.
                 .replace("10470308515281452222", "9686390448064905666")
+                .replace("9686390448064905666", "11649804096092813991")
         } else {
             expected.to_string()
         };

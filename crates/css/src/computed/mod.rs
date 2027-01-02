@@ -29,6 +29,7 @@ mod normalize;
 mod style;
 mod style_tree;
 mod value;
+mod visual;
 
 pub use builder::ComputedStyleBuilder;
 pub use document::{

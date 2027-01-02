@@ -1,6 +1,6 @@
 version: 1
 shorthand-expansion-cases
-cases: 24
+cases: 33
 case[0]: outline
   shorthand: outline
   result: expanded
@@ -320,3 +320,238 @@ case[23]: column-rule
     longhand-parse: accepted
     specified-kind: column-rule-color
     specified: currentcolor
+case[24]: background
+  shorthand: background
+  result: expanded
+  longhands: 8
+  longhand[0]: background-color
+    expansion-order: 0
+    longhand-parse: accepted
+    specified-kind: color
+    specified: red
+  longhand[1]: background-image
+    expansion-order: 1
+    longhand-parse: accepted
+    specified-kind: background-image-list
+    specified: url("test.png"), none
+  longhand[2]: background-repeat
+    expansion-order: 2
+    longhand-parse: accepted
+    specified-kind: background-repeat-list
+    specified: no-repeat, repeat
+  longhand[3]: background-position
+    expansion-order: 3
+    longhand-parse: accepted
+    specified-kind: background-position-list
+    specified: center center, 0% 0%
+  longhand[4]: background-size
+    expansion-order: 4
+    longhand-parse: accepted
+    specified-kind: background-size-list
+    specified: cover, auto auto
+  longhand[5]: background-origin
+    expansion-order: 5
+    longhand-parse: accepted
+    specified-kind: background-origin-list
+    specified: content-box, padding-box
+  longhand[6]: background-clip
+    expansion-order: 6
+    longhand-parse: accepted
+    specified-kind: background-clip-list
+    specified: content-box, border-box
+  longhand[7]: background-attachment
+    expansion-order: 7
+    longhand-parse: accepted
+    specified-kind: background-attachment-list
+    specified: scroll, scroll
+case[25]: background
+  shorthand: background
+  result: rejected
+  error: longhand-value-rejected
+  error-property: background-color
+  longhand-error: unsupported-component
+case[26]: border
+  shorthand: border
+  result: expanded
+  longhands: 12
+  longhand[0]: border-top-width
+    expansion-order: 0
+    longhand-parse: accepted
+    specified-kind: line-width
+    specified: thin
+  longhand[1]: border-top-style
+    expansion-order: 1
+    longhand-parse: accepted
+    specified-kind: border-style-keyword
+    specified: solid
+  longhand[2]: border-top-color
+    expansion-order: 2
+    longhand-parse: accepted
+    specified-kind: color
+    specified: currentcolor
+  longhand[3]: border-right-width
+    expansion-order: 3
+    longhand-parse: accepted
+    specified-kind: line-width
+    specified: thin
+  longhand[4]: border-right-style
+    expansion-order: 4
+    longhand-parse: accepted
+    specified-kind: border-style-keyword
+    specified: solid
+  longhand[5]: border-right-color
+    expansion-order: 5
+    longhand-parse: accepted
+    specified-kind: color
+    specified: currentcolor
+  longhand[6]: border-bottom-width
+    expansion-order: 6
+    longhand-parse: accepted
+    specified-kind: line-width
+    specified: thin
+  longhand[7]: border-bottom-style
+    expansion-order: 7
+    longhand-parse: accepted
+    specified-kind: border-style-keyword
+    specified: solid
+  longhand[8]: border-bottom-color
+    expansion-order: 8
+    longhand-parse: accepted
+    specified-kind: color
+    specified: currentcolor
+  longhand[9]: border-left-width
+    expansion-order: 9
+    longhand-parse: accepted
+    specified-kind: line-width
+    specified: thin
+  longhand[10]: border-left-style
+    expansion-order: 10
+    longhand-parse: accepted
+    specified-kind: border-style-keyword
+    specified: solid
+  longhand[11]: border-left-color
+    expansion-order: 11
+    longhand-parse: accepted
+    specified-kind: color
+    specified: currentcolor
+case[27]: border-left
+  shorthand: border-left
+  result: expanded
+  longhands: 3
+  longhand[0]: border-left-width
+    expansion-order: 0
+    longhand-parse: accepted
+    specified-kind: css-wide-keyword
+    specified: initial
+  longhand[1]: border-left-style
+    expansion-order: 1
+    longhand-parse: accepted
+    specified-kind: border-style-keyword
+    specified: double
+  longhand[2]: border-left-color
+    expansion-order: 2
+    longhand-parse: accepted
+    specified-kind: css-wide-keyword
+    specified: initial
+case[28]: border-style
+  shorthand: border-style
+  result: expanded
+  longhands: 4
+  longhand[0]: border-top-style
+    expansion-order: 0
+    longhand-parse: accepted
+    specified-kind: border-style-keyword
+    specified: dotted
+  longhand[1]: border-right-style
+    expansion-order: 1
+    longhand-parse: accepted
+    specified-kind: border-style-keyword
+    specified: solid
+  longhand[2]: border-bottom-style
+    expansion-order: 2
+    longhand-parse: accepted
+    specified-kind: border-style-keyword
+    specified: hidden
+  longhand[3]: border-left-style
+    expansion-order: 3
+    longhand-parse: accepted
+    specified-kind: border-style-keyword
+    specified: solid
+case[29]: border-width
+  shorthand: border-width
+  result: expanded
+  longhands: 4
+  longhand[0]: border-top-width
+    expansion-order: 0
+    longhand-parse: accepted
+    specified-kind: line-width
+    specified: thick
+  longhand[1]: border-right-width
+    expansion-order: 1
+    longhand-parse: accepted
+    specified-kind: line-width
+    specified: 2px
+  longhand[2]: border-bottom-width
+    expansion-order: 2
+    longhand-parse: accepted
+    specified-kind: line-width
+    specified: thick
+  longhand[3]: border-left-width
+    expansion-order: 3
+    longhand-parse: accepted
+    specified-kind: line-width
+    specified: 2px
+case[30]: border-color
+  shorthand: border-color
+  result: expanded
+  longhands: 4
+  longhand[0]: border-top-color
+    expansion-order: 0
+    longhand-parse: accepted
+    specified-kind: css-wide-keyword
+    specified: inherit
+  longhand[1]: border-right-color
+    expansion-order: 1
+    longhand-parse: accepted
+    specified-kind: css-wide-keyword
+    specified: inherit
+  longhand[2]: border-bottom-color
+    expansion-order: 2
+    longhand-parse: accepted
+    specified-kind: css-wide-keyword
+    specified: inherit
+  longhand[3]: border-left-color
+    expansion-order: 3
+    longhand-parse: accepted
+    specified-kind: css-wide-keyword
+    specified: inherit
+case[31]: border-radius
+  shorthand: border-radius
+  result: expanded
+  longhands: 4
+  longhand[0]: border-top-left-radius
+    expansion-order: 0
+    longhand-parse: accepted
+    specified-kind: corner-radius
+    specified: 5px 10px
+  longhand[1]: border-top-right-radius
+    expansion-order: 1
+    longhand-parse: accepted
+    specified-kind: corner-radius
+    specified: 15% 20%
+  longhand[2]: border-bottom-right-radius
+    expansion-order: 2
+    longhand-parse: accepted
+    specified-kind: corner-radius
+    specified: 5px 10px
+  longhand[3]: border-bottom-left-radius
+    expansion-order: 3
+    longhand-parse: accepted
+    specified-kind: corner-radius
+    specified: 15% 20%
+case[32]: border-radius
+  shorthand: border-radius
+  result: rejected
+  error: longhand-value-rejected
+  error-property: border-top-left-radius
+  longhand-error: unsupported-component

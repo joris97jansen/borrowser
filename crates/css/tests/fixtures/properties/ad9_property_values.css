@@ -93,4 +93,21 @@
   text-underline-position: from-font;
   justify-items: safe right;
   justify-self: auto;
+  background-attachment: fixed, local;
+  background-clip: content-box;
+  background-image: url(test.png), linear-gradient(to right, red, currentcolor 30%);
+  background-origin: padding-box;
+  background-position: top right, 5px 20%;
+  background-repeat: space round, repeat-x;
+  background-size: cover, 2px auto;
+  border-bottom-left-radius: 2px;
+  border-bottom-right-radius: 2px 3%;
+  border-top-left-radius: 3%;
+  border-top-right-radius: 20% 5px;
+  box-shadow: inset 1px -2px 3px -4px red, 1px 3px;
+  filter: blur(1px) grayscale(120%);
+  opacity: 60%;
+  text-shadow: 1px 2px currentcolor;
+  transform: translate(4px, 30%) rotate(45deg);
+  transform-origin: left bottom;
 }

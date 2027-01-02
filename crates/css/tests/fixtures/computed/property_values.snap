@@ -12,8 +12,8 @@ case[0]: color
 case[1]: background-color
   property: background-color
   specified-contract: color
-  computed-contract: absolute-color
-  conversion: color-to-rgba
+  computed-contract: computed-visual-color
+  conversion: normalize-color-preserve-currentcolor
   specified-kind: color
   specified: #0fa
   computed-kind: color

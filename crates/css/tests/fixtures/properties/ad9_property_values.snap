@@ -1,11 +1,11 @@
 version: 1
 property-value-parsing
-properties: 94
+properties: 111
 property[0]: background-color
   property: background-color
   specified-contract: color
-  computed-contract: absolute-color
-  conversion: color-to-rgba
+  computed-contract: computed-visual-color
+  conversion: normalize-color-preserve-currentcolor
   specified-kind: color
   specified: red
   computed-kind: color
@@ -13,8 +13,8 @@ property[0]: background-color
 property[1]: border-bottom-color
   property: border-bottom-color
   specified-contract: color
-  computed-contract: absolute-color
-  conversion: color-to-rgba
+  computed-contract: computed-visual-color
+  conversion: normalize-color-preserve-currentcolor
   specified-kind: color
   specified: red
   computed-kind: color
@@ -30,18 +30,18 @@ property[2]: border-bottom-style
   computed: solid
 property[3]: border-bottom-width
   property: border-bottom-width
-  specified-contract: length
+  specified-contract: line-width
   computed-contract: absolute-length
-  conversion: length-to-css-px
-  specified-kind: length
+  conversion: normalize-line-width
+  specified-kind: line-width
   specified: 2px
   computed-kind: length
   computed: 2px
 property[4]: border-left-color
   property: border-left-color
   specified-contract: color
-  computed-contract: absolute-color
-  conversion: color-to-rgba
+  computed-contract: computed-visual-color
+  conversion: normalize-color-preserve-currentcolor
   specified-kind: color
   specified: red
   computed-kind: color
@@ -57,18 +57,18 @@ property[5]: border-left-style
   computed: solid
 property[6]: border-left-width
   property: border-left-width
-  specified-contract: length
+  specified-contract: line-width
   computed-contract: absolute-length
-  conversion: length-to-css-px
-  specified-kind: length
+  conversion: normalize-line-width
+  specified-kind: line-width
   specified: 3px
   computed-kind: length
   computed: 3px
 property[7]: border-right-color
   property: border-right-color
   specified-contract: color
-  computed-contract: absolute-color
-  conversion: color-to-rgba
+  computed-contract: computed-visual-color
+  conversion: normalize-color-preserve-currentcolor
   specified-kind: color
   specified: red
   computed-kind: color
@@ -84,18 +84,18 @@ property[8]: border-right-style
   computed: solid
 property[9]: border-right-width
   property: border-right-width
-  specified-contract: length
+  specified-contract: line-width
   computed-contract: absolute-length
-  conversion: length-to-css-px
-  specified-kind: length
+  conversion: normalize-line-width
+  specified-kind: line-width
   specified: 4px
   computed-kind: length
   computed: 4px
 property[10]: border-top-color
   property: border-top-color
   specified-contract: color
-  computed-contract: absolute-color
-  conversion: color-to-rgba
+  computed-contract: computed-visual-color
+  conversion: normalize-color-preserve-currentcolor
   specified-kind: color
   specified: red
   computed-kind: color
@@ -111,10 +111,10 @@ property[11]: border-top-style
   computed: solid
 property[12]: border-top-width
   property: border-top-width
-  specified-contract: length
+  specified-contract: line-width
   computed-contract: absolute-length
-  conversion: length-to-css-px
-  specified-kind: length
+  conversion: normalize-line-width
+  specified-kind: line-width
   specified: 5px
   computed-kind: length
   computed: 5px
@@ -220,8 +220,8 @@ property[23]: overflow
 property[24]: outline-color
   property: outline-color
   specified-contract: color
-  computed-contract: absolute-color
-  conversion: color-to-rgba
+  computed-contract: computed-visual-color
+  conversion: normalize-color-preserve-currentcolor
   specified-kind: color
   specified: #0fa
   computed-kind: color
@@ -847,3 +847,156 @@ property[93]: justify-self
   specified: auto
   computed-kind: item-alignment
   computed: auto
+property[94]: background-attachment
+  property: background-attachment
+  specified-contract: background-attachment-list
+  computed-contract: background-attachment-list
+  conversion: normalize-visual-components
+  specified-kind: background-attachment-list
+  specified: fixed, local
+  computed-kind: background-attachment-list
+  computed: fixed, local
+property[95]: background-clip
+  property: background-clip
+  specified-contract: background-clip-list
+  computed-contract: background-clip-list
+  conversion: normalize-visual-components
+  specified-kind: background-clip-list
+  specified: content-box
+  computed-kind: background-clip-list
+  computed: content-box
+property[96]: background-image
+  property: background-image
+  specified-contract: background-image-list
+  computed-contract: background-image-list
+  conversion: normalize-visual-components
+  specified-kind: background-image-list
+  specified: url("test.png"), linear-gradient(90deg, red, currentcolor 30%)
+  computed-kind: background-image-list
+  computed: url(<redacted>), linear-gradient(90deg, rgba(255, 0, 0, 255), currentcolor 30.000002%)
+property[97]: background-origin
+  property: background-origin
+  specified-contract: background-origin-list
+  computed-contract: background-origin-list
+  conversion: normalize-visual-components
+  specified-kind: background-origin-list
+  specified: padding-box
+  computed-kind: background-origin-list
+  computed: padding-box
+property[98]: background-position
+  property: background-position
+  specified-contract: background-position-list
+  computed-contract: background-position-list
+  conversion: normalize-visual-components
+  specified-kind: background-position-list
+  specified: right top, 5px 20%
+  computed-kind: background-position-list
+  computed: 100% 0%, 5px 20%
+property[99]: background-repeat
+  property: background-repeat
+  specified-contract: background-repeat-list
+  computed-contract: background-repeat-list
+  conversion: normalize-visual-components
+  specified-kind: background-repeat-list
+  specified: space round, repeat no-repeat
+  computed-kind: background-repeat-list
+  computed: space round, repeat no-repeat
+property[100]: background-size
+  property: background-size
+  specified-contract: background-size-list
+  computed-contract: background-size-list
+  conversion: normalize-visual-components
+  specified-kind: background-size-list
+  specified: cover, 2px auto
+  computed-kind: background-size-list
+  computed: cover, 2px auto
+property[101]: border-bottom-left-radius
+  property: border-bottom-left-radius
+  specified-contract: corner-radius
+  computed-contract: corner-radius
+  conversion: normalize-visual-components
+  specified-kind: corner-radius
+  specified: 2px 2px
+  computed-kind: corner-radius
+  computed: 2px 2px
+property[102]: border-bottom-right-radius
+  property: border-bottom-right-radius
+  specified-contract: corner-radius
+  computed-contract: corner-radius
+  conversion: normalize-visual-components
+  specified-kind: corner-radius
+  specified: 2px 3%
+  computed-kind: corner-radius
+  computed: 2px 3%
+property[103]: border-top-left-radius
+  property: border-top-left-radius
+  specified-contract: corner-radius
+  computed-contract: corner-radius
+  conversion: normalize-visual-components
+  specified-kind: corner-radius
+  specified: 3% 3%
+  computed-kind: corner-radius
+  computed: 3% 3%
+property[104]: border-top-right-radius
+  property: border-top-right-radius
+  specified-contract: corner-radius
+  computed-contract: corner-radius
+  conversion: normalize-visual-components
+  specified-kind: corner-radius
+  specified: 20% 5px
+  computed-kind: corner-radius
+  computed: 20% 5px
+property[105]: box-shadow
+  property: box-shadow
+  specified-contract: box-shadow-list
+  computed-contract: box-shadow-list
+  conversion: normalize-visual-components
+  specified-kind: box-shadow-list
+  specified: 1px -2px 3px -4px red inset, 1px 3px 0px 0px currentcolor
+  computed-kind: box-shadow-list
+  computed: 1px -2px 3px -4px rgba(255, 0, 0, 255) inset, 1px 3px 0px 0px currentcolor
+property[106]: filter
+  property: filter
+  specified-contract: filter-list
+  computed-contract: filter-list
+  conversion: normalize-visual-components
+  specified-kind: filter-list
+  specified: blur(1px) grayscale(1.2)
+  computed-kind: filter-list
+  computed: blur(1px) grayscale(1)
+property[107]: opacity
+  property: opacity
+  specified-contract: opacity
+  computed-contract: opacity
+  conversion: normalize-visual-components
+  specified-kind: opacity
+  specified: 0.6
+  computed-kind: opacity
+  computed: 0.6
+property[108]: text-shadow
+  property: text-shadow
+  specified-contract: text-shadow-list
+  computed-contract: text-shadow-list
+  conversion: normalize-visual-components
+  specified-kind: text-shadow-list
+  specified: 1px 2px 0px currentcolor
+  computed-kind: text-shadow-list
+  computed: 1px 2px 0px currentcolor
+property[109]: transform
+  property: transform
+  specified-contract: transform-list
+  computed-contract: transform-list
+  conversion: normalize-visual-components
+  specified-kind: transform-list
+  specified: translate(4px, 30%) rotate(45deg)
+  computed-kind: transform-list
+  computed: translate(4px, 30.000002%) rotate(45deg)
+property[110]: transform-origin
+  property: transform-origin
+  specified-contract: transform-origin
+  computed-contract: transform-origin
+  conversion: normalize-visual-components
+  specified-kind: transform-origin
+  specified: left bottom
+  computed-kind: transform-origin
+  computed: 0% 100%

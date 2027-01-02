@@ -212,6 +212,9 @@ fn write_specified_value(
     };
     match value {
         SpecifiedValue::AdvancedLayout { value, .. } => value.write_specified_css_text(writer),
+        SpecifiedValue::Visual { .. }
+        | SpecifiedValue::BorderWidth(_)
+        | SpecifiedValue::CurrentColor { .. } => writer.write_str(&value.to_css_text()),
         SpecifiedValue::BorderStyle(value) => writer.write_str(value.to_css_text()),
         SpecifiedValue::OutlineStyle(value) => writer.write_str(value.to_css_text()),
         SpecifiedValue::TextDecorationLine { .. }

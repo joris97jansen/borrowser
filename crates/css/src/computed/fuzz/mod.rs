@@ -421,7 +421,10 @@ fn property_computed_kind_label(kind: PropertyComputedValueKind) -> &'static str
         PropertyComputedValueKind::TextTransform => kind.as_debug_label(),
         PropertyComputedValueKind::WhiteSpace => kind.as_debug_label(),
         PropertyComputedValueKind::WordBreak => kind.as_debug_label(),
-        PropertyComputedValueKind::AbsoluteColor => "color",
+        PropertyComputedValueKind::AbsoluteColor | PropertyComputedValueKind::VisualColor => {
+            "color"
+        }
+        PropertyComputedValueKind::Visual(kind) => kind.as_debug_label(),
         PropertyComputedValueKind::BorderStyleKeyword => "border-style",
         PropertyComputedValueKind::OutlineStyleKeyword => "outline-style",
         PropertyComputedValueKind::TextDecorationLineKeyword => "text-decoration-line",

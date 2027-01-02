@@ -71,30 +71,51 @@ impl ComputedStyleBuilder {
             return Err(ComputedStyleBuildError::MissingProperties { missing_properties });
         }
 
+        let color = match self.entries[&PropertyId::Color] {
+            ComputedValue::Color(color) => color,
+            ComputedValue::CurrentColor => (0, 0, 0, 255),
+            _ => unreachable!("color must have its registered computed value kind"),
+        };
+        let current_color_mask = [
+            PropertyId::BackgroundColor,
+            PropertyId::OutlineColor,
+            PropertyId::BorderTopColor,
+            PropertyId::BorderRightColor,
+            PropertyId::BorderBottomColor,
+            PropertyId::BorderLeftColor,
+        ]
+        .into_iter()
+        .filter(|property| self.entries[property] == ComputedValue::CurrentColor)
+        .fold(0, |mask, property| mask | (1 << property.as_index()));
+
         let border_edges = BorderEdges {
             top: border_side(
                 &self.entries,
                 PropertyId::BorderTopWidth,
                 PropertyId::BorderTopStyle,
                 PropertyId::BorderTopColor,
+                color,
             ),
             right: border_side(
                 &self.entries,
                 PropertyId::BorderRightWidth,
                 PropertyId::BorderRightStyle,
                 PropertyId::BorderRightColor,
+                color,
             ),
             bottom: border_side(
                 &self.entries,
                 PropertyId::BorderBottomWidth,
                 PropertyId::BorderBottomStyle,
                 PropertyId::BorderBottomColor,
+                color,
             ),
             left: border_side(
                 &self.entries,
                 PropertyId::BorderLeftWidth,
                 PropertyId::BorderLeftStyle,
                 PropertyId::BorderLeftColor,
+                color,
             ),
         };
 
@@ -172,11 +193,13 @@ impl ComputedStyleBuilder {
 
         let mut style = ComputedStyle {
             advanced_layout: None,
+            visual: None,
+            current_color_mask,
             viewport_mask: self.viewport_mask,
             image_ratio: None,
             image_hint_axes: [false; 2],
-            color: expect_color(&self.entries, PropertyId::Color),
-            background_color: expect_color(&self.entries, PropertyId::BackgroundColor),
+            color,
+            background_color: expect_color(&self.entries, PropertyId::BackgroundColor, color),
             font_size: self.computed_font_size(),
             font_family,
             font_style,
@@ -207,7 +230,7 @@ impl ComputedStyleBuilder {
             outline: Outline {
                 width: expect_px(&self.entries, PropertyId::OutlineWidth),
                 style: expect_outline_style(&self.entries, PropertyId::OutlineStyle),
-                color: expect_color(&self.entries, PropertyId::OutlineColor),
+                color: expect_color(&self.entries, PropertyId::OutlineColor, color),
             },
             display: expect_display(&self.entries, PropertyId::Display),
             overflow: expect_overflow(&self.entries, PropertyId::Overflow),
@@ -236,22 +259,31 @@ impl ComputedStyleBuilder {
             min_width: expect_length_percentage_or_auto(&self.entries, PropertyId::MinWidth),
             max_width: expect_length_percentage_or_none(&self.entries, PropertyId::MaxWidth),
         };
-        let advanced_layout: Vec<_> = self
-            .entries
-            .into_iter()
-            .filter_map(|(property, value)| {
-                let ComputedValue::AdvancedLayout(value) = value else {
-                    return None;
-                };
-                let crate::InitialStyleValue::AdvancedLayout(initial) = property.initial_value()
-                else {
-                    unreachable!("advanced layout value must match the registry");
-                };
-                (value != initial.into()).then_some((property, value))
-            })
-            .collect();
+        let mut advanced_layout = Vec::new();
+        let mut visual = Vec::new();
+        for (property, value) in self.entries {
+            match value {
+                ComputedValue::AdvancedLayout(value) => {
+                    let crate::InitialStyleValue::AdvancedLayout(initial) =
+                        property.initial_value()
+                    else {
+                        unreachable!("advanced layout value must match the registry");
+                    };
+                    if value != initial.into() {
+                        advanced_layout.push((property, value));
+                    }
+                }
+                ComputedValue::Visual(value) if value != value.kind().initial_value() => {
+                    visual.push((property, value));
+                }
+                _ => {}
+            }
+        }
         if !advanced_layout.is_empty() {
             style.advanced_layout = Some(advanced_layout.into());
+        }
+        if !visual.is_empty() {
+            style.visual = Some(visual.into());
         }
         Ok(style)
     }
@@ -262,11 +294,12 @@ fn border_side(
     width: PropertyId,
     style: PropertyId,
     color: PropertyId,
+    element_color: (u8, u8, u8, u8),
 ) -> BorderSide {
     BorderSide {
         width: expect_px(entries, width),
         style: expect_border_style(entries, style),
-        color: expect_color(entries, color),
+        color: expect_color(entries, color, element_color),
     }
 }
 
@@ -309,9 +342,11 @@ fn expect_border_style(
 fn expect_color(
     entries: &BTreeMap<PropertyId, ComputedValue>,
     property: PropertyId,
+    element_color: (u8, u8, u8, u8),
 ) -> (u8, u8, u8, u8) {
     match entries.get(&property).cloned() {
         Some(ComputedValue::Color(color)) => color,
+        Some(ComputedValue::CurrentColor) => element_color,
         Some(other) => unreachable!(
             "property '{}' expected color computed value, got {:?}",
             property.name(),

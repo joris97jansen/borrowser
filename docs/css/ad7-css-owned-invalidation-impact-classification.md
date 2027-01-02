@@ -97,6 +97,12 @@ The `conservative` marker is not a separate engine feature. It records that the
 classification intentionally widens current runtime work because the engine
 does not yet have narrower safe retained dependency data.
 
+AP2 adds `paint-clip` for paint clipping that leaves Layout valid and
+`visual-effect` for transforms, shadows and other effect inputs. Both
+participate in the paint projection. The existing `overflow-clip` flag still
+classifies dependencies that require Layout. See the [AP2 CSS visual property
+contract](ap2-visual-properties.md) for per-family impact.
+
 ## Supported Longhand Classification
 
 AD7 classifies only currently supported longhands:

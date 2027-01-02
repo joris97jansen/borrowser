@@ -446,8 +446,13 @@ Major missing families remain:
     animation, spelling/grammar markers, bidi/ruby/vertical writing modes,
     decoration inside native text controls, and UA stylesheet link underline
     behavior
-- backgrounds: images, repeat, position, size, attachment, multiple backgrounds
-- box effects: shadows, opacity, transforms, filters
+- [AP2 CSS visual inputs](css/ap2-visual-properties.md) implement layered
+  background longhands and shorthand, physical borders and radii, CSS URL
+  images and linear gradients, shadows, opacity, 2D transforms and scoped
+  filters. Remaining CSS gaps include radial and conic gradients and image
+  selection functions, expanded background positions and clipping, border
+  images, functional sRGB colors, 3D transforms, extended filters,
+  `clip-path` and masks.
 - complete float and clearance compatibility, and the remaining
   [advanced layout and fragmentation gaps](#advanced-layout-systems)
 - positioning: complete positioned sizing and inset resolution, dynamic sticky
@@ -563,8 +568,9 @@ Missing or incomplete:
 
 The [AP1 paint fidelity contract](rendering/ap1-paint-fidelity-architecture-contract.md)
 defines ownership, handoffs and regression evidence for Milestone AP.
-Layered backgrounds, CSS image paint sources, rounded borders and visual
-effects are implementation work for AP2–AP10. AP11 qualifies structural
+[AP2](css/ap2-visual-properties.md) supplies typed CSS inputs and impact
+metadata. Layered background drawing, CSS image paint sources, rounded
+borders and effect application are implementation work for AP3–AP10. AP11 qualifies structural
 and feasible raster evidence. AP12 records the supported subset at closeout.
 Compositor and GPU layers, a larger retained scene graph, full dirty-region
 rasterization and complete effects and color management are deferred beyond AP.

@@ -64,6 +64,14 @@ fn compute_legacy_style(
         if property == PropertyId::Color {
             has_valid_color_decl = true;
         }
+        let value = if property == PropertyId::Color && value == ComputedValue::CurrentColor {
+            parent.map_or_else(
+                || ComputedValue::from_initial(property),
+                |style| ComputedValue::Color(style.color()),
+            )
+        } else {
+            value
+        };
         result = replace_computed_property(result, property, value);
         if uses_font_size && result.depends_on_viewport(PropertyId::FontSize) {
             result.viewport_mask |= 1u128 << property.as_index();
@@ -112,9 +120,13 @@ fn legacy_computed_declaration(
     let property = property_registry().lookup_id(&name)?;
     let declaration_value = legacy_declaration_value(property, value)?;
     let specified = parse_specified_value(property, &declaration_value).ok()?;
-    let computed =
-        ComputedValue::from_specified_with_context(&specified, Default::default(), Some(font_size))
-            .ok()?;
+    let computed = ComputedValue::from_specified_with_context(
+        &specified,
+        Default::default(),
+        Some(font_size),
+        None,
+    )
+    .ok()?;
     Some((
         property,
         computed,

@@ -30,6 +30,9 @@ pub struct PropertyValueBoundary {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SpecifiedToComputedConversionRule {
     AdvancedLayoutValues,
+    VisualValues,
+    BorderWidthToAbsolute,
+    VisualColor,
     ColorToRgba,
     DecorationColor,
     DecorationThickness,
@@ -46,6 +49,9 @@ pub enum SpecifiedToComputedConversionRule {
 impl SpecifiedToComputedConversionRule {
     pub fn as_debug_label(self) -> &'static str {
         match self {
+            Self::VisualValues => "normalize-visual-components",
+            Self::BorderWidthToAbsolute => "normalize-line-width",
+            Self::VisualColor => "normalize-color-preserve-currentcolor",
             Self::AdvancedLayoutValues => "normalize-advanced-layout-components",
             Self::ColorToRgba => "color-to-rgba",
             Self::DecorationColor => "color-to-rgba-or-currentcolor",
@@ -147,6 +153,16 @@ fn specified_to_computed_conversion_rule(
     computed: PropertyComputedValueKind,
 ) -> SpecifiedToComputedConversionRule {
     match (specified, computed) {
+        (
+            PropertySpecifiedValueKind::Visual(specified),
+            PropertyComputedValueKind::Visual(computed),
+        ) if specified == computed => SpecifiedToComputedConversionRule::VisualValues,
+        (PropertySpecifiedValueKind::BorderWidth, PropertyComputedValueKind::AbsoluteLength) => {
+            SpecifiedToComputedConversionRule::BorderWidthToAbsolute
+        }
+        (PropertySpecifiedValueKind::Color, PropertyComputedValueKind::VisualColor) => {
+            SpecifiedToComputedConversionRule::VisualColor
+        }
         (
             PropertySpecifiedValueKind::AdvancedLayout(specified),
             PropertyComputedValueKind::AdvancedLayout(computed),

@@ -344,7 +344,7 @@ fn rejects_values_that_do_not_match_the_property_specified_shape() {
         SpecifiedValueParseErrorKind::UnexpectedComponentCount
     );
     assert_eq!(
-        parse_error(PropertyId::BorderTopStyle, "border-top-style: dashed"),
+        parse_error(PropertyId::BorderTopStyle, "border-top-style: auto"),
         SpecifiedValueParseErrorKind::UnsupportedKeyword
     );
     assert_eq!(
@@ -610,7 +610,13 @@ fn supported_property_metadata_matches_emitted_specified_value_kinds() {
         ),
     ];
 
-    for property in property_registry().ids() {
+    // AP2 visual value kinds are exercised by the registry-complete AD9 golden.
+    for property in property_registry().ids().filter(|property| {
+        !matches!(
+            property.metadata().specified_value,
+            PropertySpecifiedValueKind::Visual(_)
+        )
+    }) {
         let (_, declaration) = representative
             .iter()
             .copied()

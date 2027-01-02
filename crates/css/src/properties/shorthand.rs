@@ -25,10 +25,20 @@ pub enum ShorthandId {
     GridArea,
     Columns,
     ColumnRule,
+    Background,
+    Border,
+    BorderBottom,
+    BorderLeft,
+    BorderRight,
+    BorderTop,
+    BorderColor,
+    BorderStyle,
+    BorderWidth,
+    BorderRadius,
 }
 
 impl ShorthandId {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 26] = [
         Self::Outline,
         Self::Inset,
         Self::PageBreakAfter,
@@ -45,6 +55,16 @@ impl ShorthandId {
         Self::GridArea,
         Self::Columns,
         Self::ColumnRule,
+        Self::Background,
+        Self::Border,
+        Self::BorderBottom,
+        Self::BorderLeft,
+        Self::BorderRight,
+        Self::BorderTop,
+        Self::BorderColor,
+        Self::BorderStyle,
+        Self::BorderWidth,
+        Self::BorderRadius,
     ];
 
     pub const fn as_index(self) -> usize {
@@ -65,6 +85,16 @@ impl ShorthandId {
             Self::GridArea => 13,
             Self::Columns => 14,
             Self::ColumnRule => 15,
+            Self::Background => 16,
+            Self::Border => 17,
+            Self::BorderBottom => 18,
+            Self::BorderLeft => 19,
+            Self::BorderRight => 20,
+            Self::BorderTop => 21,
+            Self::BorderColor => 22,
+            Self::BorderStyle => 23,
+            Self::BorderWidth => 24,
+            Self::BorderRadius => 25,
         }
     }
 
@@ -306,9 +336,127 @@ const SHORTHAND_REGISTRATION_DATA: [ShorthandRegistration; ShorthandId::ALL.len(
             PropertyId::ColumnRuleColor,
         ],
     ),
+    ShorthandRegistration::new(
+        ShorthandId::Background,
+        "background",
+        &[
+            PropertyId::BackgroundColor,
+            PropertyId::BackgroundImage,
+            PropertyId::BackgroundRepeat,
+            PropertyId::BackgroundPosition,
+            PropertyId::BackgroundSize,
+            PropertyId::BackgroundOrigin,
+            PropertyId::BackgroundClip,
+            PropertyId::BackgroundAttachment,
+        ],
+    ),
+    ShorthandRegistration::new(
+        ShorthandId::Border,
+        "border",
+        &[
+            PropertyId::BorderTopWidth,
+            PropertyId::BorderTopStyle,
+            PropertyId::BorderTopColor,
+            PropertyId::BorderRightWidth,
+            PropertyId::BorderRightStyle,
+            PropertyId::BorderRightColor,
+            PropertyId::BorderBottomWidth,
+            PropertyId::BorderBottomStyle,
+            PropertyId::BorderBottomColor,
+            PropertyId::BorderLeftWidth,
+            PropertyId::BorderLeftStyle,
+            PropertyId::BorderLeftColor,
+        ],
+    ),
+    ShorthandRegistration::new(
+        ShorthandId::BorderBottom,
+        "border-bottom",
+        &[
+            PropertyId::BorderBottomWidth,
+            PropertyId::BorderBottomStyle,
+            PropertyId::BorderBottomColor,
+        ],
+    ),
+    ShorthandRegistration::new(
+        ShorthandId::BorderLeft,
+        "border-left",
+        &[
+            PropertyId::BorderLeftWidth,
+            PropertyId::BorderLeftStyle,
+            PropertyId::BorderLeftColor,
+        ],
+    ),
+    ShorthandRegistration::new(
+        ShorthandId::BorderRight,
+        "border-right",
+        &[
+            PropertyId::BorderRightWidth,
+            PropertyId::BorderRightStyle,
+            PropertyId::BorderRightColor,
+        ],
+    ),
+    ShorthandRegistration::new(
+        ShorthandId::BorderTop,
+        "border-top",
+        &[
+            PropertyId::BorderTopWidth,
+            PropertyId::BorderTopStyle,
+            PropertyId::BorderTopColor,
+        ],
+    ),
+    ShorthandRegistration::new(
+        ShorthandId::BorderColor,
+        "border-color",
+        &[
+            PropertyId::BorderTopColor,
+            PropertyId::BorderRightColor,
+            PropertyId::BorderBottomColor,
+            PropertyId::BorderLeftColor,
+        ],
+    ),
+    ShorthandRegistration::new(
+        ShorthandId::BorderStyle,
+        "border-style",
+        &[
+            PropertyId::BorderTopStyle,
+            PropertyId::BorderRightStyle,
+            PropertyId::BorderBottomStyle,
+            PropertyId::BorderLeftStyle,
+        ],
+    ),
+    ShorthandRegistration::new(
+        ShorthandId::BorderWidth,
+        "border-width",
+        &[
+            PropertyId::BorderTopWidth,
+            PropertyId::BorderRightWidth,
+            PropertyId::BorderBottomWidth,
+            PropertyId::BorderLeftWidth,
+        ],
+    ),
+    ShorthandRegistration::new(
+        ShorthandId::BorderRadius,
+        "border-radius",
+        &[
+            PropertyId::BorderTopLeftRadius,
+            PropertyId::BorderTopRightRadius,
+            PropertyId::BorderBottomRightRadius,
+            PropertyId::BorderBottomLeftRadius,
+        ],
+    ),
 ];
 
 const SHORTHAND_LOOKUP_BY_NAME: [ShorthandNameLookupEntry; ShorthandId::ALL.len()] = [
+    ShorthandNameLookupEntry::new("background", ShorthandId::Background),
+    ShorthandNameLookupEntry::new("border", ShorthandId::Border),
+    ShorthandNameLookupEntry::new("border-bottom", ShorthandId::BorderBottom),
+    ShorthandNameLookupEntry::new("border-color", ShorthandId::BorderColor),
+    ShorthandNameLookupEntry::new("border-left", ShorthandId::BorderLeft),
+    ShorthandNameLookupEntry::new("border-radius", ShorthandId::BorderRadius),
+    ShorthandNameLookupEntry::new("border-right", ShorthandId::BorderRight),
+    ShorthandNameLookupEntry::new("border-style", ShorthandId::BorderStyle),
+    ShorthandNameLookupEntry::new("border-top", ShorthandId::BorderTop),
+    ShorthandNameLookupEntry::new("border-width", ShorthandId::BorderWidth),
     ShorthandNameLookupEntry::new("column-rule", ShorthandId::ColumnRule),
     ShorthandNameLookupEntry::new("columns", ShorthandId::Columns),
     ShorthandNameLookupEntry::new("flex", ShorthandId::Flex),

@@ -232,9 +232,21 @@ fn resource_reference_limits_and_property_acceptance_are_preserved() {
         );
         assert_eq!(
             report.references[0].declaration_applicability,
-            Some(A::InvalidValue(property))
+            Some(if property == crate::PropertyId::BackgroundImage {
+                A::Supported(property)
+            } else {
+                A::InvalidValue(property)
+            })
         );
     }
+    let report = discover_style_attribute_resource_references(
+        "background:url(a)",
+        &ParseOptions::style_attribute(),
+    );
+    assert_eq!(
+        report.references[0].declaration_applicability,
+        Some(A::Supported(crate::PropertyId::BackgroundImage))
+    );
     let report = discover_style_attribute_resource_references(
         "outline:url(a)",
         &ParseOptions::style_attribute(),

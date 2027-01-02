@@ -701,35 +701,24 @@ fn shorthand_and_longhand_candidates_follow_authored_order_and_importance() {
 }
 
 #[test]
-fn resolve_document_styles_keeps_border_shorthand_unsupported() {
+fn resolve_document_styles_expands_border_shorthand_to_side_winners() {
     let stylesheets = vec![stylesheet("div { border: 1px solid red; }")];
     let dom = document_element("div", Vec::new(), Vec::new());
-
     let resolved = resolve_document_styles(&dom, matching_environment(), &stylesheets)
         .expect("resolved document style");
     let style = resolved.entries()[0].style();
-
-    assert_eq!(
-        style
-            .get(CascadePropertyId::BorderTopColor)
-            .expect("border-top-color")
-            .source(),
-        &ResolvedValueSource::Initial(crate::InitialStyleValue::TransparentColor)
-    );
-    assert_eq!(
-        style
-            .get(CascadePropertyId::BorderTopStyle)
-            .expect("border-top-style")
-            .source(),
-        &ResolvedValueSource::Initial(crate::InitialStyleValue::BorderStyleNone)
-    );
-    assert_eq!(
-        style
-            .get(CascadePropertyId::BorderTopWidth)
-            .expect("border-top-width")
-            .source(),
-        &ResolvedValueSource::Initial(crate::InitialStyleValue::ZeroPx)
-    );
+    for (property, expected) in crate::ShorthandId::Border
+        .longhands()
+        .iter()
+        .zip(["1px", "solid", "red"].into_iter().cycle())
+    {
+        let winner = style
+            .get(*property)
+            .unwrap()
+            .winner()
+            .expect("expanded side winner");
+        assert_eq!(winner.value.to_css_text().as_deref(), Some(expected));
+    }
 }
 
 #[test]

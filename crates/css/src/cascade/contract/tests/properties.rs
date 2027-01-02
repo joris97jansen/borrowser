@@ -14,7 +14,7 @@ fn supported_property_metadata_matches_current_subset_contract() {
         (
             CascadePropertyId::BorderBottomColor,
             CascadeInheritance::NotInherited,
-            InitialStyleValue::TransparentColor,
+            InitialStyleValue::CurrentColor,
             CascadePropertyLengthSignPolicy::NotLength,
         ),
         (
@@ -26,13 +26,13 @@ fn supported_property_metadata_matches_current_subset_contract() {
         (
             CascadePropertyId::BorderBottomWidth,
             CascadeInheritance::NotInherited,
-            InitialStyleValue::ZeroPx,
+            InitialStyleValue::BorderWidthMedium,
             CascadePropertyLengthSignPolicy::NonNegative,
         ),
         (
             CascadePropertyId::BorderLeftColor,
             CascadeInheritance::NotInherited,
-            InitialStyleValue::TransparentColor,
+            InitialStyleValue::CurrentColor,
             CascadePropertyLengthSignPolicy::NotLength,
         ),
         (
@@ -44,13 +44,13 @@ fn supported_property_metadata_matches_current_subset_contract() {
         (
             CascadePropertyId::BorderLeftWidth,
             CascadeInheritance::NotInherited,
-            InitialStyleValue::ZeroPx,
+            InitialStyleValue::BorderWidthMedium,
             CascadePropertyLengthSignPolicy::NonNegative,
         ),
         (
             CascadePropertyId::BorderRightColor,
             CascadeInheritance::NotInherited,
-            InitialStyleValue::TransparentColor,
+            InitialStyleValue::CurrentColor,
             CascadePropertyLengthSignPolicy::NotLength,
         ),
         (
@@ -62,13 +62,13 @@ fn supported_property_metadata_matches_current_subset_contract() {
         (
             CascadePropertyId::BorderRightWidth,
             CascadeInheritance::NotInherited,
-            InitialStyleValue::ZeroPx,
+            InitialStyleValue::BorderWidthMedium,
             CascadePropertyLengthSignPolicy::NonNegative,
         ),
         (
             CascadePropertyId::BorderTopColor,
             CascadeInheritance::NotInherited,
-            InitialStyleValue::TransparentColor,
+            InitialStyleValue::CurrentColor,
             CascadePropertyLengthSignPolicy::NotLength,
         ),
         (
@@ -80,7 +80,7 @@ fn supported_property_metadata_matches_current_subset_contract() {
         (
             CascadePropertyId::BorderTopWidth,
             CascadeInheritance::NotInherited,
-            InitialStyleValue::ZeroPx,
+            InitialStyleValue::BorderWidthMedium,
             CascadePropertyLengthSignPolicy::NonNegative,
         ),
         (
@@ -366,7 +366,7 @@ fn supported_property_metadata_matches_current_subset_contract() {
         .filter(|property| {
             !matches!(
                 property.initial_value(),
-                InitialStyleValue::AdvancedLayout(_)
+                InitialStyleValue::AdvancedLayout(_) | InitialStyleValue::Visual(_)
             )
         })
         .collect::<Vec<_>>();

@@ -709,7 +709,52 @@ impl Display {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BorderStyle {
     None,
+    Hidden,
+    Dotted,
+    Dashed,
     Solid,
+    Double,
+    Groove,
+    Ridge,
+    Inset,
+    Outset,
+}
+
+impl BorderStyle {
+    pub fn as_css_keyword(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Hidden => "hidden",
+            Self::Dotted => "dotted",
+            Self::Dashed => "dashed",
+            Self::Solid => "solid",
+            Self::Double => "double",
+            Self::Groove => "groove",
+            Self::Ridge => "ridge",
+            Self::Inset => "inset",
+            Self::Outset => "outset",
+        }
+    }
+
+    pub(crate) fn from_css_keyword(keyword: &str) -> Option<Self> {
+        Some(match keyword {
+            "none" => Self::None,
+            "hidden" => Self::Hidden,
+            "dotted" => Self::Dotted,
+            "dashed" => Self::Dashed,
+            "solid" => Self::Solid,
+            "double" => Self::Double,
+            "groove" => Self::Groove,
+            "ridge" => Self::Ridge,
+            "inset" => Self::Inset,
+            "outset" => Self::Outset,
+            _ => return None,
+        })
+    }
+
+    pub fn has_width(self) -> bool {
+        !matches!(self, Self::None | Self::Hidden)
+    }
 }
 
 /// CSS outline style for the current supported rectangular outline subset.
@@ -928,3 +973,5 @@ impl ViewportBinding {
         }
     }
 }
+
+pub mod visual;

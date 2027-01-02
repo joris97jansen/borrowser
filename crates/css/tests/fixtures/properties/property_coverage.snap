@@ -1,22 +1,22 @@
 version: 1
 property-coverage
-properties: 94
+properties: 111
 property[0]: background-color
   supported: yes
   inherited-by-default: not-inherited
   initial: transparent
   specified-value: color
-  computed-value: absolute-color
+  computed-value: computed-visual-color
   invalidation-impact: paint
-  shorthand-membership: none
+  shorthand-membership: background[0]
 property[1]: border-bottom-color
   supported: yes
   inherited-by-default: not-inherited
-  initial: transparent
+  initial: currentcolor
   specified-value: color
-  computed-value: absolute-color
+  computed-value: computed-visual-color
   invalidation-impact: paint
-  shorthand-membership: none
+  shorthand-membership: border[8], border-bottom[2], border-color[2]
 property[2]: border-bottom-style
   supported: yes
   inherited-by-default: not-inherited
@@ -24,23 +24,23 @@ property[2]: border-bottom-style
   specified-value: border-style-keyword
   computed-value: border-style-keyword
   invalidation-impact: layout+paint
-  shorthand-membership: none
+  shorthand-membership: border[7], border-bottom[1], border-style[2]
 property[3]: border-bottom-width
   supported: yes
   inherited-by-default: not-inherited
-  initial: 0px
-  specified-value: length
+  initial: medium
+  specified-value: line-width
   computed-value: absolute-length
   invalidation-impact: layout+paint
-  shorthand-membership: none
+  shorthand-membership: border[6], border-bottom[0], border-width[2]
 property[4]: border-left-color
   supported: yes
   inherited-by-default: not-inherited
-  initial: transparent
+  initial: currentcolor
   specified-value: color
-  computed-value: absolute-color
+  computed-value: computed-visual-color
   invalidation-impact: paint
-  shorthand-membership: none
+  shorthand-membership: border[11], border-left[2], border-color[3]
 property[5]: border-left-style
   supported: yes
   inherited-by-default: not-inherited
@@ -48,23 +48,23 @@ property[5]: border-left-style
   specified-value: border-style-keyword
   computed-value: border-style-keyword
   invalidation-impact: layout+paint
-  shorthand-membership: none
+  shorthand-membership: border[10], border-left[1], border-style[3]
 property[6]: border-left-width
   supported: yes
   inherited-by-default: not-inherited
-  initial: 0px
-  specified-value: length
+  initial: medium
+  specified-value: line-width
   computed-value: absolute-length
   invalidation-impact: layout+paint
-  shorthand-membership: none
+  shorthand-membership: border[9], border-left[0], border-width[3]
 property[7]: border-right-color
   supported: yes
   inherited-by-default: not-inherited
-  initial: transparent
+  initial: currentcolor
   specified-value: color
-  computed-value: absolute-color
+  computed-value: computed-visual-color
   invalidation-impact: paint
-  shorthand-membership: none
+  shorthand-membership: border[5], border-right[2], border-color[1]
 property[8]: border-right-style
   supported: yes
   inherited-by-default: not-inherited
@@ -72,23 +72,23 @@ property[8]: border-right-style
   specified-value: border-style-keyword
   computed-value: border-style-keyword
   invalidation-impact: layout+paint
-  shorthand-membership: none
+  shorthand-membership: border[4], border-right[1], border-style[1]
 property[9]: border-right-width
   supported: yes
   inherited-by-default: not-inherited
-  initial: 0px
-  specified-value: length
+  initial: medium
+  specified-value: line-width
   computed-value: absolute-length
   invalidation-impact: layout+paint
-  shorthand-membership: none
+  shorthand-membership: border[3], border-right[0], border-width[1]
 property[10]: border-top-color
   supported: yes
   inherited-by-default: not-inherited
-  initial: transparent
+  initial: currentcolor
   specified-value: color
-  computed-value: absolute-color
+  computed-value: computed-visual-color
   invalidation-impact: paint
-  shorthand-membership: none
+  shorthand-membership: border[2], border-top[2], border-color[0]
 property[11]: border-top-style
   supported: yes
   inherited-by-default: not-inherited
@@ -96,15 +96,15 @@ property[11]: border-top-style
   specified-value: border-style-keyword
   computed-value: border-style-keyword
   invalidation-impact: layout+paint
-  shorthand-membership: none
+  shorthand-membership: border[1], border-top[1], border-style[0]
 property[12]: border-top-width
   supported: yes
   inherited-by-default: not-inherited
-  initial: 0px
-  specified-value: length
+  initial: medium
+  specified-value: line-width
   computed-value: absolute-length
   invalidation-impact: layout+paint
-  shorthand-membership: none
+  shorthand-membership: border[0], border-top[0], border-width[0]
 property[13]: color
   supported: yes
   inherited-by-default: inherited
@@ -198,7 +198,7 @@ property[24]: outline-color
   inherited-by-default: not-inherited
   initial: transparent
   specified-value: color
-  computed-value: absolute-color
+  computed-value: computed-visual-color
   invalidation-impact: paint
   shorthand-membership: outline[0]
 property[25]: outline-style
@@ -752,4 +752,140 @@ property[93]: justify-self
   specified-value: item-alignment
   computed-value: item-alignment
   invalidation-impact: layout+paint
+  shorthand-membership: none
+property[94]: background-attachment
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: scroll
+  specified-value: background-attachment-list
+  computed-value: background-attachment-list
+  invalidation-impact: paint
+  shorthand-membership: background[7]
+property[95]: background-clip
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: border-box
+  specified-value: background-clip-list
+  computed-value: background-clip-list
+  invalidation-impact: paint+paint-clip
+  shorthand-membership: background[6]
+property[96]: background-image
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: none
+  specified-value: background-image-list
+  computed-value: background-image-list
+  invalidation-impact: paint
+  shorthand-membership: background[1]
+property[97]: background-origin
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: padding-box
+  specified-value: background-origin-list
+  computed-value: background-origin-list
+  invalidation-impact: paint
+  shorthand-membership: background[5]
+property[98]: background-position
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: 0% 0%
+  specified-value: background-position-list
+  computed-value: background-position-list
+  invalidation-impact: paint
+  shorthand-membership: background[3]
+property[99]: background-repeat
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: repeat
+  specified-value: background-repeat-list
+  computed-value: background-repeat-list
+  invalidation-impact: paint
+  shorthand-membership: background[2]
+property[100]: background-size
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: auto auto
+  specified-value: background-size-list
+  computed-value: background-size-list
+  invalidation-impact: paint
+  shorthand-membership: background[4]
+property[101]: border-bottom-left-radius
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: 0
+  specified-value: corner-radius
+  computed-value: corner-radius
+  invalidation-impact: paint+paint-clip
+  shorthand-membership: border-radius[3]
+property[102]: border-bottom-right-radius
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: 0
+  specified-value: corner-radius
+  computed-value: corner-radius
+  invalidation-impact: paint+paint-clip
+  shorthand-membership: border-radius[2]
+property[103]: border-top-left-radius
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: 0
+  specified-value: corner-radius
+  computed-value: corner-radius
+  invalidation-impact: paint+paint-clip
+  shorthand-membership: border-radius[0]
+property[104]: border-top-right-radius
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: 0
+  specified-value: corner-radius
+  computed-value: corner-radius
+  invalidation-impact: paint+paint-clip
+  shorthand-membership: border-radius[1]
+property[105]: box-shadow
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: none
+  specified-value: box-shadow-list
+  computed-value: box-shadow-list
+  invalidation-impact: paint+visual-effect
+  shorthand-membership: none
+property[106]: filter
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: none
+  specified-value: filter-list
+  computed-value: filter-list
+  invalidation-impact: layout+paint+paint-order+visual-effect+future-compositor+conservative
+  shorthand-membership: none
+property[107]: opacity
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: 1
+  specified-value: opacity
+  computed-value: opacity
+  invalidation-impact: paint+paint-order+visual-effect+future-compositor
+  shorthand-membership: none
+property[108]: text-shadow
+  supported: yes
+  inherited-by-default: inherited
+  initial: none
+  specified-value: text-shadow-list
+  computed-value: text-shadow-list
+  invalidation-impact: inherited-style+paint+visual-effect
+  shorthand-membership: none
+property[109]: transform
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: none
+  specified-value: transform-list
+  computed-value: transform-list
+  invalidation-impact: layout+paint+paint-order+overflow-clip+visual-effect+future-compositor
+  shorthand-membership: none
+property[110]: transform-origin
+  supported: yes
+  inherited-by-default: not-inherited
+  initial: 50% 50%
+  specified-value: transform-origin
+  computed-value: transform-origin
+  invalidation-impact: paint+visual-effect+future-compositor
   shorthand-membership: none

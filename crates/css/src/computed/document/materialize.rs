@@ -2,7 +2,9 @@
 
 use crate::{
     Length, PropertyId, PropertyInheritance,
-    cascade::{CssWideResolvedSource, ResolvedStyle, ResolvedValueSource},
+    cascade::{
+        CascadeDeclarationSource, CssWideResolvedSource, ResolvedStyle, ResolvedValueSource,
+    },
     property_registry,
 };
 
@@ -118,8 +120,21 @@ fn computed_value_from_resolved_source(
                 });
             }
 
-            ComputedValue::from_specified_with_context(specified, basis, font_size)
-                .map_err(ComputedStyleResolutionError::Normalization)
+            let stylesheet = match winner.source {
+                CascadeDeclarationSource::Stylesheet(source) => Some(source.source_id()),
+                CascadeDeclarationSource::InlineStyle(_) => None,
+            };
+            let value =
+                ComputedValue::from_specified_with_context(specified, basis, font_size, stylesheet)
+                    .map_err(ComputedStyleResolutionError::Normalization)?;
+            if property == PropertyId::Color && value == ComputedValue::CurrentColor {
+                Ok(parent_style.map_or_else(
+                    || ComputedValue::from_initial(property),
+                    |parent| ComputedValue::Color(parent.color()),
+                ))
+            } else {
+                Ok(value)
+            }
         }
         ResolvedValueSource::Inherited => {
             if property.metadata().inheritance != PropertyInheritance::Inherited {

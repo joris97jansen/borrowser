@@ -36,16 +36,16 @@ fn property_registry_entries_are_total_canonical_and_metadata_backed() {
             PropertyInheritance::NotInherited,
             InitialStyleValue::TransparentColor,
             PropertySpecifiedValueKind::Color,
-            PropertyComputedValueKind::AbsoluteColor,
+            PropertyComputedValueKind::VisualColor,
             PropertyLengthSignPolicy::NotLength,
             PropertyInvalidationImpact::paint_only(),
         ),
         (
             PropertyId::BorderBottomColor,
             PropertyInheritance::NotInherited,
-            InitialStyleValue::TransparentColor,
+            InitialStyleValue::CurrentColor,
             PropertySpecifiedValueKind::Color,
-            PropertyComputedValueKind::AbsoluteColor,
+            PropertyComputedValueKind::VisualColor,
             PropertyLengthSignPolicy::NotLength,
             PropertyInvalidationImpact::paint_only(),
         ),
@@ -61,8 +61,8 @@ fn property_registry_entries_are_total_canonical_and_metadata_backed() {
         (
             PropertyId::BorderBottomWidth,
             PropertyInheritance::NotInherited,
-            InitialStyleValue::ZeroPx,
-            PropertySpecifiedValueKind::Length,
+            InitialStyleValue::BorderWidthMedium,
+            PropertySpecifiedValueKind::BorderWidth,
             PropertyComputedValueKind::AbsoluteLength,
             PropertyLengthSignPolicy::NonNegative,
             PropertyInvalidationImpact::layout_and_paint(),
@@ -70,9 +70,9 @@ fn property_registry_entries_are_total_canonical_and_metadata_backed() {
         (
             PropertyId::BorderLeftColor,
             PropertyInheritance::NotInherited,
-            InitialStyleValue::TransparentColor,
+            InitialStyleValue::CurrentColor,
             PropertySpecifiedValueKind::Color,
-            PropertyComputedValueKind::AbsoluteColor,
+            PropertyComputedValueKind::VisualColor,
             PropertyLengthSignPolicy::NotLength,
             PropertyInvalidationImpact::paint_only(),
         ),
@@ -88,8 +88,8 @@ fn property_registry_entries_are_total_canonical_and_metadata_backed() {
         (
             PropertyId::BorderLeftWidth,
             PropertyInheritance::NotInherited,
-            InitialStyleValue::ZeroPx,
-            PropertySpecifiedValueKind::Length,
+            InitialStyleValue::BorderWidthMedium,
+            PropertySpecifiedValueKind::BorderWidth,
             PropertyComputedValueKind::AbsoluteLength,
             PropertyLengthSignPolicy::NonNegative,
             PropertyInvalidationImpact::layout_and_paint(),
@@ -97,9 +97,9 @@ fn property_registry_entries_are_total_canonical_and_metadata_backed() {
         (
             PropertyId::BorderRightColor,
             PropertyInheritance::NotInherited,
-            InitialStyleValue::TransparentColor,
+            InitialStyleValue::CurrentColor,
             PropertySpecifiedValueKind::Color,
-            PropertyComputedValueKind::AbsoluteColor,
+            PropertyComputedValueKind::VisualColor,
             PropertyLengthSignPolicy::NotLength,
             PropertyInvalidationImpact::paint_only(),
         ),
@@ -115,8 +115,8 @@ fn property_registry_entries_are_total_canonical_and_metadata_backed() {
         (
             PropertyId::BorderRightWidth,
             PropertyInheritance::NotInherited,
-            InitialStyleValue::ZeroPx,
-            PropertySpecifiedValueKind::Length,
+            InitialStyleValue::BorderWidthMedium,
+            PropertySpecifiedValueKind::BorderWidth,
             PropertyComputedValueKind::AbsoluteLength,
             PropertyLengthSignPolicy::NonNegative,
             PropertyInvalidationImpact::layout_and_paint(),
@@ -124,9 +124,9 @@ fn property_registry_entries_are_total_canonical_and_metadata_backed() {
         (
             PropertyId::BorderTopColor,
             PropertyInheritance::NotInherited,
-            InitialStyleValue::TransparentColor,
+            InitialStyleValue::CurrentColor,
             PropertySpecifiedValueKind::Color,
-            PropertyComputedValueKind::AbsoluteColor,
+            PropertyComputedValueKind::VisualColor,
             PropertyLengthSignPolicy::NotLength,
             PropertyInvalidationImpact::paint_only(),
         ),
@@ -142,8 +142,8 @@ fn property_registry_entries_are_total_canonical_and_metadata_backed() {
         (
             PropertyId::BorderTopWidth,
             PropertyInheritance::NotInherited,
-            InitialStyleValue::ZeroPx,
-            PropertySpecifiedValueKind::Length,
+            InitialStyleValue::BorderWidthMedium,
+            PropertySpecifiedValueKind::BorderWidth,
             PropertyComputedValueKind::AbsoluteLength,
             PropertyLengthSignPolicy::NonNegative,
             PropertyInvalidationImpact::layout_and_paint(),
@@ -252,7 +252,7 @@ fn property_registry_entries_are_total_canonical_and_metadata_backed() {
             PropertyInheritance::NotInherited,
             InitialStyleValue::TransparentColor,
             PropertySpecifiedValueKind::Color,
-            PropertyComputedValueKind::AbsoluteColor,
+            PropertyComputedValueKind::VisualColor,
             PropertyLengthSignPolicy::NotLength,
             PropertyInvalidationImpact::paint_only(),
         ),
@@ -572,6 +572,7 @@ fn property_registry_entries_are_total_canonical_and_metadata_backed() {
             !matches!(
                 entry.metadata().specified_value,
                 PropertySpecifiedValueKind::AdvancedLayout(_)
+                    | PropertySpecifiedValueKind::Visual(_)
             )
         })
         .collect::<Vec<_>>();
@@ -819,6 +820,7 @@ fn property_registry_invalidation_impact_is_explicit_for_every_supported_longhan
             .filter(|entry| !matches!(
                 entry.metadata().specified_value,
                 PropertySpecifiedValueKind::AdvancedLayout(_)
+                    | PropertySpecifiedValueKind::Visual(_)
             ))
             .count()
     );
@@ -1088,7 +1090,7 @@ fn shorthand_registry_keeps_outline_separate_from_supported_longhands() {
     );
     assert_eq!(PropertyId::from_name("outline"), None);
     assert_eq!(property_registry().lookup("outline"), None);
-    assert_eq!(registry.lookup("border"), None);
+    assert_eq!(registry.lookup_id("border"), Some(ShorthandId::Border));
 }
 
 #[test]

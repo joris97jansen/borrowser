@@ -1145,7 +1145,7 @@ impl PaintBorderSide {
 
 fn paint_border_side(side: css::BorderSide, used_width: f32) -> PaintBorderSide {
     PaintBorderSide {
-        width: if side.is_paint_visible() {
+        width: if side.style == css::BorderStyle::Solid && side.is_paint_visible() {
             used_width
         } else {
             0.0
@@ -3136,7 +3136,7 @@ mod tests {
                     Vec::new(),
                     vec![
                         ("border-top-width".to_string(), "2px".to_string()),
-                        ("border-top-style".to_string(), "solid".to_string()),
+                        ("border-top-style".to_string(), "hidden".to_string()),
                     ],
                     Vec::new(),
                 ),
@@ -3155,6 +3155,7 @@ mod tests {
                     html::internal::html_name("section"),
                     Vec::new(),
                     vec![
+                        ("border-top-width".to_string(), "0px".to_string()),
                         ("border-top-style".to_string(), "solid".to_string()),
                         ("border-top-color".to_string(), "red".to_string()),
                     ],

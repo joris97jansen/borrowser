@@ -8,6 +8,7 @@
 
 mod advanced_layout;
 mod border;
+pub use border::{BorderWidthKeyword, SpecifiedBorderWidth};
 mod color;
 mod core;
 mod css_wide;
@@ -25,6 +26,7 @@ mod text_decoration;
 pub use text_decoration::SpecifiedTextDecorationThickness;
 mod typography;
 mod value;
+mod visual;
 mod z_index;
 
 pub use advanced_layout::SpecifiedAdvancedLayoutValue;
