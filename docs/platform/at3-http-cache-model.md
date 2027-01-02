@@ -46,7 +46,7 @@ selection](at4-http-cache-freshness.md) now checks the candidate's `Vary` fields
 and classifies matches by freshness. It also accounts for retained selecting
 request values in the entry limit. [AT5](at5-http-cache-revalidation.md) adds
 opt-in conditional revalidation. [AT6](at6-fetch-cache-integration.md) connects cache policy and fresh-response
-replay to Fetch and the loaders and bounds active session cache occupancy.
-Expanded quotas, eviction, and persistence are AT9 work. AT3 exercises the component
+replay to Fetch and the loaders. [AT9](at9-network-storage-quotas.md) defines
+aggregate quotas, deterministic eviction, and lifetime boundaries. AT3 exercises the component
 through deterministic networking tests. Debug output exposes keys, hit or miss,
 and storage rejections using redacted identities and fixed decision labels.

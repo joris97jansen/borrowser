@@ -43,8 +43,10 @@ pub use request::{
 };
 pub use response::{HttpStatus, HttpStatusClass, NetworkResponseInfo, ResponseAdmissionError};
 pub use storage::{
-    ClockAdvanceError, NetworkPartitionKey, StorageBoundary, StorageContext, StorageKey,
-    StorageMode, StorageProfileId, StorageRequestContext, StorageSession,
+    ClockAdvanceError, NetworkPartitionKey, NetworkStorageClear, NetworkStorageSelection,
+    NetworkStorageSnapshot, NetworkStoreDebug, StorageBoundary, StorageContext, StorageKey,
+    StorageMode, StorageProfileId, StorageQuota, StorageRequestContext, StorageSession,
+    StorageUsage,
 };
 
 #[cfg(test)]

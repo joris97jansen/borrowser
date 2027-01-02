@@ -1,5 +1,5 @@
 use super::*;
-use crate::CacheMode;
+use crate::{CacheMode, NetworkStorageSelection, StorageUsage};
 
 const FRESH: (&str, &str) = ("cache-control", "max-age=60");
 const TOP: &str = "https://top.example/";
@@ -228,6 +228,291 @@ fn at6_reset_retires_entries_and_late_network_writes() {
     session.reset();
     let events = run_session(&fresh, [step(|r| reply(r, 200, &[FRESH], OLD))]);
     assert!(!success(&events, OLD).was_cached());
+}
+
+#[test]
+fn at9_cache_revalidation_accounts_for_growing_metadata() {
+    let session = session();
+    let first = request(&session, URL, TOP);
+    let second = request(&session, "https://fixture.invalid/second", TOP);
+    let body = vec![b'x'; MAX_CACHE_BODY_BYTES - 2048];
+    for issued in [&first, &second] {
+        let payload = body.clone();
+        success(
+            &run_session(
+                issued,
+                [step(move |r| {
+                    reply(r, 200, &[FRESH, ("etag", ETAG)], &payload)
+                })],
+            ),
+            &body,
+        );
+    }
+    let before = session.network_storage_debug_snapshot(None);
+    assert_eq!(before.cache.usage.entries, 2);
+
+    let events = run_session(
+        &second.clone().with_cache_mode(CacheMode::NoCache),
+        [step(|r| {
+            validators(r, Some(ETAG), None);
+            let location = format!("/{}", "x".repeat(4096));
+            reply(
+                r,
+                304,
+                &[FRESH, ("etag", ETAG), ("content-location", &location)],
+                b"",
+            )
+        })],
+    );
+    assert!(success(&events, &body).was_revalidated());
+    let after = session.network_storage_debug_snapshot(None);
+    assert_eq!(after.cache.usage.entries, 1);
+    assert_eq!(after.cache.quota_evictions, 1);
+    assert!(after.cache.usage.bytes <= after.cache_storage_key_quota.max_bytes);
+    assert!(success(&run_session(&second, []), &body).was_cached());
+    assert!(
+        !success(
+            &run_session(&first, [step(|r| reply(r, 200, &[], NEW))]),
+            NEW
+        )
+        .was_cached()
+    );
+}
+
+fn storage_requests(session: &StorageSession, origin: &str) -> (FetchRequest, FetchRequest) {
+    (
+        request(session, &format!("{origin}cache?private-query"), origin),
+        request(session, &format!("{origin}cookies"), origin).with_cache_mode(CacheMode::NoStore),
+    )
+}
+
+fn populate_network_storage(cache: &FetchRequest, cookies: &FetchRequest) {
+    success(
+        &run_session(cache, [step(|r| reply(r, 200, &[FRESH], OLD))]),
+        OLD,
+    );
+    success(
+        &run_session(
+            cookies,
+            [step(|r| {
+                reply(
+                    r,
+                    200,
+                    &[(
+                        "set-cookie",
+                        "secret=private-value; Path=/cookies; Max-Age=30",
+                    )],
+                    b"",
+                )
+            })],
+        ),
+        b"",
+    );
+}
+
+#[test]
+fn at9_clearing_is_scoped_by_key_and_store_selection() {
+    use NetworkStorageSelection::{All, Cache, Cookies};
+    const A: &str = "https://private-a.test/";
+    const B: &str = "https://private-b.test/";
+
+    for (selection, scoped) in [(All, false), (All, true), (Cache, false), (Cookies, false)] {
+        let session = session();
+        let (first, cookies) = storage_requests(&session, A);
+        let (other, other_cookies) = storage_requests(&session, B);
+        populate_network_storage(&first, &cookies);
+        populate_network_storage(&other, &other_cookies);
+        let key = first.storage_key().unwrap();
+        let before = session.network_storage_debug_snapshot(None);
+        let first_usage = session.network_storage_debug_snapshot(Some(&key));
+        assert_eq!(
+            (before.cache.usage.entries, before.cookies.usage.entries),
+            (2, 2)
+        );
+        assert_eq!(
+            (
+                first_usage.cache.usage.entries,
+                first_usage.cookies.usage.entries
+            ),
+            (1, 1)
+        );
+        for secret in [
+            "private-a.test",
+            "private-b.test",
+            "private-query",
+            "private-value",
+        ] {
+            assert!(!format!("{before:?} {first_usage:?}").contains(secret));
+        }
+
+        let foreign = super::session();
+        let foreign_key = storage_requests(&foreign, A).0.storage_key().unwrap();
+        assert_eq!(
+            session.clear_network_storage(All, Some(&foreign_key)),
+            Default::default()
+        );
+        assert_eq!(session.network_storage_debug_snapshot(None), before);
+
+        session.advance_clock(Duration::from_secs(2)).unwrap();
+        let removed = session.clear_network_storage(selection, scoped.then_some(&key));
+        let clearing_cache = selection != Cookies;
+        let clearing_cookies = selection != Cache;
+        let to_remove = if scoped { first_usage } else { before.clone() };
+        assert_eq!(
+            removed.cache,
+            if clearing_cache {
+                to_remove.cache.usage
+            } else {
+                StorageUsage::default()
+            }
+        );
+        assert_eq!(
+            removed.cookies,
+            if clearing_cookies {
+                to_remove.cookies.usage
+            } else {
+                StorageUsage::default()
+            }
+        );
+        let after = session.network_storage_debug_snapshot(None);
+        assert_eq!(after.boundary, before.boundary);
+        assert_eq!(after.cache.cleared_entries, removed.cache.entries as u64);
+        assert_eq!(
+            after.cookies.cleared_entries,
+            removed.cookies.entries as u64
+        );
+        assert_eq!(
+            after.cache.usage.bytes + removed.cache.bytes,
+            before.cache.usage.bytes
+        );
+        assert_eq!(
+            after.cookies.usage.bytes + removed.cookies.bytes,
+            before.cookies.usage.bytes
+        );
+        assert_eq!(session.capture().now(), UNIX_EPOCH + Duration::from_secs(2));
+
+        for (index, origin) in [A, B].into_iter().enumerate() {
+            let (cache, cookies) = storage_requests(&session, origin);
+            let affected = !scoped || index == 0;
+            if affected && clearing_cache {
+                let result = run_session(&cache, [step(|r| reply(r, 200, &[], NEW))]);
+                assert!(!success(&result, NEW).was_cached());
+            } else {
+                assert!(success(&run_session(&cache, []), OLD).was_cached());
+            }
+            let expected =
+                (!(affected && clearing_cookies)).then_some(b"secret=private-value".as_slice());
+            success(
+                &run_session(
+                    &cookies,
+                    [step(move |r| {
+                        assert_eq!(r.headers().values("cookie").next(), expected);
+                        reply(r, 200, &[], b"")
+                    })],
+                ),
+                b"",
+            );
+        }
+    }
+}
+
+#[test]
+fn at9_clear_rejects_late_fetch_writes_and_private_teardown_discards_both_stores() {
+    const ORIGIN: &str = "https://private.test/";
+    let private = session();
+    let persistent = StorageSession::with_fixed_clock(
+        private.capture().boundary().profile(),
+        StorageMode::Persistent,
+        UNIX_EPOCH,
+    );
+    let (cache, cookies) = storage_requests(&private, ORIGIN);
+    let (profile_cache, profile_cookies) = storage_requests(&persistent, ORIGIN);
+    populate_network_storage(&profile_cache, &profile_cookies);
+
+    let clearing = private.clone();
+    success(
+        &run_session(
+            &cache,
+            [step(move |r| {
+                clearing.clear_network_storage(
+                    NetworkStorageSelection::Cache,
+                    r.storage_key().as_ref(),
+                );
+                reply(r, 200, &[FRESH], OLD)
+            })],
+        ),
+        OLD,
+    );
+    let clearing = private.clone();
+    success(
+        &run_session(
+            &cookies,
+            [step(move |r| {
+                clearing.clear_network_storage(
+                    NetworkStorageSelection::Cookies,
+                    r.storage_key().as_ref(),
+                );
+                reply(r, 200, &[("set-cookie", "late=yes")], b"")
+            })],
+        ),
+        b"",
+    );
+    let empty = private.network_storage_debug_snapshot(None);
+    assert_eq!(
+        (empty.cache.usage, empty.cookies.usage),
+        (StorageUsage::default(), StorageUsage::default())
+    );
+
+    let (cache, cookies) = storage_requests(&private, ORIGIN);
+    populate_network_storage(&cache, &cookies);
+    let context = private.capture();
+    drop(private);
+    success(
+        &run_session(&cache, [step(|r| reply(r, 200, &[FRESH], NEW))]),
+        NEW,
+    );
+    success(
+        &run_session(
+            &cookies,
+            [step(|r| {
+                assert!(r.headers().values("cookie").next().is_none());
+                reply(r, 200, &[("set-cookie", "late=yes")], b"")
+            })],
+        ),
+        b"",
+    );
+    assert_eq!(
+        context
+            .http_cache()
+            .lock()
+            .unwrap()
+            .storage_debug(None)
+            .usage,
+        StorageUsage::default()
+    );
+    assert_eq!(
+        context
+            .cookie_jar()
+            .lock()
+            .unwrap()
+            .storage_debug(None)
+            .usage,
+        StorageUsage::default()
+    );
+    assert!(success(&run_session(&profile_cache, []), OLD).was_cached());
+    success(
+        &run_session(
+            &profile_cookies,
+            [step(|r| {
+                assert_eq!(
+                    r.headers().values("cookie").next(),
+                    Some(b"secret=private-value".as_slice())
+                );
+                reply(r, 200, &[], b"")
+            })],
+        ),
+        b"",
+    );
 }
 
 #[test]

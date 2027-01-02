@@ -795,39 +795,143 @@ fn unmatchable_vary_and_ambiguous_cache_control_are_rejected() {
     }
 }
 
+fn store_quota_entry(
+    cache: &mut HttpCache,
+    key: &HttpCacheKey,
+    payload: &[u8],
+) -> CacheStorageDecision {
+    cache.store(
+        key.clone(),
+        &HttpHeaders::new(),
+        &done(
+            response(
+                200,
+                HttpHeaders::new(),
+                Some(key.request_url().as_str().to_owned()),
+            ),
+            payload.len(),
+        ),
+        payload,
+        times(),
+    )
+}
+
+fn cache_contains(cache: &HttpCache, key: &HttpCacheKey) -> bool {
+    matches!(
+        cache.lookup(key, &HttpHeaders::new(), UNIX_EPOCH),
+        CacheLookup::Hit { .. }
+    )
+}
+
 #[test]
-fn at6_cache_capacity_allows_replacement_and_retirement_refuses_writes() {
+fn at9_cache_count_evicts_in_admission_order_within_the_storage_key() {
     let session = session();
     let mut cache = HttpCache::default();
-    let put = |cache: &mut HttpCache, index: usize, payload: &[u8]| {
-        let target = format!("{URL}&slot={index}");
-        cache.store(
-            key(&session, &target, TOP),
-            &HttpHeaders::new(),
-            &done(
-                response(200, HttpHeaders::new(), Some(target)),
-                payload.len(),
-            ),
-            payload,
-            times(),
-        )
-    };
-    for index in 0..MAX_CACHE_ENTRIES {
-        assert_eq!(put(&mut cache, index, b"old"), CacheStorageDecision::Stored);
-    }
+    let other = key(&session, URL, "https://another.test/");
     assert_eq!(
-        put(&mut cache, MAX_CACHE_ENTRIES, b"miss"),
-        CacheStorageDecision::Rejected(CacheStorageRejection::Capacity)
-    );
-    assert_eq!(
-        put(&mut cache, 0, b"replacement"),
+        store_quota_entry(&mut cache, &other, b"other"),
         CacheStorageDecision::Stored
     );
-    assert_eq!(cache.entries.len(), MAX_CACHE_ENTRIES);
+    let keys: Vec<_> = (0..=CACHE_KEY_QUOTA.max_entries)
+        .map(|index| key(&session, &format!("{URL}&slot={index}"), TOP))
+        .collect();
+    for key in &keys[..CACHE_KEY_QUOTA.max_entries] {
+        assert_eq!(
+            store_quota_entry(&mut cache, key, b"old"),
+            CacheStorageDecision::Stored
+        );
+    }
+    assert_eq!(
+        store_quota_entry(&mut cache, &keys[0], b"replacement"),
+        CacheStorageDecision::Stored
+    );
+    assert!(cache_contains(&cache, &keys[1]));
+    assert_eq!(
+        store_quota_entry(&mut cache, keys.last().unwrap(), b"new"),
+        CacheStorageDecision::Stored
+    );
+    assert!(cache_contains(&cache, &other));
+    assert!(cache_contains(&cache, &keys[0]));
+    assert!(!cache_contains(&cache, &keys[1]));
+    assert_eq!(
+        cache
+            .storage_debug(Some(keys[0].storage_key()))
+            .usage
+            .entries,
+        CACHE_KEY_QUOTA.max_entries
+    );
     cache.retire();
     assert!(cache.entries.is_empty());
     assert_eq!(
-        put(&mut cache, 0, b"late"),
+        store_quota_entry(&mut cache, &keys[0], b"late"),
         CacheStorageDecision::Rejected(CacheStorageRejection::Retired)
+    );
+}
+
+#[test]
+fn at9_cache_byte_quotas_include_metadata_and_apply_across_storage_keys() {
+    let session = session();
+    let mut cache = HttpCache::default();
+    let body = vec![b'x'; MAX_CACHE_BODY_BYTES];
+    let first = key(&session, URL, TOP);
+    let second = key(&session, &format!("{URL}&second"), TOP);
+    assert_eq!(
+        store_quota_entry(&mut cache, &first, &body),
+        CacheStorageDecision::Stored
+    );
+    assert_eq!(
+        store_quota_entry(&mut cache, &second, &body),
+        CacheStorageDecision::Stored
+    );
+    assert!(!cache_contains(&cache, &first));
+    let usage = cache.storage_debug(Some(second.storage_key())).usage;
+    assert_eq!(usage.entries, 1);
+    assert!(usage.bytes > body.len());
+
+    let partitions: Vec<_> = (0..4)
+        .map(|index| key(&session, URL, &format!("https://top{index}.test/")))
+        .collect();
+    for key in &partitions {
+        assert_eq!(
+            store_quota_entry(&mut cache, key, &body),
+            CacheStorageDecision::Stored
+        );
+    }
+    assert!(!cache_contains(&cache, &second));
+    assert!(!cache_contains(&cache, &partitions[0]));
+    assert!(
+        partitions[1..]
+            .iter()
+            .all(|key| cache_contains(&cache, key))
+    );
+    let debug = cache.storage_debug(None);
+    assert_eq!(debug.usage.entries, 3);
+    assert!(debug.usage.bytes <= CACHE_PROFILE_QUOTA.max_bytes);
+    assert_eq!(debug.quota_evictions, 3);
+    assert_eq!(
+        store_quota_entry(&mut cache, &first, &vec![b'x'; MAX_CACHE_BODY_BYTES + 1]),
+        CacheStorageDecision::Rejected(CacheStorageRejection::BodyTooLarge)
+    );
+    assert_eq!(cache.storage_debug(None), debug);
+}
+
+#[test]
+fn at9_cache_profile_entry_limit_applies_across_storage_keys() {
+    let session = session();
+    let mut cache = HttpCache::default();
+    let keys: Vec<_> = (0..=CACHE_PROFILE_QUOTA.max_entries)
+        .map(|index| key(&session, URL, &format!("https://top{index}.test/")))
+        .collect();
+    for key in &keys {
+        assert_eq!(
+            store_quota_entry(&mut cache, key, b"small"),
+            CacheStorageDecision::Stored
+        );
+    }
+    assert!(!cache_contains(&cache, &keys[0]));
+    assert!(keys[1..].iter().all(|key| cache_contains(&cache, key)));
+    assert_eq!(
+        cache.storage_debug(None).usage.entries,
+        CACHE_PROFILE_QUOTA.max_entries
     );
 }

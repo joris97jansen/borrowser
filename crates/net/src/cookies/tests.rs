@@ -336,15 +336,15 @@ fn replacement_and_deletion_use_domain_host_only_path_and_partition() {
             .iter()
             .map(|cookie| cookie.value.as_str())
             .collect::<Vec<_>>(),
-        ["new", "root", "shared"]
+        ["root", "new", "shared"]
     );
-    assert_eq!(jar.cookies[0].created_at, NOW);
-    assert_eq!(jar.cookies[0].last_accessed_at, later);
+    assert_eq!(jar.cookies[1].created_at, NOW);
+    assert_eq!(jar.cookies[1].last_accessed_at, later);
     assert_eq!(jar.cookies[2].key.origin(), &other_source.url_origin());
 }
 
 #[test]
-fn bounds_field_path_and_session_count_before_accepting_new_entries() {
+fn bounds_field_and_path_before_accepting_new_entries() {
     let session = session();
     let context = session.capture();
     let source = url(HOST);
@@ -378,34 +378,128 @@ fn bounds_field_path_and_session_count_before_accepting_new_entries() {
             CookieDecision::Stored { replaced: false }
         ]
     );
-    for index in 2..MAX_COOKIES_PER_SESSION {
-        let field = format!("id{index}=1; Max-Age=1");
+}
+
+#[test]
+fn at9_cookie_domain_limit_sweeps_expired_then_evicts_least_recently_used() {
+    let session = session();
+    let context = session.capture();
+    let source = url(HOST);
+    let scope = key(&context, &source, &source);
+    receive(
+        &context,
+        &source,
+        &source,
+        &[b"used=1; Path=/account", b"soon=1; Max-Age=2"],
+    );
+    for index in 0..COOKIE_DOMAIN_LIMIT - 2 {
+        let field = format!("id{index}=1; Path=/elsewhere");
         assert_eq!(
             receive(&context, &source, &source, &[field.as_bytes()]),
             [CookieDecision::Stored { replaced: false }]
         );
     }
+    session.advance_clock(Duration::from_secs(2)).unwrap();
     assert_eq!(
-        receive(&context, &source, &source, &[b"over=1", b"id=replace"]),
+        context
+            .cookie_jar()
+            .lock()
+            .unwrap()
+            .request_header(
+                &scope,
+                &source,
+                SameSiteMode::SameSite,
+                context.now(),
+                |_| {},
+            )
+            .as_deref(),
+        Some(b"used=1".as_slice())
+    );
+    assert_eq!(
+        receive(&context, &source, &source, &[b"new=1", b"over=1"]),
         [
-            CookieDecision::Rejected(CookieRejection::SessionLimit),
-            CookieDecision::Stored { replaced: true }
+            CookieDecision::EvictedExpired { count: 1 },
+            CookieDecision::Stored { replaced: false },
+            CookieDecision::EvictedForQuota { count: 1 },
+            CookieDecision::Stored { replaced: false },
         ]
     );
-    assert_eq!(
-        context.cookie_jar().lock().unwrap().cookies.len(),
-        MAX_COOKIES_PER_SESSION
+    let jar = context.cookie_jar().lock().unwrap();
+    assert_eq!(jar.cookies.len(), COOKIE_DOMAIN_LIMIT);
+    assert!(jar.cookies.iter().any(|cookie| cookie.name == "used"));
+    assert!(
+        !jar.cookies
+            .iter()
+            .any(|cookie| matches!(cookie.name.as_str(), "id0" | "soon"))
     );
-    session.advance_clock(Duration::from_secs(1)).unwrap();
-    assert_eq!(
-        receive(&context, &source, &source, &[b"over=1"]),
-        [
-            CookieDecision::EvictedExpired {
-                count: MAX_COOKIES_PER_SESSION - 2
-            },
-            CookieDecision::Stored { replaced: false }
-        ]
-    );
+    assert_eq!(jar.storage_debug(Some(&scope)).quota_evictions, 1);
+    assert_eq!(jar.expired_evictions(), 1);
+}
+
+#[test]
+fn at9_cookie_storage_key_quota_applies_to_bytes_and_multiple_domains() {
+    let session = session();
+    let context = session.capture();
+    let source = url("https://a.shop.example.com/");
+    let scope = key(&context, &source, &source);
+    let other = url("https://another.test/");
+    receive(&context, &other, &other, &[b"other=1"]);
+    for index in 0..=COOKIE_KEY_QUOTA.max_entries {
+        let domain = ["a.shop.example.com", "shop.example.com", "example.com"][index % 3];
+        let field = format!("small{index}=1; Domain={domain}");
+        receive(&context, &source, &source, &[field.as_bytes()]);
+    }
+    {
+        let jar = context.cookie_jar().lock().unwrap();
+        assert_eq!(
+            jar.storage_debug(Some(&scope)).usage.entries,
+            COOKIE_KEY_QUOTA.max_entries
+        );
+        assert_eq!(jar.storage_debug(None).quota_evictions, 1);
+        assert!(!jar.cookies.iter().any(|cookie| cookie.name == "small0"));
+    }
+    let payload = "a".repeat(4_000);
+    for index in 0..20 {
+        let field = format!("large{index}={payload}");
+        receive(&context, &source, &source, &[field.as_bytes()]);
+    }
+    let jar = context.cookie_jar().lock().unwrap();
+    let usage = jar.storage_debug(Some(&scope)).usage;
+    assert_eq!(usage.entries, 15);
+    assert!(usage.bytes > 15 * payload.len());
+    assert!(usage.bytes <= COOKIE_KEY_QUOTA.max_bytes);
+    assert!(jar.cookies.iter().any(|cookie| cookie.name == "other"));
+    assert!(!jar.cookies.iter().any(|cookie| cookie.name == "large0"));
+}
+
+#[test]
+fn at9_cookie_profile_quota_applies_across_storage_keys() {
+    let session = session();
+    let context = session.capture();
+    let count = COOKIE_PROFILE_QUOTA.max_entries;
+    for index in 0..=count {
+        let source = url(&format!("https://cookie{index}.test/"));
+        let field = format!("small{index}=1");
+        receive(&context, &source, &source, &[field.as_bytes()]);
+    }
+    {
+        let jar = context.cookie_jar().lock().unwrap();
+        assert_eq!(jar.storage_debug(None).usage.entries, count);
+        assert_eq!(jar.storage_debug(None).quota_evictions, 1);
+        assert!(!jar.cookies.iter().any(|cookie| cookie.name == "small0"));
+    }
+    let payload = "a".repeat(4_000);
+    for index in 0..140 {
+        let source = url(&format!("https://large{index}.test/"));
+        let field = format!("large{index}={payload}");
+        receive(&context, &source, &source, &[field.as_bytes()]);
+    }
+    let jar = context.cookie_jar().lock().unwrap();
+    let usage = jar.storage_debug(None).usage;
+    assert!(usage.entries < 140);
+    assert!(usage.bytes <= COOKIE_PROFILE_QUOTA.max_bytes);
+    assert!(!jar.cookies.iter().any(|cookie| cookie.name == "large0"));
+    assert!(jar.cookies.iter().any(|cookie| cookie.name == "large139"));
 }
 
 #[test]
