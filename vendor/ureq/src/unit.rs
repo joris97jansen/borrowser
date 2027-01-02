@@ -1,4 +1,5 @@
-use std::fmt::{self, Display};
+use std::borrow::Cow;
+use std::fmt;
 use std::io::{self, Write};
 use std::ops::Range;
 use std::time;
@@ -20,6 +21,11 @@ use crate::resolve::ArcResolver;
 use crate::response::Response;
 use crate::stream::{self, connect_test, Stream};
 use crate::Agent;
+
+const MAX_REQUEST_HEAD_SIZE: usize = 64 * 1024;
+const MAX_REQUEST_HEADER_COUNT: usize = 64;
+const MAX_REQUEST_FIELD_NAME_SIZE: usize = 256;
+const MAX_REQUEST_FIELD_VALUE_SIZE: usize = 8 * 1024;
 
 /// A Unit is fully-built Request, ready to execute.
 ///
@@ -218,6 +224,7 @@ pub(crate) fn connect(
 
 /// Perform a connection. Does not follow redirects.
 fn connect_inner(unit: &Unit, use_pooled: bool, body: SizedReader) -> Result<Response, Error> {
+    let prelude = build_prelude(unit)?;
     let host = unit
         .url
         .host_str()
@@ -240,8 +247,11 @@ fn connect_inner(unit: &Unit, use_pooled: bool, body: SizedReader) -> Result<Res
     // connect_socket successfully restored blocking mode and configured this
     // socket for request I/O. Do not apply this rule to generic/non-socket I/O.
     let finite_write = stream.socket().is_some() && unit.agent.config.timeout_write.is_some();
-    send_prelude(unit, &mut stream)
+    debug!("writing HTTP request head");
+    stream
+        .write_all(prelude.as_slice())
         .map_err(|error| stream::normalize_blocking_timeout(error, finite_write))?;
+    drop(prelude);
     // The copy can also fail in the caller's body reader. Its destination
     // writer normalizes only actual socket writes, never aggregate copy errors.
     body::send_body(body, unit.is_chunked, &mut stream, finite_write)?;
@@ -349,87 +359,49 @@ fn can_propagate_authorization_on_redirect(
     }
 }
 
-/// Send request line + headers (all up until the body).
-#[allow(clippy::write_with_newline)]
-fn send_prelude(unit: &Unit, stream: &mut Stream) -> io::Result<()> {
-    // build into a buffer and send in one go.
+/// Build and validate the complete wire head before opening or reusing a socket.
+fn build_prelude(unit: &Unit) -> Result<PreludeBuilder, Error> {
     let mut prelude = PreludeBuilder::new();
 
-    let path = if let Some(proxy) = &unit.agent.config.proxy {
-        // HTTP proxies require the path to be in absolute URI form
-        // https://www.rfc-editor.org/rfc/rfc7230#section-5.3.2
-        match proxy.proto {
-            Proto::HTTP => match unit.url.port() {
-                Some(port) => format!(
-                    "{}://{}:{}{}",
-                    unit.url.scheme(),
-                    unit.url.host().unwrap(),
-                    port,
-                    unit.url.path()
-                ),
-                None => format!(
-                    "{}://{}{}",
-                    unit.url.scheme(),
-                    unit.url.host().unwrap(),
-                    unit.url.path()
-                ),
-            },
-            _ => unit.url.path().into(),
-        }
-    } else {
-        unit.url.path().into()
+    let host = unit.url.host_str().unwrap();
+    let path = unit.url.path();
+    // Bound the input to absolute-form construction as well as the final head.
+    if host.len() > MAX_REQUEST_FIELD_VALUE_SIZE || path.len() > MAX_REQUEST_HEAD_SIZE {
+        return Err(ErrorKind::RequestHeadTooLarge.new());
+    }
+    let path = match unit.agent.config.proxy.as_ref() {
+        // HTTP proxies use the absolute form (RFC 9112 section 3.2.2).
+        Some(proxy) if matches!(proxy.proto, Proto::HTTP) => Cow::Owned(match unit.url.port() {
+            Some(port) => format!("{}://{host}:{port}{path}", unit.url.scheme()),
+            None => format!("{}://{host}{path}", unit.url.scheme()),
+        }),
+        _ => Cow::Borrowed(path),
     };
-
-    // request line
     prelude.write_request_line(&unit.method, &path, unit.url.query().unwrap_or_default())?;
 
-    // host header if not set by user.
     if !header::has_header(&unit.headers, "host") {
-        let host = unit.url.host().unwrap();
-        match unit.url.port() {
-            Some(port) => {
-                let scheme_default: u16 = match unit.url.scheme() {
-                    "http" => 80,
-                    "https" => 443,
-                    _ => 0,
-                };
-                if scheme_default != 0 && scheme_default == port {
-                    prelude.write_header("Host", host)?;
-                } else {
-                    prelude.write_header("Host", format_args!("{}:{}", host, port))?;
-                }
-            }
-            None => {
-                prelude.write_header("Host", host)?;
-            }
-        }
+        // url normalizes away the scheme's default port.
+        let value = match unit.url.port() {
+            Some(port) => Cow::Owned(format!("{host}:{port}")),
+            None => Cow::Borrowed(host),
+        };
+        prelude.write_header("Host", &value, false)?;
     }
     if !header::has_header(&unit.headers, "user-agent") {
-        prelude.write_header("User-Agent", &unit.agent.config.user_agent)?;
+        prelude.write_header("User-Agent", &unit.agent.config.user_agent, false)?;
     }
     if !header::has_header(&unit.headers, "accept") {
-        prelude.write_header("Accept", "*/*")?;
+        prelude.write_header("Accept", "*/*", false)?;
     }
 
-    // other headers
     for header in &unit.headers {
-        if let Some(v) = header.value() {
-            if is_header_sensitive(header) {
-                prelude.write_sensitive_header(header.name(), v)?;
-            } else {
-                prelude.write_header(header.name(), v)?;
-            }
+        if let Some(value) = header.value() {
+            prelude.write_header(header.name(), value, is_header_sensitive(header))?;
         }
     }
 
-    // finish
     prelude.finish()?;
-
-    debug!("writing HTTP request head");
-    // write all to the wire
-    stream.write_all(prelude.as_slice())?;
-
-    Ok(())
+    Ok(prelude)
 }
 
 fn is_header_sensitive(header: &Header) -> bool {
@@ -438,6 +410,7 @@ fn is_header_sensitive(header: &Header) -> bool {
 
 struct PreludeBuilder {
     prelude: Vec<u8>,
+    header_count: usize,
     // Sensitive information to be omitted in debug logging
     sensitive_spans: Vec<Range<usize>>,
 }
@@ -446,11 +419,14 @@ impl PreludeBuilder {
     fn new() -> Self {
         PreludeBuilder {
             prelude: Vec::with_capacity(256),
+            header_count: 0,
             sensitive_spans: Vec::new(),
         }
     }
 
-    fn write_request_line(&mut self, method: &str, path: &str, query: &str) -> io::Result<()> {
+    fn write_request_line(&mut self, method: &str, path: &str, query: &str) -> Result<(), Error> {
+        let query_size = if query.is_empty() { 0 } else { query.len() + 1 };
+        self.check_size(method.len() + 1 + path.len() + query_size + " HTTP/1.1\r\n".len())?;
         write!(self.prelude, "{} {}", method, path,)?;
         if !query.is_empty() {
             write!(self.prelude, "?{}", query)?;
@@ -459,17 +435,33 @@ impl PreludeBuilder {
         Ok(())
     }
 
-    fn write_header(&mut self, name: &str, value: impl Display) -> io::Result<()> {
-        write!(self.prelude, "{}: {}\r\n", name, value)
-    }
-
-    fn write_sensitive_header(&mut self, name: &str, value: impl Display) -> io::Result<()> {
+    fn write_header(&mut self, name: &str, value: &str, sensitive: bool) -> Result<(), Error> {
+        if self.header_count == MAX_REQUEST_HEADER_COUNT {
+            return Err(ErrorKind::TooManyRequestHeaders.new());
+        }
+        if name.len() > MAX_REQUEST_FIELD_NAME_SIZE || value.len() > MAX_REQUEST_FIELD_VALUE_SIZE {
+            return Err(ErrorKind::RequestHeadTooLarge.new());
+        }
+        self.check_size(name.len() + value.len() + 4)?;
+        if !header::valid_value(value.as_bytes()) {
+            return Err(ErrorKind::InvalidRequestHeader.new());
+        }
         write!(self.prelude, "{}: ", name)?;
         let start = self.prelude.len();
         write!(self.prelude, "{}", value)?;
-        let end = self.prelude.len();
-        self.sensitive_spans.push(start..end);
+        if sensitive {
+            self.sensitive_spans.push(start..self.prelude.len());
+        }
         write!(self.prelude, "\r\n")?;
+        self.header_count += 1;
+        Ok(())
+    }
+
+    fn check_size(&self, additional: usize) -> Result<(), Error> {
+        // Every successful head reserves its final empty line.
+        if additional > MAX_REQUEST_HEAD_SIZE - self.prelude.len() - 2 {
+            return Err(ErrorKind::RequestHeadTooLarge.new());
+        }
         Ok(())
     }
 

@@ -501,9 +501,11 @@ fn admission_kind(error: ResponseAdmissionError) -> NetworkErrorKind {
         | ResponseAdmissionError::UnsupportedResponseScheme => {
             NetworkErrorKind::UnsupportedResponse
         }
+        ResponseAdmissionError::Headers(crate::HeaderError::TooManyFields) => {
+            NetworkErrorKind::ResourceLimit(crate::ResourceLimitKind::ResponseHeaderCount)
+        }
         ResponseAdmissionError::Headers(
-            crate::HeaderError::TooManyFields
-            | crate::HeaderError::NameTooLong
+            crate::HeaderError::NameTooLong
             | crate::HeaderError::ValueTooLong
             | crate::HeaderError::ListTooLarge,
         ) => NetworkErrorKind::ResourceLimit(crate::ResourceLimitKind::ResponseHead),

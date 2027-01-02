@@ -242,7 +242,7 @@ pub(crate) fn is_tchar(b: &u8) -> bool {
 // https://tools.ietf.org/html/rfc5234#appendix-B.1
 // VCHAR          =  %x21-7E
 //                        ; visible (printing) characters
-fn valid_value(value: &[u8]) -> bool {
+pub(crate) fn valid_value(value: &[u8]) -> bool {
     value.iter().all(is_field_value_byte)
 }
 

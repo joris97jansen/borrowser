@@ -588,7 +588,7 @@ impl Response {
                 break;
             }
             if headers.len() == MAX_HEADER_COUNT {
-                return Err(ErrorKind::ResponseHeadTooLarge.msg("too many HTTP response fields"));
+                return Err(ErrorKind::TooManyResponseHeaders.new());
             }
             headers.push(line.into_header()?);
         }
@@ -798,6 +798,9 @@ fn read_next_line(
                 .src(error)
         })?;
     if n == 0 {
+        if *remaining_head < MAX_RESPONSE_HEAD_SIZE {
+            return Err(ErrorKind::BadHeader.msg("incomplete HTTP response head"));
+        }
         return Err(io::Error::new(
             io::ErrorKind::ConnectionAborted,
             "unexpected EOF in HTTP response head",
@@ -1266,7 +1269,7 @@ mod tests {
         let err = s
             .parse::<Response>()
             .expect_err("did not error on too many headers");
-        assert_eq!(err.kind(), ErrorKind::ResponseHeadTooLarge);
+        assert_eq!(err.kind(), ErrorKind::TooManyResponseHeaders);
     }
 
     #[test]

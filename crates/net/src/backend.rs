@@ -115,8 +115,18 @@ pub(crate) fn typed_failure(error: &(dyn std::error::Error + 'static)) -> Option
     }
     let error = error.downcast_ref::<ureq::Error>()?;
     let direct = match error.kind() {
+        ureq::ErrorKind::InvalidRequestHeader => Some(NetworkErrorKind::InvalidRequestHeader),
+        ureq::ErrorKind::RequestHeadTooLarge => Some(NetworkErrorKind::ResourceLimit(
+            ResourceLimitKind::RequestHead,
+        )),
+        ureq::ErrorKind::TooManyRequestHeaders => Some(NetworkErrorKind::ResourceLimit(
+            ResourceLimitKind::RequestHeaderCount,
+        )),
         ureq::ErrorKind::ResponseHeadTooLarge => Some(NetworkErrorKind::ResourceLimit(
             ResourceLimitKind::ResponseHead,
+        )),
+        ureq::ErrorKind::TooManyResponseHeaders => Some(NetworkErrorKind::ResourceLimit(
+            ResourceLimitKind::ResponseHeaderCount,
         )),
         ureq::ErrorKind::BodyMetadataTooLarge => Some(NetworkErrorKind::ResourceLimit(
             ResourceLimitKind::FramingMetadata,

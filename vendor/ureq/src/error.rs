@@ -327,8 +327,16 @@ pub enum ErrorKind {
     BadHeader,
     /// Positively detected malformed or incomplete HTTP body framing.
     BadBody,
+    /// An outgoing field contains bytes that cannot be sent in an HTTP header.
+    InvalidRequestHeader,
+    /// The serialized request head or an outgoing field exceeds its byte budget.
+    RequestHeadTooLarge,
+    /// The outgoing request has more fields than the wire budget permits.
+    TooManyRequestHeaders,
     /// Response-head processing exceeded its bounded resource budget.
     ResponseHeadTooLarge,
+    /// The incoming response has more fields than the wire budget permits.
+    TooManyResponseHeaders,
     /// Chunk framing or trailer processing exceeded its resource budget.
     BodyMetadataTooLarge,
     /// A valid response uses a protocol capability outside the supported subset.
@@ -400,7 +408,11 @@ impl fmt::Display for ErrorKind {
             ErrorKind::BadStatus => write!(f, "Bad Status"),
             ErrorKind::BadHeader => write!(f, "Bad Header"),
             ErrorKind::BadBody => write!(f, "Bad Body Framing"),
+            ErrorKind::InvalidRequestHeader => write!(f, "Invalid Request Header"),
+            ErrorKind::RequestHeadTooLarge => write!(f, "Request Head Too Large"),
+            ErrorKind::TooManyRequestHeaders => write!(f, "Too Many Request Headers"),
             ErrorKind::ResponseHeadTooLarge => write!(f, "Response Head Too Large"),
+            ErrorKind::TooManyResponseHeaders => write!(f, "Too Many Response Headers"),
             ErrorKind::BodyMetadataTooLarge => write!(f, "Body Metadata Too Large"),
             ErrorKind::UnsupportedResponse => write!(f, "Unsupported Response"),
             ErrorKind::Io => write!(f, "Network Error"),

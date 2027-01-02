@@ -474,7 +474,7 @@ fn field_count_is_bounded_without_truncation() {
         response(200, &"X: value\r\n".repeat(101), "")
             .unwrap_err()
             .kind(),
-        ureq::ErrorKind::ResponseHeadTooLarge
+        ureq::ErrorKind::TooManyResponseHeaders
     );
 }
 

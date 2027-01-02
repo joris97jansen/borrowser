@@ -705,6 +705,13 @@ session namespaces, including per-storage-key limits and redacted usage and
 eviction diagnostics. Independent runtimes have separate budgets. Disk
 persistence, restart recovery, and profile management UI remain deferred.
 
+AT10 (#1250) bounds [wire request heads and response
+acquisition](platform/at10-network-hardening.md), distinguishes byte and field
+count excess, and rejects invalid generated fields. Gzip uses independent
+encoded and delivered byte caps. Brotli, deflate, coding stacks, a
+whole-request deadline, interruptible blocking I/O, and an application-wide
+network concurrency budget remain deferred.
+
 AJ4 implementation candidate (#1135):
 
 [Document character decoding](platform/aj4-document-character-decoding.md) selects
