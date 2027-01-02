@@ -3,7 +3,7 @@ use std::fmt;
 
 const MAX_FIELDS: usize = 64;
 const MAX_NAME_BYTES: usize = 256;
-const MAX_VALUE_BYTES: usize = 8 * 1024;
+pub(crate) const MAX_VALUE_BYTES: usize = 8 * 1024;
 const MAX_LIST_BYTES: usize = 64 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -13,6 +13,8 @@ use std::sync::{
     mpsc,
 };
 
+mod attachment;
+
 fn request(target: &BrowserUrl, purpose: Purpose, origin: Option<&BrowserUrl>) -> FetchRequest {
     FetchRequest::try_new(
         7,
@@ -202,7 +204,12 @@ fn cache_replay_skips_acquisition_and_preserves_cookie_state() {
     let source = url(HOST);
     let session = session();
     let storage = session.capture();
-    receive(&storage, &source, &source, &[b"id=existing"]);
+    receive(
+        &storage,
+        &source,
+        &source,
+        &[b"id=existing; Path=/unrelated"],
+    );
     let request = request(&source, Purpose::Document, None)
         .with_storage_context(storage.clone(), StorageRequestContext::TopLevelNavigation);
     let mut network = FakeNetworkBuilder::new();
@@ -251,7 +258,6 @@ fn conditional_304_stores_cookie_before_the_unconditional_retry() {
             request: &FetchRequest,
             kind: ResourceKind,
         ) -> Result<AcquiredHttpResponse, HttpAcquireError> {
-            assert!(request.headers().values("cookie").next().is_none());
             let jar = request
                 .storage_context()
                 .unwrap()
@@ -259,10 +265,15 @@ fn conditional_304_stores_cookie_before_the_unconditional_retry() {
                 .lock()
                 .unwrap();
             let response = if let Some(tag) = request.headers().values("if-none-match").next() {
+                assert!(request.headers().values("cookie").next().is_none());
                 assert_eq!(tag, ETAG);
                 assert!(jar.cookies.is_empty());
                 &self.validation
             } else {
+                assert_eq!(
+                    request.headers().values("cookie").next(),
+                    Some(b"id=from-304".as_slice())
+                );
                 assert_eq!(jar.cookies.len(), 1);
                 assert_eq!(jar.cookies[0].value, "from-304");
                 &self.retry
@@ -314,7 +325,10 @@ fn reset_and_cancellation_block_writes_from_an_acquired_head() {
         &storage,
         &source,
         &source,
-        &[b"id=old", b"persistent=old; Max-Age=60"],
+        &[
+            b"id=old; Path=/old",
+            b"persistent=old; Max-Age=60; Path=/old",
+        ],
     );
     let mut network = FakeNetworkBuilder::new();
     route(
@@ -366,7 +380,12 @@ fn dropping_the_last_session_owner_retires_the_jar_before_a_late_head() {
     let final_owner = session.clone();
     drop(session);
     assert_eq!(
-        receive(&storage, &source, &source, &[b"id=live; Max-Age=60"]),
+        receive(
+            &storage,
+            &source,
+            &source,
+            &[b"id=live; Max-Age=60; Path=/elsewhere"]
+        ),
         [CookieDecision::Stored { replaced: false }]
     );
 

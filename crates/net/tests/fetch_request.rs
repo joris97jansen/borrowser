@@ -264,7 +264,7 @@ fn ai2_request_debug_is_literal_stable_and_redacted_when_nested() {
     .unwrap();
     assert_eq!(
         format!("{r:?}"),
-        "FetchRequest { request_id: 7, address: \"<redacted>\", purpose: Document, current_url: \"<redacted>\", method: Get, headers: [(\"accept\", \"<redacted>\")], initiator_url: None, requesting_origin: None, redirect_policy: Follow, cache_mode: \"default\", body: \"absent\" }"
+        "FetchRequest { request_id: 7, address: \"<redacted>\", purpose: Document, current_url: \"<redacted>\", method: Get, headers: [(\"accept\", \"<redacted>\")], initiator_url: None, requesting_origin: None, redirect_policy: Follow, cache_mode: \"default\", credentials_mode: Include, body: \"absent\" }"
     );
     for out in [
         format!("{r:#?}"),

@@ -29,6 +29,10 @@ Top-level document loads and subresources all go through the same Fetch worker
 via the existing runtime command. Local files and HTTP(S) operations without a
 usable storage key bypass local HTTP cache policy.
 
+[AT8](at8-cookie-request-headers.md) also bypasses local cache lookup and
+storage when Fetch attaches a Cookie field to the effective attempt. This
+applies to all cache modes and to unconditional retries after a wire 304.
+
 AR10's prepared native form GET request supplies `default` for the future
 same-context document load. URL-encoded POST preparation supplies `no-store`.
 The Fetch transport admits GET at this stage. AR11 owns sending prepared

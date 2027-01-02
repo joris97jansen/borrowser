@@ -1,12 +1,14 @@
-//! Session-scoped processing of individual HTTP Set-Cookie fields.
+//! Session-scoped storage and retrieval of HTTP cookies.
 
 mod parse;
+mod selection;
 #[cfg(test)]
 mod tests;
 
 use crate::StorageKey;
 use addressing::{BrowserUrl, UrlHost};
 use parse::{ParseRejection, ParsedCookie};
+pub(crate) use selection::SameSiteMode;
 use std::{
     fmt,
     time::{Duration, SystemTime},

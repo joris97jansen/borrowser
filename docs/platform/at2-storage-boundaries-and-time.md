@@ -17,7 +17,7 @@ site support.
 
 | Request | Top-level input | Target input |
 | --- | --- | --- |
-| Top-level document or link navigation | Origin of the effective HTTP(S) destination of each attempt | Same as the top-level input |
+| Top-level document, link, native GET form, reload or history navigation | Origin of the effective HTTP(S) destination of each attempt | Same as the top-level input |
 | Stylesheet, image, or poster in a committed top-level document | Retained AH origin of that document after redirects | Origin of the effective HTTP(S) destination of each attempt |
 | Local file, or HTTP(S) subresource with missing or opaque document origin | No reusable key | No reusable key |
 | Direct Fetch request without Browser context | No reusable key | No reusable key |
@@ -71,7 +71,8 @@ observations and leaves generic request Debug independent of wall time.
 
 ## Follow-up scope
 
-HTTP cache entries and policy, cookie storage and credentials, storage quotas
-and eviction, and on-disk persistence follow in later AT issues. Schemeful
-registrable-domain sites, nested contexts, browser profile UI and web storage
-APIs remain outside AT2.
+See [AT6](at6-fetch-cache-integration.md) and [AT8](at8-cookie-request-headers.md)
+for how Fetch uses these keys for HTTP reuse and cookie credentials. Storage
+quotas, eviction and on-disk persistence follow in later AT issues. Schemeful
+registrable-domain partitioning, nested contexts, browser profile UI and web
+storage APIs remain outside AT2.

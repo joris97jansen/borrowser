@@ -3,6 +3,7 @@ use crate::{NetworkPartitionKey, StorageContext, StorageMode, StorageProfileId, 
 use std::time::UNIX_EPOCH;
 
 mod fetch;
+mod selection;
 
 const HOST: &str = "https://shop.example.com/account/view?q=private#fragment";
 const NOW: SystemTime = UNIX_EPOCH;

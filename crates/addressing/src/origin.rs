@@ -1,4 +1,4 @@
-use crate::BrowserUrl;
+use crate::{BrowserUrl, UrlHost};
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
@@ -77,6 +77,18 @@ impl Origin {
     pub fn scheme(&self) -> Option<&str> {
         match &self.kind {
             OriginKind::Tuple { scheme, .. } => Some(scheme),
+            OriginKind::Opaque(_) => None,
+        }
+    }
+
+    /// The canonical host of a tuple origin, for policies such as site matching.
+    pub fn host(&self) -> Option<UrlHost<'_>> {
+        match &self.kind {
+            OriginKind::Tuple { host, .. } => Some(match host {
+                url::Host::Domain(domain) => UrlHost::Domain(domain),
+                url::Host::Ipv4(address) => UrlHost::Ipv4(*address),
+                url::Host::Ipv6(address) => UrlHost::Ipv6(*address),
+            }),
             OriginKind::Opaque(_) => None,
         }
     }

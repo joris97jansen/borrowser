@@ -712,7 +712,12 @@ fn navigation_history_pending_failed_and_stale_responses_cannot_bind_the_wrong_d
     let redirected = "https://other.test/final";
     for url in [a, b] {
         tab.navigate_to_new(url.into()).unwrap();
-        history_expect_fetch(&rx, super::support::pending_id(&tab), url);
+        let issued = history_expect_fetch(&rx, super::support::pending_id(&tab), url);
+        assert!(
+            issued
+                .storage_debug_snapshot()
+                .contains("context=TopLevelNavigation\n")
+        );
         history_accept_document(
             &mut tab,
             Purpose::Document,
@@ -726,11 +731,20 @@ fn navigation_history_pending_failed_and_stale_responses_cannot_bind_the_wrong_d
     let handle = tab.dom_handle;
     tab.refresh().unwrap();
     let cancelled = super::support::pending_id(&tab);
-    history_expect_fetch(&rx, cancelled, b);
+    let refresh = history_expect_fetch(&rx, cancelled, b);
+    assert!(
+        refresh
+            .storage_debug_snapshot()
+            .contains("context=TopLevelHistoryNavigation\n")
+    );
     tab.go_back().unwrap();
     let traversal = super::support::pending_id(&tab);
     assert!(traversal > cancelled);
-    history_expect_fetch(&rx, traversal, a);
+    let back = history_expect_fetch(&rx, traversal, a);
+    assert!(
+        back.storage_debug_snapshot()
+            .contains("context=TopLevelHistoryNavigation\n")
+    );
     tab.on_core_event(CoreEvent::NetworkStart {
         tab_id: 1,
         request_id: cancelled,

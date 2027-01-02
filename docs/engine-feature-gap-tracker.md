@@ -695,10 +695,11 @@ background revalidation remain deferred.
 
 AT7 (#1247) adds [bounded partitioned cookie storage](platform/at7-cookie-storage.md)
 from eligible wire response heads, with typed attributes, deterministic expiry
-and redacted decisions. Cookie header construction, credential modes and
-SameSite request selection remain AT8 work. AT9 owns selective clearing,
-expanded quotas and persistence policy. Full cookie compatibility, CHIPS,
-schemeful-site partitioning and script access remain deferred.
+and redacted decisions. AT8 (#1248) adds [request Cookie selection](platform/at8-cookie-request-headers.md)
+with credential modes, schemeful SameSite checks, and cache bypass for attempts
+with cookies. AT9 owns selective clearing, expanded quotas and persistence
+policy. Full cookie compatibility, CHIPS, schemeful-site partitioning, exact
+SameSite provenance on reload and history, and script access remain deferred.
 
 AJ4 implementation candidate (#1135):
 

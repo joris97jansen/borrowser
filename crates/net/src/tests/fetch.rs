@@ -7,6 +7,68 @@ use std::sync::{
 };
 
 #[test]
+fn at8_document_cookie_round_trips_on_http_wire() {
+    use super::support::request;
+    use crate::{
+        NetEvent, StorageMode, StorageProfileId, StorageRequestContext, StorageSession,
+        fetch_stream,
+    };
+    use std::{
+        sync::{atomic::AtomicBool, mpsc},
+        time::Duration,
+    };
+
+    let server = TestHttpServer::spawn(|req| {
+        let fields = if req.path == "/set" {
+            assert!(req.header("cookie").is_none());
+            vec![("Set-Cookie", "sid=fixture; Path=/; HttpOnly".to_owned())]
+        } else {
+            assert_eq!(req.path, "/next");
+            assert_eq!(req.header("cookie"), Some("sid=fixture"));
+            assert_eq!(
+                req.headers
+                    .iter()
+                    .filter(|(name, _)| name.eq_ignore_ascii_case("cookie"))
+                    .count(),
+                1
+            );
+            vec![]
+        };
+        HttpReply::response("200 OK", fields, vec![])
+    });
+    let session = StorageSession::with_fixed_clock(
+        StorageProfileId(1),
+        StorageMode::Ephemeral,
+        std::time::UNIX_EPOCH,
+    );
+    let kind = ResourceKind::Html;
+    for path in ["/set", "/next"] {
+        let request = request(&server.url(path), kind)
+            .with_storage_context(session.capture(), StorageRequestContext::TopLevelNavigation);
+        let (tx, rx) = mpsc::channel();
+        fetch_stream(
+            request,
+            kind,
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(move |event| {
+                let _ = tx.send(event);
+            }),
+        )
+        .unwrap();
+        loop {
+            match rx.recv_timeout(Duration::from_secs(5)).unwrap() {
+                NetEvent::Done { response, .. } => {
+                    assert_eq!(response.status_code(), Some(200));
+                    break;
+                }
+                NetEvent::Error { error, .. } => panic!("{error}"),
+                _ => {}
+            }
+        }
+    }
+}
+
+#[test]
 fn ai3_empty_and_binary_successful_bodies_complete_without_conversion() {
     for kind in [ResourceKind::Html, ResourceKind::Css, ResourceKind::Image] {
         let server = TestHttpServer::spawn(|req| {

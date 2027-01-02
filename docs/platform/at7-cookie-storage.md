@@ -26,7 +26,7 @@ can write to it.
 | `Expires` | Parse the RFC 6265 date token format, including common legacy dates and two-digit years. Invalid dates are ignored. |
 | `Max-Age` | Parse an optionally negative decimal integer. A valid value overrides `Expires` regardless of order. Zero and negative values expire immediately. An invalid value is ignored. |
 | `Secure` and `HttpOnly` | A present flag sets the corresponding field. Secure cookies require HTTPS, including on loopback. A nonsecure HTTP response cannot overlay a Secure cookie of the same name within the relevant partition, domain and path scope. HttpOnly is retained for request selection and future API isolation. |
-| `SameSite` | Store `Strict`, `Lax`, `None` or `Default`. Missing and unknown values use `Default`, the distinct state for future Lax-by-default selection. `None` requires `Secure`. |
+| `SameSite` | Store `Strict`, `Lax`, `None` or `Default`. Missing and unknown values use `Default`, the distinct state for Lax-by-default selection. `None` requires `Secure`. |
 | Prefixes | `__Secure-` requires `Secure`. `__Host-` also requires explicit `Path=/` and host-only scope with no nonempty `Domain` attribute. Both prefix checks are case-insensitive. |
 
 Attribute names are case-insensitive. Attribute values over 1,024 bytes are
@@ -50,8 +50,8 @@ stderr. Records report eligibility skips, parse failures, policy rejections,
 new or replaced entries, immediate expiration and expired-entry counts. They
 omit raw fields, cookie names and values, domains, paths, and URLs.
 
-Request `Cookie` construction, credential modes, and SameSite request policy
-belong to AT8. AT9 owns expanded quotas, discretionary eviction, selective
+See [AT8](at8-cookie-request-headers.md) for request `Cookie` construction,
+credential modes, and SameSite request policy. AT9 owns expanded quotas, discretionary eviction, selective
 clearing, and persistence policy. This is a conservative input subset that
 rejects non-token names and values outside the RFC 6265 server grammar. Unicode
 Domain attribute conversion, CHIPS, schemeful-site partitioning and script or
