@@ -9,6 +9,10 @@ deterministic so borders, outlines, text decorations, clipping refinements,
 stacking, compositing, and retained scene work can extend a named model instead
 of accumulating ad hoc drawing logic.
 
+The [AP1 paint fidelity contract](ap1-paint-fidelity-architecture-contract.md)
+extends these boundaries for layered backgrounds, CSS images, visual effects,
+retained paint invalidation and backend execution.
+
 Related code:
 - `crates/gfx/src/paint/mod.rs`
 - `crates/gfx/src/paint/contracts.rs`
